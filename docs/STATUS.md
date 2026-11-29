@@ -719,4 +719,4 @@ The gaps are in [33](33-NOV25-UI-GAPS.md), the decisions in [09](09-DECISIONS-AN
 
 ## Built: Positions list screens from the 29 Nov feedback (branch `hdbinath/positions-ui`, not merged and not live)
 
-Narrower role cards showing priority, the client's local or international type and the salary; three colours with a key; the extra filters behind a filter icon with Apply; **Ask AURA** on the black box, which opens `/chat?ask=` with the question typed and not sent (`app/(positions)/positions/page.tsx`, `app/Chat.tsx`). Screens only: no rule, action or data change.
+Wide role cards, two side by side where there is room: main ops, backup ops and TAs as icons with names on hover, the role name top right, the pipeline beside the status and buttons, and location, salary, value, priority and client type as tags; three colours with a key; the extra filters behind a filter icon with Apply; **Ask AURA** on the black box, which opens `/chat?ask=` with the question typed and not sent (`app/(positions)/positions/page.tsx`, `app/Chat.tsx`). Screens only: no rule, action or data change.

@@ -61,7 +61,8 @@ meant to work, so the designs fit the flow. Nothing here is a design.
 - **The screen shows the clock** wherever a timer runs, with the time left, turning amber
   then red.
 - **Nothing hidden behind hover.** Buttons are visible, labelled with verbs, and reachable on
-  a phone.
+  a phone. One exception the owner asked for (29 Nov): on a Positions card the ops and TA people are
+  their icons, with the name on hover, tap or Tab and in the icon's accessible name.
 - **A preview the owner can click, from day one** (decided 2 Nov): the Ops app runs on the
   VPS on its own port and subdomain, with the whole site behind a password at the proxy and
   excluded from search engines. Sign-in starts as a simple pick-your-name dev sign-in, so
