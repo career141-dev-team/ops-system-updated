@@ -1078,7 +1078,8 @@ export async function saveDraft(formData: FormData): Promise<void> {
   const messageId = String(formData.get("messageId") ?? "");
   await editMessage(messageId, { subject: String(formData.get("subject") ?? ""), body: String(formData.get("body") ?? "") }, member.id);
   revalidatePath("/messages/" + messageId);
-  redirect("/messages/" + messageId + "?msg=" + encodeURIComponent("Saved."));
+  // A page that edits a draft in place says where to answer (the client's Agreement tab).
+  redirect(landed(formData, "/messages/" + messageId, "Saved."));
 }
 
 /**

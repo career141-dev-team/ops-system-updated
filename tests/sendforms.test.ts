@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import type { OpsEsa, OpsMessage } from "@/data/types";
+import { agreementEmail } from "@/lib/agreementEmail";
 import { problemWithStageMove } from "@/lib/clients";
 import { hrName } from "@/lib/contacts";
 import { problemWithSendingCover } from "@/lib/money";
@@ -40,6 +42,30 @@ test("only the email a draft invoice is waiting on may go", () => {
   assert.match(problemWithSendingCover({ state: "draft", sentMessageId: null }, "m1") ?? "", /changed/, "repriced");
   assert.equal(problemWithSendingCover({ state: "sent", sentMessageId: "m2" }, "m1"), null);
   assert.match(problemWithSendingCover(null, "m1") ?? "", /gone/);
+});
+
+test("the Agreement tab shows the email that will go, then the newest one written", () => {
+  const wording = { subject: "Agreement for {{client}}", body: "Dear {{contact}}" };
+  const esa = (state: string) => ({ id: "e1", state, mode: "final", fields: { companyName: "A", signatoryName: "N", signatoryEmail: "n@example.test" } }) as unknown as OpsEsa;
+  const message = (id: string, state: string, createdAt: number) =>
+    ({ id, state, createdAt, subjectType: "esa", subjectId: "e1", channel: "email", to: ["n@example.test"], subject: id, body: id }) as unknown as OpsMessage;
+  const messages = [message("old", "sent", 1), message("chase", "draft", 2)];
+
+  const draft = agreementEmail({ messages }, esa("draft"), wording);
+  assert.equal(draft.subject, "Agreement for A", "while it can change: the cover that will go");
+  assert.deepEqual(draft.save, { kind: "cover", edited: false });
+  const sent = agreementEmail({ messages }, esa("chasing"), wording);
+  assert.deepEqual([sent.subject, sent.save], ["chase", { kind: "draft", messageId: "chase" }]);
+  const gone = agreementEmail({ messages: [message("old", "sent", 1)] }, esa("chasing"), wording);
+  assert.deepEqual(gone.save, { kind: "new" }, "a sent email is not rewritten");
+  const signed = agreementEmail({ messages: [] }, esa("countersigned"), wording);
+  assert.deepEqual([signed.subject, signed.save], ["Agreement for A", { kind: "new" }], "the template, still editable");
+  assert.match(signed.heading, /change it before saving/, "it asks a signed client to sign");
+  const after = agreementEmail({ messages: [message("old", "sent", 1)] }, esa("signed"), wording);
+  assert.deepEqual([after.subject, after.save], ["old", { kind: "new" }]);
+  assert.equal(agreementEmail({ messages: [message("old", "sent", 1)] }, esa("signed"), wording, true).subject, "Agreement for A", "the template on request");
+  const holed = agreementEmail({ messages: [] }, esa("draft"), { subject: "S", body: "Dear {{nobody}}" });
+  assert.deepEqual([holed.body, holed.save.kind], ["Dear {{nobody}}", "cover"], "a hole is shown to fill or remove, not locked away");
 });
 
 test("a client with no agreement is not made active by hand without saying where it is", () => {

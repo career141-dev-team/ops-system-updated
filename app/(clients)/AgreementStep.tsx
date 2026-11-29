@@ -212,10 +212,10 @@ export default function AgreementStep({
           clock={{ label: "Within 2h of intro call", tone: "warn", icon: "clock" }}
           body={
             esa.mode === "draft"
-              ? "Draft mode: signatory name, designation and address may stay blank (printed as highlighted “To be confirmed” with the draft note). A Draft cannot be marked signed. Review the details below, check the PDF, and send when ready."
+              ? "Draft mode: signatory name, designation and address may stay blank (printed as highlighted “To be confirmed” with the draft note). A Draft cannot be marked signed. " + (sendHref ? "Press Edit above to review the details" : "Review the details below") + ", check the PDF, and send when ready."
               : esaMissing.length > 0
-                ? `Final mode: still blank — ${esaMissing.map((f) => f.label.toLowerCase()).join(", ")}. Fill in the details below before sending.`
-                : "Final mode: every required detail is filled. Save to generate the Finalized ESA document, check the cover email, and send to the client."
+                ? `Final mode: still blank — ${esaMissing.map((f) => f.label.toLowerCase()).join(", ")}. ${sendHref ? "Press Edit above to fill them in" : "Fill in the details below"} before sending.`
+                : "Final mode: every required detail is filled. " + (sendHref ? "Press Edit above to" : "Save to") + " generate the Finalized ESA document, check the cover email, and send to the client."
           }
           byItself="Sending starts the 5-step chase and the 14-day close timer."
         >
@@ -247,8 +247,8 @@ export default function AgreementStep({
           clock={{ label: "Within 2h of intro call", tone: "warn", icon: "clock" }}
           body={
             esaMissing.length > 0
-              ? `Still blank: ${esaMissing.map((f) => f.label.toLowerCase()).join(", ")}. Fill the terms below before sending — a draft never goes out with placeholders.`
-              : "Update the Draft / Final choice and fields below, review the new version and cover email, then send the next version."
+              ? `Still blank: ${esaMissing.map((f) => f.label.toLowerCase()).join(", ")}. ${sendHref ? "Press Edit above to fill them in" : "Fill the terms below before sending"} — a draft never goes out with placeholders.`
+              : (sendHref ? "Press Edit above to update" : "Update") + " the Draft / Final choice and fields, review the new version and cover email, then send the next version."
           }
           byItself="Sending starts the 5-step chase and the 14-day close timer again."
         >
@@ -268,7 +268,8 @@ export default function AgreementStep({
         </NextStepCard>
       )}
 
-      {esa && mayManage && !agreementDone && (esa.state === "draft" || esa.state === "negotiating") && (
+      {/* On the client page these two are in the Edit popup. */}
+      {!sendHref && esa && mayManage && !agreementDone && (esa.state === "draft" || esa.state === "negotiating") && (
         <div id="agreement-details" className="flex scroll-mt-6 flex-col gap-4 rounded-[24px] bg-sunk px-6 py-[22px]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-col gap-0.5">
@@ -313,7 +314,7 @@ export default function AgreementStep({
         </div>
       )}
 
-      {mayManage && esa && (esa.state === "draft" || esa.state === "negotiating") && (
+      {!sendHref && mayManage && esa && (esa.state === "draft" || esa.state === "negotiating") && (
         <CoverEmailPreview
           esaId={esa.id}
           to={String(esa.fields.signatoryEmail ?? "").trim()}

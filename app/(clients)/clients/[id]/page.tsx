@@ -14,9 +14,11 @@ import { positionSummary } from "@/lib/clientPositionSummary";
 import { esaDocument } from "@/lib/esaDocument";
 import EsaDocument from "./EsaDocument";
 import AgreementView from "./AgreementView";
+import AgreementEdit from "./AgreementEdit";
+import { agreementEmail } from "@/lib/agreementEmail";
 import AgreementStep from "../../AgreementStep";
 import { Avatar, Card, EmptyState, PillTabs, StatusChip, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
-import { meetingsForLead, switchedOn, activeMembers, agreementForLead, aiSwitches, clientIn, desk, leadIn, member as memberIn, taRosterPeople } from "@/data/desk";
+import { meetingsForLead, switchedOn, activeMembers, agreementForLead, aiSwitches, clientIn, desk, leadIn, member as memberIn, taRosterPeople, templateFor } from "@/data/desk";
 import { aiOffReason, anyKeySet } from "@/lib/ai";
 import { notSaidInWords, type Summary } from "@/lib/aiTasks";
 import { STAGE_MEANINGS, type ClientStage, callKindFor, canMoveStage } from "@/lib/clients";
@@ -34,7 +36,7 @@ import { currentMember } from "@/lib/session";
 import { byDay, subjectsOfClient, timeline } from "@/lib/timeline";
 import { Msg, RailCard, ReachIcons, StandsCard } from "../../parts";
 
-type SP = { msg?: string; tab?: string; view?: string; q?: string; summary?: string; panel?: string; on?: string; send?: string; position?: string };
+type SP = { msg?: string; tab?: string; view?: string; q?: string; summary?: string; panel?: string; on?: string; send?: string; position?: string; email?: string };
 type View = "overview" | "agreement" | "contacts" | "history";
 
 /** Old links (?tab=, ?view=openings and so on) land on the nearest of the four views. */
@@ -361,16 +363,27 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   null;
                 const held = client.leadId ? meetingsForLead(db, client.leadId).filter((m) => m.heldAt !== null).sort((a, b) => (b.heldAt ?? 0) - (a.heldAt ?? 0))[0] : undefined;
                 const heldDay = held?.heldAt ? new Date(held.heldAt + 5.5 * 3_600_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) : null;
-                const director = db.members.find((m) => m.role === "director_ops")?.name ?? "The Director";
                 return (
                   <AgreementView
                     company={client.name}
                     esa={esa}
                     contact={person ? { name: person.name, title: person.role ?? "" } : null}
-                    directorName={director}
+                    email={agreementEmail(db, esa, templateFor(db, "esa.cover"), sp.email === "template")}
+                    templateLink={
+                      !mayManage || esa.state === "draft" || esa.state === "negotiating"
+                        ? null
+                        : sp.email === "template"
+                          ? { href: href("agreement"), label: "Back to the latest email" }
+                          : db.messages.some((m) => m.subjectType === "esa" && m.subjectId === esa.id && m.channel === "email")
+                            ? { href: href("agreement") + "&email=template", label: "Use the template email" }
+                            : null
+                    }
                     callLine={heldDay ? "Enquiry, call held " + dayWords(held!.heldAt!) : null}
                     fileName={activeDoc?.name ?? client.name.replace(/[^A-Za-z0-9]+/g, "_") + "_Agreement_v" + esa.version + ".pdf"}
-                    editHref={lead && mayManage && (esa.state === "draft" || esa.state === "negotiating") ? "#agreement-details" : null}
+                    editHref={mayManage ? panelHref(path, sp, "esa-edit") : null}
+                    mayEdit={mayManage}
+                    back={href("agreement")}
+                    fileId={activeDoc?.mime === "application/pdf" ? activeDoc.id : undefined}
                     viewHref={panelHref(path, sp, "esa-view")}
                   >
                     {lead ? (
@@ -601,9 +614,22 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       })()}
       {sp.send === "check-in" && <CheckInSendModal card={card} me={me} closeHref={closeSendHref(path, sp)} db={db} now={now} />}
       {sp.panel === "esa-view" && esa && (
-        <PopupBox title="Executive Search Agreement" sub={`${client.name} · Version ${esa.version}`} closeHref={closeHref(path, sp)} wide>
-          <EsaDocument doc={esaDocument(esa.fields, { company: client.name, at: esa.updatedAt, directorName: db.members.find((m) => m.role === "director_ops")?.name ?? "The Director" }, esa.mode ?? "final")} />
+        <PopupBox
+          title="Executive Search Agreement"
+          sub={`${client.name} · Version ${esa.version}`}
+          closeHref={closeHref(path, sp)}
+          wide
+        >
+          {/* The page as it is filled, on a grey desk and a size larger so it reads without zooming. */}
+          <div className="rounded-[18px] bg-sunk p-4">
+            <div className="mx-auto max-w-[860px] shadow-card [zoom:1.15] max-md:[zoom:1]">
+              <EsaDocument doc={esaDocument(esa.fields, { company: client.name, at: esa.updatedAt, directorName: db.members.find((m) => m.role === "director_ops")?.name ?? "The Director" }, esa.mode ?? "final")} />
+            </div>
+          </div>
         </PopupBox>
+      )}
+      {sp.panel === "esa-edit" && esa && lead && mayManage && (
+        <AgreementEdit db={db} client={client} lead={lead} esa={esa} msg={msg} back={panelHref(path, sp, "esa-edit")} closeHref={closeHref(path, sp)} />
       )}
       {sp.panel === "requirement-call" && (
         <PopupBox
