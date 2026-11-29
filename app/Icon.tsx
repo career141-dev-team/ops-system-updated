@@ -56,7 +56,8 @@ export type IconName =
   | "link"
   | "phone"
   | "copy"
-  | "building";
+  | "building"
+  | "filter";
 
 /** 24x24, stroked, never filled. The paths are the whole of each icon. */
 const PATHS: Record<IconName, React.ReactNode> = {
@@ -269,6 +270,11 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <circle cx="11" cy="11" r="6.5" />
       <path d="M16 16l4.5 4.5" />
+    </>
+  ),
+  filter: (
+    <>
+      <path d="M4 5h16l-6 7.5V19l-4-2v-4.5z" />
     </>
   ),
   find: (

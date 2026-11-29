@@ -55,7 +55,12 @@ const SHOWN_CLIENTS = 8;
 const DAY = 86_400_000;
 const COLOMBO = 5.5 * 3_600_000;
 
-const BAR: Record<string, string> = { danger: "bg-danger", warn: "bg-warn", info: "bg-info", ok: "bg-success", quiet: "bg-ink-faint" };
+/** One colour each, and the key under the filters says them (29 Nov, owner). */
+const KEY = [
+  { colour: "bg-info", label: "Has people" },
+  { colour: "bg-warn", label: "Needs you" },
+  { colour: "bg-rule", label: "Empty" },
+];
 
 const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
@@ -144,6 +149,8 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const reasonsList = reasonCounts(openRows);
   const opsMembers = db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead" || m.role === "admin"));
   const anyExtraFilter = Boolean(ops || type || min || max || currency || priority || reason);
+  // What the filter icon holds; the reason chips show their own state.
+  const filtersOn = [ops, type, priority, min || max].filter(Boolean).length;
   const mine = openRows.filter((r) => r.ownerId === me.id || r.backupOwnerId === me.id).length;
   const week = colomboIsoWeek(now);
 
@@ -330,8 +337,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   }
 
   const counter = (r: RoleRow, k: StepKey) => (r.counts[k] === null ? "–" : String(r.counts[k]));
-  const stepBar = (r: RoleRow, k: StepKey) =>
-    r.problemStep === k ? BAR[r.tone] : (r.counts[k] ?? 0) > 0 ? (k === "join" ? BAR.ok : BAR.info) : "bg-rule";
+  const stepBar = (r: RoleRow, k: StepKey) => (r.problemStep === k ? "bg-warn" : (r.counts[k] ?? 0) > 0 ? "bg-info" : "bg-rule");
 
   return (
     <div className="flex flex-col gap-6">
@@ -385,7 +391,8 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
 
       <div className="grid items-start gap-6 pg-xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-6">
-          <Card className="!py-4">
+          {/* Above the role cards, so the filter dropdown is not painted under them. */}
+          <Card className="relative z-20 !py-4">
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <form action="/positions" method="get" className="flex h-11 w-full max-w-[320px] items-center gap-2.5 rounded-full bg-sunk px-4 md:w-[320px]">
@@ -412,14 +419,20 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                     </Link>
                   ))}
                 </nav>
-                <span className="t-small ml-auto text-ink-3">Needs you first</span>
-              </div>
-
-              <form method="get" action="/positions" className="flex flex-wrap items-end gap-2.5 border-t border-rule pt-3">
+                <details className="relative">
+                  <summary
+                    aria-label={filtersOn ? `Filters, ${filtersOn} on` : "Filters"}
+                    title="Filters"
+                    className={"t-label flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-full px-3 [&::-webkit-details-marker]:hidden " + (filtersOn ? "bg-ink text-ink-inverse" : "bg-sunk text-ink hover:bg-shell")}
+                  >
+                    <Icon name="filter" size={16} />
+                    {filtersOn > 0 && <span>{filtersOn}</span>}
+                  </summary>
+                  <form method="get" action="/positions" className="absolute left-0 top-11 z-20 grid w-[min(320px,80vw)] grid-cols-2 gap-3 rounded-[18px] border border-rule bg-surface p-4 shadow-float">
                 {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
                 {q && <input type="hidden" name="q" value={q} />}
                 {reason && <input type="hidden" name="reason" value={reason} />}
-                <label className="flex flex-col gap-1">
+                <label className="col-span-2 flex flex-col gap-1">
                   <span className="t-small text-ink-3">Ops person</span>
                   <select name="ops" defaultValue={ops} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
                     <option value="">Anyone</option>
@@ -457,21 +470,34 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                 )}
                 <label className="flex flex-col gap-1">
                   <span className="t-small text-ink-3">Value from ({inCurrency})</span>
-                  <input name="min" type="number" min="0" defaultValue={min} className="w-24 rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none" />
+                  <input name="min" type="number" min="0" defaultValue={min} className="w-full rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none" />
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="t-small text-ink-3">to</span>
-                  <input name="max" type="number" min="0" defaultValue={max} className="w-24 rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none" />
+                  <input name="max" type="number" min="0" defaultValue={max} className="w-full rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none" />
                 </label>
-                <button type="submit" className={pillSecondary + " !px-4 !py-2 !text-[13px]"}>
-                  Filter
-                </button>
-                {anyExtraFilter && (
-                  <Link href="/positions" className="t-small pb-2 text-ink-3 hover:underline">
-                    Clear
-                  </Link>
-                )}
-              </form>
+                <div className="col-span-2 flex items-center gap-3">
+                  <button type="submit" className={pillPrimary + " !px-4 !py-2 !text-[13px]"}>
+                    Apply
+                  </button>
+                  {anyExtraFilter && (
+                    <Link href="/positions" className="t-small text-ink-3 hover:underline">
+                      Clear
+                    </Link>
+                  )}
+                </div>
+                  </form>
+                </details>
+                <span className="t-small ml-auto flex flex-wrap items-center gap-3 text-ink-3">
+                  {KEY.map((k) => (
+                    <span key={k.label} className="flex items-center gap-1.5">
+                      <span className={"h-[5px] w-4 rounded-full " + k.colour} aria-hidden="true" />
+                      {k.label}
+                    </span>
+                  ))}
+                  <span>Needs you first</span>
+                </span>
+              </div>
 
               {reasonsList.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
@@ -510,7 +536,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                       {c?.name ? ` · ${c.name}${c.role ? ", " + c.role.toUpperCase() : ""}` : ""}
                     </span>
                   </div>
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(280px,100%),1fr))]">
                     {g.rows.map((r) => {
                       const pos = byId.get(r.id)!;
                       const mainOps = memberIn(db, pos.ownerId)?.name ?? "Unassigned";
@@ -519,7 +545,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                         .map((id) => taName(id) ?? id)
                         .join(", ") || "Unassigned";
                       return (
-                      <article key={r.id} className="flex flex-col gap-4 rounded-[24px] bg-surface p-[22px] shadow-card">
+                      <article key={r.id} className="flex flex-col gap-3 rounded-[24px] bg-surface p-5 shadow-card">
                         <div className="flex items-baseline justify-between gap-3">
                           <Link href={`/positions/${r.id}?view=overview`} className="text-[17px] font-medium leading-[26px] hover:underline">
                             {r.title}
@@ -535,33 +561,46 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                             )}
                           </span>
                         </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusChip label={r.priority ? "Priority " + r.priority : "No priority"} tone={r.priority ? "info" : "neutral"} />
+                          {/* The client's own type, as its agreement gives it; where the job is is not recorded. */}
+                          <StatusChip label={r.clientType === "local" ? "Local client" : r.clientType === "international" ? "International client" : "Client type not set"} tone="neutral" />
+                        </div>
+                        <p className="t-small text-ink-2">
+                          Salary <strong className="font-medium text-ink">{pos.salaryMonthly ? moneyText(pos.salaryMonthly, pos.salaryCurrency ?? "") + " a month" : "—"}</strong>
+                          <span className="text-ink-3"> · Value {moneyText(positionValue(db, pos), pos.salaryCurrency ?? "")}</span>
+                        </p>
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-3">
                           <span>Main Ops <strong className="font-medium text-ink">{mainOps}</strong></span>
                           <span>Backup Ops <strong className="font-medium text-ink">{backupOps}</strong></span>
                           <span>TA <strong className="font-medium text-ink">{posTas}</strong></span>
                         </div>
-                        <div className="grid grid-cols-5 gap-2.5">
+                        <div className="grid grid-cols-5 gap-2">
                           {STEPS.map((s) => {
                             const some = (r.counts[s.key] ?? 0) > 0;
-                            const label = `${s.label} ${counter(r, s.key)}`;
+                            const label = (
+                              <>
+                                <span className="t-body-m block">{counter(r, s.key)}</span>
+                                <span className="t-micro block text-ink-3">{s.label}</span>
+                              </>
+                            );
                             return (
                               <div key={s.key} className="flex flex-col gap-1.5">
                                 <span className={"h-[5px] rounded-full " + stepBar(r, s.key)} />
                                 {some && s.count ? (
-                                  <Link href={panelHref("/positions", { ...sp, k: s.count }, "count", r.id)} scroll={false} className="t-small text-brand hover:underline">
+                                  <Link href={panelHref("/positions", { ...sp, k: s.count }, "count", r.id)} scroll={false} className="text-brand hover:underline">
                                     {label}
                                   </Link>
                                 ) : (
-                                  <span className={"t-small " + (some ? "text-ink" : "text-ink-faint")}>{label}</span>
+                                  <span className={some ? "text-ink" : "text-ink-faint"}>{label}</span>
                                 )}
                               </div>
                             );
                           })}
                         </div>
-                        <p className="t-small text-ink-3">Value {moneyText(positionValue(db, pos), pos.salaryCurrency ?? "")}</p>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                           <span className="t-small flex min-w-0 flex-1 items-center gap-2 text-ink-2">
-                            <span className={"size-[7px] shrink-0 rounded-full " + BAR[r.tone]} aria-hidden="true" />
+                            <span className={"size-[7px] shrink-0 rounded-full " + (r.needsYou ? "bg-warn" : r.closed || r.onHold ? "bg-rule" : "bg-info")} aria-hidden="true" />
                             <span className="truncate">{r.statusText}</span>
                           </span>
                           {/* Every reason it needs a person, not only the first. */}
@@ -619,11 +658,16 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                 ? `${view.oldestWaitClient} has waited longest, ${view.oldestWaitDays} days. ${view.withClient} ${view.withClient === 1 ? "role waits" : "roles wait"} on a client.`
                 : "No role is waiting on a client answer."}
             </p>
-            {urgent && (
-              <Link href={actionHref(urgent)} scroll={false} className="t-label mt-1 self-start rounded-full bg-surface px-4 py-2 text-ink">
-                Open {urgent.clientName}
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              {urgent && (
+                <Link href={actionHref(urgent)} scroll={false} className="t-label rounded-full bg-surface px-4 py-2 text-ink">
+                  Open {urgent.clientName}
+                </Link>
+              )}
+              <Link href={"/chat?ask=" + encodeURIComponent("Which positions need me today, and what should I do first?")} className="t-label rounded-full border border-current px-4 py-2 hover:opacity-80">
+                Ask AURA
               </Link>
-            )}
+            </div>
           </section>
 
           <Card>

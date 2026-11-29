@@ -47,6 +47,8 @@ press appears to do nothing.
 
 ## Phase C · Positions list
 
+**Built 29 Nov (screens only), branch `hdbinath/positions-ui`, not merged:** F13, F14, F16, and F17 for the Positions list's black box only. F15 (P4, P5) needs a backend change and is not built. The card layout may change once the screenshot arrives (D5).
+
 | ID | Asked | Today | Plan | Type · Size |
 |---|---|---|---|---|
 | F13 | Smaller cards, showing everything at once | Two wide columns; value shown, not salary | Narrower cards (three across): role, client, **priority, local/international, salary**, pipeline, ops, backup, TAs. Layout to follow your screenshot (**D5**) | UI · M |

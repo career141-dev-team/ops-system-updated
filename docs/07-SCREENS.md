@@ -32,7 +32,7 @@ meant to work, so the designs fit the flow. Nothing here is a design.
   and we do not design twice.
 - **Minimal, and overlays only where drawn.** No pop-up dialogs, no nested pop-ups. A thing opens
   as its own page or expands in place. A confirmation is a line with a button, not a box over
-  the screen. Four exceptions the owner drew:
+  the screen. The exceptions the owner drew or asked for:
   1. the top bar called back over the page (13 Nov);
   2. a PDF or picture opened from a draft in My Work's To approve (16 Nov);
   3. the card that opens from the profile, with the page blurred behind it (16 Nov);
@@ -45,6 +45,8 @@ meant to work, so the designs fit the flow. Nothing here is a design.
   5. **AURA's round button in the bottom-right corner (23 Nov)**, on every page while the column is
      shut: it opens the column on the desk and AURA's page on a phone. AURA's "Your desk" numbers are a
      small dropdown in the column's header.
+  6. **The Positions filters (29 Nov)**: a filter icon opens a small dropdown with Apply. A plain
+     `<details>`, so it needs no script.
 - **One thing now (18 Nov).** A record page says the step the work is at, once, and the rest stays
   quiet: a second current step is a small "also happening" card, finished steps are one line each,
   and the exceptions sit under "Something different?". **No progress bar (owner, 18 Nov):** a
