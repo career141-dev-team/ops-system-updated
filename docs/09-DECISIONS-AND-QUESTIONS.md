@@ -340,3 +340,11 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Default view and search.** No filter means signed clients; a search with no filter looks across all, so an unsigned client can be found by name.
 - **The client page counts as the positions table does** (`countItems`): sets sent; interviews are 1st, 2nd and Final (dropouts and cancelled ones are not counted); **"offered"** is placements made and not fallen through (the offer was accepted); **"joined"** is those who have joined. A client's numbers are never added into money here.
 - **Salary is optional and numeric.** The package text stays as written and goes to TA as before; the number is only for adding up the value of positions later.
+
+## 29 Nov: sending, from the UI gap audit (branch `hdbinath/nov25-ui-batch1`)
+
+- **An invoice is Sent when its email goes**, not when it is drafted. The reminder and due clocks and the word to TA start then. A changed amount voids the waiting draft. With sending switched off, the invoice stays To be sent.
+- **A client with no agreement record is made Active by hand only** with "signed before Ops, on file" ticked and where it is kept written (lead or onboarding to active). The 26 Nov "signed" rule is unchanged.
+- **A send popup previews the words that will be drafted**, and words edited there are the ones drafted. Candidate feedback with nothing recorded cannot be sent.
+- **The refund request states the figure the decision will record** (`refund.pct`, of what was paid). Whether that should be 25% or 50% is still open.
+- **A client's agreement is worked on the client page** (owner, 29 Nov). The lead page keeps the agreement step only while there is no client record, and sends a client's on to their Agreement tab. Meetings and the requirement stay on the lead page.

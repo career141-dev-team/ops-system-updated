@@ -23,10 +23,11 @@ import { currentMember } from "@/lib/session";
  * the document step at this stage: the agreement and the invoice come in Phase
  * 2 and Phase 6, and this is the piece they will both use.
  */
-export default async function FilesPage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
+export default async function FilesPage({ searchParams }: { searchParams: Promise<{ msg?: string; kind?: string; subjectType?: string; subjectId?: string; back?: string }> }) {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
-  const { msg } = await searchParams;
+  // A record's "Upload" link fills the form, so the file is filed to that record.
+  const { msg, kind, subjectType, subjectId, back } = await searchParams;
   const mayKeep = can(member, "file.keep");
 
   const db = await desk();
@@ -75,11 +76,12 @@ export default async function FilesPage({ searchParams }: { searchParams: Promis
         <h2 className="t-h2">Keep a file</h2>
         {mayKeep ? (
           <form action={keepFile} className="mt-3 flex flex-col gap-3">
+            {back && <input type="hidden" name="back" value={back} />}
             <input type="file" name="file" required className={field} />
             <div className="flex flex-wrap gap-3">
               <label className="flex flex-col gap-1 text-[12.5px] text-ink-soft">
                 What it is
-                <select name="kind" className={field} defaultValue="other">
+                <select name="kind" className={field} defaultValue={FILE_KINDS.find((k) => k === kind) ?? "other"}>
                   {FILE_KINDS.map((kind) => (
                     <option key={kind} value={kind}>
                       {KIND_MEANINGS[kind]}
@@ -89,11 +91,11 @@ export default async function FilesPage({ searchParams }: { searchParams: Promis
               </label>
               <label className="flex flex-col gap-1 text-[12.5px] text-ink-soft">
                 What it belongs to
-                <input name="subjectType" placeholder="esa, invoice, set" className={field} />
+                <input name="subjectType" placeholder="esa, invoice, set" defaultValue={subjectType} className={field} />
               </label>
               <label className="flex flex-col gap-1 text-[12.5px] text-ink-soft">
                 Which one
-                <input name="subjectId" placeholder="its id" className={field} />
+                <input name="subjectId" placeholder="its id" defaultValue={subjectId} className={field} />
               </label>
             </div>
             <button className="self-start rounded-full border border-rule-strong bg-surface px-5 py-[11px] text-[14px] font-medium hover:bg-sunk">

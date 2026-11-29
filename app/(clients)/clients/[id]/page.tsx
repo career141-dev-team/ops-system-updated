@@ -14,6 +14,7 @@ import { positionSummary } from "@/lib/clientPositionSummary";
 import { esaDocument } from "@/lib/esaDocument";
 import EsaDocument from "./EsaDocument";
 import AgreementView from "./AgreementView";
+import AgreementStep from "../../AgreementStep";
 import { Avatar, Card, EmptyState, PillTabs, StatusChip, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { meetingsForLead, switchedOn, activeMembers, agreementForLead, aiSwitches, clientIn, desk, leadIn, member as memberIn, taRosterPeople } from "@/data/desk";
 import { aiOffReason, anyKeySet } from "@/lib/ai";
@@ -194,7 +195,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               {callKind === "intro" ? "Intro call" : "Requirement call"}
             </Link>
             {lead && (
-              <Link href={"/leads/" + lead.id} className="t-small rounded-lg px-3 py-1.5 hover:bg-sunk">
+              <Link href={"/leads/" + lead.id + "?step=enquiry"} className="t-small rounded-lg px-3 py-1.5 hover:bg-sunk">
                 The original enquiry
               </Link>
             )}
@@ -361,34 +362,30 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 const held = client.leadId ? meetingsForLead(db, client.leadId).filter((m) => m.heldAt !== null).sort((a, b) => (b.heldAt ?? 0) - (a.heldAt ?? 0))[0] : undefined;
                 const heldDay = held?.heldAt ? new Date(held.heldAt + 5.5 * 3_600_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) : null;
                 const director = db.members.find((m) => m.role === "director_ops")?.name ?? "The Director";
-                const sendLabel = esa.state === "draft" ? "Send the agreement" : esa.state === "sent" || esa.state === "chasing" ? "Chase the agreement" : null;
                 return (
                   <AgreementView
                     company={client.name}
                     esa={esa}
                     contact={person ? { name: person.name, title: person.role ?? "" } : null}
-                    ownerName={ownerName}
-                    ownerPhone={(owner as { phone?: string } | null)?.phone ?? ""}
                     directorName={director}
-                    callDate={heldDay}
                     callLine={heldDay ? "Enquiry, call held " + dayWords(held!.heldAt!) : null}
                     fileName={activeDoc?.name ?? client.name.replace(/[^A-Za-z0-9]+/g, "_") + "_Agreement_v" + esa.version + ".pdf"}
-                    editHref={lead && mayManage ? "/leads/" + lead.id + "?step=agreement" : null}
+                    editHref={lead && mayManage && (esa.state === "draft" || esa.state === "negotiating") ? "#agreement-details" : null}
                     viewHref={panelHref(path, sp, "esa-view")}
-                    send={mayManage && sendLabel ? { href: sendHref(path, sp, "agreement", client.id), label: sendLabel } : null}
                   >
-                    <Card title="Versions" right={<StatusChip label={ESA_STATES[esa.state as EsaState]?.split(".")[0] ?? esa.state} tone={esa.state === "signed" || esa.state === "countersigned" ? "brand" : "neutral"} />}>
-                      {activeDoc && <DraftDocument file={activeDoc} version={newest?.version ?? esa.version} />}
-                      <AgreementVersions esa={esa} files={esaFiles} />
-                      {lead && (
-                        <Link href={"/leads/" + lead.id + "?step=agreement"} className={pillSecondary + " self-start"}>
-                          Open the full agreement view
-                        </Link>
-                      )}
-                    </Card>
+                    {lead ? (
+                      <AgreementStep db={db} lead={lead} mayManage={mayManage} now={now} viewHref={panelHref(path, sp, "esa-view")} requirementHref={"/leads/" + lead.id + "?view=requirement"} sendHref={sendHref(path, sp, "agreement", client.id)} />
+                    ) : (
+                      <Card title="Versions">
+                        {activeDoc && <DraftDocument file={activeDoc} version={newest?.version ?? esa.version} />}
+                        <AgreementVersions esa={esa} files={esaFiles} />
+                      </Card>
+                    )}
                   </AgreementView>
                 );
               })()
+            ) : lead && card.agreementNotSigned ? (
+              <AgreementStep db={db} lead={lead} mayManage={mayManage} now={now} viewHref={panelHref(path, sp, "esa-view")} requirementHref={"/leads/" + lead.id + "?view=requirement"} />
             ) : (
               <Card title="Agreement">
                 <EmptyState icon="file" title="No agreement file here">
@@ -451,6 +448,12 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                           ))}
                         </select>
                         <input name="reason" placeholder="Why are they moving?" className={panelInput} />
+                        {card.agreementNotSigned && (client.stage === "lead" || client.stage === "onboarding") && (
+                          <label className="t-small flex items-start gap-2 text-ink-2">
+                            <input type="checkbox" name="onFile" className="mt-1" />
+                            Signed before Ops, on file (write where, above)
+                          </label>
+                        )}
                         <button type="submit" className={pillSecondary + " self-start"}>
                           Move them
                         </button>
@@ -591,7 +594,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           </aside>
         )}
       </div>
-      {sp.send === "agreement" && esa && lead && esa.state === "draft" && <SendAgreementModal db={db} leadId={lead.id} me={me} closeHref={closeSendHref(path, sp)} />}
+      {sp.send === "agreement" && esa && lead && (esa.state === "draft" || esa.state === "negotiating") && <SendAgreementModal db={db} leadId={lead.id} me={me} closeHref={closeSendHref(path, sp)} />}
       {sp.send === "agreement" && esa && (esa.state === "sent" || esa.state === "chasing") && (() => {
         const chase = agreementCards(db, now).find((c) => c.id === esa.id);
         return chase ? <ChaseAgreementSendModal db={db} card={chase} me={me} closeHref={closeSendHref(path, sp)} now={now} /> : null;

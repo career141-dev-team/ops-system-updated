@@ -223,7 +223,7 @@ function BoardCard({ iv, col, now, open, send }: { iv: TabProps["c"]["itsIntervi
             {first}&apos;s feedback
           </Link>
         )}
-        {col === "done" && !iv.candidateFeedback && iv.state === "attended" && (
+        {col === "done" && iv.candidateFeedback && iv.state === "attended" && (
           <Link scroll={false} href={send("candidate-feedback", iv.id)} className={line}>
             Preview
           </Link>

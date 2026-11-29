@@ -477,7 +477,7 @@ export async function chaseTheAgreement(
       dueAt: now,
       subjectType: "esa",
       subjectId: esaId,
-      link: "/leads/" + esa.leadId,
+      link: "/leads/" + esa.leadId + "?step=agreement",
     });
     return { ok: true, what: "A draft is not chased for a signature. A task to get the signatory's details is on your list.", messageId: null };
   }
@@ -494,7 +494,7 @@ export async function chaseTheAgreement(
       dueAt: now,
       subjectType: "esa",
       subjectId: esaId,
-      link: "/leads/" + esa.leadId,
+      link: "/leads/" + esa.leadId + "?step=agreement",
     });
     await patchAgreement(esaId, { state: "chasing", chaseStep: plan.step }, by, "esa.chaseCall", plan.what);
     return { ok: true, what: "A call task is on your list. Write down what they say.", messageId: null };

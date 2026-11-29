@@ -1,8 +1,10 @@
 import { approveAndSend, bookInterview, sendClientSet, writeNewMessage } from "@/app/actions";
 import PreviewAndSend, { SendLeftSection } from "@/app/ui/PreviewAndSend";
-import { switchedOn } from "@/data/desk";
-import { problemWithSending } from "@/lib/clientSets";
-import { contactsFor } from "@/lib/contacts";
+import { numberOf, switchedOn } from "@/data/desk";
+import { colomboDateInWords } from "@/lib/calendar";
+import { MIN_CVS, problemWithSending } from "@/lib/clientSets";
+import { contactsFor, hrName as greet, setRecipients } from "@/lib/contacts";
+import { interviewInviteEmail, setCoverEmail, setHoles } from "@/lib/sendDrafts";
 import { unanswered } from "@/lib/setsBoard";
 
 import type { RoleCtx } from "./ctx";
@@ -52,8 +54,14 @@ export function RoleSendModal({
     const when = chosenAt ? `${weekdayDayMonth(chosenAt)}, ${clock(chosenAt)}` : "Confirm slot in Find a time";
     const where = iv.whereOrLink || (iv.format === "onsite" ? "Client office" : "Online (Teams link)");
     const interviewerLine = iv.interviewers.length ? iv.interviewers.join(", ") : hrName;
-    const candidateEmailBody = `Hi ${iv.candidateName.split(" ")[0]},\n\nYour round ${iv.round} interview with ${clientName} for ${position.title} is booked for ${when} (${where}). You will meet ${interviewerLine}.\n\nPlease reply here if anything changes.\n\nKind regards,\n${me.name}\nCareer141 Ops`;
-    const clientEmailBody = `Hi ${hrName},\n\nConfirming the round ${iv.round} interview for ${iv.candidateName} (${position.title}) on ${when} (${where}).\n\nKind regards,\n${me.name}\nCareer141 Ops`;
+    // The one email booking drafts: the invite to the interviewers, in the words `bookInterview` uses.
+    const invite = interviewInviteEmail(db.templates.find((t) => t.key === "interview.invite") ?? null, {
+      candidate: iv.candidateName,
+      when: chosenAt ? `${colomboDateInWords(chosenAt)}, ${clock(chosenAt)}` : when,
+      round: iv.round,
+      whereOrLink: iv.whereOrLink || "",
+      opsPerson: me.name,
+    });
     const waBody = `Hello ${iv.candidateName.split(" ")[0]}, your round ${iv.round} interview with ${clientName} (${position.title}) is booked for ${when} at ${where}. Please confirm you can attend.`;
 
     return (
@@ -141,11 +149,16 @@ export function RoleSendModal({
               ],
               notes: `Round ${iv.round} interview.`,
             },
-            alsoEmail: {
+          },
+          {
+            key: "email-interviewers",
+            label: "Email to the interviewers",
+            kind: "email",
+            email: {
               from: `${me.name}, Career141 <${me.email}>`,
-              to: iv.candidateName,
-              subject: `Your interview with ${clientName}, ${when}`,
-              body: candidateEmailBody,
+              to: interviewerLine,
+              subject: invite.subject,
+              body: invite.body,
             },
           },
           {
@@ -153,17 +166,6 @@ export function RoleSendModal({
             label: `WhatsApp to ${iv.candidateName.split(" ")[0]}`,
             kind: "whatsapp",
             whatsapp: { recipient: iv.candidateName, body: waBody },
-          },
-          {
-            key: "email-client",
-            label: `Email to ${hrName.split(" ")[0]}`,
-            kind: "email",
-            email: {
-              from: `${me.name}, Career141 <${me.email}>`,
-              to: hrEmail || hrName,
-              subject: `Interview confirmed: ${iv.candidateName} — ${position.title}`,
-              body: clientEmailBody,
-            },
           },
         ]}
       />
@@ -173,34 +175,39 @@ export function RoleSendModal({
   if (send === "candidate-feedback") {
     const iv = (on ? c.itsInterviews.find((x) => x.id === on) : null) ?? c.liveIv;
     if (!iv) return null;
+    // Only the feedback message itself: an unapproved invite is filed to the interview too.
     const draft = db.messages.find(
-      (m) => m.subjectType === "interview" && m.subjectId === iv.id && m.state === "draft",
+      (m) => m.subjectType === "interview" && m.subjectId === iv.id && m.state === "draft" && m.templateKey === "interview.client_feedback",
     );
-    const words = iv.candidateFeedback || "Candidate shared positive feedback after the interview.";
+    // Never words the candidate did not say (29 Nov): with nothing recorded there is nothing to send.
+    const words = iv.candidateFeedback ?? "";
     const body =
       draft?.body ??
-      `Hi ${hrName},\n\nHere is ${iv.candidateName}'s feedback following round ${iv.round} for ${position.title}:\n\n"${words}"\n\nPlease let us know how you would like to proceed.\n\nKind regards,\n${me.name}`;
+      (words
+        ? `Hi ${hrName},\n\nHere is ${iv.candidateName}'s feedback following round ${iv.round} for ${position.title}:\n\n"${words}"\n\nPlease let us know how you would like to proceed.\n\nKind regards,\n${me.name}`
+        : "No feedback from the candidate is recorded yet.");
+    const nothing = !draft && !words;
 
     return (
       <PreviewAndSend
         title={`${iv.candidateName.split(" ")[0]} · feedback`}
         sub={`${clientName} > ${position.title} · Round ${iv.round}`}
         closeHref={closeHref}
-        action={draft ? approveAndSend : hrEmail ? writeNewMessage : undefined}
+        action={draft ? approveAndSend : words && hrEmail ? writeNewMessage : undefined}
         hidden={
           draft
             ? { messageId: draft.id, back: closeHref }
             : { to: hrEmail, about: `interview|${iv.id}`, back: closeHref, sendNow: "1" }
         }
         sendLabel="Send feedback to client"
-        disabledReason={!draft && !hrEmail ? "Add a client HR email first." : null}
+        disabledReason={nothing ? "No feedback from the candidate is recorded yet. Add it first." : !draft && !hrEmail ? "Add a client HR email first." : null}
         note="Relays the candidate's own words through the outbound gate."
         left={
           <SendLeftSection title="About this feedback">
             <div className="flex flex-col gap-2 rounded-[16px] border border-rule bg-surface p-4">
               <p className="t-body-m text-ink">{iv.candidateName}</p>
               <p className="t-small text-ink-3">Round {iv.round} · {position.title}</p>
-              <p className="t-small mt-1 italic text-ink-2">“{words}”</p>
+              <p className="t-small mt-1 italic text-ink-2">{words ? `“${words}”` : "Nothing recorded yet."}</p>
             </div>
           </SendLeftSection>
         }
@@ -214,14 +221,12 @@ export function RoleSendModal({
               to: hrEmail || hrName,
               subject: draft?.subject ?? `Candidate feedback: ${iv.candidateName} — ${position.title}`,
               body,
+              editable: !nothing,
             },
           },
-          {
-            key: "whatsapp",
-            label: "WhatsApp",
-            kind: "whatsapp",
-            whatsapp: { recipient: hrName, phone: hrPhone, body },
-          },
+          ...(nothing
+            ? []
+            : [{ key: "whatsapp", label: "WhatsApp", kind: "whatsapp" as const, whatsapp: { recipient: hrName, phone: hrPhone, body } }]),
         ]}
       />
     );
@@ -285,13 +290,25 @@ export function RoleSendModal({
     const set = (on ? c.itsSets.find((s) => s.id === on) : null) ?? c.itsSets[0];
     if (!set) return null;
     const requireInternal = switchedOn(db, "set.requireInternalInterview");
-    const problem = problemWithSending(set.candidates, hrEmail ? [hrEmail] : [], 5, requireInternal);
+    // The same recipients, minimum and words as `sendClientSet`.
+    const to = setRecipients({ position: position.contacts, client: client?.contacts });
+    const problem = problemWithSending(set.candidates, to, numberOf(db, "set.minCvs", MIN_CVS), requireInternal);
     const active = set.candidates;
+    const email = setCoverEmail(
+      db.templates.find((t) => t.key === "set.cover") ?? null,
+      setHoles({
+        client: set.name.split(" > ")[0],
+        position: set.role,
+        setNumber: set.setNumber,
+        cvCount: active.length,
+        contact: greet(position.contacts, client?.contacts),
+        opsPerson: me.name,
+      }),
+    );
     const attachments = active.map((cand) => ({
       name: `${cand.name.replace(/\s+/g, "_")}_CV.pdf`,
       href: cand.fileId ? `/api/files/${cand.fileId}/view` : undefined,
     }));
-    const emailBody = `Dear ${hrName},\n\nPlease find attached SET ${set.setNumber} (${active.length} prepared CVs) for ${position.title}:\n\n${active.map((x, i) => `${i + 1}. ${x.name}`).join("\n")}\n\nPlease share your feedback within 7 working days.\n\nKind regards,\n${me.name}\nCareer141`;
     const waBody = `Hi ${hrName}, we have just emailed SET ${set.setNumber} (${active.length} CVs) for ${position.title}: ${active.map((x) => x.name).join(", ")}. Please let us know who you'd like to interview.`;
 
     return (
@@ -305,7 +322,7 @@ export function RoleSendModal({
           back: closeHref,
         }}
         sendLabel={`Send SET ${set.setNumber}`}
-        disabledReason={problem ?? (hrEmail ? null : "Add a client HR email address before sending.")}
+        disabledReason={problem}
         note="Sends CVs to client HR contacts through the outbound gate and starts the 7-working-day ownership clock."
         left={
           <SendLeftSection title={`In this set (${active.length})`}>
@@ -328,9 +345,9 @@ export function RoleSendModal({
             kind: "email",
             email: {
               from: `${me.name}, Career141 <${me.email}>`,
-              to: hrEmail || "No HR email on file",
-              subject: `SET ${set.setNumber} — ${position.title} (${active.length} CVs)`,
-              body: emailBody,
+              to: to.join(", ") || "No HR email on file",
+              subject: email.subject,
+              body: email.body,
               attachments,
             },
           },

@@ -98,6 +98,19 @@ export function feeMonthsFor(placement: {
 }
 
 /**
+ * An invoice email may go only if it is the one the draft invoice is waiting on (29 Nov): a newer draft, or a
+ * changed amount (which clears `sentMessageId`), leaves the old email with old figures. A sent invoice is not judged.
+ */
+export function problemWithSendingCover(
+  invoice: { state: string; sentMessageId?: string | null } | null | undefined,
+  messageId: string,
+): string | null {
+  if (!invoice) return "That invoice is gone, so this email cannot go.";
+  if (invoice.state !== "draft" || invoice.sentMessageId === messageId) return null;
+  return "The invoice changed after this email was drafted. Draft it again from the invoice.";
+}
+
+/**
  * What still blocks a fee invoice from being sent (26 Nov, Nov 25 ops meeting).
  *
  * The draft is created on join so nothing is forgotten, but it cannot go to the

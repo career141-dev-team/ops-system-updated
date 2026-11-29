@@ -299,10 +299,9 @@ import {
   WRITE_OFF_DAYS,
   balanceOf,
   feeAmount,
-  feeInWords,
   feeMonthsFor,
   invoiceBlockers,
-  invoiceLines,
+  problemWithSendingCover,
   firstChaseAt,
   nationalityFromChoice,
   splitFromPaymentDetails,
@@ -418,6 +417,9 @@ import {
   problemWithInvoiceBilling,
   problemWithStageMove,
 } from "@/lib/clients";
+import { interviewInviteEmail, reportEmail, setCoverEmail, setGroupPost, setHoles, typedOver } from "@/lib/sendDrafts";
+import { hrName } from "@/lib/contacts";
+import { invoiceCoverEmail } from "@/app/(money)/invoices/coverEmail";
 import { invoiceHoles, problemWithInvoiceFill } from "@/lib/invoiceDoc";
 import {
   afterNotHeld,
@@ -1139,6 +1141,11 @@ async function approveOne(
   // calls this in a loop, and a snapshot from before the loop would never
   // count the ones that just went (16 Nov, plan B3).
   const fresh = await desk();
+  const invoiceId = message.templateKey === "invoice.cover" && message.subjectType === "invoice" ? (message.subjectId ?? null) : null;
+  if (invoiceId) {
+    const stale = problemWithSendingCover(invoiceIn(fresh, invoiceId), message.id);
+    if (stale) return stale;
+  }
   // Approved first, then the gate decides what really happens to it.
   const verdict = gate(
     { ...message, state: "approved" },
@@ -1202,6 +1209,7 @@ async function approveOne(
     said,
     outcome.providerMessageId,
   );
+  if (invoiceId && outcome.ok) await invoiceWentOut(fresh, invoiceId, message.id, member.id);
   return said ?? "Sent.";
 }
 
@@ -1245,7 +1253,9 @@ export async function approveAndSend(formData: FormData): Promise<void> {
     redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent("That message has already been settled."));
   }
 
-  const said = await approveOne(member, db, message);
+  const words = typedOver(formData, { subject: message.subject, body: message.body });
+  if (words.subject !== message.subject || words.body !== message.body) await editMessage(messageId, words, member.id);
+  const said = await approveOne(member, db, { ...message, ...words });
   revalidatePath("/");
   // `did` is the three-second confirmation; `msg` stays the banner that
   // waits to be read. Approving sends, so there is no Undo on this one.
@@ -1302,7 +1312,8 @@ export async function approveAllRoutine(formData: FormData): Promise<void> {
 export async function keepFile(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
-  const back = (msg: string) => redirect("/files?msg=" + encodeURIComponent(msg));
+  // A record's own "Upload" link says where to go back to.
+  const back = (msg: string) => redirect(landed(formData, "/files", msg));
   if (!can(member, "file.keep")) back(refusal("file.keep"));
 
   const upload = formData.get("file");
@@ -2372,7 +2383,7 @@ export async function saveAgreementFields(formData: FormData): Promise<void> {
   const here = "/leads/" + leadId;
   const back = (msg: string) => redirect(leadBack(here, step, msg, formData));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-  if (!esa && !lead) redirect("/leads?msg=" + encodeURIComponent("That agreement is gone."));
+  if (!esa && !lead) redirect("/clients/agreements?msg=" + encodeURIComponent("That agreement is gone."));
   // A sent agreement is changed by a new version, not by editing what the client has.
   if (esa && !["draft", "negotiating"].includes(esa.state)) back("This agreement has gone out. Ask for changes to send a new version.");
 
@@ -2497,7 +2508,7 @@ export async function saveCoverEmail(formData: FormData): Promise<void> {
   const here = "/leads/" + (esa?.leadId ?? "");
   const back = (msg: string) => redirect(leadBack(here, step, msg, formData));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-  if (!esa) redirect("/leads?msg=" + encodeURIComponent("That agreement is gone."));
+  if (!esa) redirect("/clients/agreements?msg=" + encodeURIComponent("That agreement is gone."));
   const row = esa as NonNullable<typeof esa>;
   if (!["draft", "negotiating"].includes(row.state)) back("This agreement has gone out. Ask for changes to send a new version.");
 
@@ -2532,7 +2543,7 @@ export async function previewAgreement(formData: FormData): Promise<void> {
   const step = formData.get("returnTo") === "intro" ? "intro" : "agreement";
   const back = (msg: string) => redirect(leadBack(here, step, msg, formData));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-  if (!esa) redirect("/leads?msg=" + encodeURIComponent("That agreement is gone."));
+  if (!esa) redirect("/clients/agreements?msg=" + encodeURIComponent("That agreement is gone."));
   const row = esa as NonNullable<typeof esa>;
 
   const problem = problemWithDraft(row.fields, row.mode ?? "final");
@@ -2569,7 +2580,7 @@ export async function sendAgreement(formData: FormData): Promise<void> {
   const here = "/leads/" + (esa?.leadId ?? "");
   const back = (msg: string) => redirect(leadBack(here, formData.get("returnTo") === "intro" ? "intro" : "agreement", msg, formData));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-  if (!esa) redirect("/leads?msg=" + encodeURIComponent("That agreement is gone."));
+  if (!esa) redirect("/clients/agreements?msg=" + encodeURIComponent("That agreement is gone."));
   const row = esa as NonNullable<typeof esa>;
 
   if (!canMoveTo(row.state as EsaState, "sent")) back("An agreement in that state cannot be sent.");
@@ -2580,7 +2591,15 @@ export async function sendAgreement(formData: FormData): Promise<void> {
   const problem = problemWithDraft(row.fields, row.mode ?? "final");
   if (problem) back(problem);
   // Checked before any file is made, so a broken cover leaves nothing behind.
-  const cover = coverEmail(templateFor(db, "esa.cover"), row.fields, row.mode ?? "final");
+  const template = templateFor(db, "esa.cover");
+  let cover = coverEmail(template, row.fields, row.mode ?? "final");
+  // Words edited in the send popup are kept with the agreement, so its page shows what went.
+  let fields = row.fields;
+  if (formData.get("edited") === "1" && !("problem" in cover)) {
+    const words = typedOver(formData, cover);
+    fields = { ...row.fields, coverSubject: words.subject, coverBody: words.body };
+    cover = coverEmail(template, fields, row.mode ?? "final");
+  }
   if ("problem" in cover) back(cover.problem);
   const coverText = cover as { subject: string; body: string };
 
@@ -2617,6 +2636,7 @@ export async function sendAgreement(formData: FormData): Promise<void> {
       state: "sent",
       version,
       draftFileId: pdfFile.id,
+      fields,
       chaseStep: 0,
       sentAt: now,
       sentMessageId: message.id,
@@ -2683,7 +2703,7 @@ export async function makeFinalAgreement(formData: FormData): Promise<void> {
   const here = "/leads/" + (esa?.leadId ?? "");
   const back = (msg: string) => redirect(leadBack(here, "agreement", msg, formData));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-  if (!esa) redirect("/leads?msg=" + encodeURIComponent("That agreement is gone."));
+  if (!esa) redirect("/clients/agreements?msg=" + encodeURIComponent("That agreement is gone."));
   const row = esa as NonNullable<typeof esa>;
   if (!isSentDraft({ state: row.state, mode: row.mode })) back("Only a draft that is with the client can be made final.");
 
@@ -2718,7 +2738,7 @@ export async function recordChangesWanted(formData: FormData): Promise<void> {
   const here = "/leads/" + (esa?.leadId ?? "");
   const back = (msg: string) => redirect(leadBack(here, "agreement", msg, formData));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-  if (!esa) redirect("/leads?msg=" + encodeURIComponent("That agreement is gone."));
+  if (!esa) redirect("/clients/agreements?msg=" + encodeURIComponent("That agreement is gone."));
   const row = esa as NonNullable<typeof esa>;
 
   const what = String(formData.get("what") ?? "").trim();
@@ -2739,7 +2759,7 @@ export async function recordChangesWanted(formData: FormData): Promise<void> {
     dueAt: Date.now(),
     subjectType: "esa",
     subjectId: esaId,
-    link: "/leads/" + row.leadId,
+    link: "/leads/" + row.leadId + "?step=agreement",
   });
   revalidatePath(here);
   back(
@@ -2765,7 +2785,7 @@ export async function draftNextChase(formData: FormData): Promise<void> {
   const here = "/leads/" + (esa?.leadId ?? "");
   const back = (msg: string) => redirect(leadBack(here, "agreement", msg, formData));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-  if (!esa) redirect("/leads?msg=" + encodeURIComponent("That agreement is gone."));
+  if (!esa) redirect("/clients/agreements?msg=" + encodeURIComponent("That agreement is gone."));
 
   // The drafting itself is in `chaseTheAgreement`, because the clock does
   // exactly the same thing when it fires (3 Nov). This is only the door.
@@ -2792,7 +2812,7 @@ export async function recordAgreementSigned(formData: FormData): Promise<void> {
   const here = "/leads/" + (esa?.leadId ?? "");
   const back = (msg: string) => redirect(leadBack(here, "agreement", msg, formData));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-  if (!esa) redirect("/leads?msg=" + encodeURIComponent("That agreement is gone."));
+  if (!esa) redirect("/clients/agreements?msg=" + encodeURIComponent("That agreement is gone."));
   const row = esa as NonNullable<typeof esa>;
 
   const fileId = String(formData.get("fileId") ?? "").trim() || null;
@@ -2840,7 +2860,7 @@ export async function recordAgreementSigned(formData: FormData): Promise<void> {
       dueAt: now,
       subjectType: "esa",
       subjectId: esaId,
-      link: "/leads/" + row.leadId,
+      link: "/leads/" + row.leadId + "?step=agreement",
     });
   }
 
@@ -2857,8 +2877,9 @@ export async function recordAgreementSigned(formData: FormData): Promise<void> {
 
   revalidatePath(here);
   redirect(
-    leadMoved(
+    leadBack(
       here,
+      "agreement",
       "Signed. Everyone has been told, and the Director has a day to countersign." +
         (auto && !auto.ok ? " " + auto.reason : ""),
       formData,
@@ -2876,7 +2897,7 @@ export async function recordAgreementCountersigned(formData: FormData): Promise<
   const here = "/leads/" + (esa?.leadId ?? "");
   const back = (msg: string) => redirect(leadBack(here, "agreement", msg, formData));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-  if (!esa) redirect("/leads?msg=" + encodeURIComponent("That agreement is gone."));
+  if (!esa) redirect("/clients/agreements?msg=" + encodeURIComponent("That agreement is gone."));
   const row = esa as NonNullable<typeof esa>;
 
   const fileId = String(formData.get("fileId") ?? "").trim() || null;
@@ -2998,7 +3019,7 @@ export async function declineAgreement(formData: FormData): Promise<void> {
   const here = "/leads/" + (esa?.leadId ?? "");
   const back = (msg: string) => redirect(leadBack(here, "agreement", msg, formData));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-  if (!esa) redirect("/leads?msg=" + encodeURIComponent("That agreement is gone."));
+  if (!esa) redirect("/clients/agreements?msg=" + encodeURIComponent("That agreement is gone."));
   const row = esa as NonNullable<typeof esa>;
 
   const reason = String(formData.get("reason") ?? "").trim();
@@ -3022,7 +3043,7 @@ export async function declineAgreement(formData: FormData): Promise<void> {
       dueAt: Date.now(),
       subjectType: "esa",
       subjectId: esaId,
-      link: "/leads/" + row.leadId,
+      link: "/leads/" + row.leadId + "?step=agreement",
     });
   }
   revalidatePath(here);
@@ -3372,7 +3393,10 @@ export async function moveClientStage(formData: FormData): Promise<void> {
 
   const to = String(formData.get("stage") ?? "") as ClientStage;
   const reason = String(formData.get("reason") ?? "").trim();
-  const problem = problemWithStageMove(row.stage as ClientStage, to, reason);
+  const problem = problemWithStageMove(row.stage as ClientStage, to, reason, {
+    unsigned: clientAgreementNotSigned(db, clientId),
+    onFile: formData.get("onFile") === "on",
+  });
   if (problem) back(problem);
 
   await patchClient(clientId, { stage: to, reason: reason || null }, member.id, "client.stageMoved", reason || null);
@@ -3595,23 +3619,20 @@ export async function sendClientSet(formData: FormData): Promise<void> {
   );
   if (held && !can(member, "task.reassign")) back(held);
 
-  const wording = templateFor(db, "set.cover");
-  const fill = (text: string) =>
-    text
-      .replace(/\{\{client\}\}/g, theirs?.name ?? row.name.split(" > ")[0])
-      .replace(/\{\{position\}\}/g, row.role)
-      .replace(/\{\{setNumber\}\}/g, String(row.setNumber))
-      .replace(/\{\{cvCount\}\}/g, String(row.candidates.length))
-      .replace(/\{\{contact\}\}/g, (theirs?.contacts ?? []).find((c) => (c.role ?? "") === "hr")?.name ?? "all")
-      .replace(/\{\{opsPerson\}\}/g, member.name);
+  const holes = setHoles({
+    client: theirs?.name ?? row.name.split(" > ")[0],
+    position: row.role,
+    setNumber: row.setNumber,
+    cvCount: row.candidates.length,
+    contact: hrName(positionForSet(db, row)?.contacts, row.clientId ? clientIn(db, row.clientId)?.contacts : null, theirs?.contacts),
+    opsPerson: member.name,
+  });
 
   const inReplyTo = threadFor(db, clientIdForMessage(db, "clientSet", setId), to);
-  const rawSubject = fill(wording?.subject ?? "{{client}} > {{position}} > SET {{setNumber}}");
   const message = await draftMessage({
     channel: "email",
     to,
-    subject: rawSubject,
-    body: fill(wording?.body ?? "Dear {{contact}},\n\n{{cvCount}} CVs are attached.\n\nKind regards\nCareer 141"),
+    ...typedOver(formData, setCoverEmail(templateFor(db, "set.cover"), holes)),
     templateKey: "set.cover",
     subjectType: "clientSet",
     subjectId: setId,
@@ -3643,9 +3664,7 @@ export async function sendClientSet(formData: FormData): Promise<void> {
     channel: "group_post",
     to: client?.groupName.trim() ? [client.groupName.trim()] : [],
     subject: "",
-    body: fill(
-      groupWording?.body ?? "{{client}} > {{position}} > SET {{setNumber}}\n\n{{cvCount}} CVs are in your email.",
-    ),
+    body: setGroupPost(groupWording, holes),
     templateKey: "set.group_post",
     subjectType: "clientSet",
     subjectId: setId,
@@ -5255,18 +5274,10 @@ export async function approveWeeklyReport(formData: FormData): Promise<void> {
   }
 
   const text = reportText(row.weekOf, row.rows);
-  const wording = templateFor(db, "report.weekly");
-  const fill = (what: string) =>
-    what
-      .replace(/\{\{weekOf\}\}/g, row.weekOf)
-      .replace(/\{\{report\}\}/g, text)
-      .replace(/\{\{opsPerson\}\}/g, member.name);
-
   const message = await draftMessage({
     channel: "email",
     to,
-    subject: fill(wording?.subject ?? "Career 141 - active positions, week of {{weekOf}}"),
-    body: fill(wording?.body ?? "Dear Mr Azeem,\n\n{{report}}\n\nKind regards\n{{opsPerson}}"),
+    ...typedOver(formData, reportEmail(templateFor(db, "report.weekly"), row.weekOf, text, member.name)),
     templateKey: "report.weekly",
     subjectType: "report",
     subjectId: reportId,
@@ -5676,20 +5687,19 @@ export async function bookInterview(formData: FormData): Promise<void> {
   if (!canMoveInterviewTo(row.state as InterviewState, "booked")) back("Agree a time first.");
 
   const interviewers = interviewersFrom(wanted.interviewers);
-  const wording = templateFor(db, "interview.invite");
-  const fill = (text: string) =>
-    text
-      .replace(/\{\{candidate\}\}/g, row.candidateName)
-      .replace(/\{\{when\}\}/g, colomboDateInWords(wanted.at) + ", " + new Date(wanted.at + 5.5 * HOUR).toISOString().slice(11, 16))
-      .replace(/\{\{round\}\}/g, String(row.round))
-      .replace(/\{\{whereOrLink\}\}/g, wanted.whereOrLink)
-      .replace(/\{\{opsPerson\}\}/g, member.name);
-
   const message = await draftMessage({
     channel: "email",
     to: interviewers,
-    subject: fill(wording?.subject ?? "Interview: {{candidate}}, {{when}}"),
-    body: fill(wording?.body ?? "Dear all,\n\n{{candidate}} is confirmed for {{when}}.\n\n{{whereOrLink}}"),
+    ...typedOver(
+      formData,
+      interviewInviteEmail(templateFor(db, "interview.invite"), {
+        candidate: row.candidateName,
+        when: colomboDateInWords(wanted.at) + ", " + new Date(wanted.at + 5.5 * HOUR).toISOString().slice(11, 16),
+        round: row.round,
+        whereOrLink: wanted.whereOrLink,
+        opsPerson: member.name,
+      }),
+    ),
     attachmentFileIds: [
       await keepInvite(
         interviewInvite({ ...row, at: wanted.at, whereOrLink: wanted.whereOrLink, interviewers }, member),
@@ -6450,7 +6460,7 @@ export async function correctSalarySplit(formData: FormData): Promise<void> {
       row.monthlySalary ?? 0,
       { basicSalary: basic, allowances },
     );
-    await patchInvoice(invoice.id, { amount }, member.id, "invoice.repriced", reason);
+    await patchInvoice(invoice.id, { amount, sentMessageId: null }, member.id, "invoice.repriced", reason);
   }
   revalidatePath(here);
   revalidatePath("/invoices");
@@ -6504,7 +6514,7 @@ export async function confirmNationality(formData: FormData): Promise<void> {
     );
     await patchInvoice(
       invoice.id,
-      { amount },
+      { amount, sentMessageId: null },
       member.id,
       "invoice.repriced",
       "Nationality confirmed as " + nationality + " (" + months + " month" + (months === 1 ? "" : "s") + ")",
@@ -6777,7 +6787,7 @@ export async function recordPaymentDetails(formData: FormData): Promise<void> {
       offeredSalary,
       { basicSalary: basic, allowances },
     );
-    await patchInvoice(linkedInvoice.id, { amount }, member.id, "invoice.repriced", reason);
+    await patchInvoice(linkedInvoice.id, { amount, sentMessageId: null }, member.id, "invoice.repriced", reason);
   }
 
   revalidatePath(here);
@@ -7007,41 +7017,11 @@ export async function sendInvoice(formData: FormData): Promise<void> {
     }
   }
 
-  const lines = invoiceLines({
-    number: row.number,
-    // A surcharge and a credit note have no placement: what they are about is
-    // written on the invoice itself.
-    candidateName: placement?.candidateName ?? row.about ?? "",
-    positionTitle: positionIn(db, placement?.positionId ?? "")?.title ?? "",
-    clientName: client?.billingName || client?.name || "",
-    feeWords: feeInWords({ feeMonths: placement ? feeMonthsFor(placement) : 1, feeBasis: placement?.feeBasis ?? "gross" }),
-    monthlySalary: placement?.monthlySalary ?? 0,
-    amount: row.amount,
-    lateCharge: row.lateCharge,
-    payments: row.payments,
-    joinedAt: placement?.joinedAt ?? null,
-    dueAt: row.dueAt,
-    currency: row.currency,
-  });
-
-  const wording = templateFor(
-    db,
-    row.kind === "surcharge" ? "invoice.surcharge" : row.kind === "credit_note" ? "invoice.credit_note" : "invoice.cover",
-  );
-  const fill = (text: string) =>
-    text
-      .replace(/\{\{client\}\}/g, client?.name ?? "")
-      .replace(/\{\{contact\}\}/g, "all")
-      .replace(/\{\{candidate\}\}/g, placement?.candidateName ?? "")
-      .replace(/\{\{invoiceNumber\}\}/g, row.number)
-      .replace(/\{\{invoice\}\}/g, lines)
-      .replace(/\{\{dueDate\}\}/g, row.dueAt ? colomboDateInWords(row.dueAt) : (placement?.paymentDays ?? numberOf(db, "invoice.dueDays", 30)) + " days from the first working day")
-      .replace(/\{\{surchargePct\}\}/g, String(numberOf(db, "hire.surchargePct", 50)))
-      .replace(/\{\{amount\}\}/g, money(row.amount, row.currency))
-      .replace(/\{\{why\}\}/g, row.reason ?? "")
-      .replace(/\{\{invoiceNumber\}\}/g, row.number)
-      .replace(/\{\{sentDate\}\}/g, row.setId ? (clientSetIn(db, row.setId)?.sentAt ? colomboDateInWords(clientSetIn(db, row.setId)!.sentAt!) : "the day we sent it") : "")
-      .replace(/\{\{opsPerson\}\}/g, member.name);
+  // A draft already waiting is the one to approve: a second press does not make a second email.
+  const waiting = db.messages.find((m) => m.id === row.sentMessageId && m.state === "draft");
+  if (waiting) {
+    redirect("/messages/" + waiting.id + "?msg=" + encodeURIComponent("This invoice is already drafted. Read it, then approve it and it goes."));
+  }
 
   // The invoice document (16 Nov): when the owner has uploaded a template, fill it, make the PDF and
   // attach that. Without one the lines stay in the email body, as before - we never draw an invoice of our
@@ -7059,20 +7039,34 @@ export async function sendInvoice(formData: FormData): Promise<void> {
     channel: "email",
     to: [client?.billingEmail ?? ""].filter(Boolean),
     attachmentFileIds,
-    subject: fill(wording?.subject ?? "{{client}} - invoice {{invoiceNumber}}"),
-    body: fill(wording?.body ?? "Dear {{contact}},\n\n{{invoice}}"),
+    ...typedOver(formData, invoiceCoverEmail(db, row, member.name)),
     templateKey: "invoice.cover",
     subjectType: "invoice",
     subjectId: invoiceId,
   });
 
-  await patchInvoice(
-    invoiceId,
-    { state: "sent", sentAt: now, sentMessageId: message.id },
-    member.id,
-    "invoice.sent",
-    null,
+  // 29 Nov: the invoice stays "To be sent" until this email really goes (`invoiceWentOut`).
+  await patchInvoice(invoiceId, { sentMessageId: message.id }, member.id, "invoice.drafted", null);
+  revalidatePath(here);
+  revalidatePath("/invoices");
+  redirect(
+    "/messages/" +
+      message.id +
+      "?msg=" +
+      encodeURIComponent("The invoice is drafted for the billing address. Read it, then approve it and it goes."),
   );
+}
+
+/**
+ * The invoice's email went: now it is sent, its clocks start and the TA System hears it (29 Nov; it used to
+ * happen when the draft was made, so an invoice nobody approved showed as sent and was chased).
+ */
+async function invoiceWentOut(db: OpsDatabase, invoiceId: Id, messageId: Id, by: Id): Promise<void> {
+  const row = invoiceIn(db, invoiceId);
+  if (!row || row.state !== "draft") return;
+  const placement = row.placementId ? placementIn(db, row.placementId) : null;
+  const now = Date.now();
+  await patchInvoice(invoiceId, { state: "sent", sentAt: now, sentMessageId: messageId }, by, "invoice.sent", null);
   // 26 Nov (Nov 25 ops meeting): three payment reminders at weeks 1, 2 and 3 after send (skipping any past dueAt).
   for (const rem of invoiceReminderClocks(now, row.dueAt)) {
     await startTimer({
@@ -7105,14 +7099,8 @@ export async function sendInvoice(formData: FormData): Promise<void> {
     { state: "sent", invoiceNumber: row.number, amount: row.amount, dueAt: row.dueAt },
     { type: "invoice", id: invoiceId },
   );
-  revalidatePath(here);
+  revalidatePath("/invoices/" + invoiceId);
   revalidatePath("/invoices");
-  redirect(
-    "/messages/" +
-      message.id +
-      "?msg=" +
-      encodeURIComponent("The invoice is drafted for the billing address. Read it, then approve it and it goes."),
-  );
 }
 
 /** Money in (step 12). */
@@ -9004,7 +8992,7 @@ export async function scheduleEsaInviteBack(formData: FormData): Promise<void> {
     dueAt: checked.dueAt,
     subjectType: "esa",
     subjectId: esa.id,
-    link: "/leads/" + esa.leadId,
+    link: "/leads/" + esa.leadId + "?step=agreement",
   });
   await addAuditNote({
     actorId: member.id,
