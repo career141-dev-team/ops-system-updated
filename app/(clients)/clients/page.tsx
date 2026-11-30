@@ -96,7 +96,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                 <article key={c.id} className="@container relative flex flex-col gap-4 rounded-[24px] bg-surface p-5 shadow-card hover:z-10 focus-within:z-10">
                   {/* Styled as the Positions role card (owner, 30 Nov): the name, the contact's circle beside it under their role. */}
                   <div className="flex items-end gap-3">
-                    <Link href={c.href} className="min-w-0 truncate pb-0.5 text-[18px] font-medium leading-[28px] after:absolute after:inset-0 after:rounded-[24px]">
+                    <Link href={c.href} className="min-w-0 truncate pb-0.5 text-[22px] font-medium leading-[30px] after:absolute after:inset-0 after:rounded-[24px]">
                       {c.name}
                     </Link>
                     <div className="flex shrink-0 flex-col items-center gap-1">
