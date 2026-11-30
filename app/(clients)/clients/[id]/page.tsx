@@ -389,6 +389,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                     back={href("agreement")}
                     fileId={activeDoc?.mime === "application/pdf" ? activeDoc.id : undefined}
                     viewHref={panelHref(path, sp, "esa-view")}
+                    // In the board's popup of a "Changes wanted" agreement (owner, 30 Nov).
+                    bareEmail={sp.locked === "1" && esa.state === "negotiating"}
                   >
                     {lead ? (
                       <AgreementStep db={db} lead={lead} mayManage={mayManage} now={now} viewHref={panelHref(path, sp, "esa-view")} requirementHref={"/leads/" + lead.id + "?view=requirement"} sendHref={sendHref(path, sp, "agreement", client.id)} />
