@@ -94,13 +94,13 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             <div data-stagger className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {visible.map((c) => (
                 <article key={c.id} className="@container relative flex flex-col gap-4 rounded-[24px] bg-surface p-5 shadow-card hover:z-10 focus-within:z-10">
-                  {/* Styled as the Positions role card (owner, 30 Nov): the name, the contact's circle beside it under their role. */}
-                  <div className="flex items-end gap-3">
-                    <Link href={c.href} className="min-w-0 truncate pb-0.5 text-[22px] font-medium leading-[30px] after:absolute after:inset-0 after:rounded-[24px]">
+                  {/* Styled as the Positions role card (owner, 30 Nov): the name, then the contact's circle, role under it, beside the menu. */}
+                  <div className="flex items-start gap-2">
+                    <Link href={c.href} className="min-w-0 truncate pt-[3px] text-[22px] font-medium leading-[30px] after:absolute after:inset-0 after:rounded-[24px]">
                       {c.name}
                     </Link>
-                    <div className="flex shrink-0 flex-col items-center gap-1">
-                      <span className="t-micro text-ink-3">{c.person?.role ? c.person.role.toUpperCase() : "CONTACT"}</span>
+                    <span className="flex-1" />
+                    <div className="flex shrink-0 flex-col items-center gap-1 pt-0.5">
                       {c.person ? (
                         <Link href={c.href + "?view=contacts"} aria-label={"Contacts of " + c.name + ": " + c.person.name} className="group relative z-10 inline-flex rounded-full">
                           <Avatar name={c.person.name} size="32" />
@@ -111,8 +111,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                       ) : (
                         <Link href={c.href + "?view=contacts"} aria-label={"No contact written down for " + c.name} title="No contact written down" className="relative z-10 size-8 rounded-full border border-dashed border-ink-faint bg-sunk" />
                       )}
+                      <span className="t-micro text-ink-3">{c.person?.role ? c.person.role.toUpperCase() : "CONTACT"}</span>
                     </div>
-                    <span className="flex-1" />
                     {/* The owner chip gave way to a menu (owner, 24 Nov). Above the card's link, so it opens instead of following it. */}
                     <details className="relative z-20 shrink-0 self-start open:z-30">
                       <summary aria-label={"More about " + c.name} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full text-ink-3 hover:bg-sunk hover:text-ink [&::-webkit-details-marker]:hidden">
