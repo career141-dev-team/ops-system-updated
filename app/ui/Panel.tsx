@@ -21,6 +21,7 @@ export default function Panel({
   kicker,
   closeHref,
   boxed = false,
+  step = false,
   children,
 }: {
   title: string;
@@ -31,26 +32,27 @@ export default function Panel({
   closeHref: string;
   /** Each section in its own bordered box and the page behind blurred (Positions panels, 25 Nov). */
   boxed?: boolean;
+  /** A step form of the enquiry and agreement boards (30 Nov): blurred behind, the close button in the top right corner. */
+  step?: boolean;
   children: ReactNode;
 }) {
+  const close = (extra: string) => (
+    <Link href={closeHref} scroll={false} replace aria-label="Close" className={"flex size-10 shrink-0 items-center justify-center rounded-full border border-rule bg-surface text-ink hover:bg-sunk " + extra}>
+      <Icon name="x" size={18} />
+    </Link>
+  );
   return (
-    <dialog open aria-labelledby="panel-title" className={"panel" + (boxed ? " panel-boxed" : "")}>
+    <dialog open aria-labelledby="panel-title" className={"panel" + (boxed ? " panel-boxed" : "") + (step ? " panel-blur" : "")}>
       <PanelOpen closeHref={closeHref} />
-      <div className="flex flex-col gap-0.5">
+      {/* Sticky, so it stays in the corner while the form scrolls. */}
+      {step && <div className="sticky -top-3 z-10 -mr-3 -mt-3 flex h-0 justify-end">{close("")}</div>}
+      <div className={"flex flex-col gap-0.5" + (step ? " pr-12" : "")}>
         {kicker && <p className="t-micro text-ink-faint">{kicker}</p>}
         <div className="flex items-start gap-4 pt-1">
           <h2 id="panel-title" className="t-display min-w-0 flex-1 [overflow-wrap:anywhere] max-md:!text-[24px] max-md:!leading-8">
             {title}
           </h2>
-          <Link
-            href={closeHref}
-            scroll={false}
-            replace
-            aria-label="Close"
-            className="mt-8 flex size-10 shrink-0 max-md:mt-0 items-center justify-center rounded-full border border-rule bg-surface text-ink hover:bg-sunk"
-          >
-            <Icon name="x" size={18} />
-          </Link>
+          {!step && close("mt-8 max-md:mt-0")}
         </div>
         {sub && <p className="t-small pt-1 text-ink-faint">{sub}</p>}
       </div>

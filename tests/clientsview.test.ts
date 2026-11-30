@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { OpsDatabase } from "@/data/types";
-import { agreementCards, talksOf, chaseLadder, checkInText, chipFilter, clientCards, clientsLine, contactOf, enquiryCards, filterCards, standsClients, weekStrip } from "@/lib/clientsView";
+import { CLIENT_FILTERS, agreementCards, talksOf, chaseLadder, checkInText, chipFilter, clientCards, clientsLine, contactOf, enquiryCards, filterCards, standsClients, weekStrip } from "@/lib/clientsView";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 19, 4); // Thu 19 Nov, 09:30 in Colombo
@@ -148,4 +148,6 @@ test("a card counts every position given, closed ones too, and lists the open on
   const [card] = clientCards(make({ leads: [lead({ id: "l2" })], clients: [client({})], agreements: [esa({})], positions: [pos("p1", "searching"), pos("p2", "closed"), pos("p3", "handed_over"), pos("p4", "searching")] }), NOW);
   assert.equal(card.positionsGiven, 4);
   assert.deepEqual(card.openRoles.map((r) => r.id), ["p1", "p3", "p4"]);
+  assert.deepEqual(card.openRoles.map((r) => r.stage), ["searching", "handed_over", "searching"], "the popup shows where each stands");
+  assert.ok(!CLIENT_FILTERS.some((f) => (f.key as string) === "dormant"), "Dormant is not a filter (30 Nov)");
 });

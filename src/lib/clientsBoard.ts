@@ -95,3 +95,33 @@ export function contactsOf(
 
 /** Quiet: nothing logged for more than `days` days (or never). */
 export const isQuiet = (lastTalk: number | null, now: number, days = 3): boolean => lastTalk === null || now - lastTalk > days * DAY;
+
+/**
+ * What dropping an enquiry card on another column does (30 Nov, owner). The columns are worked out from the facts
+ * (a call booked, a call held), so a drop never writes anything: it opens the form that records the fact, and the
+ * card moves when that is saved. An open check comes first; nothing moves backwards. Null: same column, nothing to do.
+ */
+export function enquiryDrop(from: EnquiryColumn, to: EnquiryColumn, flagPanel: string | null): { panel: string } | { say: string } | null {
+  if (from === to) return null;
+  const order: EnquiryColumn[] = ["new", "intro", "send"];
+  if (order.indexOf(to) < order.indexOf(from)) return { say: "An enquiry does not move back. Change the call, or close the enquiry with a reason." };
+  return { panel: flagPanel ?? "intro-call" };
+}
+
+/** The form a dropped agreement opens: the send pop-up, the chase drawer (it records changes wanted), or the client's Agreement tab. */
+export type AgreementForm = "send" | "chase" | "agreement";
+
+/**
+ * What dropping an agreement card on another column does (30 Nov, owner). As with enquiries, a drop writes nothing: it
+ * opens the form that records the step. Only the moves the agreement itself allows; everything else is refused in words.
+ */
+export function agreementDrop(from: AgreementColumn, to: AgreementColumn): { form: AgreementForm } | { say: string } | null {
+  if (from === to) return null;
+  if (from === "send") return to === "chasing" ? { form: "send" } : { say: "Send the agreement first." };
+  if (to === "send") return { say: "A sent agreement does not go back to unsent." };
+  if (from === "done") return { say: "It is countersigned: finished." };
+  if (from === "signed") return to === "done" ? { form: "agreement" } : { say: "The client has signed: only the Director's countersignature is left." };
+  if (to === "done") return { say: "The client signs first, then the Director countersigns." };
+  if (to === "changes") return { form: "chase" };
+  return { form: "agreement" }; // signed back, or sending it again after changes
+}

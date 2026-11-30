@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { StatusChip, pillSecondary } from "@/app/ui/figma";
+import { Avatar, StatusChip, pillSecondary } from "@/app/ui/figma";
 import { EmptyState } from "@/app/ui/figma";
 import { desk, member as memberIn, switchedOn, taRosterPeople } from "@/data/desk";
 import { teamsFake } from "@/lib/graphCalendar";
@@ -25,8 +25,8 @@ import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
-import { ClientsHead, Msg, PILL_TONE, RailCard, ReachIcons, StandsCard, TILE_CYCLE, TILE_TONE } from "../parts";
-import { initialsFor } from "@/app/ui/figma";
+import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard } from "../parts";
+import PopupBox from "@/app/ui/PopupBox";
 import CheckInPanel from "./CheckInPanel";
 import NewClientPanel from "./NewClientPanel";
 
@@ -47,7 +47,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const taSide = panel === "new-client" ? await taRosterPeople(db) : { ok: false as const, reason: "", data: [] as { id: string; fullName: string; isActive: boolean }[] };
   const cards = clientCards(db, now);
   const shown = filterCards(cards, f, q, me.id);
-  const visible = all ? shown : shown.slice(0, 9);
+  const visible = all ? shown : shown.slice(0, 10);
   const totals = clientTotals(db, now);
   const stands = standsClients(cards);
 
@@ -64,6 +64,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     const s = p.toString();
     return "/clients" + (s ? "?" + s : "");
   };
+  const positionsCard = panel === "positions" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const checkInCard = panel === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const sendCheckInCard = send === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
 
@@ -90,16 +91,30 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
               {cards.length === 0 ? "A client appears here when an enquiry becomes a company we work for." : "Try another filter, or clear the search."}
             </EmptyState>
           ) : (
-            <div data-stagger className="grid grid-cols-1 gap-5 md:grid-cols-2 pg-xl:grid-cols-3">
+            <div data-stagger className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {visible.map((c) => (
-                <article key={c.id} className="@container relative flex flex-col gap-4 rounded-[24px] bg-surface p-6 shadow-card transition-shadow hover:[box-shadow:0_0_0_1px_var(--color-card-line),var(--shadow-float)]">
-                  <div className="flex items-center gap-3">
-                    <span className={"flex size-11 shrink-0 items-center justify-center rounded-[14px] text-[17px] font-medium leading-[26px] " + TILE_TONE[TILE_CYCLE[cards.findIndex((x) => x.id === c.id) % TILE_CYCLE.length]]}>{c.tile}</span>
-                    <Link href={c.href} className="min-w-0 flex-1 truncate text-[17px] font-medium leading-[26px] @min-[340px]:text-[19px] after:absolute after:inset-0 after:rounded-[24px]">
+                <article key={c.id} className="@container relative flex flex-col gap-4 rounded-[24px] bg-surface p-5 shadow-card hover:z-10 focus-within:z-10">
+                  {/* Styled as the Positions role card (owner, 30 Nov): the name, then the contact's circle, role under it, beside the menu. */}
+                  <div className="flex items-start gap-2">
+                    <Link href={c.href} className="min-w-0 truncate pt-[3px] text-[22px] font-medium leading-[30px] after:absolute after:inset-0 after:rounded-[24px]">
                       {c.name}
                     </Link>
+                    <span className="flex-1" />
+                    <div className="flex shrink-0 flex-col items-center gap-1 pt-0.5">
+                      {c.person ? (
+                        <Link href={c.href + "?view=contacts"} aria-label={"Contacts of " + c.name + ": " + c.person.name} className="group relative z-10 inline-flex rounded-full">
+                          <Avatar name={c.person.name} size="32" />
+                          <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-[8px] bg-ink px-2.5 py-1 text-[12px] text-ink-inverse opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+                            {c.person.name}
+                          </span>
+                        </Link>
+                      ) : (
+                        <Link href={c.href + "?view=contacts"} aria-label={"No contact written down for " + c.name} title="No contact written down" className="relative z-10 size-8 rounded-full border border-dashed border-ink-faint bg-sunk" />
+                      )}
+                      <span className="t-micro text-ink-3">{c.person?.role ? c.person.role.toUpperCase() : "CONTACT"}</span>
+                    </div>
                     {/* The owner chip gave way to a menu (owner, 24 Nov). Above the card's link, so it opens instead of following it. */}
-                    <details className="relative z-10 shrink-0 open:z-30">
+                    <details className="relative z-20 shrink-0 self-start open:z-30">
                       <summary aria-label={"More about " + c.name} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full text-ink-3 hover:bg-sunk hover:text-ink [&::-webkit-details-marker]:hidden">
                         <Icon name="more" size={18} />
                       </summary>
@@ -113,36 +128,19 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                       </div>
                     </details>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-[18px] bg-sunk text-[13px] font-medium tracking-[0.06em] text-ink-2">{initialsFor(c.person?.name)}</span>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[15px] font-medium leading-[24px] @min-[340px]:text-[17px] @min-[340px]:leading-[26px]">{c.person ? c.person.name : "No contact written down"}</span>
-                      {c.person?.role && <span className="text-[13px] leading-[20px] text-ink-3 @min-[340px]:text-[15px] @min-[340px]:leading-[22px]">{c.person.role.length <= 3 ? c.person.role.toUpperCase() : c.person.role}</span>}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5 @min-[340px]:gap-2">
-                      <ReachIcons phone={c.person?.phone} email={c.person?.email} />
-                    </span>
-                  </div>
                   <div className="h-px bg-rule" />
-                  {/* Two of the open positions, then a link to the rest on the client's page (Ops lead, 25 Nov). */}
-                  <div className="flex flex-col gap-1.5 text-[13px] @min-[340px]:text-[15px]">
-                    <div className="flex items-center justify-between gap-3 text-ink-3">
-                      <span>{c.openRoles.length ? "Open positions" : "No open positions"}</span>
-                      <span>
-                        {c.positionsGiven} {c.positionsGiven === 1 ? "position" : "positions"} given
-                      </span>
-                    </div>
-                    {c.openRoles.slice(0, 2).map((r) => (
-                      <Link key={r.id} href={"/positions/" + r.id} className="relative z-10 truncate rounded-[10px] bg-sunk px-3 py-1.5 font-medium hover:bg-shell">
-                        {r.title}
-                      </Link>
-                    ))}
-                    {c.openRoles.length > 2 && (
-                      <Link href={c.href + "#positions"} className="relative z-10 w-fit text-ink-2 underline underline-offset-2 hover:text-ink">
-                        Show {c.openRoles.length - 2} more
-                      </Link>
-                    )}
-                  </div>
+                  {/* A tag, like the status below it; the positions open in a popup (owner, 30 Nov). */}
+                  {c.openRoles.length ? (
+                    <Link href={panelHref("/clients", sp, "positions", c.id)} scroll={false} className={"relative z-10 flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 text-[15px] font-medium leading-5 hover:brightness-95 " + PILL_TONE.info}>
+                      Open positions
+                      <span>{c.openRoles.length}</span>
+                      <Icon name="chevron-right" size={16} />
+                    </Link>
+                  ) : (
+                    <p className={"flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 text-[15px] font-medium leading-5 " + PILL_TONE.neutral}>
+                      Open positions <span>0</span>
+                    </p>
+                  )}
                   <div className="h-px bg-rule" />
                   <div className="flex min-h-[34px] flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px] @min-[340px]:text-[15px]">
                     <span className="flex flex-wrap items-center gap-2">
@@ -203,6 +201,28 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           refusal={refusal("client.manage")}
           call={{ taPeople: taSide.ok ? taSide.data.filter((p) => p.isActive) : [], members: db.members, organiserId: me.id, teamsOn: teamsFake() || switchedOn(db, "switch.teamsEnabled") }}
         />
+      )}
+      {positionsCard && (
+        <PopupBox title="Open positions" sub={`${positionsCard.name} · ${positionsCard.positionsGiven} ${positionsCard.positionsGiven === 1 ? "position" : "positions"} given`} closeHref={closeHref("/clients", sp)}>
+          {positionsCard.openRoles.length === 0 ? (
+            <p className="t-body text-ink-3">No position is open for this client.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-rule">
+              {positionsCard.openRoles.map((r) => (
+                <li key={r.id}>
+                  <Link href={"/positions/" + r.id} className="flex items-center gap-3 py-3.5 hover:text-brand">
+                    <span className="t-body-m min-w-0 flex-1">{r.title}</span>
+                    <StatusChip label={r.stage.replace(/_/g, " ")} tone="info" />
+                    <Icon name="chevron-right" size={16} className="text-ink-3" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link href={positionsCard.href + "#positions"} className="t-small w-fit text-ink-2 underline underline-offset-2 hover:text-ink">
+            All positions on the client page
+          </Link>
+        </PopupBox>
       )}
       {checkInCard && (
         <CheckInPanel

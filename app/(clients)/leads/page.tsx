@@ -13,7 +13,7 @@ import {
   dayWords,
   weekStrip,
 } from "@/lib/clientsView";
-import type { EnquiryColumn } from "@/lib/clientsBoard";
+import { enquiryDrop, type EnquiryColumn } from "@/lib/clientsBoard";
 import { startingFields } from "@/lib/esa";
 import { currentTemplate } from "@/lib/files";
 import { teamsFake } from "@/lib/graphCalendar";
@@ -24,6 +24,7 @@ import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { SendAgreementModal } from "../ClientSendModals";
 import { ClientsHead, FlowStrip, Msg, RailCard, StandsCard, TILE_TONE, TONE_TEXT } from "../parts";
+import BoardDrag, { type Moves } from "../BoardDrag";
 import { CheckEnquiryPanel, DuplicatePanel, IntroCallPanel, SendAgreementPanel } from "./EnquiryPanels";
 
 type SP = { msg?: string; q?: string; panel?: string; send?: string; on?: string };
@@ -74,6 +75,17 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const links = [unbooked[0] && stand(unbooked[0], "intro-call", "Book " + unbooked[0].company), toCheck[0] && stand(toCheck[0], "check-enquiry", "Check " + toCheck[0].company)].filter((x): x is { label: string; href: string } => !!x);
 
   const mayManage = can(me, "client.manage");
+  const moves: Moves = Object.fromEntries(
+    (mayManage ? cards : []).map((c) => [
+      c.id,
+      Object.fromEntries(
+        COLUMNS.flatMap((col) => {
+          const move = enquiryDrop(c.column, col.key, c.flags[0]?.panel ?? null);
+          return move ? [[col.key, "panel" in move ? { href: panelHref("/leads", sp, move.panel, c.id) } : { say: move.say }]] : [];
+        }),
+      ),
+    ]),
+  );
   const close = closeHref("/leads", sp);
   const lead = panel && on ? (db.leads.find((l) => l.id === on) ?? null) : null;
   const card = lead ? (all.find((c) => c.id === lead.id) ?? null) : null;
@@ -115,14 +127,16 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               An enquiry appears here when the website form, a call or the Add button brings one in.
             </EmptyState>
           ) : (
-            <div data-stagger className="flex snap-x gap-3.5 overflow-x-auto pb-2">
+            <BoardDrag moves={moves} className="flex snap-x gap-3.5 overflow-x-auto pb-2">
               {COLUMNS.map((col) => (
-                <div key={col.key} className="flex w-[calc((100%-28px)/2.5)] min-w-[220px] shrink-0 snap-start flex-col gap-2.5 self-start rounded-[20px] bg-sunk px-3 py-3.5">
+                <div key={col.key} data-column={col.key} className="flex w-[calc((100%-28px)/2.5)] min-w-[220px] shrink-0 snap-start flex-col gap-2.5 self-start rounded-[20px] bg-sunk px-3 py-3.5">
                   <div className="flex items-center gap-2 px-1 pb-0.5">
                     <span aria-hidden="true" className={"size-2 rounded-[4px] " + col.dot} />
                     <h3 className="t-body-m flex-1">{col.label}</h3>
                     <span className="t-small text-ink-3">{byColumn(col.key).length}</span>
                   </div>
+                  {/* The cards scroll under a heading that stays put. */}
+                  <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-2.5 overflow-y-auto">
                   {byColumn(col.key).map((c) => {
                     const action =
                       col.key === "intro"
@@ -133,7 +147,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                           ? { name: "send-agreement", label: "Send the agreement", icon: "mail" as const }
                           : { name: "check-enquiry", label: "Check", icon: "check" as const };
                     return (
-                      <article key={c.id} className="flex flex-col gap-2 rounded-[16px] bg-surface p-3.5">
+                      <article key={c.id} data-card={c.id} draggable={mayManage} className={"flex shrink-0 flex-col gap-2 rounded-[16px] bg-surface p-3.5" + (mayManage ? " cursor-grab active:cursor-grabbing" : "")}>
                         <div className="flex items-center gap-2.5">
                           <span className={"t-label flex size-8 shrink-0 items-center justify-center rounded-full " + TILE_TONE[c.tileTone]}>{c.tile}</span>
                           <div className="flex min-w-0 flex-1 flex-col">
@@ -166,9 +180,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                       </article>
                     );
                   })}
+                  </div>
                 </div>
               ))}
-            </div>
+            </BoardDrag>
           )}
           <p className="t-small text-ink-3">{closed.length ? "Closed this month: " + closed.map((l) => l.company).join(", ") + "." : "Nothing has closed this month."}</p>
         </section>

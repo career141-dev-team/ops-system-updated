@@ -351,6 +351,13 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **The Agreement tab shows the email first** (owner, 29 Nov). The filled agreement opens as a popup from **View agreement**, and **Edit** opens the details in a popup. This replaces the 26 Nov layout in which the agreement was the wider side of the tab. A version that is with the client or signed is still not edited in place. The tab is one third details (**View agreement** beside the only **Edit**; the View popup has none) and two thirds email, edited on the tab while a draft can change or wait for approval, and otherwise as a new draft that a person approves (owner: the email is always editable). The template email stays the starting point (owner, later the same day): shown when no email is kept, and reachable by **Use the template email**; for a signed or ended agreement the heading warns that it asks them to sign.
 - **Positions list** (owner, 29 Nov): the filters beyond All, Mine, Needs you, With the client and On hold sit behind a filter icon; the step colours are three with a key (has people, needs you, empty), replacing the five tones; each card shows priority, the client's local or international type (not where the job is) and the salary. **Card design (owner, later):** wide cards, two side by side where there is room (owner, after seeing one per row); main ops, backup ops and TAs as separate icons with names on hover; the role name top right; short pipeline lines with location, salary and value as tags below, and the status and buttons beside them.
 
+## 30 Nov: the client card (owner, from the 29 Nov walkthrough)
+
+- **Positions open in a popup.** This replaces the 26 Nov "two positions on each card" and answers D3 of planning/34: the card carries one count, the popup carries the titles.
+- **No reach buttons on the card:** nobody used them. Name and role only.
+- **Dormant is not a filter.** A dormant client still shows under Signed or Not signed, and can still be marked dormant.
+- **Enquiries can be dragged (owner, 30 Nov).** A drop opens that step's form rather than setting the column, so no card moves without the booked time or call notes behind it.
+
 ## 30 Nov: booking, testimonials and dragging on a position (owner; branch `hdbinath/position-book-feedback`)
 
 - **Book an interview** asks who the meeting is with (client or candidate), then how (Teams meeting or phone call). A client Teams meeting is booked as the position's requirement call; a phone call is logged by hand and shows in the position's history. The drawer shows four numbered steps down its left side (owner, 30 Nov).
