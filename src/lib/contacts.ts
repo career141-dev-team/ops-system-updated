@@ -62,6 +62,11 @@ export function contactsFor(parts: {
   return out;
 }
 
+/** Who a client email greets: the first HR contact's name, else "all". */
+export function hrName(position?: ContactRow[] | null, client?: ContactRow[] | null, ta?: Parameters<typeof contactsFor>[0]["ta"]): string {
+  return contactsFor({ position, client, ta }).find((c) => c.role === "hr")?.name || "all";
+}
+
 /**
  * Who a CV set goes to: the position's own people, and the standard contacts
  * marked "hr". Everyone else on the client's list is kept for reference.

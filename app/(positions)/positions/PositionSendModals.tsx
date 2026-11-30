@@ -3,7 +3,8 @@ import PreviewAndSend, { SendLeftSection } from "@/app/ui/PreviewAndSend";
 import { clientIn, reportsNewestFirst } from "@/data/desk";
 import type { OpsDatabase, OpsMember } from "@/data/types";
 import { contactsFor } from "@/lib/contacts";
-import { recipientsFrom } from "@/lib/reports";
+import { recipientsFrom, reportText } from "@/lib/reports";
+import { reportEmail } from "@/lib/sendDrafts";
 
 /**
  * P1 send · Ask the TA for CVs (Figma 3:12820)
@@ -28,7 +29,7 @@ export function PositionSendModal({
 }) {
   if (send === "weekly-report") {
     const report = reportsNewestFirst(db)[0] ?? null;
-    const recipients = recipientsFrom(db);
+    const recipients = recipientsFrom(db.settings.find((s) => s.key === "report.recipients")?.value);
     const to = recipients.join(", ");
     const openCount = db.positions.filter((p) => p.stage !== "closed").length;
     const summaryLines = db.positions
@@ -39,9 +40,14 @@ export function PositionSendModal({
         return `• ${c?.name ?? "Client"} — ${p.title} (${p.stage})`;
       });
     const draftedMsg = report?.messageId ? db.messages.find((m) => m.id === report.messageId) : null;
-    const body =
-      draftedMsg?.body ??
-      `Dear Mr Azeem,\n\nHere is this week's active roles summary (${openCount} open roles):\n\n${summaryLines.join("\n")}\n\nKind regards,\n${me.name}`;
+    // With a built report this is exactly the email `approveWeeklyReport` drafts.
+    const email = draftedMsg ??
+      (report
+        ? reportEmail(db.templates.find((t) => t.key === "report.weekly") ?? null, report.weekOf, reportText(report.weekOf, report.rows), me.name)
+        : {
+            subject: `Weekly Active Positions Report — ${openCount} open roles`,
+            body: `Dear Mr Azeem,\n\nHere is this week's active roles summary (${openCount} open roles):\n\n${summaryLines.join("\n")}\n\nKind regards,\n${me.name}`,
+          });
 
     return (
       <PreviewAndSend
@@ -87,8 +93,8 @@ export function PositionSendModal({
             email: {
               from: `${me.name}, Career141 <${me.email}>`,
               to: to || "report.recipients not set",
-              subject: `Weekly Active Positions Report — ${openCount} open roles`,
-              body,
+              subject: email.subject,
+              body: email.body,
             },
           },
         ]}

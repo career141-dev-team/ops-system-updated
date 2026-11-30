@@ -45,10 +45,20 @@ export function canMoveStage(from: ClientStage, to: ClientStage): boolean {
  * is a kind of closing: in three months somebody will ask why this client
  * stopped, and "it was moved" is not an answer.
  */
-export function problemWithStageMove(from: ClientStage, to: ClientStage, reason: string): string | null {
+export function problemWithStageMove(
+  from: ClientStage,
+  to: ClientStage,
+  reason: string,
+  agreement: { unsigned?: boolean; onFile?: boolean } = {},
+): string | null {
   if (from === to) return "They are already there.";
   if (!canMoveStage(from, to)) {
     return "They cannot be moved there from here. Where they are now: " + STAGE_MEANINGS[from] + ".";
+  }
+  // An active client with no agreement record reads as signed before Ops, so making one by hand must say so (29 Nov).
+  if (to === "active" && (from === "lead" || from === "onboarding") && agreement.unsigned) {
+    if (!agreement.onFile) return "No signed agreement is recorded. Record it first, or tick “signed before Ops, on file”.";
+    if (reason.trim().length < 4) return "Write where the signed agreement is kept.";
   }
   if ((to === "dormant" || to === "closed") && reason.trim().length < 4) {
     return "Write why. Nothing goes quiet or closes without a reason.";

@@ -28,10 +28,13 @@ export function AgreementFieldsForm({
   leadId,
   esa,
   returnTo,
+  back,
 }: {
   leadId: string;
   esa: { id: string; fields: Record<string, string>; mode?: "draft" | "final" } | null;
   returnTo: "intro" | "agreement";
+  /** Where the save answers, when not the step itself (the client page's Edit popup). */
+  back?: string;
 }) {
   const [mode, setMode] = useState<"draft" | "final">(esa?.mode ?? "final");
   const [clientType, setClientType] = useState<string>(String(esa?.fields.clientType ?? ""));
@@ -43,6 +46,7 @@ export function AgreementFieldsForm({
       <input type="hidden" name="leadId" value={leadId} />
       <input type="hidden" name="esaId" value={esa?.id ?? ""} />
       <input type="hidden" name="returnTo" value={returnTo} />
+      {back && <input type="hidden" name="back" value={back} />}
       {/* 26 Nov (Nov 25 ops meeting): a Draft may leave the signatory and the address to be confirmed; it can never be marked signed. */}
       <div className="flex flex-col gap-1">
         <label className="flex flex-col gap-1">

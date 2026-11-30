@@ -46,6 +46,7 @@ export default function Chat({
   who,
   pins,
   next,
+  ask,
 }: {
   rows: OpsChatRow[];
   chats: OpsChatThread[];
@@ -53,6 +54,8 @@ export default function Chat({
   who: string;
   pins: { label: string; value: string; late?: boolean }[];
   next: { label: string; say: string }[];
+  /** Words to start the box with (a screen's "Ask AURA"). */
+  ask?: string;
 }) {
   const yesterday = yesterdayInWords(rows, Date.now());
   const path = usePathname() ?? "/";
@@ -176,7 +179,7 @@ export default function Chat({
           }}
         >
           <input type="hidden" name="back" value={path} />
-          <Box boxRef={box} waiting={waitingForAnswer} />
+          <Box boxRef={box} waiting={waitingForAnswer} ask={ask} />
         </form>
       </div>
     </div>
@@ -474,7 +477,7 @@ function Press({ label }: { label: string }) {
   );
 }
 
-function Box({ boxRef, waiting }: { boxRef: React.RefObject<HTMLTextAreaElement | null>; waiting: boolean }) {
+function Box({ boxRef, waiting, ask }: { boxRef: React.RefObject<HTMLTextAreaElement | null>; waiting: boolean; ask?: string }) {
   const { pending } = useFormStatus();
   // field-sizing: content grows the box by itself; browsers without it get the scrollHeight fallback.
   const grow = (el: HTMLTextAreaElement) => {
@@ -487,6 +490,8 @@ function Box({ boxRef, waiting }: { boxRef: React.RefObject<HTMLTextAreaElement 
       <textarea
         ref={boxRef}
         name="text"
+        key={ask}
+        defaultValue={ask}
         required
         rows={1}
         readOnly={pending}

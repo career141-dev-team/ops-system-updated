@@ -1,7 +1,9 @@
 import { sendInvoice, writeNewMessage } from "@/app/actions";
 import PreviewAndSend, { SendLeftSection } from "@/app/ui/PreviewAndSend";
-import { clientIn, placementIn, positionIn } from "@/data/desk";
+import { clientIn, numberOf, placementIn, positionIn } from "@/data/desk";
 import type { OpsDatabase, OpsMember } from "@/data/types";
+import { REFUND_PCT, refundAmount } from "@/lib/guarantee";
+import { invoiceCoverEmail } from "./coverEmail";
 import { balanceOf, feeMonthsFor, invoiceBlockers, isExpat, money } from "@/lib/money";
 import { recipientsFrom } from "@/lib/reports";
 
@@ -39,7 +41,8 @@ export function AccountsSendModal({
       ? new Date(inv.dueAt + 5.5 * 3_600_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
       : "30 days from joining";
 
-    const body = `Dear ${client?.billingName || client?.name || "Finance Team"},\n\nPlease find attached invoice ${inv.number} for ${amountText}${pl ? ` for the placement of ${pl.candidateName}` : ""}${role ? ` (${role.title})` : ""}.\n\nPayment is due on ${dueStr}.\n\nKind regards,\n${me.name}\nCareer141 Accounts`;
+    // Exactly the email `sendInvoice` drafts.
+    const email = invoiceCoverEmail(db, inv, me.name);
 
     const blockers = inv.kind === "fee" ? invoiceBlockers(pl) : [];
     const disabledReason = !billingEmail
@@ -60,7 +63,7 @@ export function AccountsSendModal({
         }}
         sendLabel="Send the invoice"
         disabledReason={disabledReason}
-        note="Generates/attaches the invoice PDF and sends through the outbound gate."
+        note="Makes the PDF and drafts the email. The invoice shows Sent once you approve it and it goes."
         left={
           <>
             <SendLeftSection title="Amount">
@@ -92,8 +95,8 @@ export function AccountsSendModal({
             email: {
               from: `${me.name}, Career141 <${me.email}>`,
               to: billingEmail || "Billing email missing",
-              subject: `Invoice ${inv.number} — ${client?.name ?? "Career141"}`,
-              body,
+              subject: email.subject,
+              body: email.body,
               attachments: pdfFile
                 ? [{ name: pdfFile.name, href: `/api/files/${pdfFile.id}/view` }]
                 : [{ name: `${inv.number}.pdf` }],
@@ -124,10 +127,12 @@ export function AccountsSendModal({
     const client = pl?.clientId ? clientIn(db, pl.clientId) : null;
     const role = pl?.positionId ? positionIn(db, pl.positionId) : null;
     const inv = db.invoices.find((i) => i.placementId === g.placementId && i.kind === "fee");
-    const paid = inv ? inv.payments.reduce((sum, p) => sum + p.amount, 0) || inv.amount : 0;
-    const refund = Math.round(paid * 0.5);
-    const to = recipientsFrom(db).join(", ");
-    const body = `Dear Mr Azeem,\n\nRequesting your decision on a guarantee refund for ${client?.name ?? "Client"}${role ? ` (${role.title})` : ""}.\n\n• Candidate: ${pl?.candidateName ?? "Placed candidate"}\n• Invoice: ${inv?.number ?? "—"} (${inv ? money(paid, inv.currency) : "—"})\n• 50% refund figure per agreement: ${inv ? money(refund, inv.currency) : "—"}\n\nPlease reply with your decision (approve or decline, with any notes).\n\nKind regards,\n${me.name}`;
+    // The same figure the decision records (`decideRefund`): the setting's share of what was actually paid.
+    const paid = inv ? inv.payments.reduce((sum, p) => sum + p.amount, 0) : 0;
+    const pct = numberOf(db, "refund.pct", REFUND_PCT);
+    const refund = refundAmount(paid, pct);
+    const to = recipientsFrom(db.settings.find((s) => s.key === "report.recipients")?.value).join(", ");
+    const body = `Dear Mr Azeem,\n\nRequesting your decision on a guarantee refund for ${client?.name ?? "Client"}${role ? ` (${role.title})` : ""}.\n\n• Candidate: ${pl?.candidateName ?? "Placed candidate"}\n• Invoice: ${inv?.number ?? "—"} (${inv ? money(paid, inv.currency) : "—"})\n• ${pct}% refund figure: ${inv ? money(refund, inv.currency) : "—"}\n\nPlease reply with your decision (approve or decline, with any notes).\n\nKind regards,\n${me.name}`;
 
     return (
       <PreviewAndSend
@@ -151,7 +156,7 @@ export function AccountsSendModal({
                 Refund {inv ? money(refund, inv.currency) : "—"}
               </p>
               <p className="t-small text-ink-3">
-                50% of {inv?.number ?? "fee invoice"} ({inv ? money(paid, inv.currency) : "—"})
+                {pct}% of {inv?.number ?? "fee invoice"} ({inv ? money(paid, inv.currency) : "—"})
               </p>
               <p className="t-small text-ink-3">He decides by email only.</p>
             </div>

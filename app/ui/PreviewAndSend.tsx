@@ -33,7 +33,7 @@ export interface SendEmailPreview {
   subject: string;
   body: string;
   attachments?: SendAttachment[];
-  /** Hidden fields merged into the submit form when sending. */
+  /** False when the send cannot take the person's words (the draft is edited on its own page instead). */
   editable?: boolean;
 }
 
@@ -117,23 +117,21 @@ export default function PreviewAndSend({
   }, [activeKey, editing]);
 
   const active = tabs.find((t) => t.key === activeKey) ?? tabs[0];
-  const primaryEmail = active?.email ?? active?.alsoEmail ?? tabs.find((t) => t.email)?.email;
-  const primaryWa = active?.whatsapp ?? tabs.find((t) => t.whatsapp)?.whatsapp;
+  // The first email tab is the email the form sends. Its words and the WhatsApp words are kept apart, so
+  // changing tab neither loses an edit nor posts another channel's text (29 Nov).
+  const sent = tabs.find((t) => t.email)?.email;
+  const primaryWa = tabs.find((t) => t.whatsapp)?.whatsapp;
 
-  const [subject, setSubject] = useState(primaryEmail?.subject ?? "");
-  const [body, setBody] = useState(primaryEmail?.body ?? primaryWa?.body ?? "");
+  const [subject, setSubject] = useState(sent?.subject ?? "");
+  const [body, setBody] = useState(sent?.body ?? "");
+  const [waBody, setWaBody] = useState(primaryWa?.body ?? "");
+  const edited = sent ? subject !== sent.subject || body !== sent.body : false;
+  const mayEdit = active?.whatsapp ? true : Boolean(active?.email && active.email === sent && sent.editable !== false);
 
   const switchTab = (tab: SendTab) => {
     setActiveKey(tab.key);
     setEditing(false);
     setCopied(false);
-    const nextEmail = tab.email ?? tab.alsoEmail;
-    if (nextEmail) {
-      setSubject(nextEmail.subject);
-      setBody(nextEmail.body);
-    } else if (tab.whatsapp) {
-      setBody(tab.whatsapp.body);
-    }
   };
 
   const copyWhatsApp = async (text: string) => {
@@ -212,9 +210,9 @@ export default function PreviewAndSend({
                   <p className="t-micro text-ink-3">Also sent: {active.alsoEmail.to}</p>
                   <EmailCard
                     email={active.alsoEmail}
-                    editing={editing}
-                    subject={subject}
-                    body={body}
+                    editing={false}
+                    subject={active.alsoEmail.subject}
+                    body={active.alsoEmail.body}
                     onSubject={setSubject}
                     onBody={setBody}
                   />
@@ -224,9 +222,9 @@ export default function PreviewAndSend({
               {active?.email && (
                 <EmailCard
                   email={active.email}
-                  editing={editing}
-                  subject={subject}
-                  body={body}
+                  editing={editing && mayEdit}
+                  subject={active.email === sent ? subject : active.email.subject}
+                  body={active.email === sent ? body : active.email.body}
                   onSubject={setSubject}
                   onBody={setBody}
                 />
@@ -236,8 +234,8 @@ export default function PreviewAndSend({
                 <WhatsAppCard
                   wa={active.whatsapp}
                   editing={editing}
-                  body={body}
-                  onBody={setBody}
+                  body={waBody}
+                  onBody={setWaBody}
                 />
               )}
 
@@ -278,7 +276,7 @@ export default function PreviewAndSend({
               ) : null}
             </div>
             <div className="flex items-center gap-3">
-              {(active?.email || active?.alsoEmail || active?.whatsapp) && (
+              {mayEdit && (
                 <button
                   type="button"
                   onClick={() => setEditing((v) => !v)}
@@ -292,7 +290,7 @@ export default function PreviewAndSend({
               {active?.kind === "whatsapp" && (
                 <button
                   type="button"
-                  onClick={() => copyWhatsApp(editing ? body : active.whatsapp?.body ?? "")}
+                  onClick={() => copyWhatsApp(waBody)}
                   className="t-body-m inline-flex cursor-pointer items-center gap-2 rounded-full bg-ink px-6 py-2.5 text-ink-inverse transition-transform active:scale-[0.98]"
                 >
                   <Icon name={copied ? "check" : "copy"} size={16} />
@@ -305,13 +303,14 @@ export default function PreviewAndSend({
                   {Object.entries(hidden).map(([k, v]) =>
                     v !== undefined ? <input key={k} type="hidden" name={k} value={v} /> : null,
                   )}
-                  {primaryEmail && (
+                  {sent && (
                     <>
                       <input type="hidden" name="subject" value={subject} />
                       <input type="hidden" name="body" value={body} />
+                      {edited && <input type="hidden" name="edited" value="1" />}
                     </>
                   )}
-                  {!primaryEmail && primaryWa && <input type="hidden" name="body" value={body} />}
+                  {!sent && primaryWa && <input type="hidden" name="body" value={waBody} />}
                   <button
                     type="submit"
                     disabled={Boolean(disabledReason)}

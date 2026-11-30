@@ -7,10 +7,10 @@ import { desk } from "@/data/desk";
 import type { AgreementColumn } from "@/lib/clientsBoard";
 import { type AgreementCard, agreementCards, chaseLadder, clientTotals, clientsLine } from "@/lib/clientsView";
 import { closeHref, panelHref } from "@/lib/panel";
-import { closeSendHref } from "@/lib/sendModal";
+import { closeSendHref, sendHref } from "@/lib/sendModal";
 import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
-import { ChaseAgreementSendModal } from "../../ClientSendModals";
+import { ChaseAgreementSendModal, SendAgreementModal } from "../../ClientSendModals";
 import CopyButton from "../../CopyButton";
 import { ClientsHead, FlowStrip, Msg, RailCard, StandsCard, TILE_TONE, TONE_TEXT } from "../../parts";
 import { AgreementDeclinedPanel, ChaseAgreementPanel } from "./AgreementPanels";
@@ -42,6 +42,12 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   const changes = inColumn("changes", all);
   const signed = inColumn("signed", all);
   const dueNow = chasing.filter((c) => c.copy);
+
+  // A client's agreement is on their page; an enquiry with no client record keeps it on the enquiry.
+  const agreementHref = (leadId: string) => {
+    const client = db.clients.find((c) => c.leadId === leadId);
+    return client ? "/clients/" + client.id + "?view=agreement" : "/leads/" + leadId + "?step=agreement";
+  };
 
   const stands = {
     head: chasing.length + (chasing.length === 1 ? " agreement is" : " agreements are") + " being chased.",
@@ -103,7 +109,8 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                       <span className="t-small text-ink-3">{list.length}</span>
                     </div>
                     {shown.map((c) => {
-                      const toLead = "/leads/" + c.leadId + "?step=agreement";
+                      // The lead page sends a client's agreement on to their own page.
+                      const toLead = agreementHref(c.leadId);
                       const pill = "t-label inline-flex items-center gap-1.5 rounded-full border border-rule bg-surface px-3 py-[7px] hover:bg-sunk";
                       const rowEsa = db.agreements.find((a) => a.id === c.id);
                       const docFile = rowEsa
@@ -123,7 +130,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                               </Link>
                               <span className="t-small text-ink-3">{c.line}</span>
                             </div>
-                            <Link href={"/leads/" + c.leadId} aria-label={"Open " + c.company} className="flex size-7 shrink-0 items-center justify-center rounded-[14px] text-ink-3 hover:bg-sunk">
+                            <Link href={toLead} aria-label={"Open " + c.company} className="flex size-7 shrink-0 items-center justify-center rounded-[14px] text-ink-3 hover:bg-sunk">
                               <Icon name="more" size={14} />
                             </Link>
                           </div>
@@ -131,7 +138,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                           {c.extra && <p className="t-small text-ink-3">{c.extra}</p>}
                           <div className="flex flex-wrap gap-1.5">
                             {col.key === "send" && (
-                              <Link href={panelHref("/leads", {}, "send-agreement", c.leadId)} className={pill}>
+                              <Link href={sendHref("/clients/agreements", sp, "send-agreement", c.leadId)} scroll={false} className={pill}>
                                 <Icon name="mail" size={14} />
                                 Send the agreement
                               </Link>
@@ -179,7 +186,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
             head={stands.head}
             body={stands.body}
             copies={dueNow.slice(0, 1).map((c) => ({ label: c.copy!.label, text: c.copy!.text }))}
-            links={changes[0] ? [{ label: "Record his answer", href: "/leads/" + changes[0].leadId + "?step=agreement" }] : []}
+            links={changes[0] ? [{ label: "Record his answer", href: agreementHref(changes[0].leadId) }] : []}
           />
           <RailCard title="How the chase goes">
             <ol className="flex flex-col gap-2.5">
@@ -195,6 +202,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
       </div>
       {panel === "chase-agreement" && esa && card && <ChaseAgreementPanel db={db} esa={esa} card={card} now={now} close={close} mayManage={mayManage} />}
       {panel === "agreement-declined" && <AgreementDeclinedPanel db={db} esa={esa} card={card} close={close} mayManage={mayManage} open={open} />}
+      {sp.send === "send-agreement" && on && <SendAgreementModal db={db} leadId={on} me={me} closeHref={closeSendHref("/clients/agreements", sp)} />}
       {sp.send === "chase-agreement" && on && (() => {
         const sc = all.find((c) => c.id === on);
         return sc ? <ChaseAgreementSendModal db={db} card={sc} me={me} closeHref={closeSendHref("/clients/agreements", sp)} /> : null;

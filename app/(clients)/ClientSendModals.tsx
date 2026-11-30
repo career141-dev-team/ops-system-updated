@@ -7,7 +7,7 @@ import { chaseRows, termRows } from "@/lib/agreementView";
 import { clockWords, dayWords, type AgreementCard, type ClientCard } from "@/lib/clientsView";
 import { lastTalkLine, recentJoiner } from "@/lib/checkIn";
 import CheckInModal from "./CheckInModal";
-import { agreementVersions, coverDraft, missingFields } from "@/lib/esa";
+import { agreementVersions, coverEmail, missingFields } from "@/lib/esa";
 
 /**
  * C1 send · Check in with the client (Figma 3:12906)
@@ -67,7 +67,7 @@ export function SendAgreementModal({
   const fields = esa?.fields ?? {};
   const missing = missingFields(fields, esa?.mode ?? "final");
   const template = db.templates.find((t) => t.key === "esa.cover") ?? null;
-  const filled = coverDraft(template, fields, esa?.mode ?? "final");
+  const filled = coverEmail(template, fields, esa?.mode ?? "final");
   const subject = "problem" in filled ? `Executive Search Agreement — ${lead.company}` : filled.subject;
   const body =
     "problem" in filled
@@ -97,7 +97,7 @@ export function SendAgreementModal({
       closeHref={closeHref}
       action={esa ? sendAgreement : undefined}
       hidden={{
-        agreementId: esa?.id,
+        esaId: esa?.id,
         leadId: lead.id,
         back: closeHref,
       }}
@@ -174,9 +174,12 @@ export function ChaseAgreementSendModal({
 }) {
   const esa = db.agreements.find((a) => a.id === card.id);
   if (!esa) return null;
-  const draft = db.messages.find(
-    (m) => m.subjectType === "agreement" && m.subjectId === esa.id && m.state === "draft",
-  );
+  // The newest chase waiting to be approved (not the cover email, which is filed the same way).
+  const draft = db.messages
+    .filter((m) => m.subjectType === "esa" && m.subjectId === esa.id && m.state === "draft" && m.templateKey?.startsWith("esa.chase"))
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  // A WhatsApp chase is only shown as one: its words must not be read or sent as an email.
+  const waDraft = draft?.channel === "whatsapp";
   const lead = db.leads.find((l) => l.id === esa.leadId);
   const to = draft?.to?.[0] ?? esa.fields.signatoryEmail ?? lead?.contactEmail ?? "";
   const phone = esa.fields.signatoryPhone || lead?.contactPhone || "";
@@ -189,7 +192,9 @@ export function ChaseAgreementSendModal({
   const brand = textOf(db, "brand.name", "Career141");
   const contact = esa.fields.signatoryName || lead?.contactName || card.company;
   const contactFirst = contact.trim().split(/\s+/)[0];
-  const waBody = esa.sentAt
+  const waBody = waDraft
+    ? draft.body
+    : esa.sentAt
     ? `Hi ${contactFirst}, this is ${me.name.trim().split(/\s+/)[0]} from ${brand}. A gentle reminder about the agreement we sent on ${dayWords(esa.sentAt)}. It is not signed yet, and we can only start the search once it is.\n\nCould you sign and send it back? Thank you!`
     : body;
   const rows = chaseRows(esa, now);
@@ -208,7 +213,7 @@ export function ChaseAgreementSendModal({
       }
       sendLabel={draft ? `Send chase ${step}` : `Draft chase ${step}`}
       disabledReason={to ? null : "Add a contact email address on this enquiry first."}
-      note={draft ? "Approves and sends the drafted chase through the outbound gate." : "Creates the chase draft for approval."}
+      note={waDraft ? "A WhatsApp chase is drafted. Copy it here, or approve it under To approve." : draft ? "Approves and sends the drafted chase through the outbound gate." : "Creates the chase draft for approval; edit it on the draft."}
       left={
         <SendLeftSection title="Chase history">
           <div className="flex flex-col gap-2">
@@ -237,12 +242,16 @@ export function ChaseAgreementSendModal({
           kind: "whatsapp",
           whatsapp: { recipient: contact, phone, body: waBody, time: clockWords(now) },
         },
-        {
-          key: "email",
-          label: `Email to ${contactFirst}`,
-          kind: "email",
-          email: { from: `${me.name}, Career141 <${me.email}>`, to: to || "No email on file", subject, body },
-        },
+        ...(waDraft
+          ? []
+          : [
+              {
+                key: "email",
+                label: `Email to ${contactFirst}`,
+                kind: "email" as const,
+                email: { from: `${me.name}, Career141 <${me.email}>`, to: to || "No email on file", subject, body, editable: Boolean(draft) },
+              },
+            ]),
       ]}
     />
   );

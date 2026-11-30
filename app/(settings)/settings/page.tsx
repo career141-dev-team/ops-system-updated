@@ -327,7 +327,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                       ["bank", "Bank", "bank.name"],
                       ["branch", "Branch", "bank.branch"],
                       ["accountName", "Account name", "bank.accountName"],
-                      ["accountNumber", "Account number", "bank.accountNumber"],
+                      ["accountNo", "Account number", "bank.accountNo"],
                       ["swift", "SWIFT (optional)", "bank.swift"],
                     ] as const
                   ).map(([name, label, key]) => (
