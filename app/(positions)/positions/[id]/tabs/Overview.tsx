@@ -5,6 +5,7 @@ import { Card } from "@/app/ui/figma";
 import { panelHref } from "@/lib/panel";
 import { awaiting, unanswered } from "@/lib/setsBoard";
 
+import ComingUp from "./ComingUp";
 import type { TabProps } from "./ctx";
 import HoldPanel from "./overview/HoldPanel";
 import NotPracticalPanel from "./overview/NotPracticalPanel";
@@ -149,13 +150,6 @@ export default function Overview({ c, sp }: TabProps) {
   ];
   const toneCls = { ok: "text-brand", warn: "text-warn", danger: "text-danger", info: "text-info" };
 
-  // This week (Mon to Sat, Colombo): the days, and the interviews in them.
-  const nowLocal = new Date(now + 5.5 * 3_600_000);
-  const monday = Date.UTC(nowLocal.getUTCFullYear(), nowLocal.getUTCMonth(), nowLocal.getUTCDate() - ((nowLocal.getUTCDay() + 6) % 7)) - 5.5 * 3_600_000;
-  const days = Array.from({ length: 6 }, (_, i) => monday + i * DAY);
-  const weekIvs = live.filter((iv) => iv.at !== null && (iv.at as number) >= monday && (iv.at as number) < monday + 7 * DAY).sort((a, b) => (a.at as number) - (b.at as number));
-  const unbooked = live.filter((iv) => iv.at === null);
-
   // Latest: the newest four lines of the history, in words.
   const latest = history.flatMap((g) => g.entries).slice(0, 4);
 
@@ -247,48 +241,7 @@ export default function Overview({ c, sp }: TabProps) {
             </div>
           </section>
 
-          <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
-            <p className="t-micro text-ink-3">THIS WEEK</p>
-            <div className="grid grid-cols-6 gap-1.5">
-              {days.map((d) => {
-                const isToday = dayKey(d) === today;
-                const has = weekIvs.some((iv) => dayKey(iv.at as number) === dayKey(d));
-                return (
-                  <div key={d} className={"flex flex-col items-center rounded-[10px] border py-1.5 " + (isToday ? "border-transparent bg-bg-brand" : "border-rule")}>
-                    <span className="t-micro text-ink-3">{new Date(d + 5.5 * 3_600_000).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" })}</span>
-                    <span className="t-body-m">{new Date(d + 5.5 * 3_600_000).getUTCDate()}</span>
-                    <span aria-hidden className={"mt-0.5 size-[5px] rounded-full " + (has ? "bg-brand" : "bg-transparent")} />
-                  </div>
-                );
-              })}
-            </div>
-            {weekIvs.map((iv) => (
-              <div key={iv.id} className="flex gap-3 rounded-[12px] bg-info-soft px-3 py-2.5">
-                <span aria-hidden className="w-[3px] shrink-0 self-stretch rounded-sm bg-info" />
-                <span className="t-small w-[72px] shrink-0 text-info">
-                  {weekdayDayMonth(iv.at as number).split(" ")[0]} {clock(iv.at as number)}
-                </span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="t-body-m">{iv.candidateName}</span>
-                  <span className="t-small text-ink-3">
-                    Round {iv.round}
-                    {iv.format ? " · " + iv.format : ""}
-                  </span>
-                </span>
-              </div>
-            ))}
-            {unbooked.map((iv) => (
-              <div key={iv.id} className="flex gap-3 rounded-[12px] bg-warn-soft px-3 py-2.5">
-                <span aria-hidden className="w-[3px] shrink-0 self-stretch rounded-sm bg-warn" />
-                <span className="t-small w-[72px] shrink-0 text-warn">Not booked</span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="t-body-m">{iv.candidateName}</span>
-                  <span className="t-small text-ink-3">{iv.slots.length ? iv.slots.map((s) => `${weekdayDayMonth(s)} ${clock(s)}`).join(" or ") + " offered" : "No times yet"}</span>
-                </span>
-              </div>
-            ))}
-            {weekIvs.length + unbooked.length === 0 && <p className="t-small text-ink-3">No interviews this week.</p>}
-          </section>
+          <ComingUp c={c} />
 
           <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
             <p className="t-micro text-ink-3">LATEST</p>

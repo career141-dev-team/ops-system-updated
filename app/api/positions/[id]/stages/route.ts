@@ -1,7 +1,7 @@
 import { desk, positionIn } from "@/data/desk";
 import { candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
 import { currentMember } from "@/lib/session";
-import { stageRowsCsv, stageRowsWithout, trackingForPosition } from "@/lib/setTracking";
+import { setRows, stageRowsCsv, stageRowsWithout, trackingForPosition } from "@/lib/setTracking";
 
 /**
  * Where each candidate stands on one position, as a CSV (Ops lead, 25 Nov). `?skip=id,id` leaves out the rows
@@ -19,8 +19,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const skip = new Set((new URL(request.url).searchParams.get("skip") ?? "").split(",").filter(Boolean));
   const sets = db.clientSets.filter((s) => s.openingTaId === position.openingTaId);
   const candidates = candidatesForPosition(db, position, sets, await taApplicationsFor(position.openingTaId));
-  const { rows } = trackingForPosition(db, position, candidates);
-  const name = (position.title.replace(/[^A-Za-z0-9]+/g, "_") || "Position") + "_candidates.csv";
+  // `?set=2` or `?set=all`: everybody in that set, or in every set, sent or not (30 Nov).
+  const asked = new URL(request.url).searchParams.get("set");
+  const which = asked === "all" ? "all" : asked ? Number(asked) : null;
+  const rows = which === null ? trackingForPosition(db, position, candidates).rows : setRows(db, position, candidates, which);
+  const suffix = which === null ? "candidates" : which === "all" ? "all_sets" : "set_" + (Number.isInteger(which) ? which : "unknown");
+  const name = (position.title.replace(/[^A-Za-z0-9]+/g, "_") || "Position") + "_" + suffix + ".csv";
   return new Response(stageRowsCsv(stageRowsWithout(rows, skip)), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

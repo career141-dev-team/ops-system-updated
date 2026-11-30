@@ -52,7 +52,7 @@ export interface PositionIn {
   clientType?: "local" | "international" | "";
   value?: number | null;
   currency?: string;
-  priority?: "P1" | "P2" | "P3" | "";
+  priority?: import("@/lib/priority").Priority | "";
   createdAt: number;
 }
 export interface SetIn {
@@ -113,7 +113,7 @@ export interface RoleRow {
   clientType: "local" | "international" | "";
   value: number | null;
   currency: string;
-  priority: "P1" | "P2" | "P3" | "";
+  priority: import("@/lib/priority").Priority | "";
   placed: number;
   /** null: not read from the TA System. */
   counts: Record<StepKey, number | null>;

@@ -221,13 +221,14 @@ export function handoverChecklist(input: {
 /**
  * "New position" (23 Nov, the owner): a position for a client we already have, written straight on the
  * Positions page. The agreement is not asked for here (the client page says when it is not signed, and CVs
- * do not go to the client without it); what TA cannot do without is the name, the number and the package.
+ * do not go to the client without it); the name, the number, the package and the location are needed.
  */
 export function problemWithNewPosition(fields: RequirementFields, clientFound: boolean): string | null {
   if (!clientFound) return "Pick the client this position is for.";
   const handover = problemWithHandover(fields);
   if (handover) return handover;
   if (!(fields.salary ?? "").trim()) return "Write the package details: TA and every candidate ask for them first.";
+  if (!(fields.locations ?? "").trim()) return "Write the location: CVs from the wrong city waste everybody.";
   return null;
 }
 

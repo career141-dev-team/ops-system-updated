@@ -53,6 +53,60 @@ export function problemWithNextRound(a: { stage: string; interviewRound?: number
   return null;
 }
 
+/* ── The stage a save belongs to (30 Nov, F26) ────────────────────
+ * A form left open, or posted twice, must not move somebody who has since moved on.
+ */
+const CLOSED = ["hired", "rejected", "declined"];
+const PAST_INTERVIEW = ["shortlisted", "offered", "decision"];
+
+export function problemWithCallStage(stage: string): string | null {
+  if (CLOSED.includes(stage)) return "That applicant is already closed.";
+  if (stage === "interview" || PAST_INTERVIEW.includes(stage)) return "That applicant is past the first call.";
+  return null;
+}
+
+export function problemWithBookingStage(stage: string): string | null {
+  if (stage === "new" || stage === "call") return "Call them first, and log the call as Scheduled.";
+  if (stage !== "fits" && stage !== "interview") return CLOSED.includes(stage) ? "That applicant is already closed." : "An interview is booked before the shortlist, not after it.";
+  return null;
+}
+
+/** `shownRound` is the round the form was drawn for. */
+export function problemWithResultStage(a: { stage: string; interviewRound?: number | null; interviewer?: string | null }, shownRound: number): string | null {
+  if (a.stage !== "interview") return "Only somebody in an interview round has a result to add.";
+  if (roundOf(a) !== shownRound) return "That round is already recorded.";
+  if (roundOf(a) > 1 && !a.interviewer) return "Book interview " + roundOf(a) + " first.";
+  return null;
+}
+
+/**
+ * Where a card may be dragged (30 Nov, F25), and the form that does that move: forward only, through the
+ * same form its button opens. Nothing moves until that form is saved.
+ */
+export function hiringDragMoves(a: { stage: ApplicantStage; interviewRound?: number | null; draft?: { interviewer?: string } }): Record<string, "call" | "book-interview" | "add-result" | "decide"> {
+  if (a.stage === "new" || a.stage === "call") return { interview1: "call" };
+  if (a.stage === "fits") return { interview1: "book-interview" };
+  if (a.stage === "interview") {
+    if (needsBooking(a)) return {};
+    const round = roundOf(a);
+    return { ...(round < LAST_ROUND ? { ["interview" + (round + 1)]: "add-result" as const } : {}), shortlisted: "add-result" };
+  }
+  if (a.stage === "shortlisted" || a.stage === "decision") return { offered: "decide" };
+  return {};
+}
+
+/**
+ * This vacancy's booked interviews from today on, however far ahead (30 Nov, F27). Somebody who passed a
+ * round and is not yet booked for the next keeps the old time on their record, so they are left out.
+ */
+export function comingInterviews<A extends { vacancyId: string; stage: string; interviewAt?: number | null; interviewRound?: number | null; interviewer?: string | null }>(applicants: A[], vacancyId: string, now: number): (A & { at: number })[] {
+  const today = Math.floor((now + COLOMBO_OFFSET_MS) / DAY) * DAY - COLOMBO_OFFSET_MS;
+  return applicants
+    .filter((a) => a.vacancyId === vacancyId && a.stage === "interview" && !(roundOf(a) > 1 && !a.interviewer))
+    .flatMap((a) => (a.interviewAt && a.interviewAt >= today ? [{ ...a, at: a.interviewAt }] : []))
+    .sort((a, b) => a.at - b.at);
+}
+
 /** The panel a card's button opens, by the stage it sits in. */
 export const STAGE_ACTION: Partial<Record<ApplicantStage, { label: string; panel: "call" | "book-interview" | "add-result" | "decide" | "reject" }>> = {
   new: { label: "Call", panel: "call" },

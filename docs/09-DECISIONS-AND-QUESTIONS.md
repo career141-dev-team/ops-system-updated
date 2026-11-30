@@ -357,3 +357,14 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **No reach buttons on the card:** nobody used them. Name and role only.
 - **Dormant is not a filter.** A dormant client still shows under Signed or Not signed, and can still be marked dormant.
 - **Enquiries can be dragged (owner, 30 Nov).** A drop opens that step's form rather than setting the column, so no card moves without the booked time or call notes behind it.
+
+## 30 Nov: booking, testimonials and dragging on a position (owner; branch `hdbinath/position-book-feedback`)
+
+- **Book an interview** asks who the meeting is with (client or candidate), then how (Teams meeting or phone call). A client Teams meeting is booked as the position's requirement call; a phone call is logged by hand and shows in the position's history. The drawer shows four numbered steps down its left side (owner, 30 Nov).
+- **Candidate feedback** (the header button) lists shortlisted, client-shortlisted and placed candidates. Ops contacts them, marks them asked, then records where the testimonial was added: our website, LinkedIn page, Google review or another way.
+- **D9 reversed:** cards on the position's interview board can be dragged one column forward. A drop opens the form; saving the form makes the move. Internal hiring dragging is not built.
+- **Position header (owner, 30 Nov):** the details under the title are tags, and the client tag opens the client. Hold, close or reopen sits in the three-dot menu, whose items have icons. The menu no longer offers Something changed or Open client, and the Something changed drawer is removed.
+- **Coming up (owner, 30 Nov):** the week view inside a position (Overview and Interviews) is replaced by one list of this position's interviews, client calls, joining days, reminders and tasks, however far ahead, with late ones first. Hidden when there is nothing (F20).
+- **Sets (owner, 30 Nov):** a tab for each set with its candidates, stage, last answer and nationality (Sri Lankan, or which foreign nationality, typed by Ops, never guessed: D7). Ops may make a set and add people to a set not yet sent, including people the TA System does not hold. This reverses the 17 Nov rule that a hand-added person cannot be in a set. TA is not told about those people or those sets, and a round from TA is never lost to a set Ops made. A sent set cannot be changed.
+- **Set CV upload (owner, 30 Nov):** many CVs are uploaded to a set at once and read by the TA System's own CV extraction. Not built; findings and open decisions are in [35](planning/35-SET-CV-UPLOAD.md).
+- **Internal hiring (owner, 30 Nov, plan 34 Phase E):** a call, booking or result is saved only for somebody at that stage. Cards drag forward through the same forms (D9 settled for hiring). The vacancy shows only its own coming interviews, takes many CVs at once, and warns when somebody added by hand looks already on file.

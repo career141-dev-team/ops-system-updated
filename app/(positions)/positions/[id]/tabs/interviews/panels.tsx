@@ -194,34 +194,41 @@ function FindATime({ c, iv, first, sub, close, hidden, clientPerson, candidatePe
       )}
       {iv.state === "agreed" && iv.at && (
         <PanelSection title="Book it">
-          <form action={bookInterview} className="flex flex-col gap-4">
-            {hidden}
-            <PanelField label="Place">
-              <ChoiceGroup
-                name="format"
-                label="Place"
-                value={iv.format}
-                options={[
-                  { value: "onsite", label: "At the client's office" },
-                  { value: "online", label: "Online (Teams link)" },
-                  { value: "phone", label: "On the phone" },
-                ]}
-              />
-              <input name="whereOrLink" defaultValue={iv.whereOrLink} placeholder="Address or link" className={panelInput} />
-            </PanelField>
-            <PanelField label="Interviewer" hint="Addresses, one a line or separated by commas">
-              <input name="interviewers" defaultValue={iv.interviewers.join(", ")} className={panelInput} />
-            </PanelField>
-            <label className="t-small flex items-center gap-2 text-ink-2">
-              <input type="checkbox" name="makeTeams" /> Also make a Teams meeting (only if Teams is switched on)
-            </label>
-            <div>
-              <button className={pillPrimary}>Book {slotWords(iv.at)}</button>
-            </div>
-          </form>
+          <BookItForm iv={iv} hidden={hidden} />
         </PanelSection>
       )}
     </Panel>
+  );
+}
+
+/** Where, who interviews, and the Teams link: the last step before an agreed time is booked. */
+export function BookItForm({ iv, hidden }: { iv: Iv; hidden: React.ReactNode }) {
+  return (
+    <form action={bookInterview} className="flex flex-col gap-4">
+      {hidden}
+      <PanelField label="Place">
+        <ChoiceGroup
+          name="format"
+          label="Place"
+          value={iv.format}
+          options={[
+            { value: "onsite", label: "At the client's office" },
+            { value: "online", label: "Online (Teams link)" },
+            { value: "phone", label: "On the phone" },
+          ]}
+        />
+        <input name="whereOrLink" defaultValue={iv.whereOrLink} placeholder="Address or link" className={panelInput} />
+      </PanelField>
+      <PanelField label="Interviewer" hint="Addresses, one a line or separated by commas">
+        <input name="interviewers" defaultValue={iv.interviewers.join(", ")} className={panelInput} />
+      </PanelField>
+      <label className="t-small flex items-center gap-2 text-ink-2">
+        <input type="checkbox" name="makeTeams" /> Also make a Teams meeting (only if Teams is switched on)
+      </label>
+      <div>
+        <button className={pillPrimary}>Book {slotWords(iv.at as number)}</button>
+      </div>
+    </form>
   );
 }
 

@@ -13,6 +13,8 @@
  * something looks wrong is whether the window is open at all.
  */
 
+import { unknownToTa } from "@/lib/setMembers";
+
 export interface TaPerson {
   id: string;
   fullName: string;
@@ -305,6 +307,8 @@ export async function preparedCv(applicationId: string): Promise<TaResult<{ byte
 /* ── Writes (Part E2), always from the outbox and never from a screen ──── */
 
 export function write(path: string, body: Record<string, unknown>, idempotencyKey: string): Promise<TaResult<unknown>> {
+  // A person or a set only Ops knows (30 Nov): TA could only refuse it, so it leaves the outbox without going.
+  if (unknownToTa(path, body)) return Promise.resolve({ ok: true, data: null, ms: 0 });
   return call<unknown>("write", path, {
     method: "POST",
     headers: { "idempotency-key": idempotencyKey },

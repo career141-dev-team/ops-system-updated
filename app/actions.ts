@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isPriority, type Priority } from "@/lib/priority";
 import { redirect } from "next/navigation";
 
 import {
@@ -38,6 +39,8 @@ import {
   addAuditNote,
   addClient,
   addInterview,
+  interviewForApplication,
+  startSetByHand,
   addMember,
   patchMember,
   addInvoice,
@@ -161,6 +164,9 @@ import {
   problemWithApplicant,
   problemWithHiringCall,
   problemWithCv,
+  problemWithBookingStage,
+  problemWithCallStage,
+  problemWithResultStage,
   problemWithCvBytes,
   problemWithHiringDecision,
   problemWithVacancy,
@@ -316,6 +322,8 @@ import {
   problemWithPayment,
   problemWithPaymentOn,
   problemWithTestimonial,
+  TESTIMONIAL_ASKED_HOW,
+  problemWithReceivedTestimonial,
   problemWithWriteOff,
 } from "@/lib/money";
 import {
@@ -336,6 +344,11 @@ import {
   problemWithRoundDecision,
   problemWithSlots,
 } from "@/lib/interviews";
+import { candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
+import { duplicateOf } from "@/lib/cvParse";
+import { onPosition } from "@/lib/positionCounts";
+import { MAX_SET_CVS, SET_UPLOAD_LIMITS, canChangeSet, candidateNationality, isOpsPerson, nationalityWords, planCvUpload, roundForTa } from "@/lib/setMembers";
+import { candidateMeetingStep } from "@/lib/roleInterviews";
 import { parseHolidayLines } from "@/lib/holidays";
 import {
   IMPORT_KINDS,
@@ -432,7 +445,7 @@ import {
   warningAboutBooking,
 } from "@/lib/meetings";
 import { devSignInAllowed } from "@/lib/session";
-import type { Id, OpsClient, OpsDatabase, OpsFile, OpsInterview, OpsLead, OpsMember, OpsMessage } from "@/data/types";
+import type { Id, OpsClient, OpsDatabase, OpsFile, OpsInterview, OpsLead, OpsMember, OpsMessage, OpsPlacement, OpsClientSet, OpsPosition } from "@/data/types";
 import { buildInvite, colomboWhen, type InviteInput } from "@/lib/ics";
 import { currentMember, realMember, signOut, VIEW_AS } from "@/lib/session";
 import { previewRoleFrom } from "@/lib/roles";
@@ -3340,7 +3353,7 @@ export async function setPositionBackup(formData: FormData): Promise<void> {
   redirect(here + confirmed(newId ? "Backup is now "+ nameOf(newId) + "." : "Backup removed.", here));
 }
 
-/** Priority of a position: P1, P2, P3 or none (26 Nov, Nov 25 ops meeting). No reason needed. */
+/** Priority of a position: P1 to P5 or none (26 Nov, Nov 25 ops meeting). No reason needed. */
 export async function setPositionPriority(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
@@ -3351,10 +3364,12 @@ export async function setPositionPriority(formData: FormData): Promise<void> {
   const db = await desk();
   if (!positionIn(db, positionId)) back("That position is gone.");
   const to = String(formData.get("priority") ?? "");
-  if (to && !["P1", "P2", "P3"].includes(to)) back("Priority is P1, P2 or P3.");
-  await patchPosition(positionId, { priority: to as "P1" | "P2" | "P3" }, member.id, "position.priority", to || "none");
+  if (to && !isPriority(to)) back("Priority is P1 to P5.");
+  await patchPosition(positionId, { priority: to as Priority }, member.id, "position.priority", to || "none");
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
+  // Changed on a card: no redirect, so the list keeps its place and its filters.
+  if (formData.get("stay")) return;
   redirect(here + confirmed(to ? "Priority " + to + "." : "Priority cleared.", here));
 }
 
@@ -3525,7 +3540,7 @@ export async function reviewClientSet(formData: FormData): Promise<void> {
   let fetched = 0;
   const candidates = [];
   for (const who of row.candidates) {
-    if (who.fileId && fileIn(db, who.fileId)) {
+    if ((who.fileId && fileIn(db, who.fileId)) || isOpsPerson(who.applicationTaId)) {
       candidates.push(who);
       continue;
     }
@@ -3956,7 +3971,7 @@ export async function recordClientDecision(formData: FormData): Promise<void> {
 
   await queueTaWrite(
     "/integrations/v1/applications/" + who + "/client-decision",
-    { decision, reason, decidedAt: now, setId, roundId: row.taRoundId },
+    { decision, reason, decidedAt: now, setId, roundId: roundForTa(row) },
     { type: "clientSet", id: setId },
   );
 
@@ -4182,7 +4197,8 @@ export async function bookClientCall(formData: FormData): Promise<void> {
   if (!member) redirect("/sign-in");
   const clientId = String(formData.get("clientId") ?? "");
   const page = "/clients/" + clientId;
-  const back = (msg: string) => redirect(withMsg(page, msg));
+  // `back` when the call is booked from a position's own drawer (30 Nov).
+  const back = (msg: string) => redirect(landed(formData, page, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
   const db = await desk();
   const client = clientIn(db, clientId);
@@ -4604,6 +4620,16 @@ export async function createPosition(formData: FormData): Promise<void> {
   if (backupPick && !validBackup) back("Pick an active Ops person for Backup Ops.");
   if (validBackup && validBackup.id === ownerId) back("Main Ops and Backup Ops cannot be the same person.");
 
+  const priority = f("priority");
+  if (priority && !isPriority(priority)) back("Priority is P1 to P5.");
+  const primaryTaId = f("primaryTaId") || null;
+  if (primaryTaId) {
+    const roster = await taRosterPeople(db);
+    if (!roster.ok || !roster.data.some((t) => t.isActive && t.id === primaryTaId)) back("Pick a TA from the TA list.");
+  }
+  const typePick = f("clientType");
+  const newType = typePick === "local" || typePick === "international" ? typePick : null;
+
   const lead = await workingLeadFor(row, member, "requirement");
   const meetingId = f("meetingId") || null;
   const version = (requirementForLead(db, lead.id)?.version ?? 0) + 1;
@@ -4628,7 +4654,7 @@ export async function createPosition(formData: FormData): Promise<void> {
     openingTaId: null,
     title: fields.title,
     stage: "handed_over",
-    primaryTaId: null,
+    primaryTaId,
     hundredPercentDay: null,
     taStatus: null,
     jdApprovedAt: null,
@@ -4641,6 +4667,7 @@ export async function createPosition(formData: FormData): Promise<void> {
     handedOverAt: now,
     closedAt: null,
     ownerId,
+    ...(isPriority(priority) ? { priority } : {}),
     ...(validBackup ? { backupOwnerId: validBackup.id } : {}),
     ...(salaryMonthly !== undefined ? { salaryMonthly, salaryCurrency: currencyCode(f("salaryCurrency")) || "LKR" } : {}),
   });
@@ -4654,26 +4681,238 @@ export async function createPosition(formData: FormData): Promise<void> {
       level: fields.level,
       locations: fields.locations,
       package: fields.salary,
-      primaryRecruiterId: null,
+      primaryRecruiterId: primaryTaId,
       hundredPercentDay: null,
       requirementReceivedAt: requirement.createdAt,
       opsPositionId: position.id,
     },
     { type: "position", id: position.id },
   );
+  // Never overwritten here: the picker may not have shown this client's recorded type.
+  if (newType && !row.clientType) await patchClient(row.id, { clientType: newType }, member.id, "client.updated", null);
+  const typeKept = newType && row.clientType && row.clientType !== newType ? " " + row.name + " stays recorded as " + row.clientType + "; this form does not change a recorded type." : "";
   revalidatePath("/positions");
   revalidatePath("/clients");
   revalidatePath("/clients/" + row.id);
   redirect(
-    "/positions/" + position.id + "?msg=" + encodeURIComponent("Saved. " + fields.title + " for " + row.name + " is queued for the TA System." + (!clientAgreementNotSigned(db, row.id) ? "" : " The agreement is not signed yet, so no CVs go to them until it is.")),
+    "/positions/" + position.id + "?msg=" + encodeURIComponent("Saved. " + fields.title + " for " + row.name + " is queued for the TA System." + typeKept + (!clientAgreementNotSigned(db, row.id) ? "" : " The agreement is not signed yet, so no CVs go to them until it is.")),
   );
+}
+
+/** The files a set form carried. */
+const cvsIn = (formData: FormData) => formData.getAll("cvs").filter((f): f is File => f instanceof File && f.size > 0);
+
+/**
+ * Keeps many CVs on a set that has not gone, one person for each (30 Nov, owner). The bytes go to the file
+ * store (R2 when it is configured). Nothing is read from them. Says what was added and why each other was not.
+ */
+async function addCvsToSet(set: OpsClientSet, position: OpsPosition, uploads: File[], by: string): Promise<string> {
+  if (uploads.length > MAX_SET_CVS) return "That is " + uploads.length + " files. " + SET_UPLOAD_LIMITS;
+  const db = await desk();
+  const sets = db.clientSets.filter((s) => s.openingTaId === set.openingTaId);
+  const people = candidatesForPosition(db, position, sets, await taApplicationsFor(position.openingTaId));
+  const kept = new Set([...sets.flatMap((s) => s.candidates.map((c) => c.fileId)), ...(position.manualCandidates ?? []).map((m) => m.cvFileId)]);
+  const files = await Promise.all(
+    uploads.map(async (f) => {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      return { name: f.name, bytes, hash: sha256(bytes), problem: problemWithCv(f) ?? problemWithCvBytes(bytes) };
+    }),
+  );
+  const plan = planCvUpload(files, { names: people.map((p) => p.name), hashes: db.files.filter((f) => kept.has(f.id)).map((f) => f.sha256) });
+  const skipped = [...plan.skipped];
+
+  const manual = [...(position.manualCandidates ?? [])];
+  const candidates = [...set.candidates];
+  const stamp = Date.now().toString(36);
+  for (const [i, file] of plan.add.entries()) {
+    try {
+      const fileName = safeName(file.person + " - " + file.name);
+      const key = keyFor("cv", "clientSet", set.id, fileName, Date.now() + i);
+      const mime = mimeFor(file.name);
+      await putBytes(key, file.bytes, mime);
+      const row = await addFile({ kind: "cv", key, name: fileName, size: file.bytes.byteLength, mime, sha256: file.hash, subjectType: "clientSet", subjectId: set.id, madeFrom: null, uploadedBy: by });
+      const id = "mc_" + stamp + "_" + i;
+      manual.push({ id, name: file.person, email: "", phone: "", note: "", cvFileId: row.id, addedBy: by, at: Date.now() });
+      candidates.push({ applicationTaId: "manual:" + id, name: file.person, fileId: row.id, problem: null });
+    } catch (error) {
+      // One file the store would not take must not lose the ones it did.
+      console.error("Set CV upload failed", error);
+      skipped.push({ name: file.name, why: "the file store would not keep it" });
+    }
+  }
+
+  const added = candidates.length - set.candidates.length;
+  if (added) {
+    await patchPosition(position.id, { manualCandidates: manual }, by, "position.candidateAddedByHand", added + " from CVs");
+    await patchClientSet(set.id, { candidates }, by, "clientSet.candidateAdded", added + " CVs uploaded");
+  }
+  return (
+    added + (added === 1 ? " CV" : " CVs") + " added to set " + set.setNumber + ". Check each name: it is taken from the file." +
+    (skipped.length ? " Not added: " + skipped.map((s) => s.name + " (" + s.why + ")").join("; ") + "." : "")
+  );
+}
+
+/** Many CVs onto one set. */
+export async function uploadSetCvs(formData: FormData): Promise<void> {
+  const { member, set, position, here, back } = await setFromForm(formData);
+  if (!canChangeSet(set.state)) back("That set has gone already; it is the record of what the client got.");
+  const uploads = cvsIn(formData);
+  if (!uploads.length) back("Choose the CVs first. " + SET_UPLOAD_LIMITS);
+  const said = await addCvsToSet(set, position, uploads, member.id);
+  revalidatePath("/positions/" + position.id);
+  redirect(withMsg(here, said));
+}
+
+/** The name taken from a file, put right. Only for somebody Ops added, on a set not sent. */
+export async function renameSetCandidate(formData: FormData): Promise<void> {
+  const { member, set, position, here, back } = await setFromForm(formData);
+  if (!canChangeSet(set.state)) back("That set has gone already; it is the record of what the client got.");
+  const id = String(formData.get("applicationTaId") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  if (!isOpsPerson(id) || !set.candidates.some((c) => c.applicationTaId === id)) back("Only somebody added in Ops can be renamed here.");
+  if (name.length < 2) back("Write the candidate's name.");
+  await patchPosition(position.id, { manualCandidates: (position.manualCandidates ?? []).map((m) => ("manual:" + m.id === id ? { ...m, name } : m)) }, member.id, "position.candidateRenamed", name);
+  await patchClientSet(set.id, { candidates: set.candidates.map((c) => (c.applicationTaId === id ? { ...c, name } : c)) }, member.id, "clientSet.candidateRenamed", name);
+  revalidatePath("/positions/" + position.id);
+  redirect(withMsg(here, "Saved: " + name + "."));
+}
+
+/** A set Ops can fill and send (30 Nov, owner). One unsent set at a time. */
+export async function startOpsSet(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "");
+  const here = "/positions/" + positionId + "?view=sets";
+  const back = (msg: string) => redirect(withMsg(here, msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) redirect("/positions?msg=" + encodeURIComponent("That position is gone."));
+  const row = position as NonNullable<typeof position>;
+  if (!row.openingTaId) back("The TA System has not confirmed this opening yet, so a set cannot be made on it.");
+  if (db.clientSets.some((s) => s.openingTaId === row.openingTaId && canChangeSet(s.state))) back("There is a set not sent yet. Add to that one.");
+  const uploads = cvsIn(formData);
+  // Refused before the set exists, so a too-large pick leaves no empty set behind.
+  if (uploads.length > MAX_SET_CVS) back("That is " + uploads.length + " files. " + SET_UPLOAD_LIMITS);
+  const set = await startSetByHand(row, member.id);
+  const said = uploads.length ? await addCvsToSet(set, row, uploads, member.id) : "Add people to it.";
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(here + "&set=" + set.setNumber, "Set " + set.setNumber + " made. " + said));
+}
+
+/** The set a form is about and the position it belongs to, or the refusal every set form shares. */
+async function setFromForm(formData: FormData) {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const here = backTo(formData, "/positions");
+  const back = (msg: string): never => redirect(withMsg(here, msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+  const db = await desk();
+  const set = clientSetIn(db, String(formData.get("setId") ?? "")) ?? back("That set is gone.");
+  const position = db.positions.find((p) => p.openingTaId === set.openingTaId) ?? back("That position is gone.");
+  return { member, db, set, position, here, back };
+}
+
+/** The CV on a set form: kept, or null when none was chosen. */
+async function keepSetCv(formData: FormData, setId: string, name: string, by: string, back: (msg: string) => never): Promise<string | null> {
+  const upload = formData.get("cv");
+  if (!(upload instanceof File) || upload.size === 0) return null;
+  const bytes = new Uint8Array(await upload.arrayBuffer());
+  const problem = problemWithCv(upload) ?? problemWithCvBytes(bytes);
+  if (problem) back(problem);
+  const fileName = safeName(name + " - " + upload.name);
+  const key = keyFor("cv", "clientSet", setId, fileName);
+  const mime = mimeFor(upload.name);
+  await putBytes(key, bytes, mime);
+  const kept = await addFile({ kind: "cv", key, name: fileName, size: bytes.byteLength, mime, sha256: sha256(bytes), subjectType: "clientSet", subjectId: setId, madeFrom: null, uploadedBy: by });
+  return kept.id;
+}
+
+/** Nationality as a set form gave it: nothing chosen is nothing recorded. */
+function nationalityFromForm(formData: FormData, back: (msg: string) => never): string {
+  const kind = String(formData.get("kind") ?? "");
+  if (!kind) return "";
+  const said = nationalityFromChoice(kind, String(formData.get("nationality") ?? ""));
+  if (!said.ok) back(said.what);
+  return said.ok ? said.nationality : "";
+}
+
+/**
+ * Ops puts somebody into a set that has not gone (30 Nov, owner): a person already on the position, or a new
+ * one, who is kept on the position as added by hand. The set's own rules for sending are unchanged.
+ */
+export async function addToSet(formData: FormData): Promise<void> {
+  const { member, db, set, position, here, back } = await setFromForm(formData);
+  if (!canChangeSet(set.state)) back("That set has gone already; it is the record of what the client got.");
+
+  const picked = String(formData.get("applicationTaId") ?? "").trim();
+  const sets = db.clientSets.filter((s) => s.openingTaId === set.openingTaId);
+  const people = candidatesForPosition(db, position, sets, await taApplicationsFor(position.openingTaId));
+  const name = String(formData.get("name") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim();
+  const phone = String(formData.get("phone") ?? "").trim();
+  const known = picked ? people.find((p) => p.applicationTaId === picked) : undefined;
+  if (picked && !known) back("That person is not on this position.");
+  if (!known) {
+    if (name.length < 2) back("Pick somebody on the position, or write the new person's name.");
+    if (!email && !phone) back("Give an email or a phone number, so somebody can reach them.");
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back("That is not an email address.");
+    if (people.some((p) => p.name.toLowerCase() === name.toLowerCase())) back(name + " is already on this position. Pick them from the list.");
+  }
+  if (known && sets.some((s) => s.state !== "withdrawn" && s.candidates.some((c) => c.applicationTaId === picked))) back("They are in a set already.");
+  const nationality = nationalityFromForm(formData, back);
+
+  const manualId = "mc_" + Date.now().toString(36);
+  const who = known?.name ?? name;
+  const uploaded = await keepSetCv(formData, set.id, who, member.id, back);
+  const fileId = uploaded ?? known?.fileId ?? null;
+  if (!known) {
+    const manualCandidates = [...(position.manualCandidates ?? []), { id: manualId, name, email, phone, note: "", cvFileId: uploaded, addedBy: member.id, at: Date.now() }];
+    await patchPosition(position.id, { manualCandidates }, member.id, "position.candidateAddedByHand", name);
+  }
+  const applicationTaId = known?.applicationTaId ?? "manual:" + manualId;
+  await patchClientSet(
+    set.id,
+    { candidates: [...set.candidates, { applicationTaId, name: who, fileId, problem: fileId ? null : "No CV yet.", ...(nationality ? { nationality } : {}) }] },
+    member.id,
+    "clientSet.candidateAdded",
+    who,
+  );
+  revalidatePath("/positions/" + position.id);
+  redirect(withMsg(here, who + " is in set " + set.setNumber + "." + (fileId ? "" : " Attach or fetch their CV before it goes.")));
+}
+
+export async function attachSetCv(formData: FormData): Promise<void> {
+  const { member, set, position, here, back } = await setFromForm(formData);
+  if (!canChangeSet(set.state)) back("That set has gone already; its CVs stay as the client got them.");
+  const id = String(formData.get("applicationTaId") ?? "");
+  const who = set.candidates.find((c) => c.applicationTaId === id) ?? back("Nobody in this set by that id.");
+  const fileId = (await keepSetCv(formData, set.id, who.name, member.id, back)) ?? back("Choose the CV first. A PDF or Word file.");
+  await patchClientSet(set.id, { candidates: set.candidates.map((c) => (c.applicationTaId === id ? { ...c, fileId, problem: null } : c)) }, member.id, "clientSet.cvAttached", who.name);
+  revalidatePath("/positions/" + position.id);
+  redirect(withMsg(here, "CV kept for " + who.name + "."));
+}
+
+/** Sri Lankan, or which foreign nationality, as somebody was told it (30 Nov, owner). Ops' own note: allowed on a sent set. */
+export async function recordSetNationality(formData: FormData): Promise<void> {
+  const { member, db, set, position, here, back } = await setFromForm(formData);
+  const id = String(formData.get("applicationTaId") ?? "");
+  const who = set.candidates.find((c) => c.applicationTaId === id) ?? back("Nobody in this set by that id.");
+  if (candidateNationality(db, position, id).confirmed) back("Their nationality is confirmed on the offer. Change it there.");
+  const nationality = nationalityFromForm(formData, back);
+  // Every set they are in, so one person never reads two ways.
+  for (const s of db.clientSets.filter((x) => x.openingTaId === set.openingTaId && x.candidates.some((c) => c.applicationTaId === id))) {
+    await patchClientSet(s.id, { candidates: s.candidates.map((c) => (c.applicationTaId === id ? { ...c, nationality } : c)) }, member.id, "clientSet.nationality", who.name + ": " + (nationality || "not recorded"));
+  }
+  revalidatePath("/positions/" + position.id);
+  redirect(withMsg(here, "Saved: " + who.name + ", " + nationalityWords(nationality) + "."));
 }
 
 /**
  * Adds a candidate by hand to a position (17 Nov, supervisor review), for when
  * the TA link is down or the person is not in the TA System. They stay in Ops
  * only and are always shown as "added by hand, not in TA". Nothing is sent to
- * TA for them, and they cannot be put in a CV set until TA can hold them.
+ * TA for them. Since 30 Nov (owner) Ops may put them in a CV set it has not sent.
  */
 export async function addManualCandidate(formData: FormData): Promise<void> {
   const member = await currentMember();
@@ -5384,6 +5623,73 @@ export async function startInterview(formData: FormData): Promise<void> {
           : "Started. The client books it; a clock will ask if they do not tell us the date.",
       ),
   );
+}
+
+/**
+ * A time agreed with a candidate on one position (30 Nov, owner), written down in one step: the interview
+ * is made or updated, and the person goes on to the same "Book it" form as ever. Nothing is sent here.
+ */
+export async function startCandidateMeeting(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "");
+  const here = backTo(formData, "/positions/" + positionId + "?view=interviews");
+  const back = (msg: string) => redirect(withMsg(here, msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) redirect("/positions?msg=" + encodeURIComponent("That position is gone."));
+  const row = position as NonNullable<typeof position>;
+  const openingTaId = row.openingTaId;
+  if (!openingTaId) back("The TA System has not confirmed this opening yet, so an interview cannot be booked on it.");
+
+  const applicationTaId = String(formData.get("applicationTaId") ?? "");
+  const sets = db.clientSets.filter((s) => s.openingTaId === openingTaId);
+  const candidate = candidatesForPosition(db, row, sets, await taApplicationsFor(openingTaId)).find((c) => c.applicationTaId === applicationTaId);
+  if (!candidate || candidate.manual || candidate.level === "out") back("Pick a candidate who is in the TA System and still in the process.");
+  const at = Date.parse(String(formData.get("at") ?? "") + ":00+05:30");
+  if (!Number.isFinite(at) || at < Date.now()) back("Give a day and time that is still to come.");
+
+  const latest = interviewForApplication(db, applicationTaId);
+  const step = candidateMeetingStep(latest, (candidate as NonNullable<typeof candidate>).level);
+  if (step.kind === "refuse") back(step.why);
+  let interviewId: string;
+  if (step.kind === "set-time") {
+    const iv = latest as NonNullable<typeof latest>;
+    interviewId = iv.id;
+    await patchInterview(iv.id, { at, state: "agreed", scheduler: "us", slots: [...new Set([...iv.slots, at])] }, member.id, "interview.agreed", null);
+    await cancelClocksFor(db, "interview", iv.id, member.id, "A time was agreed.", ["slots.chase", "interview.report"]);
+  } else {
+    const made = await addInterview({
+      applicationTaId,
+      openingTaId: openingTaId as string,
+      positionId,
+      clientId: row.clientId,
+      candidateName: (candidate as NonNullable<typeof candidate>).name,
+      scheduler: "us",
+      state: "agreed",
+      round: (step as { round: number }).round,
+      slots: [at],
+      slotLoops: 0,
+      at,
+      format: "online",
+      interviewers: [],
+      whereOrLink: "",
+      interviewTaId: null,
+      inviteMessageId: null,
+      attendedAt: null,
+      decision: null,
+      decisionReason: null,
+      decidedAt: null,
+      candidateFeedback: null,
+      reason: null,
+      ownerId: row.ownerId,
+    });
+    interviewId = made.id;
+  }
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg("/positions/" + positionId + "?view=interviews&panel=book&meet=candidate&by=teams&on=" + interviewId, "Time saved. Now book it: choose online, who is interviewing, and the Teams link."));
 }
 
 /** Ask the client for times (step 3). */
@@ -6622,6 +6928,14 @@ export async function markTestimonialDone(formData: FormData): Promise<void> {
   const problem = problemWithTestimonial(side, channel);
   if (problem) back(problem);
 
+  await completePlacementTestimonial(db, row, side as "candidate" | "client", channel, member.id);
+
+  if (row.positionId) revalidatePath("/positions/" + row.positionId);
+  back((side === "candidate" ? "Candidate" : "Client") + " testimonial marked done (" + channel + ").");
+}
+
+/** One side of a placement's testimonial is in: recorded on it, and the join task closed once both are. */
+async function completePlacementTestimonial(db: Awaited<ReturnType<typeof desk>>, row: OpsPlacement, side: "candidate" | "client", channel: string, memberId: string): Promise<void> {
   const now = Date.now();
   const current = row.testimonial ?? { candidate: "pending" as const, client: "pending" as const };
   // 26 Nov (PR 3 review): each side keeps its own channel, day and person, so the second never overwrites the first.
@@ -6630,24 +6944,66 @@ export async function markTestimonialDone(formData: FormData): Promise<void> {
     [side]: "done" as const,
     [side + "Channel"]: channel,
     [side + "DoneAt"]: now,
-    [side + "By"]: member.id,
+    [side + "By"]: memberId,
   };
   await patchPlacement(
-    placementId,
+    row.id,
     { testimonial: updated },
-    member.id,
+    memberId,
     "placement.testimonial." + side,
     side + " testimonial done via " + channel,
   );
   // Both sides done: the task made on join is finished.
   if (updated.candidate === "done" && updated.client === "done") {
-    for (const t of db.tasks.filter((x) => x.state === "open" && x.subjectType === "placement" && x.subjectId === placementId && /testimonial/i.test(x.title))) {
-      await finishTaskWrite(t.id, member.id, "Both testimonials received.");
+    for (const t of db.tasks.filter((x) => x.state === "open" && x.subjectType === "placement" && x.subjectId === row.id && /testimonial/i.test(x.title))) {
+      await finishTaskWrite(t.id, memberId, "Both testimonials received.");
     }
   }
+}
 
-  if (row.positionId) revalidatePath("/positions/" + row.positionId);
-  back((side === "candidate" ? "Candidate" : "Client") + " testimonial marked done (" + channel + ").");
+/**
+ * A candidate's testimonial, logged by hand (30 Nov, owner): first that they were asked, then where they
+ * added it. Nothing is sent; the ops person rings or writes to them.
+ */
+export async function logCandidateTestimonial(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "");
+  const here = backTo(formData, "/positions/" + positionId + "?view=interviews&panel=candidate-feedback");
+  const back = (msg: string) => redirect(withMsg(here, msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) redirect("/positions?msg=" + encodeURIComponent("That position is gone."));
+  const row = position as NonNullable<typeof position>;
+  const applicationTaId = String(formData.get("applicationTaId") ?? "");
+  const placement = db.placements.find((p) => onPosition(row, p) && p.applicationTaId === applicationTaId && p.state !== "cancelled") ?? null;
+  const sets = db.clientSets.filter((s) => s.openingTaId === row.openingTaId);
+  const name = placement?.candidateName ?? candidatesForPosition(db, row, sets, await taApplicationsFor(row.openingTaId)).find((c) => c.applicationTaId === applicationTaId)?.name;
+  if (!name) back("That candidate is not on this position.");
+
+  const have = row.testimonials ?? [];
+  const entry = { ...(have.find((t) => t.applicationTaId === applicationTaId) ?? { applicationTaId, name: name as string }) };
+  const received = formData.get("step") === "received";
+  if (received) {
+    const channel = String(formData.get("channel") ?? "");
+    const text = String(formData.get("text") ?? "").trim();
+    const problem = problemWithReceivedTestimonial(channel, text);
+    if (problem) back(problem);
+    Object.assign(entry, { channel, text, receivedAt: Date.now(), receivedBy: member.id });
+  } else {
+    const how = String(formData.get("how") ?? "");
+    if (!(TESTIMONIAL_ASKED_HOW as readonly string[]).includes(how)) back("Say how you asked them.");
+    Object.assign(entry, { askedHow: how, askedAt: Date.now(), askedBy: member.id });
+  }
+  const testimonials = [...have.filter((t) => t.applicationTaId !== applicationTaId), entry];
+  await patchPosition(positionId, { testimonials }, member.id, received ? "position.testimonialReceived" : "position.testimonialAsked", name + (received ? " on " + entry.channel : " by " + entry.askedHow));
+  // A placed person's testimonial is the same one the Offer tab and My work wait for.
+  if (received && placement) await completePlacementTestimonial(db, placement, "candidate", entry.channel as string, member.id);
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  back(received ? "Saved: " + name + "'s testimonial." : "Noted that " + name + " was asked.");
 }
 
 /**
@@ -9231,10 +9587,18 @@ export async function addHiringApplicant(formData: FormData): Promise<void> {
   const bytes = file ? new Uint8Array(await file.arrayBuffer()) : null;
   const problem = problemWithApplicant(name, source) ?? (file && bytes ? problemWithCv(file) ?? problemWithCvBytes(bytes) : null);
   if (problem) redirect(withMsg(dest, problem));
+  // Somebody who looks already on file is still added, and the person is told (30 Nov, F28).
+  const before = await desk();
+  const sameFile = bytes ? before.files.find((f) => f.kind === "cv" && f.subjectType === "applicant" && f.sha256 === sha256(bytes)) : undefined;
+  const twin =
+    before.applicants.find((a) => a.id === sameFile?.subjectId) ??
+    duplicateOf({ name, email: email ?? "", phone: phone ?? "", nic: "", targetPosition: "" }, before.applicants);
+  const twinWhere = twin ? (before.vacancies.find((v) => v.id === twin.vacancyId)?.title ?? "another vacancy") : "";
   const added = await addApplicant({ vacancyId, name, source, phone, email, by: member.id });
   if (file && bytes) await keepApplicantCv(member.id, added.id, file, bytes);
   revalidatePath(`/hiring/${vacancyId}`);
   revalidatePath("/hiring");
+  if (twin) redirect(withMsg(dest, `${name} added. Check: this looks like ${twin.name}, already on ${twinWhere}.`));
   redirect(dest + confirmed(`${name} added.`, dest));
 }
 
@@ -9373,7 +9737,7 @@ export async function recordHiringCall(formData: FormData): Promise<void> {
   const db = await desk();
   const app = db.applicants.find((a) => a.id === applicantId);
   if (!app) redirect(withMsg(dest, "That applicant is gone."));
-  const problem = problemWithHiringCall(result, note, notInterestedReason);
+  const problem = problemWithCallStage(app.stage) ?? problemWithHiringCall(result, note, notInterestedReason);
   if (problem) redirect(withMsg(dest, problem));
 
   const next = callOutcomeTransition({ result, currentTries: triesSoFar(app.stage, app.tries), note, notInterestedReason });
@@ -9425,6 +9789,9 @@ export async function bookHiringInterview(formData: FormData): Promise<void> {
   let teamsNote = "";
   let keepOld = false;
   const applicant = (db.applicants ?? []).find((a) => a.id === applicantId);
+  if (!applicant) redirect(withMsg(dest, "That applicant is gone."));
+  const wrongStage = problemWithBookingStage(applicant.stage);
+  if (wrongStage) redirect(withMsg(dest, wrongStage));
   const earlier = applicant?.graphEventId;
   if (earlier) {
     const gone = await cancelTeamsEvent(member.email, earlier, switchedOn(db, "switch.teamsEnabled"));
@@ -9536,6 +9903,11 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
   }
   if (!["pass", "hold", "fail"].includes(result)) redirect(withMsg(dest, "Pick Next round, Pass, Hold, or Fail."));
   if (result === "fail" && reason.length < 4) redirect(withMsg(dest, "Write the reason before marking Fail."));
+
+  const held = (await desk()).applicants.find((a) => a.id === applicantId);
+  if (!held) redirect(withMsg(dest, "That applicant is gone."));
+  const wrongStage = problemWithResultStage(held, Number(formData.get("round") ?? 0));
+  if (wrongStage) redirect(withMsg(dest, wrongStage));
 
   const nextStage = result === "pass" ? "shortlisted" : result === "fail" ? "rejected" : "interview";
   await patchApplicant(

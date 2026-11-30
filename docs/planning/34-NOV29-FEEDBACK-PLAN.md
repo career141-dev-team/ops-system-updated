@@ -47,13 +47,13 @@ press appears to do nothing.
 
 ## Phase C · Positions list
 
-**Built 29 Nov (screens only), branch `hdbinath/positions-ui`, not merged:** F13, F14, F16, and F17 for the Positions list's black box only. F15 (P4, P5) needs a backend change and is not built. The card layout may change once the screenshot arrives (D5).
+**Built 29 Nov (screens only), branch `hdbinath/positions-ui`, merged 30 Nov (pull request 60):** F13, F14, F16, and F17 for the Positions list's black box only. F15 was built 30 Nov (branch `hdbinath/new-position-fields`); its schema change is not released. The card layout may change once the screenshot arrives (D5).
 
 | ID | Asked | Today | Plan | Type · Size |
 |---|---|---|---|---|
 | F13 | Smaller cards, showing everything at once | Two wide columns; value shown, not salary | Narrower cards (three across): role, client, **priority, local/international, salary**, pipeline, ops, backup, TAs. Layout to follow your screenshot (**D5**) | UI · M |
 | F14 | The colours are unclear | Blue, green, grey and warning colours with no key | One colour for "has people", one for "needs you", grey for empty, with a small key | UI · S |
-| F15 | Priority 1 to 5 | P1 to P3 only | Widen to P1–P5 on card, filter and position page. Existing P1–P3 stay valid; the backend change needs your go-ahead to release | Both · M |
+| F15 | Priority 1 to 5 | P1 to P3 only | Widen to P1–P5 on card, filter and position page. Existing P1–P3 stay valid; the backend change needs your go-ahead to release | **Built 30 Nov**, P1 highest, owner's colours, changed from the card; not released |
 | F16 | Hide the filters behind an icon | All fields always shown | All · Mine · Needs you · With client · On hold stay; a filter icon opens the rest with **Apply**, marked when filters are on | UI · S |
 | F17 | The black box should open the assistant and work with the relevant details (client page, Positions, inside a position) | Rule-written text with links; no way to chat from it | An "Ask AURA" button on every black box opens the chat with that record's question filled in, not yet sent (works on phone too). Useful answers need F30–F32 | Both · S |
 
@@ -64,9 +64,9 @@ New position and Weekly report: you said they are fine. No change (33 fixes Week
 | ID | Asked | Today | Plan | Type · Size |
 |---|---|---|---|---|
 | F18 | Strip: sets, interview 1, 2, 3, offer, joining, guarantee | One "Interviews" cell, no guarantee | Split interviews into 1, 2, 3 and add Guarantee back (you said keep it; this reverses 26 Nov) | Both · M |
-| F19 | Candidate board: name, set, stage, Sri Lankan or international | Board shows two people per column, repeats people, hidden on phones | One card per person with name, set, stage and nationality | Both · M |
-| F19b | Nationality before the offer | Known only after a placement | Show "Unknown" until recorded. Either Ops types it (new field) or TA sends it (change in the TA repository). Never guessed (**D7**) | Back · L |
-| F20 | No empty week; show only this position's dated items, however far ahead | A week of days, mostly empty | A short "Coming up" list: interviews, meetings, joining and agreement or approval due dates for this position, nearest first; hidden when empty | Both · M |
+| F19 | Candidate board: name, set, stage, Sri Lankan or international | Board shows two people per column, repeats people, hidden on phones | One card per person with name, set, stage and nationality | **Built 30 Nov** as a tab for each set; not the Overview board |
+| F19b | Nationality before the offer | Known only after a placement | Show "Unknown" until recorded. Either Ops types it (new field) or TA sends it (change in the TA repository). Never guessed (**D7**) | **Built 30 Nov:** Ops types it; TA sending it is not built |
+| F20 | No empty week; show only this position's dated items, however far ahead | A week of days, mostly empty | A short "Coming up" list: interviews, meetings, joining and agreement or approval due dates for this position, nearest first; hidden when empty | **Built 30 Nov** (Coming up) |
 | F21 | Interviews: three rounds, needs a time, waiting, done | Columns by state; round is card text | Three round sections, each card marked Needs a time · Booked · Waiting for decision · Done | UI · M |
 | F22 | Edit buttons on Requirement and adverts | Hidden text links; some cards have none | Visible Edit on requirement, hand-over, job description and adverts. A locked requirement stays locked (**D8**) | Both · M |
 | F23 | Strategy list closed until wanted | Always open | Closed, with "Assign a strategy". Assignment stays manual until the capacity planner is connected | UI · S |
@@ -79,10 +79,10 @@ and cards.
 
 | ID | Asked | Today | Plan | Type · Size |
 |---|---|---|---|---|
-| F25 | **Drag and drop candidates** | No drag | Dragging a card to the next column opens the same short form its button opens; the move saves when the form saves, so tries, reasons, Teams invites and counts stay right. Backward and skipping drops are refused. Buttons stay for phones and keyboard (**D9**) | Both · M |
-| F26 | (found) Booking and results can be saved for the wrong stage | No stage check in the save | Add the checks, with tests, before F25 | Back · S |
-| F27 | No empty week | Week strip, and it shows **all** vacancies | Only this vacancy's coming interviews; hidden when none | Both · S |
-| F28 | Add applicants one by one **and** by Scoop upload | One by one on the vacancy; Scoop only on the main page | "Upload CVs (Scoop)" on the vacancy too; warn on a duplicate when adding by hand | Both · S |
+| F25 | **Drag and drop candidates** | No drag | Dragging a card to the next column opens the same short form its button opens; the move saves when the form saves, so tries, reasons, Teams invites and counts stay right. Backward and skipping drops are refused. Buttons stay for phones and keyboard (**D9**) | **Built 30 Nov** |
+| F26 | (found) Booking and results can be saved for the wrong stage | No stage check in the save | Add the checks, with tests, before F25 | **Built 30 Nov** |
+| F27 | No empty week | Week strip, and it shows **all** vacancies | Only this vacancy's coming interviews; hidden when none | **Built 30 Nov** |
+| F28 | Add applicants one by one **and** by Scoop upload | One by one on the vacancy; Scoop only on the main page | "Upload CVs (Scoop)" on the vacancy too; warn on a duplicate when adding by hand | **Built 30 Nov** |
 | F29 | TA CVs and Ops uploads in one R2 storage | Both are already kept in the Ops store (TA's are copied through its API). R2 is used only when its four settings are present | Check the live settings. Sharing TA's own storage is not allowed by the repository's rules (**D10**) | Check · S |
 
 ## Phase F · The assistant (AURA)
@@ -136,9 +136,9 @@ Do 33 batch 2 (missing interview buttons) before F18 and F21, or the new screens
 | D4 | What should client History show? | Tell me |
 | D5 | **The screenshot of the card layout you mentioned did not reach me.** Please attach it | – |
 | D6 | Confirm: Guarantee comes back to the position strip (removed on 26 Nov) | Yes, as you said |
-| D7 | Where does a candidate's nationality come from? "Local or international" for a position: the client, or where the job is? | Ops types it now; ask TA to send it later. The job's location |
+| D7 | Where does a candidate's nationality come from? "Local or international" for a position: the client, or where the job is? | **30 Nov, owner:** Ops types the candidate's nationality |
 | D8 | May a locked requirement be edited? | No; unlock with a reason |
-| D9 | Drag and drop was ruled out for boards on purpose. Allow it for internal hiring (and the position board)? | Hiring yes, through the forms; positions no |
+| D9 | Drag and drop was ruled out for boards on purpose. Allow it for internal hiring (and the position board)? | **30 Nov, owner:** position interview board yes, through the forms (built); hiring still open |
 | D10 | Does "one R2 storage" mean the Ops store (true today), or the TA System's own? | The Ops store |
 | D11 | What goes in a client report? | Positions, stages, counts, people |
 | D12 | May AURA tell salaries and fees? Is 1 the highest priority? | Only to people with money access. Yes |

@@ -705,7 +705,7 @@ Proved by `tests/positionvalue.test.ts`, `tests/positioncounts.test.ts`, `tests/
 - **Clients list.** It opens on the **signed** clients, with a **Not signed** filter; a search with no filter looks at everyone. Each card shows two open positions, "Show N more" (to the client page's Positions section) and "N positions given" (closed ones count). The card text and padding now follow the v6 frame (C1 177:122): 19/17/15px from a narrower card, 24px padding.
 - **Client page, Positions.** Every position, open and closed, with sets sent, shortlisted, interviews, offered and joined, the monthly salary when there is one, and a link to its export (PR 5). The numbers are `src/lib/clientPositionSummary.ts` (the same counts as the positions table; "signed" is the one rule in `src/lib/clients.ts`); it replaces "Roles at this client".
 - **Client call note.** On a client page, **Add a call note** shows that client as fixed context and files the call to that record; the global Add form remains optional.
-- **New position.** "+ New client" opens Add a client and comes back to New position with the client chosen (`after=` on `createClient`, checked by `afterWithOn`). The form takes an optional **monthly salary** (a number) and currency; `OpsPosition` has optional `salaryMonthly` and `salaryCurrency` (the fields PR 1 added; the currency is stored uppercased).
+- **New position.** "+ New client" opens Add a client and comes back to New position with the client chosen (`after=` on `createClient`, checked by `afterWithOn`). The form takes an optional **monthly salary** (a number) and currency; `OpsPosition` has optional `salaryMonthly` and `salaryCurrency` (the fields PR 1 added; the currency is stored uppercased). Since 30 Nov it also takes the **client type** (saved only when the client has none; a signed agreement sets it), a **priority** (P1 to P5, optional; shown in the owner's colours and changed from the card itself) and the **primary TA** (optional, sent to TA with the opening), and the **location is required**. Walked in a browser on the JSON store; not run on the Convex store.
 
 ## Built: the UI gap audit, batch 1 (29 Nov, on branch `hdbinath/nov25-ui-batch1`, not merged and not live)
 
@@ -733,3 +733,15 @@ Wide role cards, two side by side where there is room: main ops, backup ops and 
 - A card can be dragged to a later column. The drop writes nothing: it opens the form that records the step (the open check first, else the intro call), and the card moves when that is saved (`enquiryDrop`, `app/(clients)/BoardDrag.tsx`). Backward drops are refused in words. Native drag and drop: not on touch screens, where the card's button does the same.
 - The Agreements board does the same (`agreementDrop`, shared `app/(clients)/BoardDrag.tsx`): a drop opens the send pop-up, the chase drawer or the client's Agreement tab, and only for moves the agreement allows. "Done this month" now lists all of them, scrolling.
 - The step drawers on both boards (check, duplicate, intro call, send, chase, declined) blur the page behind and keep the close button in the top right corner (`Panel step`).
+
+## Built: booking, testimonials and drag on a position (30 Nov, branch `hdbinath/position-book-feedback`, not merged and not live)
+
+The decisions are in [09](09-DECISIONS-AND-QUESTIONS.md) (30 Nov). `OpsPosition` has an optional `testimonials` list (a schema change). Walked in a browser on a copy of the sample data (JSON store): the booking drawer, a logged call in history, a saved testimonial, and the drag rules with scripted drag events. Dragging with the browser tool's mouse did nothing (likely because it does not start a native drag, not confirmed), so a real mouse drag is still to be tried. Not run on the Convex store.
+
+## Built: Coming up and set tabs inside a position (30 Nov, not committed)
+
+The decisions are in [09](09-DECISIONS-AND-QUESTIONS.md) (30 Nov). **Coming up** (`src/lib/comingUp.ts`) replaces the week view. The **Sets** tab has a tab for each set with stage and nationality, lets Ops make a set and add people to one not sent, and exports a set or all of them (`src/lib/setMembers.ts`). Walked in a browser on a copy of the sample data (JSON store). Not walked: sending a set Ops made, an answer for a hand-added person, and a TA round arriving after an Ops set (unit-tested only). Not run on the Convex store. **Many CVs at once** can be uploaded to a new or unsent set (20 files, 25 MB together); each is stored and becomes a person named from the file. Walked with local file storage only: nothing has been uploaded to R2.
+
+## Built: internal hiring, plan 34 F25 to F28 (30 Nov)
+
+Stage checks on call, booking and result; drag forward on the vacancy board; this vacancy's coming interviews; CV upload on the vacancy and a duplicate warning (`tests/hiringStages.test.ts`).

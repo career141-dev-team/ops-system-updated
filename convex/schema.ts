@@ -312,7 +312,7 @@ export default defineSchema({
   opsPositions: defineTable({
     // 26 Nov: the Nov 25 ops meeting: main and backup ops per position, a priority, and the salary the client named.
     backupOwnerId: v.optional(v.string()),
-    priority: v.optional(v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"))),
+    priority: v.optional(v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"), v.literal("P4"), v.literal("P5"))),
     salaryMonthly: v.optional(v.number()),
     salaryCurrency: v.optional(v.string()),
     requirementId: v.union(v.string(), v.null()),
@@ -336,6 +336,7 @@ export default defineSchema({
     ownerId: v.string(),
     contacts: v.optional(v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string() }))),
     team: v.optional(v.array(v.object({ taId: v.string(), addedBy: v.string(), addedAt: v.number() }))),
+    testimonials: v.optional(v.array(v.object({ applicationTaId: v.string(), name: v.string(), askedAt: v.optional(v.number()), askedHow: v.optional(v.string()), askedBy: v.optional(v.string()), channel: v.optional(v.string()), text: v.optional(v.string()), receivedAt: v.optional(v.number()), receivedBy: v.optional(v.string()) }))),
     manualCandidates: v.optional(
       v.array(
         v.object({

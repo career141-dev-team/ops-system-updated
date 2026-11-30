@@ -7,9 +7,8 @@ import { numberOf } from "@/data/desk";
 import { OWNERSHIP_WORKING_DAYS } from "@/lib/clientFeedback";
 import { CANDIDATE_LEVELS, LEVEL_LABELS, type CandidateLevel } from "@/lib/positionCandidates";
 import { panelHref } from "@/lib/panel";
-import { sendHref } from "@/lib/sendModal";
-import { stageRowsWithout, trackingForPosition } from "@/lib/setTracking";
-import { answerLine, awaiting, columnOf, dayOfWindow, sentLine, shortDay } from "@/lib/setsBoard";
+import { trackingForPosition } from "@/lib/setTracking";
+import { awaiting, columnOf, dayOfWindow, shortDay } from "@/lib/setsBoard";
 
 import type { TabProps } from "./ctx";
 import BuildSet from "./sets/BuildSet";
@@ -18,11 +17,12 @@ import ClientHadCv from "./sets/ClientHadCv";
 import ExportPanel from "./sets/ExportPanel";
 import RecordAnswer from "./sets/RecordAnswer";
 import UnreportedHire from "./sets/UnreportedHire";
-import { chipBtn, chipInk } from "./sets/shared";
+import SetTabs from "./sets/SetTabs";
+import { chipBtn } from "./sets/shared";
 
 const dot = { warn: "bg-warning", info: "bg-info", brand: "bg-brand" } as const;
 
-/** R2 Role Sets (123:361): the board of sets, the rail beside it, and the old Candidates tab folded in underneath. */
+/** R2 Role Sets (123:361): a tab for each set (30 Nov), the rail beside it, and the old Candidates tab folded in underneath. */
 export default function Sets({ c, sp }: TabProps) {
   const { db, position, mayManage, itsSets, allCandidates, stage, now } = c;
   const path = `/positions/${position.id}`;
@@ -32,7 +32,6 @@ export default function Sets({ c, sp }: TabProps) {
 
   const ready = itsSets.filter((s) => columnOf(s) === "ready");
   const withClient = itsSets.filter((s) => columnOf(s) === "client");
-  const answered = itsSets.filter((s) => columnOf(s) === "answered");
   const waiting = withClient[0] ?? null;
   const lastSent = c.sentSets[c.sentSets.length - 1] ?? null;
 
@@ -47,11 +46,10 @@ export default function Sets({ c, sp }: TabProps) {
         href: open("record-answer", waiting.id),
       }
     : ready[0]
-      ? { title: `SET ${ready[0].setNumber} is ready to build.`, body: `${ready[0].candidates.length} CVs are ready from the TA. Nothing reaches the client until a person has read it.`, label: `Build SET ${ready[0].setNumber}`, href: open("build-set", ready[0].id) }
+      ? { title: `SET ${ready[0].setNumber} is ready to build.`, body: `${ready[0].candidates.length} ${ready[0].candidates.length === 1 ? "person is" : "people are"} in it. Nothing reaches the client until a person has read it.`, label: `Build SET ${ready[0].setNumber}`, href: open("build-set", ready[0].id) }
       : { title: "No set is waiting on anyone.", body: itsSets.length ? "Every set sent has an answer." : "A set appears when the TA System says its CVs are ready.", label: "", href: "" };
 
   const tracking = trackingForPosition(db, position, allCandidates);
-  const visibleTrackingRows = stageRowsWithout(tracking.rows, (sp.skip ?? "").split(",").filter(Boolean));
   const levelCount = (level: CandidateLevel) => allCandidates.filter((x) => x.level === level).length;
   const shown = allCandidates.filter((x) => stage === "all" || x.level === stage);
   const levelHref = (key: string) => `${path}?view=sets&stage=${key}`;
@@ -60,120 +58,7 @@ export default function Sets({ c, sp }: TabProps) {
     <>
       <div className="flex flex-col gap-[22px] pg-lg:flex-row pg-lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-[22px]">
-          <Card
-            title="Sets"
-            sub={`Each set goes to the client, who has ${windowDays} days to answer.`}
-          >
-            {itsSets.length === 0 ? (
-              <EmptyState title="No CV set has gone yet" icon="file">
-                One appears here the moment the TA System says five CVs are ready, with its due date counted from the day the agreement was signed.
-              </EmptyState>
-            ) : (
-              <div className="grid gap-3.5 md:grid-cols-3">
-                <Column title="Ready to send" tone="warn" count={ready.length}>
-                  {ready.map((s) => (
-                    <div key={s.id} className="flex flex-col gap-2.5">
-                      {s.candidates.map((x) => (
-                        <div key={x.applicationTaId} className="flex items-center gap-2.5 rounded-[16px] bg-surface p-3.5">
-                          <Avatar name={x.name} size="32" tone="neutral" />
-                          <div className="flex min-w-0 flex-col">
-                            <span className="t-body-m truncate">{x.name}</span>
-                            <span className="t-small truncate text-ink-3">
-                              {x.fileId ? "CV kept" : "From TA"}
-                              {x.internalInterview?.outcome === "pass" ? " · passed our interview" : ""}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                      <div className="flex flex-wrap gap-2">
-                        <Link href={open("build-set", s.id)} scroll={false} className={chipInk}>
-                          Build SET {s.setNumber}
-                        </Link>
-                        <Link href={sendHref(path, sp, "send-set", s.id)} scroll={false} className={chipBtn}>
-                          Preview and send
-                        </Link>
-                      </div>
-                    </div>
-                  ))}
-                </Column>
-                <Column title="With the client" tone="info" count={withClient.length}>
-                  {withClient.map((s) => (
-                    <SetCard key={s.id} set={s} tone="warn" line={sentLine(s, now, holidays, windowDays)} note={`${awaiting(s)} without an answer`} noteTone="warn">
-                      <Link href={open("record-answer", s.id)} scroll={false} className={chipBtn}>
-                        Record the answer
-                      </Link>
-                      <Link href={open("chase-client", s.id)} scroll={false} className={chipBtn}>
-                        Chase the client
-                      </Link>
-                      <Link href={sendHref(path, sp, "chase-set", s.id)} scroll={false} className={chipBtn}>
-                        Preview chase
-                      </Link>
-                      {s.candidates.some((x) => x.fileId) && (
-                        <a href={`/api/sets/${s.id}/zip`} className={chipBtn}>
-                          Download CVs
-                        </a>
-                      )}
-                    </SetCard>
-                  ))}
-                </Column>
-                <Column title="Answered" tone="brand" count={answered.length}>
-                  {answered.map((s) => (
-                    <SetCard key={s.id} set={s} tone="brand" line={`${s.sentAt ? "Sent " + shortDay(s.sentAt) : "Not sent"} · ${s.candidates.length} CVs`} note={answerLine(s)} noteTone="brand">
-                      <Link href={open("record-answer", s.id)} scroll={false} className={chipBtn}>
-                        See the answers
-                      </Link>
-                    </SetCard>
-                  ))}
-                </Column>
-              </div>
-            )}
-            <p className="t-small text-ink-3">The {windowDays}-day clock starts when the client gets a set.</p>
-          </Card>
-
-          <Card
-            title="Where the sets stand"
-            sub={tracking.summary}
-            right={
-              tracking.rows.length > 0 ? (
-                <Link href={open("export")} scroll={false} className={pillSecondary + " !gap-2 !px-3.5 !py-2 !text-[12px]"}>
-                  <Icon name="copy" size={14} />
-                  Export
-                </Link>
-              ) : undefined
-            }
-          >
-            {tracking.rows.length === 0 ? (
-              <p className="t-small text-ink-3">Nobody has been shown to the client yet.</p>
-            ) : visibleTrackingRows.length === 0 ? (
-              <p className="t-small text-ink-3">No candidates remain in this view. Open Export to restore them.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] text-left">
-                  <thead>
-                    <tr className="t-micro text-ink-3">
-                      <th className="py-2 pr-3 font-medium">CANDIDATE</th>
-                      <th className="py-2 pr-3 font-medium">SET</th>
-                      <th className="py-2 pr-3 font-medium">STAGE</th>
-                      <th className="py-2 font-medium">LAST FEEDBACK</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-rule">
-                    {visibleTrackingRows.map((r) => (
-                      <tr key={r.id} className="t-small align-top">
-                        <td className="t-body-m py-2.5 pr-3">{r.name}</td>
-                        <td className="py-2.5 pr-3 text-ink-3">{r.setNumber === null ? "—" : r.setNumber}</td>
-                        <td className="py-2.5 pr-3">{r.stage}</td>
-                        <td className="py-2.5 text-ink-2">
-                          {r.feedback}
-                          {r.feedbackAt ? <span className="text-ink-3"> · {shortDay(r.feedbackAt)}</span> : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
+          <SetTabs c={c} sp={sp} windowDays={windowDays} summary={tracking.summary} />
 
           <Card title="Candidates" sub="The TA works this list in the TA System. People added here by hand stay in Ops.">
             <PillTabs
@@ -312,50 +197,5 @@ export default function Sets({ c, sp }: TabProps) {
       {sp.panel === "client-had-cv" && <ClientHadCv c={c} sp={sp} />}
       {sp.panel === "unreported-hire" && <UnreportedHire c={c} sp={sp} />}
     </>
-  );
-}
-
-function Column({ title, tone, count, children }: { title: string; tone: keyof typeof dot; count: number; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2.5 rounded-[20px] bg-sunk px-3 py-3.5">
-      <div className="flex items-center gap-2 px-1 pb-0.5">
-        <span className={"size-2 rounded-[4px] " + dot[tone]} />
-        <span className="t-body-m flex-1">{title}</span>
-        <span className="t-small text-ink-3">{count}</span>
-      </div>
-      {count === 0 ? <p className="t-small px-1 text-ink-3">None</p> : children}
-    </div>
-  );
-}
-
-function SetCard({
-  set,
-  tone,
-  line,
-  note,
-  noteTone,
-  children,
-}: {
-  set: { setNumber: number };
-  tone: keyof typeof dot;
-  line: string;
-  note: string;
-  noteTone: keyof typeof dot;
-  children: React.ReactNode;
-}) {
-  const bg = { warn: "bg-bg-warn text-warning", info: "bg-bg-info text-info", brand: "bg-sunk text-ink-2" }[tone];
-  const text = { warn: "text-warning", info: "text-info", brand: "text-brand" }[noteTone];
-  return (
-    <div className="flex flex-col gap-2 rounded-[16px] bg-surface p-3.5">
-      <div className="flex items-center gap-2.5">
-        <span className={"t-label flex size-8 shrink-0 items-center justify-center rounded-full " + bg}>S{set.setNumber}</span>
-        <div className="flex min-w-0 flex-col">
-          <span className="t-body-m">SET {set.setNumber}</span>
-          <span className="t-small text-ink-3">{line}</span>
-        </div>
-      </div>
-      <p className={"t-small " + text}>{note}</p>
-      <div className="flex flex-wrap gap-2">{children}</div>
-    </div>
   );
 }
