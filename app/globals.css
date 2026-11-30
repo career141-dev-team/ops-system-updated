@@ -621,6 +621,20 @@ dialog.send-modal.popup-box::backdrop {
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
+/* An enquiry opened from the board (30 Nov): its page without its own card or back link, the close button where the card's corner was. */
+dialog.send-modal.popup-box.lead-popup {
+  width: min(1128px, calc(100vw - 48px));
+}
+.lead-popup-body > div > section {
+  border-radius: 0;
+  box-shadow: none;
+}
+.lead-popup-body > div > section > div:first-child {
+  padding-right: 52px;
+}
+.lead-popup-body > div > section > div:first-child > a:first-child {
+  visibility: hidden;
+}
 body:has(dialog.send-modal[open]) {
   overflow: hidden;
 }
