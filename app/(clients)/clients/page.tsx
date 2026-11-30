@@ -25,8 +25,9 @@ import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
-import { ClientsHead, Msg, PILL_TONE, RailCard, ReachIcons, StandsCard, TILE_CYCLE, TILE_TONE } from "../parts";
+import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard, TILE_CYCLE, TILE_TONE } from "../parts";
 import { initialsFor } from "@/app/ui/figma";
+import PopupBox from "@/app/ui/PopupBox";
 import CheckInPanel from "./CheckInPanel";
 import NewClientPanel from "./NewClientPanel";
 
@@ -64,6 +65,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     const s = p.toString();
     return "/clients" + (s ? "?" + s : "");
   };
+  const positionsCard = panel === "positions" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const checkInCard = panel === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const sendCheckInCard = send === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
 
@@ -119,30 +121,21 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                       <span className="truncate text-[15px] font-medium leading-[24px] @min-[340px]:text-[17px] @min-[340px]:leading-[26px]">{c.person ? c.person.name : "No contact written down"}</span>
                       {c.person?.role && <span className="text-[13px] leading-[20px] text-ink-3 @min-[340px]:text-[15px] @min-[340px]:leading-[22px]">{c.person.role.length <= 3 ? c.person.role.toUpperCase() : c.person.role}</span>}
                     </span>
-                    <span className="flex shrink-0 items-center gap-1.5 @min-[340px]:gap-2">
-                      <ReachIcons phone={c.person?.phone} email={c.person?.email} />
-                    </span>
                   </div>
                   <div className="h-px bg-rule" />
-                  {/* Two of the open positions, then a link to the rest on the client's page (Ops lead, 25 Nov). */}
-                  <div className="flex flex-col gap-1.5 text-[13px] @min-[340px]:text-[15px]">
-                    <div className="flex items-center justify-between gap-3 text-ink-3">
-                      <span>{c.openRoles.length ? "Open positions" : "No open positions"}</span>
-                      <span>
-                        {c.positionsGiven} {c.positionsGiven === 1 ? "position" : "positions"} given
-                      </span>
-                    </div>
-                    {c.openRoles.slice(0, 2).map((r) => (
-                      <Link key={r.id} href={"/positions/" + r.id} className="relative z-10 truncate rounded-[10px] bg-sunk px-3 py-1.5 font-medium hover:bg-shell">
-                        {r.title}
-                      </Link>
-                    ))}
-                    {c.openRoles.length > 2 && (
-                      <Link href={c.href + "#positions"} className="relative z-10 w-fit text-ink-2 underline underline-offset-2 hover:text-ink">
-                        Show {c.openRoles.length - 2} more
-                      </Link>
-                    )}
-                  </div>
+                  {/* One row; the positions open in a popup (owner, 30 Nov: the card was cluttered). */}
+                  {c.openRoles.length ? (
+                    <Link href={panelHref("/clients", sp, "positions", c.id)} scroll={false} className="relative z-10 flex items-center gap-2 rounded-[12px] bg-sunk px-3.5 py-2.5 text-[15px] font-medium hover:bg-shell">
+                      <span className="flex-1">Open positions</span>
+                      <span>{c.openRoles.length}</span>
+                      <Icon name="chevron-right" size={16} className="text-ink-3" />
+                    </Link>
+                  ) : (
+                    <p className="flex items-center gap-2 px-3.5 py-2.5 text-[15px] text-ink-3">
+                      <span className="flex-1">Open positions</span>
+                      <span>0</span>
+                    </p>
+                  )}
                   <div className="h-px bg-rule" />
                   <div className="flex min-h-[34px] flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px] @min-[340px]:text-[15px]">
                     <span className="flex flex-wrap items-center gap-2">
@@ -203,6 +196,28 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           refusal={refusal("client.manage")}
           call={{ taPeople: taSide.ok ? taSide.data.filter((p) => p.isActive) : [], members: db.members, organiserId: me.id, teamsOn: teamsFake() || switchedOn(db, "switch.teamsEnabled") }}
         />
+      )}
+      {positionsCard && (
+        <PopupBox title="Open positions" sub={`${positionsCard.name} · ${positionsCard.positionsGiven} ${positionsCard.positionsGiven === 1 ? "position" : "positions"} given`} closeHref={closeHref("/clients", sp)}>
+          {positionsCard.openRoles.length === 0 ? (
+            <p className="t-body text-ink-3">No position is open for this client.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-rule">
+              {positionsCard.openRoles.map((r) => (
+                <li key={r.id}>
+                  <Link href={"/positions/" + r.id} className="flex items-center gap-3 py-3.5 hover:text-brand">
+                    <span className="t-body-m min-w-0 flex-1">{r.title}</span>
+                    <StatusChip label={r.stage.replace(/_/g, " ")} tone="info" />
+                    <Icon name="chevron-right" size={16} className="text-ink-3" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link href={positionsCard.href + "#positions"} className="t-small w-fit text-ink-2 underline underline-offset-2 hover:text-ink">
+            All positions on the client page
+          </Link>
+        </PopupBox>
       )}
       {checkInCard && (
         <CheckInPanel
