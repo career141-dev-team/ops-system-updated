@@ -39,7 +39,10 @@ test("the contact, the sender and the list are each written to once", () => {
 test("the welcome says when the call is, only when one is booked", () => {
   const base = { company: "Ceylon Cold Stores", contactName: "Roshan", senderName: "Amal" };
   assert.match(welcomeEmail({ ...base, callWhen: "2 December 2026, 10:00 (Colombo)" }).body, /call is on 2 December 2026/);
-  const none = welcomeEmail({ ...base, callWhen: null });
+  const linked = welcomeEmail({ ...base, callWhen: "2 December 2026", link: "https://teams.example/abc" });
+  assert.match(linked.body, /Join on Microsoft Teams:\nhttps:\/\/teams\.example\/abc/);
+  const none = welcomeEmail({ ...base, callWhen: null, link: "https://teams.example/abc" });
+  assert.doesNotMatch(none.body, /Teams/);
   assert.match(none.body, /arrange our introductory call/);
   assert.match(none.subject, /Ceylon Cold Stores/);
 });

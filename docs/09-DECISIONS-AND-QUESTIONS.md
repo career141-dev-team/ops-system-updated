@@ -377,7 +377,7 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 ## 30 Nov: a welcome email when a client is added (branch `rayan/email-integration`)
 
 - **Add client sends at once (owner of the task, 30 Nov).** The welcome goes to the contact, the person who added the client, and everyone in Settings > Email recipients, in one email. Pressing Add client is the approval: an exception to "approved by a person", beside the meeting invite. Test mode and the outbound lock apply as to any send.
-- **Every added client gets it**; a booked intro call's date and time are in it. No Teams link is promised.
+- **Every added client gets it**; a booked intro call's date, time and Teams link are in it (a stand-in link is left out once outreach is live).
 - **Email recipients** is a Settings tab, first row Shamra, Ops Lead. Anyone who may manage clients can change it.
 - **Open:** real Teams links; the wording of the welcome (written in code, not on the Templates screen).
 

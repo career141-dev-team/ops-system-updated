@@ -57,14 +57,16 @@ export function welcomeRecipients(contactEmail: string, senderEmail: string, lis
   return all.filter((a, i) => all.findIndex((b) => same(a, b)) === i);
 }
 
-/** `callWhen` is the booked intro call in words, or null. No meeting link is promised: the booking's invite carries that. */
-export function welcomeEmail(input: { company: string; contactName: string; senderName: string; callWhen: string | null }): { subject: string; body: string } {
+/** `callWhen` is the booked intro call in words, or null; `link` is that call's meeting link, "" when it has none. */
+export function welcomeEmail(input: { company: string; contactName: string; senderName: string; callWhen: string | null; link?: string }): { subject: string; body: string } {
   return {
     subject: "Welcome to Career 141, " + input.company,
     body: [
       "Dear " + (input.contactName.trim() || "all") + ",",
       "Thank you for choosing Career 141. " + input.company + " is now set up with us, and " + input.senderName + " is looking after you.",
-      input.callWhen ? "Our introductory call is on " + input.callWhen + "." : "We will be in touch to arrange our introductory call.",
+      input.callWhen
+        ? "Our introductory call is on " + input.callWhen + "." + (input.link ? "\n\nJoin on Microsoft Teams:\n" + input.link : "")
+        : "We will be in touch to arrange our introductory call.",
       "Kind regards\n" + input.senderName,
     ].join("\n\n"),
   };
