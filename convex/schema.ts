@@ -315,6 +315,9 @@ export default defineSchema({
     priority: v.optional(v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"), v.literal("P4"), v.literal("P5"))),
     salaryMonthly: v.optional(v.number()),
     salaryCurrency: v.optional(v.string()),
+    // 30 Nov: rows carried over from the old capacity planner (Mongo): where each came from, so a second run adds nothing, and its remarks.
+    sourceRef: v.optional(v.string()),
+    importNote: v.optional(v.string()),
     requirementId: v.union(v.string(), v.null()),
     clientId: v.union(v.string(), v.null()),
     clientTaId: v.string(),

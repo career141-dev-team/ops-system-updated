@@ -93,7 +93,7 @@ GSAP, kept small. It helps a person see what changed; it never makes them wait.
 | **Requirement and hand-over** | Requirement meeting form (JD, salary, level, location, insights), impractical decline and invite-back date, create the opening for a TA (primary TA, 100% day) |
 | **Client CV sets and messages** | Sets ready from TA, approval (draft, edit, approve, send), receipt date, 7-working-day ownership countdown, claimed-CV drop, group post text |
 | **Client decisions** | Client replies read in, shortlist or reject per candidate with reason, feedback chase status, silence hold and lift, pipeline depth (add-on, hold at five) |
-| **Interviews and calendar** | Who schedules, client slots and matching, booking with Teams link, reminder status, drop-outs and cancellations, attendance, feedback, round decision |
+| **Interviews and calendar** | Who schedules, client slots and matching, booking with Teams link, reminder status, drop-outs and cancellations, attendance, feedback, round decision. The Calendar also shows each person's Teams / Outlook events, with their own filter, Join and Copy link (30 Nov) |
 | **Placements and joining** | Placement details (package, joining date, offer letter), joining-date changes with who changed them, joining-day check, no-show and client options |
 | **Invoices and payments** | Invoice draft from the ESA fee, approve and send, due date, payments, late charge, chase, write-off, surcharge invoices, CSV export |
 | **Guarantees** | 90-day window per placement, leaver handling (replace first, 60-working-day clock), refund decision, clean end |

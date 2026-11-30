@@ -11,6 +11,7 @@ import {
   filterCards,
   filterFrom,
   kindFrom,
+  outlookItems,
   saturdayAfter,
   weekLabel,
   whoFrom,
@@ -122,4 +123,26 @@ test("PR 8: Client meetings label, combined Mine/Team + category filters, organi
   assert(mtg);
   assert.equal(mtg.kind, "meeting");
   assert.equal(mtg.ownerId, "m_lead");
+});
+
+test("Outlook events: Ops bookings drop out, a shared Teams meeting shows once with both names", () => {
+  const ev = (id: string, joinUrl?: string) => ({ id, title: "T " + id, start: mon, end: mon + 3600_000, busy: true, ...(joinUrl ? { joinUrl } : {}) });
+  const db = {
+    meetings: [{ graphEventId: "booked-ev", joinUrl: "https://t/booked" }],
+    interviews: [{ calendarEventId: null, whereOrLink: "https://t/iv" }],
+    applicants: [],
+  } as never;
+  const items = outlookItems(
+    [
+      { memberId: "a", name: "Ann", events: [ev("booked-ev"), ev("x", "https://t/iv"), ev("s1", "https://t/shared"), ev("plain")] },
+      { memberId: "b", name: "Bo", events: [ev("booked-copy", "https://t/booked"), ev("s2", "https://t/shared")] },
+    ],
+    db,
+  );
+  assert.deepEqual(items.map((i) => [i.ownerId, i.title, i.sub, i.href]), [
+    ["a", "T s1", "Teams · Ann, Bo", "https://t/shared"],
+    ["a", "T plain", "Outlook · Ann", ""],
+  ]);
+  assert.equal(items.every((i) => i.kind === "outlook"), true);
+  assert.equal(kindFrom("outlook"), "outlook");
 });

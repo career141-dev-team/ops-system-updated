@@ -5,7 +5,9 @@ import { startInterview } from "@/app/actions";
 import Icon from "@/app/Icon";
 import { Card, ChoiceGroup, DataTable, PageTitle, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
-import { clientIn, desk } from "@/data/desk";
+import CopyButton from "@/app/(clients)/CopyButton";
+import { clientIn, desk, switchedOn } from "@/data/desk";
+import { listEvents, teamsFake } from "@/lib/graphCalendar";
 import {
   CALENDAR_CATEGORY_FILTERS,
   CALENDAR_WHO_FILTERS,
@@ -14,6 +16,7 @@ import {
   dayWord,
   filterCalendarCards,
   kindFrom,
+  outlookItems,
   saturdayAfter,
   weekLabel,
   whoFrom,
@@ -34,7 +37,11 @@ const KIND_STYLE: Record<CalendarKind, { box: string; clock: string; dot: string
   internal: { box: "bg-violet-soft", clock: "text-violet", dot: "bg-violet", legend: "Internal interview" },
   joining: { box: "bg-brand-soft", clock: "text-brand", dot: "bg-brand", legend: "Joining day" },
   meeting: { box: "bg-sunk", clock: "text-ink-2", dot: "bg-ink-2", legend: "Client meeting" },
+  outlook: { box: "bg-warn-soft", clock: "text-warn", dot: "bg-warn", legend: "Teams / Outlook" },
 };
+
+// Whose Teams / Outlook calendar the Team view reads (30 Nov): the people who run the desk.
+const OPS_CALENDAR_ROLES = new Set(["ops_owner", "ops_lead", "admin"]);
 
 type CalendarEvent = CalendarEventItem;
 
@@ -77,7 +84,20 @@ export default async function CalendarPage({
   const week = weekDays(now, offset);
   const days = [...week.days, saturdayAfter(week.days[4].endMs, now)];
 
-  const all: CalendarEvent[] = calendarItems(db).map((ev) => ({
+  // Each person's own Teams / Outlook week (30 Nov), read only when Teams is on and the filter wants it.
+  // listEvents never throws and gives up after 2.5s, so Microsoft cannot hang the page.
+  let outlookProblem: string | undefined;
+  let outlook: CalendarEvent[] = [];
+  if ((kind === "all" || kind === "outlook") && (teamsFake() || switchedOn(db, "switch.teamsEnabled"))) {
+    const people = who === "mine" ? [me] : db.members.filter((m) => m.active && m.email && (m.id === me.id || OPS_CALENDAR_ROLES.has(m.role)));
+    const from = new Date(days[0].startMs).toISOString();
+    const to = new Date(days[5].endMs).toISOString();
+    const read = await Promise.all(people.map(async (m) => ({ memberId: m.id, name: m.name, ...(await listEvents(m.email, from, to)) })));
+    outlookProblem = read.find((r) => r.problem)?.problem;
+    outlook = outlookItems(read, db);
+  }
+
+  const all: CalendarEvent[] = [...calendarItems(db), ...outlook].map((ev) => ({
     ...ev,
     href: ev.kind === "client" ? here({ on: ev.id }) : ev.href,
   }));
@@ -126,6 +146,11 @@ export default async function CalendarPage({
         </p>
       )}
 
+      {outlookProblem && !table && (
+        <p role="status" className="t-small rounded-[18px] bg-warn-soft px-5 py-3 text-warn">
+          Teams / Outlook events are missing from this week: {outlookProblem}
+        </p>
+      )}
       {table && <InterviewTable db={db} now={now} sp={sp} />}
       <nav className={"flex flex-wrap items-center gap-3" + (table ? " hidden" : "")} aria-label="Show">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -253,11 +278,22 @@ export default async function CalendarPage({
               <p className="t-small text-ink-3">
                 {selectedOther.sub}. {KIND_STYLE[selectedOther.kind].legend}.
               </p>
-              <div className="flex gap-2.5 pt-1">
-                <Link href={selectedOther.href} className={pillPrimary}>
-                  Open
-                </Link>
-              </div>
+              {selectedOther.kind === "outlook" ? (
+                selectedOther.href && (
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <a href={selectedOther.href} target="_blank" rel="noreferrer" className={pillPrimary}>
+                      Join in Teams
+                    </a>
+                    <CopyButton text={selectedOther.href} label="Copy link" tone="pill" />
+                  </div>
+                )
+              ) : (
+                <div className="flex gap-2.5 pt-1">
+                  <Link href={selectedOther.href} className={pillPrimary}>
+                    Open
+                  </Link>
+                </div>
+              )}
             </section>
           )}
           {notBooked.map((c) => (
