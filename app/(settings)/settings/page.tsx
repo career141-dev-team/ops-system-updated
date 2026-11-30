@@ -11,6 +11,7 @@ import { currentMember } from "@/lib/session";
 import { LOCKED_SETTINGS } from "@/lib/settingsRules";
 import { isInternal, settingRank, settingWords } from "@/lib/settingWords";
 import CvGroupCard from "./CvGroupCard";
+import EmailRecipients from "./EmailRecipients";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const me = await currentMember();
   if (!me) redirect("/sign-in");
   const sp = await searchParams;
-  const view = sp.view === "templates" ? "templates" : "rules";
+  const view = sp.view === "templates" || sp.view === "recipients" ? sp.view : "rules";
   const mayChange = can(me, "settings.manage");
   const mayEditTemplate = can(me, "template.edit");
 
@@ -143,7 +144,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         sub={
           view === "rules"
             ? "The rules the whole team works by"
-            : "The messages you copy and send, and who covers whom"
+            : view === "recipients"
+              ? "When a client is added, the welcome email goes to their contact, to the person who added them, and to everyone here."
+              : "The messages you copy and send, and who covers whom"
         }
       />
 
@@ -158,10 +161,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         items={[
           { key: "rules", label: "Rules", href: "/settings" },
           { key: "templates", label: "Templates and people", href: "/settings?view=templates" },
+          { key: "recipients", label: "Email Recipients", href: "/settings?view=recipients" },
         ]}
       />
 
-      {view === "rules" ? (
+      {view === "recipients" ? (
+        <EmailRecipients db={db} mayEdit={can(me, "client.manage")} />
+      ) : view === "rules" ? (
         <>
           <div className="grid items-start gap-[22px] pg-xl:grid-cols-[minmax(0,1fr)_340px]">
             {/* 6 grouped rule cards (S1) */}

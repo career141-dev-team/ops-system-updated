@@ -493,7 +493,7 @@ and accuracy machinery, and the priority order. It is **built and switched off**
 
 ## Built: Email recipients and the welcome email (30 Nov, branch `rayan/email-integration`)
 
-- **Settings > Email recipients** (`/recipients`): name, designation and email, with add, save and remove. Stored as one setting, `email.recipients` (`src/lib/emailRecipients.ts`, `changeEmailRecipient`); no schema change.
+- **Settings > Email Recipients** (`/settings?view=recipients`, the tab beside Rules and Templates and people): name, designation and email, with add, save and remove. Stored as one setting, `email.recipients` (`src/lib/emailRecipients.ts`, `changeEmailRecipient`); no schema change.
 - **Add client** sends a welcome email at once (`sendClientWelcome` in `app/actions.ts`) to the contact, the sender's mailbox and the list, through the same gate as every send. With outreach in test mode it goes to the test address alone.
 - Booking a call on the same form still makes its own invite, so the contact can get two emails.
 - Tested in `tests/emailrecipients.test.ts` and in a browser with sending switched off. Not run on the Convex store.

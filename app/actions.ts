@@ -1692,7 +1692,7 @@ async function workingLeadFor(client: OpsClient, member: OpsMember, state: strin
 export async function changeEmailRecipient(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
-  const back = (msg: string) => redirect(withMsg("/recipients", msg));
+  const back = (msg: string) => redirect(withMsg("/settings?view=recipients", msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
 
   const f = (k: string) => String(formData.get(k) ?? "").trim();
@@ -1702,7 +1702,7 @@ export async function changeEmailRecipient(formData: FormData): Promise<void> {
   if ("problem" in answer) back(answer.problem);
   const what = removing ? "Removed." : f("was") ? "Saved." : "Added.";
   await setSetting(RECIPIENTS_KEY, JSON.stringify((answer as { list: EmailRecipient[] }).list), member.id, "Email recipients: " + what);
-  revalidatePath("/recipients");
+  revalidatePath("/settings");
   back(what);
 }
 

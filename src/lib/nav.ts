@@ -72,7 +72,7 @@ export const COVERS: Record<string, string[]> = {
   ],
   "/hiring": ["/hiring"],
   "/invoices": ["/invoices", "/closes", "/money"],
-  "/settings": ["/settings", "/templates", "/files", "/ta", "/import", "/health", "/ai", "/holidays", "/baseline", "/recipients"],
+  "/settings": ["/settings", "/templates", "/files", "/ta", "/import", "/health", "/ai", "/holidays", "/baseline"],
 };
 
 /** The group a path is in. The longest matching page wins, so / is only ever the day itself. */

@@ -1,19 +1,11 @@
-import { redirect } from "next/navigation";
-
 import { changeEmailRecipient } from "@/app/actions";
 import { PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
-import { desk } from "@/data/desk";
+import type { OpsDatabase } from "@/data/types";
 import { RECIPIENTS_KEY, readRecipients, type EmailRecipient } from "@/lib/emailRecipients";
-import { can, refusal } from "@/lib/roles";
-import { currentMember } from "@/lib/session";
+import { refusal } from "@/lib/roles";
 
-/** Settings > Email recipients (30 Nov): who of ours is also written to when a client is added. */
-export default async function RecipientsPage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
-  const member = await currentMember();
-  if (!member) redirect("/sign-in");
-  const { msg } = await searchParams;
-  const mayEdit = can(member, "client.manage");
-  const db = await desk();
+/** Settings > Email Recipients (30 Nov): who of ours is also written to when a client is added. */
+export default function EmailRecipients({ db, mayEdit }: { db: OpsDatabase; mayEdit: boolean }) {
   const list = readRecipients(db.settings.find((s) => s.key === RECIPIENTS_KEY)?.value);
   const card = "rounded-[28px] bg-surface px-7 py-[26px] shadow-card";
   const row = "grid items-end gap-3.5 md:grid-cols-[1fr_1fr_1.4fr_auto]";
@@ -31,18 +23,7 @@ export default async function RecipientsPage({ searchParams }: { searchParams: P
     ));
 
   return (
-    <div className="flex flex-col gap-[22px]">
-      <div className="flex flex-col gap-1.5 p-1">
-        <h1 className="t-display">Email recipients</h1>
-        <p className="t-small text-ink-3">When a client is added, the welcome email goes to their contact, to the person who added them, and to everyone here.</p>
-      </div>
-
-      {msg && (
-        <p role="status" className="t-small rounded-[18px] bg-sunk px-4 py-3">
-          {msg}
-        </p>
-      )}
-
+    <>
       <section className={card + " flex flex-col gap-4"}>
         {list.length === 0 && <p className="t-small text-ink-3">Nobody is on the list. Only the contact and the person adding the client are written to.</p>}
         {list.map((r) =>
@@ -82,6 +63,6 @@ export default async function RecipientsPage({ searchParams }: { searchParams: P
           <p className="t-small text-ink-3">{refusal("client.manage")}</p>
         )}
       </section>
-    </div>
+    </>
   );
 }
