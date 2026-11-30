@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isPriority, type Priority } from "@/lib/priority";
 import { redirect } from "next/navigation";
 
 import {
@@ -3340,7 +3341,7 @@ export async function setPositionBackup(formData: FormData): Promise<void> {
   redirect(here + confirmed(newId ? "Backup is now "+ nameOf(newId) + "." : "Backup removed.", here));
 }
 
-/** Priority of a position: P1, P2, P3 or none (26 Nov, Nov 25 ops meeting). No reason needed. */
+/** Priority of a position: P1 to P5 or none (26 Nov, Nov 25 ops meeting). No reason needed. */
 export async function setPositionPriority(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
@@ -3351,10 +3352,12 @@ export async function setPositionPriority(formData: FormData): Promise<void> {
   const db = await desk();
   if (!positionIn(db, positionId)) back("That position is gone.");
   const to = String(formData.get("priority") ?? "");
-  if (to && !["P1", "P2", "P3"].includes(to)) back("Priority is P1, P2 or P3.");
-  await patchPosition(positionId, { priority: to as "P1" | "P2" | "P3" }, member.id, "position.priority", to || "none");
+  if (to && !isPriority(to)) back("Priority is P1 to P5.");
+  await patchPosition(positionId, { priority: to as Priority }, member.id, "position.priority", to || "none");
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
+  // Changed on a card: no redirect, so the list keeps its place and its filters.
+  if (formData.get("stay")) return;
   redirect(here + confirmed(to ? "Priority " + to + "." : "Priority cleared.", here));
 }
 
@@ -4604,6 +4607,16 @@ export async function createPosition(formData: FormData): Promise<void> {
   if (backupPick && !validBackup) back("Pick an active Ops person for Backup Ops.");
   if (validBackup && validBackup.id === ownerId) back("Main Ops and Backup Ops cannot be the same person.");
 
+  const priority = f("priority");
+  if (priority && !isPriority(priority)) back("Priority is P1 to P5.");
+  const primaryTaId = f("primaryTaId") || null;
+  if (primaryTaId) {
+    const roster = await taRosterPeople(db);
+    if (!roster.ok || !roster.data.some((t) => t.isActive && t.id === primaryTaId)) back("Pick a TA from the TA list.");
+  }
+  const typePick = f("clientType");
+  const newType = typePick === "local" || typePick === "international" ? typePick : null;
+
   const lead = await workingLeadFor(row, member, "requirement");
   const meetingId = f("meetingId") || null;
   const version = (requirementForLead(db, lead.id)?.version ?? 0) + 1;
@@ -4628,7 +4641,7 @@ export async function createPosition(formData: FormData): Promise<void> {
     openingTaId: null,
     title: fields.title,
     stage: "handed_over",
-    primaryTaId: null,
+    primaryTaId,
     hundredPercentDay: null,
     taStatus: null,
     jdApprovedAt: null,
@@ -4641,6 +4654,7 @@ export async function createPosition(formData: FormData): Promise<void> {
     handedOverAt: now,
     closedAt: null,
     ownerId,
+    ...(isPriority(priority) ? { priority } : {}),
     ...(validBackup ? { backupOwnerId: validBackup.id } : {}),
     ...(salaryMonthly !== undefined ? { salaryMonthly, salaryCurrency: currencyCode(f("salaryCurrency")) || "LKR" } : {}),
   });
@@ -4654,18 +4668,21 @@ export async function createPosition(formData: FormData): Promise<void> {
       level: fields.level,
       locations: fields.locations,
       package: fields.salary,
-      primaryRecruiterId: null,
+      primaryRecruiterId: primaryTaId,
       hundredPercentDay: null,
       requirementReceivedAt: requirement.createdAt,
       opsPositionId: position.id,
     },
     { type: "position", id: position.id },
   );
+  // Never overwritten here: the picker may not have shown this client's recorded type.
+  if (newType && !row.clientType) await patchClient(row.id, { clientType: newType }, member.id, "client.updated", null);
+  const typeKept = newType && row.clientType && row.clientType !== newType ? " " + row.name + " stays recorded as " + row.clientType + "; this form does not change a recorded type." : "";
   revalidatePath("/positions");
   revalidatePath("/clients");
   revalidatePath("/clients/" + row.id);
   redirect(
-    "/positions/" + position.id + "?msg=" + encodeURIComponent("Saved. " + fields.title + " for " + row.name + " is queued for the TA System." + (!clientAgreementNotSigned(db, row.id) ? "" : " The agreement is not signed yet, so no CVs go to them until it is.")),
+    "/positions/" + position.id + "?msg=" + encodeURIComponent("Saved. " + fields.title + " for " + row.name + " is queued for the TA System." + typeKept + (!clientAgreementNotSigned(db, row.id) ? "" : " The agreement is not signed yet, so no CVs go to them until it is.")),
   );
 }
 

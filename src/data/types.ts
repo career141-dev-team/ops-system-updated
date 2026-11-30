@@ -591,7 +591,7 @@ export interface OpsPosition {
   id: Id;
   // 26 Nov: the Nov 25 ops meeting: main and backup ops, priority, salary.
   backupOwnerId?: string;
-  priority?: "P1" | "P2" | "P3";
+  priority?: import("@/lib/priority").Priority;
   salaryMonthly?: number;
   salaryCurrency?: string;
   requirementId: Id | null;

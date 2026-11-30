@@ -5,6 +5,7 @@ import { buildWeeklyReportNow, createPosition, logHrFollowUp, logTaCvChase, setP
 import Icon from "@/app/Icon";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { Avatar, ChoiceGroup, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { PriorityChoice } from "@/app/ui/Priority";
 import CopyMessage from "./CopyMessage";
 
 /** The four state panels of P1 (frames 156:99, 156:187, 156:264, 180:609). */
@@ -271,8 +272,10 @@ export function WeeklyReportPanel(p: {
  */
 export function NewPositionPanel(p: {
   closeHref: string;
-  clients: { id: string; name: string }[];
+  clients: { id: string; name: string; clientType?: "local" | "international" }[];
   pickedId: string;
+  /** The active TA list; empty when the TA System did not give one. */
+  tas: { id: string; name: string }[];
   opsMembers: { id: string; name: string }[];
   defaultOwnerId: string;
   /** The held call it is written from, so the brief, the role and the package are already filled. */
@@ -295,6 +298,7 @@ export function NewPositionPanel(p: {
               {p.clients.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
+                  {c.clientType === "local" ? " (local)" : c.clientType === "international" ? " (international)" : ""}
                 </option>
               ))}
             </select>
@@ -305,6 +309,13 @@ export function NewPositionPanel(p: {
               + New client
             </Link>
           </p>
+          <PanelField label="Client type" hint="Saved on the client when none is recorded yet. A signed agreement sets it.">
+            <select name="clientType" defaultValue="" className={panelInput}>
+              <option value="">As recorded on the client</option>
+              <option value="local">Local</option>
+              <option value="international">International</option>
+            </select>
+          </PanelField>
         </PanelSection>
         <PanelSection title="The position">
           <PanelField label="Position name">
@@ -325,13 +336,16 @@ export function NewPositionPanel(p: {
             </PanelField>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <PanelField label="Where">
-              <input name="locations" placeholder="Colombo" className={panelInput} />
+            <PanelField label="Location">
+              <input name="locations" required placeholder="Colombo" className={panelInput} />
             </PanelField>
             <PanelField label="How many">
               <input name="headcount" type="number" min="1" defaultValue="1" className={panelInput} />
             </PanelField>
           </div>
+          <PanelField label="Priority">
+            <PriorityChoice />
+          </PanelField>
           <PanelField label="The brief" hint="What they said the job is.">
             <textarea name="brief" rows={4} defaultValue={p.call?.brief ?? ""} className={panelInput} />
           </PanelField>
@@ -361,6 +375,16 @@ export function NewPositionPanel(p: {
               </PanelField>
             </div>
           )}
+          <PanelField label="TA" hint={p.tas.length ? undefined : "The TA System did not give us a list of TAs. Choose one later on the position."}>
+            <select name="primaryTaId" defaultValue="" className={panelInput}>
+              <option value="">Not chosen yet</option>
+              {p.tas.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </PanelField>
         </PanelSection>
         <button type="submit" className={pillPrimary + " self-start"}>
           Create the position

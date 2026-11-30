@@ -19,6 +19,8 @@ import { moneyText } from "@/lib/clientPositionTable";
 import { agreementToChase, positionAgreementNotSigned, positionValue } from "@/lib/clients";
 import { contactsFor } from "@/lib/contacts";
 import { COUNT_TITLES, countItems, isCountKind, type CountItem } from "@/lib/positionCounts";
+import { PRIORITIES, isPriority } from "@/lib/priority";
+import { can } from "@/lib/roles";
 import { colomboIsoWeek } from "@/lib/weekNumber";
 import { closeHref, panelHref } from "@/lib/panel";
 import { closeSendHref } from "@/lib/sendModal";
@@ -37,6 +39,7 @@ import {
 import { recipientsFrom } from "@/lib/reports";
 import { currentMember } from "@/lib/session";
 
+import { PriorityMenu } from "@/app/ui/Priority";
 import { AskTaPanel, ChaseHrPanel, ChooseTaPanel, WeeklyReportPanel, NewPositionPanel } from "./Panels";
 import { PositionSendModal } from "./PositionSendModals";
 
@@ -128,7 +131,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
       clientType: (ct === "local" || ct === "international" ? ct : "") as "" | "local" | "international",
       value: positionValue(db, p),
       currency: p.salaryCurrency ?? "",
-      priority: (pr === "P1" || pr === "P2" || pr === "P3" ? pr : "") as "" | "P1" | "P2" | "P3",
+      priority: isPriority(pr) ? pr : ("" as const),
     };
   });
 
@@ -287,8 +290,9 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
       <NewPositionPanel
         closeHref={here}
         msg={sp.msg}
-        clients={db.clients.filter((c) => c.stage !== "closed").map((c) => ({ id: c.id, name: c.name }))}
+        clients={db.clients.filter((c) => c.stage !== "closed").map((c) => ({ id: c.id, name: c.name, clientType: c.clientType }))}
         pickedId={picked?.id ?? ""}
+        tas={taList.map((t) => ({ id: t.id, name: t.fullName }))}
         opsMembers={db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead" || m.role === "admin")).map((m) => ({ id: m.id, name: m.name }))}
         defaultOwnerId={picked?.ownerId ?? me.id}
         call={held ? { id: held.id, when: new Date(held.heldAt! + 5.5 * 3_600_000).toISOString().slice(0, 10), role: held.role, packageSaid: held.packageSaid, brief: held.brief } : null}
@@ -477,9 +481,9 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                   <span className="t-small text-ink-3">Priority</span>
                   <select name="priority" defaultValue={priority} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
                     <option value="">Any</option>
-                    <option value="P1">P1</option>
-                    <option value="P2">P2</option>
-                    <option value="P3">P3</option>
+                    {PRIORITIES.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
                   </select>
                 </label>
                 {currencies.length > 1 && (
@@ -568,7 +572,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                       const posTas = [...new Set([pos.primaryTaId, ...(pos.team ?? []).map((t) => t.taId)].filter((x): x is string => !!x))].map((id) => taName(id) ?? id);
                       const where = db.requirements.find((q) => q.id === pos.requirementId)?.fields.locations?.trim();
                       return (
-                      <article key={r.id} className="relative flex flex-col gap-4 rounded-[24px] bg-surface p-5 shadow-card hover:z-10 focus-within:z-10">
+                      <article key={r.id} className="relative flex flex-col gap-4 rounded-[24px] bg-surface p-5 shadow-card hover:z-10 focus-within:z-10 has-[details[open]]:z-20">
                         <div className="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-3">
                           <div className="flex flex-wrap items-start gap-4">
                             <People role="Main ops" names={mainOps ? [mainOps] : []} />
@@ -657,7 +661,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                               </span>
                               <span className={TAG}>Salary {pos.salaryMonthly ? moneyText(pos.salaryMonthly, pos.salaryCurrency ?? "") + " a month" : "—"}</span>
                               <span className={TAG}>Value {moneyText(positionValue(db, pos), pos.salaryCurrency ?? "")}</span>
-                              <StatusChip label={r.priority ? "Priority " + r.priority : "No priority"} tone={r.priority ? "info" : "neutral"} />
+                              <PriorityMenu positionId={r.id} title={r.title} value={r.priority} canEdit={can(me, "client.manage")} />
                               {/* The client's own type, as its agreement gives it; where the job is is the location tag. */}
                               <StatusChip label={r.clientType === "local" ? "Local client" : r.clientType === "international" ? "International client" : "Client type not set"} tone="neutral" />
                             </div>

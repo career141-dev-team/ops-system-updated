@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { openCloseByHand, setOpeningPeople, setPositionBackup, setPositionOwner, setPositionPriority, setPositionSalary, setPositionTeam } from "@/app/actions";
+import { PRIORITIES } from "@/lib/priority";
 import Icon from "@/app/Icon";
 import { Contacts } from "@/app/ui/Contacts";
 import { Avatar, Card, RelatedLinks, figmaField, pillPrimary, pillSecondary } from "@/app/ui/figma";
@@ -152,9 +153,9 @@ export default function OpeningAdmin({ c, open = false }: { c: RoleCtx; /** Open
                     Priority
                     <select name="priority" defaultValue={position.priority ?? ""} className={figmaField}>
                       <option value="">None</option>
-                      <option value="P1">P1</option>
-                      <option value="P2">P2</option>
-                      <option value="P3">P3</option>
+                      {PRIORITIES.map((p) => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
                     </select>
                   </label>
                   <button type="submit" className={pillSecondary}>

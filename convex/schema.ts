@@ -312,7 +312,7 @@ export default defineSchema({
   opsPositions: defineTable({
     // 26 Nov: the Nov 25 ops meeting: main and backup ops per position, a priority, and the salary the client named.
     backupOwnerId: v.optional(v.string()),
-    priority: v.optional(v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"))),
+    priority: v.optional(v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"), v.literal("P4"), v.literal("P5"))),
     salaryMonthly: v.optional(v.number()),
     salaryCurrency: v.optional(v.string()),
     requirementId: v.union(v.string(), v.null()),

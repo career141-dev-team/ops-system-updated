@@ -198,12 +198,13 @@ test("a client is offered one call: intro while new, requirement for a new role"
   assert.equal(callKindFor({ stage: "lead", hasPosition: true, heldCall: false }), "requirement");
 });
 
-test("a new position needs a client, a name, a number and a package; a rename needs a free name", () => {
-  const ok = { title: "Finance Manager", headcount: "1", salary: "LKR 300,000" };
+test("a new position needs a client, a name, a number, a package and a location; a rename needs a free name", () => {
+  const ok = { title: "Finance Manager", headcount: "1", salary: "LKR 300,000", locations: "Colombo" };
   assert.equal(problemWithNewPosition(ok, true), null);
   assert.ok(problemWithNewPosition(ok, false));
   assert.ok(problemWithNewPosition({ ...ok, title: "" }, true));
   assert.ok(problemWithNewPosition({ ...ok, salary: "" }, true));
+  assert.ok(problemWithNewPosition({ ...ok, locations: " " }, true));
   assert.equal(problemWithClientRename("Ceylon Cold Stores", false), null);
   assert.ok(problemWithClientRename("C", false));
   assert.ok(problemWithClientRename("Ceylon Cold Stores", true));

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { filterRoleRows, filterRows, groupByClient, listView, reasonCounts, roleRows, type ListInput, type PositionIn } from "@/lib/positionsList";
+import { isPriority } from "@/lib/priority";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 19, 4, 30);
@@ -129,4 +130,9 @@ test("a booked interview hides no reason, and an unapproved JD alone is not one"
   assert.equal(late.action?.kind, "call");
   assert.equal(jd.needsYou, false);
   assert.equal(jd.statusText, "Waiting for the JD to be approved");
+});
+
+test("priority is P1 to P5 and nothing else", () => {
+  assert.ok(isPriority("P5"));
+  assert.ok(!isPriority("P6") && !isPriority(""));
 });

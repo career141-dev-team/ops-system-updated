@@ -47,13 +47,13 @@ press appears to do nothing.
 
 ## Phase C · Positions list
 
-**Built 29 Nov (screens only), branch `hdbinath/positions-ui`, not merged:** F13, F14, F16, and F17 for the Positions list's black box only. F15 (P4, P5) needs a backend change and is not built. The card layout may change once the screenshot arrives (D5).
+**Built 29 Nov (screens only), branch `hdbinath/positions-ui`, merged 30 Nov (pull request 60):** F13, F14, F16, and F17 for the Positions list's black box only. F15 was built 30 Nov (branch `hdbinath/new-position-fields`); its schema change is not released. The card layout may change once the screenshot arrives (D5).
 
 | ID | Asked | Today | Plan | Type · Size |
 |---|---|---|---|---|
 | F13 | Smaller cards, showing everything at once | Two wide columns; value shown, not salary | Narrower cards (three across): role, client, **priority, local/international, salary**, pipeline, ops, backup, TAs. Layout to follow your screenshot (**D5**) | UI · M |
 | F14 | The colours are unclear | Blue, green, grey and warning colours with no key | One colour for "has people", one for "needs you", grey for empty, with a small key | UI · S |
-| F15 | Priority 1 to 5 | P1 to P3 only | Widen to P1–P5 on card, filter and position page. Existing P1–P3 stay valid; the backend change needs your go-ahead to release | Both · M |
+| F15 | Priority 1 to 5 | P1 to P3 only | Widen to P1–P5 on card, filter and position page. Existing P1–P3 stay valid; the backend change needs your go-ahead to release | **Built 30 Nov**, P1 highest, owner's colours, changed from the card; not released |
 | F16 | Hide the filters behind an icon | All fields always shown | All · Mine · Needs you · With client · On hold stay; a filter icon opens the rest with **Apply**, marked when filters are on | UI · S |
 | F17 | The black box should open the assistant and work with the relevant details (client page, Positions, inside a position) | Rule-written text with links; no way to chat from it | An "Ask AURA" button on every black box opens the chat with that record's question filled in, not yet sent (works on phone too). Useful answers need F30–F32 | Both · S |
 
