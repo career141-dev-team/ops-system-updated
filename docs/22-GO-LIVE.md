@@ -25,6 +25,12 @@ the example, the backend's admin key, the Caddy block for
 the deploy workflow needs. The preview's README is the model; the shape is
 the same.
 
+**The database dashboard has an address (30 Nov, owner):** `ops-db.career141.com`, with
+`ops-db-api.career141.com` for the backend its page talks to. Both are DNS records and Caddy
+blocks, in `deploy/production/Caddyfile.dashboard`. The dashboard page asks for a password
+and then the admin key; the backend address is guarded by the admin key alone, so that key is
+treated as the password to the live database.
+
 ## 2. Backups, before anything real is in it
 
 A nightly `pg_dump` of `convex_ops` beside the TA System's own, fourteen days
