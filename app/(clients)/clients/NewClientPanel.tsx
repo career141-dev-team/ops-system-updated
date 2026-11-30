@@ -74,6 +74,7 @@ export default function NewClientPanel({ closeHref, msg, mayAdd, refusal, call, 
               Cancel
             </Link>
           </div>
+          <p className="t-small text-ink-3">Adding them emails a welcome to the contact, you and Settings &gt; Email recipients.</p>
           <p className="t-small text-ink-3">You own them until the ops lead moves them. Banking and finance are refused.</p>
         </form>
       )}

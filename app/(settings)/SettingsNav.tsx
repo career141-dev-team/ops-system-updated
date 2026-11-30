@@ -10,6 +10,7 @@ const LINKS = [
   { key: "/ai", label: "What needs approval", href: "/ai" },
   { key: "/settings", label: "Timers and working days", href: "/settings" },
   { key: "/files", label: "Channels", href: "/files" },
+  { key: "/recipients", label: "Email recipients", href: "/recipients" },
   { key: "/health", label: "Automation health", href: "/health" },
   { key: "/import", label: "Import", href: "/import" },
 ];

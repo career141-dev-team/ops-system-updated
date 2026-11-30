@@ -62,7 +62,7 @@ export default function ClientAddForm({ call }: { call: CallSetup }) {
         <Link href="/clients" className="px-4 py-2 text-[16px] font-medium leading-[26px] text-ink-soft hover:text-ink">
           Cancel
         </Link>
-        <span className="text-[14px] leading-[21px] text-ink-soft sm:ml-auto">You own them until the ops lead moves them. Banking and finance are refused.</span>
+        <span className="text-[14px] leading-[21px] text-ink-soft sm:ml-auto">Adding them emails a welcome to the contact, you and Settings &gt; Email recipients. You own them until the ops lead moves them. Banking and finance are refused.</span>
       </div>
     </form>
   );
