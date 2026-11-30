@@ -44,10 +44,11 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   const signed = inColumn("signed", all);
   const dueNow = chasing.filter((c) => c.copy);
 
-  // A client's agreement is on their page; an enquiry with no client record keeps it on the enquiry.
+  // A client's agreement is on their page, an enquiry with no client record keeps it on the enquiry. Either opens
+  // over this board as a popup (30 Nov): both addresses are intercepted by the `@modal` slot.
   const agreementHref = (leadId: string) => {
     const client = db.clients.find((c) => c.leadId === leadId);
-    return client ? "/clients/" + client.id + "?view=agreement" : "/leads/" + leadId + "?step=agreement";
+    return client ? "/clients/agreements/client/" + client.id : "/leads/" + leadId + "?step=agreement";
   };
 
   const stands = {
@@ -125,13 +126,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                     {/* The cards scroll under a heading that stays put. */}
                     <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-2.5 overflow-y-auto">
                     {list.map((c) => {
-                      // The lead page sends a client's agreement on to their own page.
-                      const toLead = agreementHref(c.leadId);
-                      // To send opens over the board (30 Nov); the others are plain links, so they load the full page.
-                      const popup = col.key === "send";
-                      const client = db.clients.find((x) => x.leadId === c.leadId);
-                      const openHref = popup && client ? "/clients/agreements/client/" + client.id : toLead;
-                      const Open = popup ? Link : "a";
+                      const openHref = agreementHref(c.leadId);
                       const pill = "t-label inline-flex items-center gap-1.5 rounded-full border border-rule bg-surface px-3 py-[7px] hover:bg-sunk";
                       const rowEsa = db.agreements.find((a) => a.id === c.id);
                       const docFile = rowEsa
@@ -146,20 +141,14 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                           <div className="flex items-center gap-2.5">
                             <span className={"t-label flex size-8 shrink-0 items-center justify-center rounded-full " + TILE_TONE[col.key === "done" ? "neutral" : col.key === "signed" ? "info" : col.key === "chasing" && /^Next chase/.test(c.state.text) ? "neutral" : "warn"]}>{c.tile}</span>
                             <div className="flex min-w-0 flex-1 flex-col">
-                              {col.key === "chasing" ? (
-                                <Link href={panelHref("/clients/agreements", sp, "chase-agreement", c.id)} scroll={false} className="t-body-m hover:underline">
-                                  {c.company}
-                                </Link>
-                              ) : (
-                                <Open href={openHref} {...(popup ? { scroll: false } : {})} className="t-body-m hover:underline">
-                                  {c.company}
-                                </Open>
-                              )}
+                              <Link href={col.key === "chasing" ? panelHref("/clients/agreements", sp, "chase-agreement", c.id) : openHref} scroll={false} className="t-body-m hover:underline">
+                                {c.company}
+                              </Link>
                               <span className="t-small text-ink-3">{c.line}</span>
                             </div>
-                            <Open href={openHref} {...(popup ? { scroll: false } : {})} aria-label={"Open " + c.company} className="flex size-7 shrink-0 items-center justify-center rounded-[14px] text-ink-3 hover:bg-sunk">
+                            <Link href={openHref} scroll={false} aria-label={"Open " + c.company} className="flex size-7 shrink-0 items-center justify-center rounded-[14px] text-ink-3 hover:bg-sunk">
                               <Icon name="more" size={14} />
-                            </Open>
+                            </Link>
                           </div>
                           <p className={"t-small " + TONE_TEXT[c.state.tone]}>{c.state.text}</p>
                           {c.extra && <p className="t-small text-ink-3">{c.extra}</p>}
@@ -174,22 +163,22 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                               (c.copy ? (
                                 <CopyButton text={c.copy.text} label={c.copy.label} tone="pill" />
                               ) : (
-                                <a href={toLead} className={pill}>
+                                <Link href={openHref} scroll={false} className={pill}>
                                   <Icon name="check" size={14} />
                                   Signed back
-                                </a>
+                                </Link>
                               ))}
                             {col.key === "changes" && (
-                              <a href={toLead} className={pill}>
+                              <Link href={openHref} scroll={false} className={pill}>
                                 <Icon name="user" size={14} />
                                 Record his answer
-                              </a>
+                              </Link>
                             )}
                             {col.key === "signed" && (
-                              <a href={toLead} className={pill}>
+                              <Link href={openHref} scroll={false} className={pill}>
                                 <Icon name="check" size={14} />
                                 Countersigned
-                              </a>
+                              </Link>
                             )}
                             {docFile && (
                               <a href={`/api/files/${docFile.id}/view`} target="_blank" rel="noreferrer" className={pill}>

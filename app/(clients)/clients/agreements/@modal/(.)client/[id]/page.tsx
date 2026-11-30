@@ -2,7 +2,7 @@ import BoardPopup from "../../../../../BoardPopup";
 import ClientPage from "../../../../[id]/page";
 
 /**
- * A To send card of a client: the client's Agreement tab over the board (owner, 30 Nov). Its links and saves
+ * A client's card: the client's Agreement tab over the board (owner, 30 Nov). Its links and saves
  * are the client page's own, so using one leaves the popup for that page.
  */
 export default function AgreementClientPopup({ params }: { params: Promise<{ id: string }> }) {

@@ -358,7 +358,7 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Dormant is not a filter.** A dormant client still shows under Signed or Not signed, and can still be marked dormant.
 - **Enquiries can be dragged (owner, 30 Nov).** A drop opens that step's form rather than setting the column, so no card moves without the booked time or call notes behind it.
 - **An enquiry opens over the board (owner, 30 Nov).** Clicking a name in New, Call or Agreement to send shows the enquiry's page as a popup with the board blurred. A new overlay, allowed in docs/07.
-- **A To send agreement opens over its board too (owner, 30 Nov).** An enquiry's page for a company with no client record, the client's Agreement tab for a client. The other columns open the full page, as before.
+- **Every agreement card opens over its board too (owner, 30 Nov).** An enquiry's page for a company with no client record, the client's Agreement tab for a client. A name in Sent keeps the chase form, now a centred popup.
 - **The first Clients sub-tab is called Overview (owner, 30 Nov).**
 
 ## 30 Nov: booking, testimonials and dragging on a position (owner; branch `hdbinath/position-book-feedback`)
