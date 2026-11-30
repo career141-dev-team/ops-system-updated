@@ -39,19 +39,16 @@ export function problemWithRecipient(r: EmailRecipient, others: EmailRecipient[]
   return null;
 }
 
-/**
- * The list after one change, or why not. `was` is the address of the row being changed, "" for a new row;
- * `next` is null to remove it.
- */
-export function changeRecipients(list: EmailRecipient[], was: string, next: EmailRecipient | null): { list: EmailRecipient[] } | { problem: string } {
-  const at = list.findIndex((r) => same(r.email, was));
-  if (was && at < 0) return { problem: "That recipient is no longer on the list." };
-  const others = list.filter((_, i) => i !== at);
-  if (!next) return { list: others };
-  const row = { name: next.name.trim(), designation: next.designation.trim(), email: next.email.trim() };
-  const problem = problemWithRecipient(row, others);
-  if (problem) return { problem };
-  return { list: at < 0 ? [...list, row] : list.map((r, i) => (i === at ? row : r)) };
+/** The list with one more row, or why not. Rows are not edited: remove one and add it again. */
+export function addRecipient(list: EmailRecipient[], r: EmailRecipient): { list: EmailRecipient[] } | { problem: string } {
+  const row = { name: r.name.trim(), designation: r.designation.trim(), email: r.email.trim() };
+  const problem = problemWithRecipient(row, list);
+  return problem ? { problem } : { list: [...list, row] };
+}
+
+export function removeRecipient(list: EmailRecipient[], email: string): { list: EmailRecipient[] } | { problem: string } {
+  const rest = list.filter((r) => !same(r.email, email));
+  return rest.length < list.length ? { list: rest } : { problem: "That recipient is no longer on the list." };
 }
 
 /** The contact first, then whoever added the client, then the list; each address once. */

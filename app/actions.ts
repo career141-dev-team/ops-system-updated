@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { RECIPIENTS_KEY, changeRecipients, readRecipients, welcomeEmail, welcomeRecipients, type EmailRecipient } from "@/lib/emailRecipients";
+import { RECIPIENTS_KEY, addRecipient, readRecipients, removeRecipient, welcomeEmail, welcomeRecipients, type EmailRecipient } from "@/lib/emailRecipients";
 import { isPriority, type Priority } from "@/lib/priority";
 import { redirect } from "next/navigation";
 
@@ -1688,7 +1688,7 @@ async function workingLeadFor(client: OpsClient, member: OpsMember, state: strin
  * agreed), with its working lead, and the intro call is booked in the same form when a time is given. The
  * intro call is also where the requirement is taken. The agreement is sent from the client's own page.
  */
-/** Settings > Email recipients (30 Nov): add a row, change one (`was` is its address), or remove it. */
+/** Settings > Email Recipients (30 Nov): add a row, or remove the one whose address is `remove`. */
 export async function changeEmailRecipient(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
@@ -1696,11 +1696,12 @@ export async function changeEmailRecipient(formData: FormData): Promise<void> {
   if (!can(member, "client.manage")) back(refusal("client.manage"));
 
   const f = (k: string) => String(formData.get(k) ?? "").trim();
-  const removing = f("remove") === "1";
+  const removing = f("remove");
   const saved = (await desk()).settings.find((s) => s.key === RECIPIENTS_KEY)?.value;
-  const answer = changeRecipients(readRecipients(saved), f("was"), removing ? null : { name: f("name"), designation: f("designation"), email: f("email") });
+  const list = readRecipients(saved);
+  const answer = removing ? removeRecipient(list, removing) : addRecipient(list, { name: f("name"), designation: f("designation"), email: f("email") });
   if ("problem" in answer) back(answer.problem);
-  const what = removing ? "Removed." : f("was") ? "Saved." : "Added.";
+  const what = removing ? "Removed." : "Added.";
   await setSetting(RECIPIENTS_KEY, JSON.stringify((answer as { list: EmailRecipient[] }).list), member.id, "Email recipients: " + what);
   revalidatePath("/settings");
   back(what);

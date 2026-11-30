@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { FIRST_RECIPIENTS, changeRecipients, readRecipients, welcomeEmail, welcomeRecipients } from "@/lib/emailRecipients";
+import { FIRST_RECIPIENTS, addRecipient, readRecipients, removeRecipient, welcomeEmail, welcomeRecipients } from "@/lib/emailRecipients";
 
 const amal = { name: "Amal", designation: "Ops", email: "amal@example.test" };
 
@@ -13,24 +13,22 @@ test("a desk that never saved the list has the first row, and an emptied list st
   assert.equal(FIRST_RECIPIENTS[0].email, "Shamra@career141.com");
 });
 
-test("a row is added, changed and removed", () => {
-  const added = changeRecipients(FIRST_RECIPIENTS, "", amal);
+test("a row is added and removed", () => {
+  const added = addRecipient(FIRST_RECIPIENTS, { ...amal, name: " Amal " });
   assert.ok("list" in added);
-  assert.equal(added.list.length, 2);
-  const changed = changeRecipients(added.list, "AMAL@example.test", { ...amal, designation: "Lead" });
-  assert.ok("list" in changed);
-  assert.equal(changed.list[1].designation, "Lead");
-  assert.deepEqual(changeRecipients(changed.list, amal.email, null), { list: FIRST_RECIPIENTS });
+  assert.deepEqual(added.list[1], amal);
+  assert.deepEqual(removeRecipient(added.list, "AMAL@example.test"), { list: FIRST_RECIPIENTS });
+  assert.deepEqual(removeRecipient(FIRST_RECIPIENTS, FIRST_RECIPIENTS[0].email), { list: [] });
 });
 
 test("a half row, a bad address, a repeat and a row that is gone are refused", () => {
-  const bad = (was: string, row: typeof amal) => "problem" in changeRecipients(FIRST_RECIPIENTS, was, row);
-  assert.ok(bad("", { ...amal, name: " " }));
-  assert.ok(bad("", { ...amal, designation: "" }));
-  assert.ok(bad("", { ...amal, email: "amal@example" }));
-  assert.ok(bad("", { ...amal, email: "a@example.test,b@example.test" }));
-  assert.ok(bad("", { ...amal, email: "shamra@career141.com" }));
-  assert.ok(bad("gone@example.test", amal));
+  const bad = (row: typeof amal) => "problem" in addRecipient(FIRST_RECIPIENTS, row);
+  assert.ok(bad({ ...amal, name: " " }));
+  assert.ok(bad({ ...amal, designation: "" }));
+  assert.ok(bad({ ...amal, email: "amal@example" }));
+  assert.ok(bad({ ...amal, email: "a@example.test,b@example.test" }));
+  assert.ok(bad({ ...amal, email: "shamra@career141.com" }));
+  assert.ok("problem" in removeRecipient(FIRST_RECIPIENTS, "gone@example.test"));
 });
 
 test("the contact, the sender and the list are each written to once", () => {
