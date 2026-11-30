@@ -80,7 +80,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   const open = all.filter((c) => c.column === "chasing" || c.column === "changes" || c.column === "send").map((c) => ({ id: c.id, company: c.company }));
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div data-popup-page className="flex flex-col gap-[22px]">
       <ClientsHead
         tab="agreements"
         line={clientsLine(totals)}

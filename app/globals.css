@@ -624,8 +624,14 @@ dialog.send-modal.popup-box::backdrop {
   backdrop-filter: blur(6px);
 }
 /* An enquiry opened from the board (30 Nov): its page without its own card or back link, the close button where the card's corner was. */
-dialog.send-modal.popup-box.lead-popup {
-  width: min(1128px, calc(100vw - 48px));
+@media (min-width: 768px) {
+  /* One width for every centred popup of Enquiries and Agreements (owner, 30 Nov): the popup over the board,
+     the windows the board opens, and those opened from inside a popup. Side drawers keep theirs. */
+  dialog.send-modal.popup-box.lead-popup,
+  [data-popup-page] > dialog.send-modal.send-modal,
+  .lead-popup dialog.send-modal.send-modal {
+    width: min(1128px, calc(100vw - 48px));
+  }
 }
 .lead-popup-body > div > section {
   border-radius: 0;

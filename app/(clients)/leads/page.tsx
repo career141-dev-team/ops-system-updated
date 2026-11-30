@@ -104,7 +104,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const ta = panel === "intro-call" ? await taRosterPeople(db) : null;
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div data-popup-page className="flex flex-col gap-[22px]">
       <ClientsHead tab="enquiries" line={clientsLine(totals)} counts={totals} q={q} />
       <FlowStrip
         items={[
