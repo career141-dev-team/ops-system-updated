@@ -24,7 +24,7 @@ import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { SendAgreementModal } from "../ClientSendModals";
 import { ClientsHead, FlowStrip, Msg, RailCard, StandsCard, TILE_TONE, TONE_TEXT } from "../parts";
-import EnquiryDrag, { type Moves } from "./EnquiryDrag";
+import BoardDrag, { type Moves } from "../BoardDrag";
 import { CheckEnquiryPanel, DuplicatePanel, IntroCallPanel, SendAgreementPanel } from "./EnquiryPanels";
 
 type SP = { msg?: string; q?: string; panel?: string; send?: string; on?: string };
@@ -127,7 +127,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               An enquiry appears here when the website form, a call or the Add button brings one in.
             </EmptyState>
           ) : (
-            <EnquiryDrag moves={moves} className="flex snap-x gap-3.5 overflow-x-auto pb-2">
+            <BoardDrag moves={moves} className="flex snap-x gap-3.5 overflow-x-auto pb-2">
               {COLUMNS.map((col) => (
                 <div key={col.key} data-column={col.key} className="flex w-[calc((100%-28px)/2.5)] min-w-[220px] shrink-0 snap-start flex-col gap-2.5 self-start rounded-[20px] bg-sunk px-3 py-3.5">
                   <div className="flex items-center gap-2 px-1 pb-0.5">
@@ -183,7 +183,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                   </div>
                 </div>
               ))}
-            </EnquiryDrag>
+            </BoardDrag>
           )}
           <p className="t-small text-ink-3">{closed.length ? "Closed this month: " + closed.map((l) => l.company).join(", ") + "." : "Nothing has closed this month."}</p>
         </section>

@@ -730,4 +730,5 @@ Wide role cards, two side by side where there is room: main ops, backup ops and 
 ## Built: the enquiry board scrolls and drags (30 Nov, branch `rayan/client-UI-refactor`)
 
 - Each column's cards scroll under a fixed heading.
-- A card can be dragged to a later column. The drop writes nothing: it opens the form that records the step (the open check first, else the intro call), and the card moves when that is saved (`enquiryDrop`, `app/(clients)/leads/EnquiryDrag.tsx`). Backward drops are refused in words. Native drag and drop: not on touch screens, where the card's button does the same.
+- A card can be dragged to a later column. The drop writes nothing: it opens the form that records the step (the open check first, else the intro call), and the card moves when that is saved (`enquiryDrop`, `app/(clients)/BoardDrag.tsx`). Backward drops are refused in words. Native drag and drop: not on touch screens, where the card's button does the same.
+- The Agreements board does the same (`agreementDrop`, shared `app/(clients)/BoardDrag.tsx`): a drop opens the send pop-up, the chase drawer or the client's Agreement tab, and only for moves the agreement allows. "Done this month" now lists all of them, scrolling.

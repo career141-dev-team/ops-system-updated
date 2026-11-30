@@ -6,11 +6,11 @@ import { useRef, useState, type DragEvent, type ReactNode } from "react";
 export type Moves = Record<string, Record<string, { href?: string; say?: string }>>;
 
 /**
- * Drag and drop for the enquiry board: cards carry `data-card`, columns `data-column`. A drop opens the form
- * or shows the sentence the server worked out (`enquiryDrop`); it writes nothing itself. Each card's button does
+ * Drag and drop for the enquiry and agreement boards: cards carry `data-card`, columns `data-column`. A drop opens the form
+ * or shows the sentence the server worked out (`enquiryDrop`, `agreementDrop`); it writes nothing itself. Each card's button does
  * the same job for a keyboard or a touch screen.
  */
-export default function EnquiryDrag({ moves, className, children }: { moves: Moves; className: string; children: ReactNode }) {
+export default function BoardDrag({ moves, className, children }: { moves: Moves; className: string; children: ReactNode }) {
   const router = useRouter();
   const dragged = useRef<string | null>(null);
   const [say, setSay] = useState("");
@@ -49,7 +49,8 @@ export default function EnquiryDrag({ moves, className, children }: { moves: Mov
           const column = closest(e, "data-column");
           const move = column && dragged.current ? moves[dragged.current]?.[column] : undefined;
           done();
-          if (move?.href) router.push(move.href, { scroll: false });
+          // A form that opens over this board keeps the scroll; another page starts at its top.
+          if (move?.href) router.push(move.href, { scroll: !/[?&](panel|send)=/.test(move.href) });
           else if (move?.say) setSay(move.say);
         }}
       >
