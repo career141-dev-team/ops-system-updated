@@ -336,6 +336,7 @@ export default defineSchema({
     ownerId: v.string(),
     contacts: v.optional(v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string() }))),
     team: v.optional(v.array(v.object({ taId: v.string(), addedBy: v.string(), addedAt: v.number() }))),
+    testimonials: v.optional(v.array(v.object({ applicationTaId: v.string(), name: v.string(), askedAt: v.optional(v.number()), askedHow: v.optional(v.string()), askedBy: v.optional(v.string()), channel: v.optional(v.string()), text: v.optional(v.string()), receivedAt: v.optional(v.number()), receivedBy: v.optional(v.string()) }))),
     manualCandidates: v.optional(
       v.array(
         v.object({

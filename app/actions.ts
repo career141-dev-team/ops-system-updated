@@ -39,6 +39,7 @@ import {
   addAuditNote,
   addClient,
   addInterview,
+  interviewForApplication,
   addMember,
   patchMember,
   addInvoice,
@@ -317,6 +318,8 @@ import {
   problemWithPayment,
   problemWithPaymentOn,
   problemWithTestimonial,
+  TESTIMONIAL_ASKED_HOW,
+  problemWithReceivedTestimonial,
   problemWithWriteOff,
 } from "@/lib/money";
 import {
@@ -337,6 +340,9 @@ import {
   problemWithRoundDecision,
   problemWithSlots,
 } from "@/lib/interviews";
+import { candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
+import { onPosition } from "@/lib/positionCounts";
+import { candidateMeetingStep } from "@/lib/roleInterviews";
 import { parseHolidayLines } from "@/lib/holidays";
 import {
   IMPORT_KINDS,
@@ -433,7 +439,7 @@ import {
   warningAboutBooking,
 } from "@/lib/meetings";
 import { devSignInAllowed } from "@/lib/session";
-import type { Id, OpsClient, OpsDatabase, OpsFile, OpsInterview, OpsLead, OpsMember, OpsMessage } from "@/data/types";
+import type { Id, OpsClient, OpsDatabase, OpsFile, OpsInterview, OpsLead, OpsMember, OpsMessage, OpsPlacement } from "@/data/types";
 import { buildInvite, colomboWhen, type InviteInput } from "@/lib/ics";
 import { currentMember, realMember, signOut, VIEW_AS } from "@/lib/session";
 import { previewRoleFrom } from "@/lib/roles";
@@ -4185,7 +4191,8 @@ export async function bookClientCall(formData: FormData): Promise<void> {
   if (!member) redirect("/sign-in");
   const clientId = String(formData.get("clientId") ?? "");
   const page = "/clients/" + clientId;
-  const back = (msg: string) => redirect(withMsg(page, msg));
+  // `back` when the call is booked from a position's own drawer (30 Nov).
+  const back = (msg: string) => redirect(landed(formData, page, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
   const db = await desk();
   const client = clientIn(db, clientId);
@@ -5401,6 +5408,73 @@ export async function startInterview(formData: FormData): Promise<void> {
           : "Started. The client books it; a clock will ask if they do not tell us the date.",
       ),
   );
+}
+
+/**
+ * A time agreed with a candidate on one position (30 Nov, owner), written down in one step: the interview
+ * is made or updated, and the person goes on to the same "Book it" form as ever. Nothing is sent here.
+ */
+export async function startCandidateMeeting(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "");
+  const here = backTo(formData, "/positions/" + positionId + "?view=interviews");
+  const back = (msg: string) => redirect(withMsg(here, msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) redirect("/positions?msg=" + encodeURIComponent("That position is gone."));
+  const row = position as NonNullable<typeof position>;
+  const openingTaId = row.openingTaId;
+  if (!openingTaId) back("The TA System has not confirmed this opening yet, so an interview cannot be booked on it.");
+
+  const applicationTaId = String(formData.get("applicationTaId") ?? "");
+  const sets = db.clientSets.filter((s) => s.openingTaId === openingTaId);
+  const candidate = candidatesForPosition(db, row, sets, await taApplicationsFor(openingTaId)).find((c) => c.applicationTaId === applicationTaId);
+  if (!candidate || candidate.manual || candidate.level === "out") back("Pick a candidate who is in the TA System and still in the process.");
+  const at = Date.parse(String(formData.get("at") ?? "") + ":00+05:30");
+  if (!Number.isFinite(at) || at < Date.now()) back("Give a day and time that is still to come.");
+
+  const latest = interviewForApplication(db, applicationTaId);
+  const step = candidateMeetingStep(latest, (candidate as NonNullable<typeof candidate>).level);
+  if (step.kind === "refuse") back(step.why);
+  let interviewId: string;
+  if (step.kind === "set-time") {
+    const iv = latest as NonNullable<typeof latest>;
+    interviewId = iv.id;
+    await patchInterview(iv.id, { at, state: "agreed", scheduler: "us", slots: [...new Set([...iv.slots, at])] }, member.id, "interview.agreed", null);
+    await cancelClocksFor(db, "interview", iv.id, member.id, "A time was agreed.", ["slots.chase", "interview.report"]);
+  } else {
+    const made = await addInterview({
+      applicationTaId,
+      openingTaId: openingTaId as string,
+      positionId,
+      clientId: row.clientId,
+      candidateName: (candidate as NonNullable<typeof candidate>).name,
+      scheduler: "us",
+      state: "agreed",
+      round: (step as { round: number }).round,
+      slots: [at],
+      slotLoops: 0,
+      at,
+      format: "online",
+      interviewers: [],
+      whereOrLink: "",
+      interviewTaId: null,
+      inviteMessageId: null,
+      attendedAt: null,
+      decision: null,
+      decisionReason: null,
+      decidedAt: null,
+      candidateFeedback: null,
+      reason: null,
+      ownerId: row.ownerId,
+    });
+    interviewId = made.id;
+  }
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg("/positions/" + positionId + "?view=interviews&panel=book&meet=candidate&by=teams&on=" + interviewId, "Time saved. Now book it: choose online, who is interviewing, and the Teams link."));
 }
 
 /** Ask the client for times (step 3). */
@@ -6639,6 +6713,14 @@ export async function markTestimonialDone(formData: FormData): Promise<void> {
   const problem = problemWithTestimonial(side, channel);
   if (problem) back(problem);
 
+  await completePlacementTestimonial(db, row, side as "candidate" | "client", channel, member.id);
+
+  if (row.positionId) revalidatePath("/positions/" + row.positionId);
+  back((side === "candidate" ? "Candidate" : "Client") + " testimonial marked done (" + channel + ").");
+}
+
+/** One side of a placement's testimonial is in: recorded on it, and the join task closed once both are. */
+async function completePlacementTestimonial(db: Awaited<ReturnType<typeof desk>>, row: OpsPlacement, side: "candidate" | "client", channel: string, memberId: string): Promise<void> {
   const now = Date.now();
   const current = row.testimonial ?? { candidate: "pending" as const, client: "pending" as const };
   // 26 Nov (PR 3 review): each side keeps its own channel, day and person, so the second never overwrites the first.
@@ -6647,24 +6729,66 @@ export async function markTestimonialDone(formData: FormData): Promise<void> {
     [side]: "done" as const,
     [side + "Channel"]: channel,
     [side + "DoneAt"]: now,
-    [side + "By"]: member.id,
+    [side + "By"]: memberId,
   };
   await patchPlacement(
-    placementId,
+    row.id,
     { testimonial: updated },
-    member.id,
+    memberId,
     "placement.testimonial." + side,
     side + " testimonial done via " + channel,
   );
   // Both sides done: the task made on join is finished.
   if (updated.candidate === "done" && updated.client === "done") {
-    for (const t of db.tasks.filter((x) => x.state === "open" && x.subjectType === "placement" && x.subjectId === placementId && /testimonial/i.test(x.title))) {
-      await finishTaskWrite(t.id, member.id, "Both testimonials received.");
+    for (const t of db.tasks.filter((x) => x.state === "open" && x.subjectType === "placement" && x.subjectId === row.id && /testimonial/i.test(x.title))) {
+      await finishTaskWrite(t.id, memberId, "Both testimonials received.");
     }
   }
+}
 
-  if (row.positionId) revalidatePath("/positions/" + row.positionId);
-  back((side === "candidate" ? "Candidate" : "Client") + " testimonial marked done (" + channel + ").");
+/**
+ * A candidate's testimonial, logged by hand (30 Nov, owner): first that they were asked, then where they
+ * added it. Nothing is sent; the ops person rings or writes to them.
+ */
+export async function logCandidateTestimonial(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "");
+  const here = backTo(formData, "/positions/" + positionId + "?view=interviews&panel=candidate-feedback");
+  const back = (msg: string) => redirect(withMsg(here, msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) redirect("/positions?msg=" + encodeURIComponent("That position is gone."));
+  const row = position as NonNullable<typeof position>;
+  const applicationTaId = String(formData.get("applicationTaId") ?? "");
+  const placement = db.placements.find((p) => onPosition(row, p) && p.applicationTaId === applicationTaId && p.state !== "cancelled") ?? null;
+  const sets = db.clientSets.filter((s) => s.openingTaId === row.openingTaId);
+  const name = placement?.candidateName ?? candidatesForPosition(db, row, sets, await taApplicationsFor(row.openingTaId)).find((c) => c.applicationTaId === applicationTaId)?.name;
+  if (!name) back("That candidate is not on this position.");
+
+  const have = row.testimonials ?? [];
+  const entry = { ...(have.find((t) => t.applicationTaId === applicationTaId) ?? { applicationTaId, name: name as string }) };
+  const received = formData.get("step") === "received";
+  if (received) {
+    const channel = String(formData.get("channel") ?? "");
+    const text = String(formData.get("text") ?? "").trim();
+    const problem = problemWithReceivedTestimonial(channel, text);
+    if (problem) back(problem);
+    Object.assign(entry, { channel, text, receivedAt: Date.now(), receivedBy: member.id });
+  } else {
+    const how = String(formData.get("how") ?? "");
+    if (!(TESTIMONIAL_ASKED_HOW as readonly string[]).includes(how)) back("Say how you asked them.");
+    Object.assign(entry, { askedHow: how, askedAt: Date.now(), askedBy: member.id });
+  }
+  const testimonials = [...have.filter((t) => t.applicationTaId !== applicationTaId), entry];
+  await patchPosition(positionId, { testimonials }, member.id, received ? "position.testimonialReceived" : "position.testimonialAsked", name + (received ? " on " + entry.channel : " by " + entry.askedHow));
+  // A placed person's testimonial is the same one the Offer tab and My work wait for.
+  if (received && placement) await completePlacementTestimonial(db, placement, "candidate", entry.channel as string, member.id);
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  back(received ? "Saved: " + name + "'s testimonial." : "Noted that " + name + " was asked.");
 }
 
 /**

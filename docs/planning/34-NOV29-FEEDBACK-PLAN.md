@@ -138,7 +138,7 @@ Do 33 batch 2 (missing interview buttons) before F18 and F21, or the new screens
 | D6 | Confirm: Guarantee comes back to the position strip (removed on 26 Nov) | Yes, as you said |
 | D7 | Where does a candidate's nationality come from? "Local or international" for a position: the client, or where the job is? | Ops types it now; ask TA to send it later. The job's location |
 | D8 | May a locked requirement be edited? | No; unlock with a reason |
-| D9 | Drag and drop was ruled out for boards on purpose. Allow it for internal hiring (and the position board)? | Hiring yes, through the forms; positions no |
+| D9 | Drag and drop was ruled out for boards on purpose. Allow it for internal hiring (and the position board)? | **30 Nov, owner:** position interview board yes, through the forms (built); hiring still open |
 | D10 | Does "one R2 storage" mean the Ops store (true today), or the TA System's own? | The Ops store |
 | D11 | What goes in a client report? | Positions, stages, counts, people |
 | D12 | May AURA tell salaries and fees? Is 1 the highest priority? | Only to people with money access. Yes |

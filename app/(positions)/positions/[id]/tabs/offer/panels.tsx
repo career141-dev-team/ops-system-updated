@@ -12,7 +12,7 @@ import Panel, { PanelSection } from "@/app/ui/Panel";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import { ChoiceGroup, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { colomboDate, colomboDateInWords } from "@/lib/calendar";
-import { TESTIMONIAL_CHANNELS, feeAmount, feeMonthsFor, isExpat, moneyWhole } from "@/lib/money";
+import { TESTIMONIAL_CHANNELS, TESTIMONIAL_LABELS, feeAmount, feeMonthsFor, isExpat, moneyWhole } from "@/lib/money";
 import { closeHref } from "@/lib/panel";
 
 import type { TabProps } from "../ctx";
@@ -270,7 +270,7 @@ export default function OfferPanels({ c, sp, path }: TabProps & { path: string }
               name="channel"
               label="Channel"
               value="LinkedIn"
-              options={TESTIMONIAL_CHANNELS.map((ch) => ({ value: ch, label: ch }))}
+              options={TESTIMONIAL_CHANNELS.filter((ch) => ch !== "Other").map((ch) => ({ value: ch, label: TESTIMONIAL_LABELS[ch] }))}
             />
             <PanelField label="Email address (optional)">
               <input name="to" type="email" placeholder="person@company.com" className={panelInput} />
@@ -303,7 +303,7 @@ export default function OfferPanels({ c, sp, path }: TabProps & { path: string }
               name="channel"
               label="Channel received on"
               value="LinkedIn"
-              options={TESTIMONIAL_CHANNELS.map((ch) => ({ value: ch, label: ch }))}
+              options={TESTIMONIAL_CHANNELS.map((ch) => ({ value: ch, label: TESTIMONIAL_LABELS[ch] }))}
             />
             <div>
               <SubmitButton id="mark-testimonial-done" className={pillPrimary}>

@@ -631,6 +631,11 @@ export interface OpsPosition {
    * Kept in Ops only and always shown as "added by hand, not in TA".
    */
   manualCandidates?: { id: string; name: string; email: string; phone: string; note: string; cvFileId: string | null; addedBy: Id; at: number }[];
+  /**
+   * Testimonials asked of this position's candidates by hand, and where each one was added (30 Nov, owner).
+   * `channel` is one of TESTIMONIAL_CHANNELS.
+   */
+  testimonials?: { applicationTaId: string; name: string; askedAt?: number; askedHow?: string; askedBy?: Id; channel?: string; text?: string; receivedAt?: number; receivedBy?: Id }[];
   /** TA people on this opening besides the Primary TA (17 Nov). Optional: older rows have none. */
   team?: { taId: string; addedBy: Id; addedAt: number }[];
   /** Extra people to write to about this position only, e.g. the hiring team lead (17 Nov). */

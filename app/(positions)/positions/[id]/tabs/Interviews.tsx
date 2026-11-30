@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import DragBoard from "@/app/ui/DragBoard";
 import { Avatar, Card, EmptyState } from "@/app/ui/figma";
 import { COLOMBO_OFFSET_MS, DAY } from "@/lib/calendar";
 import { ROUND_DECISIONS, slotAnswerFor } from "@/lib/interviews";
@@ -9,6 +10,7 @@ import {
   COLUMN_TITLES,
   type BoardColumn,
   columnOf,
+  dragMoves,
   dayWords,
   ordinalRound,
   reconfirmNote,
@@ -59,26 +61,31 @@ export default function Interviews({ c, sp }: TabProps) {
                 An interview appears here when the client shortlists somebody from a CV set.
               </EmptyState>
             ) : (
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
+              <DragBoard className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
                 {(Object.keys(columns) as BoardColumn[]).map((col) => {
                   const rows = columns[col];
                   const shown = col === "done" ? rows.slice(0, 4) : rows;
                   return (
-                    <div key={col} className="flex flex-col gap-2.5 rounded-[20px] bg-sunk px-3 py-3.5">
+                    <div key={col} data-column={col} className="flex flex-col gap-2.5 rounded-[20px] bg-sunk px-3 py-3.5">
                       <div className="flex items-center gap-2 px-1 pb-0.5">
                         <span className={"size-2 rounded-[4px] " + DOT[col]} />
                         <span className="t-body-m flex-1">{COLUMN_TITLES[col]}</span>
                         <span className="t-small text-ink-3">{rows.length}</span>
                       </div>
                       {rows.length === 0 && <p className="t-small rounded-[14px] border border-rule p-3.5 text-ink-3">None now</p>}
-                      {shown.map((iv) => (
-                        <BoardCard key={iv.id} iv={iv} col={col} now={now} open={open} send={send} />
-                      ))}
+                      {shown.map((iv) => {
+                        const moves = c.mayManage ? Object.fromEntries(Object.entries(dragMoves(iv, now)).map(([to, panel]) => [to, open(panel, iv.id)])) : {};
+                        return (
+                          <div key={iv.id} draggable={c.mayManage} data-moves={JSON.stringify(moves)} className={c.mayManage ? "cursor-grab active:cursor-grabbing" : undefined}>
+                            <BoardCard iv={iv} col={col} now={now} open={open} send={send} />
+                          </div>
+                        );
+                      })}
                       {rows.length > shown.length && <p className="t-small px-1 text-ink-3">{rows.length - shown.length} more</p>}
                     </div>
                   );
                 })}
-              </div>
+              </DragBoard>
             )}
             {moved && (
               <p className="t-small text-ink-3">
@@ -144,7 +151,7 @@ export default function Interviews({ c, sp }: TabProps) {
         </div>
       </div>
 
-      {INTERVIEW_PANELS.includes(sp.panel as (typeof INTERVIEW_PANELS)[number]) && <InterviewPanel c={c} sp={sp} />}
+      {INTERVIEW_PANELS.includes(sp.panel as (typeof INTERVIEW_PANELS)[number]) && !(sp.panel === "candidate-feedback" && !sp.on) && <InterviewPanel c={c} sp={sp} />}
     </>
   );
 }

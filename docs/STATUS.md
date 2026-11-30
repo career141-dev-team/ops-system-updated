@@ -720,3 +720,7 @@ The gaps are in [33](33-NOV25-UI-GAPS.md), the decisions in [09](09-DECISIONS-AN
 ## Built: Positions list screens from the 29 Nov feedback (branch `hdbinath/positions-ui`, not merged and not live)
 
 Wide role cards, two side by side where there is room: main ops, backup ops and TAs as icons with names on hover, the role name top right, the pipeline beside the status and buttons, and location, salary, value, priority and client type as tags; three colours with a key; the extra filters behind a filter icon with Apply; **Ask AURA** on the black box, which opens `/chat?ask=` with the question typed and not sent (`app/(positions)/positions/page.tsx`, `app/Chat.tsx`). Screens only: no rule, action or data change.
+
+## Built: booking, testimonials and drag on a position (30 Nov, branch `hdbinath/position-book-feedback`, not merged and not live)
+
+The decisions are in [09](09-DECISIONS-AND-QUESTIONS.md) (30 Nov). `OpsPosition` has an optional `testimonials` list (a schema change). Walked in a browser on a copy of the sample data (JSON store): the booking drawer, a logged call in history, a saved testimonial, and the drag rules with scripted drag events. Dragging with the browser tool's mouse did nothing (likely because it does not start a native drag, not confirmed), so a real mouse drag is still to be tried. Not run on the Convex store.

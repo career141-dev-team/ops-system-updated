@@ -3,6 +3,8 @@ import test from "node:test";
 
 import { filterRoleRows, filterRows, groupByClient, listView, reasonCounts, roleRows, type ListInput, type PositionIn } from "@/lib/positionsList";
 import { isPriority } from "@/lib/priority";
+import { problemWithReceivedTestimonial } from "@/lib/money";
+import { candidateMeetingStep, dragMoves } from "@/lib/roleInterviews";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 19, 4, 30);
@@ -135,4 +137,21 @@ test("a booked interview hides no reason, and an unapproved JD alone is not one"
 test("priority is P1 to P5 and nothing else", () => {
   assert.ok(isPriority("P5"));
   assert.ok(!isPriority("P6") && !isPriority(""));
+});
+
+test("a card drags one column forward only; a candidate's next time follows their last interview", () => {
+  const iv = { state: "slots", decision: null, scheduler: "us", at: null as number | null };
+  assert.deepEqual(dragMoves(iv, 100), { booked: "find-a-time" });
+  assert.deepEqual(dragMoves({ ...iv, scheduler: "client" }, 100), { booked: "client-books-directly" });
+  assert.deepEqual(dragMoves({ ...iv, state: "booked", at: 200 }, 100), {});
+  assert.deepEqual(dragMoves({ ...iv, state: "booked", at: 50 }, 100), { waiting: "add-result" });
+  assert.deepEqual(dragMoves({ ...iv, state: "attended" }, 100), { done: "add-result" });
+  assert.deepEqual(dragMoves({ ...iv, state: "attended", decision: "next" }, 100), {});
+  assert.deepEqual(candidateMeetingStep(null, "external"), { kind: "new", round: 1 });
+  assert.equal(candidateMeetingStep(null, "internal").kind, "refuse");
+  assert.equal(problemWithReceivedTestimonial("Google", "https://x.test"), null);
+  assert.ok(problemWithReceivedTestimonial("Twitter", "words") && problemWithReceivedTestimonial("Other", " "));
+  assert.deepEqual(candidateMeetingStep({ state: "attended", decision: "next", round: 1 }, "interview"), { kind: "new", round: 2 });
+  assert.equal(candidateMeetingStep({ state: "agreed", decision: null, round: 1 }, "interview").kind, "set-time");
+  for (const [state, decision] of [["booked", null], ["attended", null], ["attended", "rejected"]] as const) assert.equal(candidateMeetingStep({ state, decision, round: 1 }, "interview").kind, "refuse");
 });

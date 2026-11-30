@@ -78,3 +78,29 @@ export function clientBooksText(p: { client: string; contact: string; candidate:
   const first = p.candidate.split(" ")[0] || p.candidate;
   return `Hello ${c}, ${first} can take your call.${p.phone ? " The number is " + p.phone + "." : ""} Please tell us the date you agree. Thank you, ${p.opsPerson}`;
 }
+
+/**
+ * Where a card may be dragged (30 Nov, owner), and the drawer that does that move: one column forward,
+ * through the same form its button opens, so nothing moves without what that form asks for.
+ */
+export function dragMoves(iv: { state: string; decision: string | null; scheduler: string; at: number | null }, now: number): Partial<Record<BoardColumn, string>> {
+  const col = columnOf(iv);
+  if (col === "needs") return { booked: iv.scheduler === "client" ? "client-books-directly" : "find-a-time" };
+  if (col === "booked") return iv.at !== null && iv.at < now ? { waiting: "add-result" } : {};
+  if (col === "waiting") return { done: "add-result" };
+  return {};
+}
+
+/** What booking a time with a candidate means, given their newest interview that was not called off. */
+export function candidateMeetingStep(
+  latest: { state: string; decision: string | null; round: number } | null,
+  level: string,
+): { kind: "new"; round: number } | { kind: "set-time" } | { kind: "refuse"; why: string } {
+  if (!latest) return level === "external" || level === "interview" ? { kind: "new", round: 1 } : { kind: "refuse", why: "The client has not shortlisted them yet." };
+  if (latest.state === "slots" || latest.state === "agreed") return { kind: "set-time" };
+  if (latest.state === "booked" || latest.state === "reconfirmed") return { kind: "refuse", why: "An interview is already booked. Change it from its card on the board." };
+  if (latest.state !== "attended") return { kind: "new", round: latest.round };
+  if (!latest.decision) return { kind: "refuse", why: "Add the result of round " + latest.round + " first." };
+  if (latest.decision !== "next") return { kind: "refuse", why: "The client has already decided on this candidate." };
+  return { kind: "new", round: latest.round + 1 };
+}

@@ -196,12 +196,24 @@ export function daysUntilDue(dueAt: number | null, now = Date.now()): number | n
   return diff >= 0 ? Math.ceil(diff / DAY) : -Math.floor((now - dueAt) / DAY);
 }
 
-export const TESTIMONIAL_CHANNELS = ["LinkedIn", "Site", "Google"] as const;
+export const TESTIMONIAL_CHANNELS = ["LinkedIn", "Site", "Google", "Other"] as const;
 export type TestimonialChannel = (typeof TESTIMONIAL_CHANNELS)[number];
+
+/** The stored word and what the screen says. "Site" stays stored as it always was. */
+export const TESTIMONIAL_LABELS: Record<TestimonialChannel, string> = { LinkedIn: "LinkedIn page", Site: "Our website", Google: "Google review", Other: "Another way" };
+
+export const TESTIMONIAL_ASKED_HOW = ["Phone call", "WhatsApp", "Email", "In person"] as const;
+
+/** A testimonial written down by hand: where it was added, and the words or a link. */
+export function problemWithReceivedTestimonial(channel: string, text: string): string | null {
+  if (!(TESTIMONIAL_CHANNELS as readonly string[]).includes(channel)) return "Say where they added it.";
+  if (text.trim().length < 4) return "Paste the testimonial or its link, or write where it can be seen.";
+  return null;
+}
 
 export function problemWithTestimonial(side: string, channel: string): string | null {
   if (side !== "candidate" && side !== "client") return "Pick whether this testimonial is from the candidate or the client.";
-  if (!channel.trim()) return "Pick which channel it came through (LinkedIn, Site or Google).";
+  if (!channel.trim()) return "Pick which channel it came through (LinkedIn, website, Google review or another way).";
   return null;
 }
 
