@@ -557,11 +557,13 @@ dialog.panel::backdrop {
 }
 /* Boxed panels (Positions: Weekly report, New position; 25 Nov): the page behind is blurred and each section sits
    in its own box, with the same light grey border and shade as the Inbox's items. */
+/* In these three rules the -webkit- line stays first: written after, the build drops the standard one and
+   Chrome shows no blur (30 Nov). */
 dialog.panel.panel-boxed::backdrop,
 dialog.panel.panel-blur::backdrop {
   background: rgb(22 25 29 / 0.28);
-  backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 dialog.panel.panel-boxed section {
   border: 1px solid var(--color-rule-strong);
@@ -597,8 +599,8 @@ dialog.send-modal {
 dialog.send-modal::backdrop {
   background: rgb(22 25 29 / 0.34);
   /* The page behind is blurred (25 Nov, the owner). */
-  backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 @media (max-width: 767px) {
   dialog.send-modal {
@@ -618,8 +620,8 @@ dialog.send-modal.popup-box.popup-wide {
 }
 dialog.send-modal.popup-box::backdrop {
   background: rgb(22 25 29 / 0.28);
-  backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 /* An enquiry opened from the board (30 Nov): its page without its own card or back link, the close button where the card's corner was. */
 dialog.send-modal.popup-box.lead-popup {
