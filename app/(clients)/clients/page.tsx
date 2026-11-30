@@ -129,17 +129,16 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     </details>
                   </div>
                   <div className="h-px bg-rule" />
-                  {/* One row; the positions open in a popup (owner, 30 Nov: the card was cluttered). */}
+                  {/* A tag, like the status below it; the positions open in a popup (owner, 30 Nov). */}
                   {c.openRoles.length ? (
-                    <Link href={panelHref("/clients", sp, "positions", c.id)} scroll={false} className="relative z-10 flex items-center gap-2 rounded-[12px] bg-sunk px-3.5 py-2.5 text-[15px] font-medium hover:bg-shell">
-                      <span className="flex-1">Open positions</span>
+                    <Link href={panelHref("/clients", sp, "positions", c.id)} scroll={false} className={"relative z-10 flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 text-[15px] font-medium leading-5 hover:brightness-95 " + PILL_TONE.info}>
+                      Open positions
                       <span>{c.openRoles.length}</span>
-                      <Icon name="chevron-right" size={16} className="text-ink-3" />
+                      <Icon name="chevron-right" size={16} />
                     </Link>
                   ) : (
-                    <p className="flex items-center gap-2 px-3.5 py-2.5 text-[15px] text-ink-3">
-                      <span className="flex-1">Open positions</span>
-                      <span>0</span>
+                    <p className={"flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 text-[15px] font-medium leading-5 " + PILL_TONE.neutral}>
+                      Open positions <span>0</span>
                     </p>
                   )}
                   <div className="h-px bg-rule" />
