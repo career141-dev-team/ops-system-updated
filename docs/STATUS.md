@@ -740,6 +740,8 @@ Wide role cards, two side by side where there is room: main ops, backup ops and 
 - Clicking an enquiry on the board opens its page as a popup with the board blurred behind: close button, Escape, a click outside or Back closes it. Its steps and forms work inside the popup.
 - It is Next's intercepting route (`app/(clients)/leads/@modal/(.)[id]`), so the enquiry page itself is unchanged. Next also intercepts moves made on a full enquiry page; `OnlyOverBoard` loads those as full pages, so a step change or a saved form there reloads the page.
 - Closing returns to the board without a typed search.
+- On the Agreements board a **To send** card opens the same way (`BoardPopup`). With no client record it is the enquiry's page, and its steps and saves stay in the popup. For a client it is their Agreement tab at `/clients/agreements/client/<id>`; using a link or saving there leaves the popup for the client's page. Cards in the other columns are plain links, so they open the full page.
+- Seen on a development server: after it reloaded a code change, a click could show a 404 instead of the popup until the server was restarted. Not seen on a production build.
 
 ## Built: booking, testimonials and drag on a position (30 Nov, branch `hdbinath/position-book-feedback`, not merged and not live)
 

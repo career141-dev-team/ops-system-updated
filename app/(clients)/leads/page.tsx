@@ -117,7 +117,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       />
       <Msg msg={msg} />
       <div className="flex items-start gap-[22px] max-pg-xl:flex-col">
-        <section data-enquiry-board className="flex min-w-0 flex-1 flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card max-pg-xl:w-full">
+        <section data-popup-board className="flex min-w-0 flex-1 flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card max-pg-xl:w-full">
           <div className="flex flex-col gap-0.5">
             <h2 className="t-h2">Enquiries</h2>
             <p className="t-small text-ink-3">Each enquiry moves right as you check it, hold the call and send the agreement.</p>
