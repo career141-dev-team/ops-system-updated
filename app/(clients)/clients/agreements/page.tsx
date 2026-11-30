@@ -44,10 +44,11 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   const signed = inColumn("signed", all);
   const dueNow = chasing.filter((c) => c.copy);
 
-  // A client's agreement is on their page; an enquiry with no client record keeps it on the enquiry.
+  // A client's agreement is on their page, an enquiry with no client record keeps it on the enquiry. Either opens
+  // over this board as a popup (30 Nov): both addresses are intercepted by the `@modal` slot.
   const agreementHref = (leadId: string) => {
     const client = db.clients.find((c) => c.leadId === leadId);
-    return client ? "/clients/" + client.id + "?view=agreement" : "/leads/" + leadId + "?step=agreement";
+    return client ? "/clients/agreements/client/" + client.id : "/leads/" + leadId + "?step=agreement";
   };
 
   const stands = {
@@ -79,7 +80,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   const open = all.filter((c) => c.column === "chasing" || c.column === "changes" || c.column === "send").map((c) => ({ id: c.id, company: c.company }));
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div data-popup-page className="flex flex-col gap-[22px]">
       <ClientsHead
         tab="agreements"
         line={clientsLine(totals)}
@@ -102,7 +103,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
       />
       <Msg msg={msg} />
       <div className="flex items-start gap-[22px] max-pg-xl:flex-col">
-        <section className="flex min-w-0 flex-1 flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card max-pg-xl:w-full">
+        <section data-popup-board className="flex min-w-0 flex-1 flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card max-pg-xl:w-full">
           <div className="flex flex-col gap-0.5">
             <h2 className="t-h2">Agreements</h2>
             <p className="t-small text-ink-3">Each agreement moves right: send it, chase it, record the answer, then the Director countersigns.</p>
@@ -125,8 +126,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                     {/* The cards scroll under a heading that stays put. */}
                     <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-2.5 overflow-y-auto">
                     {list.map((c) => {
-                      // The lead page sends a client's agreement on to their own page.
-                      const toLead = agreementHref(c.leadId);
+                      const openHref = agreementHref(c.leadId);
                       const pill = "t-label inline-flex items-center gap-1.5 rounded-full border border-rule bg-surface px-3 py-[7px] hover:bg-sunk";
                       const rowEsa = db.agreements.find((a) => a.id === c.id);
                       const docFile = rowEsa
@@ -141,12 +141,12 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                           <div className="flex items-center gap-2.5">
                             <span className={"t-label flex size-8 shrink-0 items-center justify-center rounded-full " + TILE_TONE[col.key === "done" ? "neutral" : col.key === "signed" ? "info" : col.key === "chasing" && /^Next chase/.test(c.state.text) ? "neutral" : "warn"]}>{c.tile}</span>
                             <div className="flex min-w-0 flex-1 flex-col">
-                              <Link href={col.key === "chasing" ? panelHref("/clients/agreements", sp, "chase-agreement", c.id) : toLead} scroll={col.key !== "chasing" ? undefined : false} className="t-body-m hover:underline">
+                              <Link href={col.key === "chasing" ? panelHref("/clients/agreements", sp, "chase-agreement", c.id) : openHref} scroll={false} className="t-body-m hover:underline">
                                 {c.company}
                               </Link>
                               <span className="t-small text-ink-3">{c.line}</span>
                             </div>
-                            <Link href={toLead} aria-label={"Open " + c.company} className="flex size-7 shrink-0 items-center justify-center rounded-[14px] text-ink-3 hover:bg-sunk">
+                            <Link href={openHref} scroll={false} aria-label={"Open " + c.company} className="flex size-7 shrink-0 items-center justify-center rounded-[14px] text-ink-3 hover:bg-sunk">
                               <Icon name="more" size={14} />
                             </Link>
                           </div>
@@ -163,19 +163,19 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                               (c.copy ? (
                                 <CopyButton text={c.copy.text} label={c.copy.label} tone="pill" />
                               ) : (
-                                <Link href={toLead} className={pill}>
+                                <Link href={openHref} scroll={false} className={pill}>
                                   <Icon name="check" size={14} />
                                   Signed back
                                 </Link>
                               ))}
                             {col.key === "changes" && (
-                              <Link href={toLead} className={pill}>
+                              <Link href={openHref} scroll={false} className={pill}>
                                 <Icon name="user" size={14} />
                                 Record his answer
                               </Link>
                             )}
                             {col.key === "signed" && (
-                              <Link href={toLead} className={pill}>
+                              <Link href={openHref} scroll={false} className={pill}>
                                 <Icon name="check" size={14} />
                                 Countersigned
                               </Link>

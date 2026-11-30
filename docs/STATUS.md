@@ -734,6 +734,20 @@ Wide role cards, two side by side where there is room: main ops, backup ops and 
 - The Agreements board does the same (`agreementDrop`, shared `app/(clients)/BoardDrag.tsx`): a drop opens the send pop-up, the chase drawer or the client's Agreement tab, and only for moves the agreement allows. "Done this month" now lists all of them, scrolling.
 - The step drawers on both boards (check, duplicate, intro call, send, chase, declined) blur the page behind and keep the close button in the top right corner (`Panel step`).
 
+## Built: an enquiry opens over the board (30 Nov, branch `rayan/client-UI-refactor2`)
+
+- The first Clients sub-tab is **Overview** (the page and the top bar stay Clients).
+- Clicking an enquiry on the board opens its page as a popup with the board blurred behind: close button, Escape, a click outside or Back closes it. Its steps and forms work inside the popup.
+- It is Next's intercepting route (`app/(clients)/leads/@modal/(.)[id]`), so the enquiry page itself is unchanged. Next also intercepts moves made on a full enquiry page; `OnlyOverBoard` loads those as full pages, so a step change or a saved form there reloads the page.
+- Closing returns to the board without a typed search.
+- In the popup of a **Changes wanted** agreement, the email and its heading stand without the box round them (`bareEmail`).
+- Inside those popups the grey boxes are the popup's own colour with a shade on all four sides, and the fields and panels in them have a hairline edge. The same pages outside a popup are unchanged.
+- Every centred popup on Enquiries and Agreements is 1128px wide (`data-popup-page` in `app/globals.css`), the chase form and send windows included; side drawers are unchanged.
+- A countersigned agreement opened from the board is read only (`?locked` set by the popup route): no Edit, the email shown as text. The client's own page is unchanged.
+- The blur behind every pop-up and blurred drawer now shows in Chrome: the build had been keeping only the Safari-prefixed line (`app/globals.css`).
+- Every card on the Agreements board opens the same way (`BoardPopup`): the name, the three dots and the card's own step button. With no client record it is the enquiry's page, and its steps and saves stay in the popup. For a client it is their Agreement tab at `/clients/agreements/client/<id>`; using a link or saving there leaves the popup for the client's page. A name in **Sent** opens the chase form, now a centred popup (`Panel centred`), as does dragging a card to Changes wanted.
+- Seen on a development server: after it reloaded a code change, a click could show a 404 instead of the popup until the server was restarted. Not seen on a production build.
+
 ## Built: booking, testimonials and drag on a position (30 Nov, branch `hdbinath/position-book-feedback`, not merged and not live)
 
 The decisions are in [09](09-DECISIONS-AND-QUESTIONS.md) (30 Nov). `OpsPosition` has an optional `testimonials` list (a schema change). Walked in a browser on a copy of the sample data (JSON store): the booking drawer, a logged call in history, a saved testimonial, and the drag rules with scripted drag events. Dragging with the browser tool's mouse did nothing (likely because it does not start a native drag, not confirmed), so a real mouse drag is still to be tried. Not run on the Convex store.

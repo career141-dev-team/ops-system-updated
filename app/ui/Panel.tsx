@@ -22,6 +22,7 @@ export default function Panel({
   closeHref,
   boxed = false,
   step = false,
+  centred = false,
   children,
 }: {
   title: string;
@@ -34,6 +35,8 @@ export default function Panel({
   boxed?: boolean;
   /** A step form of the enquiry and agreement boards (30 Nov): blurred behind, the close button in the top right corner. */
   step?: boolean;
+  /** Drawn as a centred popup instead of a drawer on the right (the chase form, 30 Nov). */
+  centred?: boolean;
   children: ReactNode;
 }) {
   const close = (extra: string) => (
@@ -41,9 +44,8 @@ export default function Panel({
       <Icon name="x" size={18} />
     </Link>
   );
-  return (
-    <dialog open aria-labelledby="panel-title" className={"panel" + (boxed ? " panel-boxed" : "") + (step ? " panel-blur" : "")}>
-      <PanelOpen closeHref={closeHref} />
+  const body = (
+    <>
       {/* Sticky, so it stays in the corner while the form scrolls. */}
       {step && <div className="sticky -top-3 z-10 -mr-3 -mt-3 flex h-0 justify-end">{close("")}</div>}
       <div className={"flex flex-col gap-0.5" + (step ? " pr-12" : "")}>
@@ -57,6 +59,12 @@ export default function Panel({
         {sub && <p className="t-small pt-1 text-ink-faint">{sub}</p>}
       </div>
       <div className="mt-[22px] flex flex-col">{children}</div>
+    </>
+  );
+  return (
+    <dialog open aria-labelledby="panel-title" data-open-top={centred || undefined} className={centred ? "send-modal popup-box" : "panel" + (boxed ? " panel-boxed" : "") + (step ? " panel-blur" : "")}>
+      <PanelOpen closeHref={closeHref} />
+      {centred ? <div className="max-h-[calc(100dvh-48px)] overflow-y-auto p-7">{body}</div> : body}
     </dialog>
   );
 }

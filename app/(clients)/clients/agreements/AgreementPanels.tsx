@@ -57,7 +57,7 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
   ];
   const title = next ? "Chase " + next.step + " for " + card.company : "Chase " + card.company;
   return (
-    <Panel step kicker="Chase the agreement" title={title} sub={[card.company, "Agreement v" + esa.version, next ? "Chase " + next.step + " of " + CHASE_PLAN.length : ""].filter(Boolean).join(" > ")} closeHref={close}>
+    <Panel step centred kicker="Chase the agreement" title={title} sub={[card.company, "Agreement v" + esa.version, next ? "Chase " + next.step + " of " + CHASE_PLAN.length : ""].filter(Boolean).join(" > ")} closeHref={close}>
       <Bullets title="Why now" lines={why} />
       <PanelSection title="Who and how">
         <div className="flex items-center gap-3">

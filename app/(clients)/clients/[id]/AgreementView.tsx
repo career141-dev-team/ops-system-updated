@@ -38,6 +38,8 @@ export default function AgreementView(p: {
   editHref: string | null;
   /** Opens the whole document as a popup. */
   viewHref: string;
+  /** The email and its heading stand without the grey box round them. */
+  bareEmail?: boolean;
   children?: ReactNode;
 }) {
   const f = p.esa.fields;
@@ -104,7 +106,7 @@ export default function AgreementView(p: {
           )}
         </aside>
 
-        <div className="flex min-w-0 flex-col gap-4 rounded-[24px] bg-sunk p-5">
+        <div className={"flex min-w-0 flex-col gap-4" + (p.bareEmail ? "" : " rounded-[24px] bg-sunk p-5")}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="t-micro text-ink-3">{p.email.heading.toUpperCase()}</p>
             {p.templateLink && (

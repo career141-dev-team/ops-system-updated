@@ -70,7 +70,7 @@ export function ClientsHead({
   extra?: ReactNode;
 }) {
   const tabs: { key: ClientsTab; label: string; href: string; n: number }[] = [
-    { key: "clients", label: "Clients", href: "/clients", n: counts.clients },
+    { key: "clients", label: "Overview", href: "/clients", n: counts.clients },
     { key: "enquiries", label: "Enquiries", href: "/leads", n: counts.enquiries },
     { key: "agreements", label: "Agreements", href: "/clients/agreements", n: counts.agreements },
   ];

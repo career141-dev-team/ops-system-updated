@@ -36,7 +36,7 @@ import { currentMember } from "@/lib/session";
 import { byDay, subjectsOfClient, timeline } from "@/lib/timeline";
 import { Msg, RailCard, ReachIcons, StandsCard } from "../../parts";
 
-type SP = { msg?: string; tab?: string; view?: string; q?: string; summary?: string; panel?: string; on?: string; send?: string; position?: string; email?: string };
+type SP = { msg?: string; tab?: string; view?: string; q?: string; summary?: string; panel?: string; on?: string; send?: string; position?: string; email?: string; locked?: string };
 type View = "overview" | "agreement" | "contacts" | "history";
 
 /** Old links (?tab=, ?view=openings and so on) land on the nearest of the four views. */
@@ -77,6 +77,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const lead = client.leadId ? leadIn(db, client.leadId) : null;
   const esa = client.leadId ? agreementForLead(db, client.leadId) : null;
   const mayManage = can(me, "client.manage");
+  // The popup on the Agreements board asks for a finished agreement to be read only (owner, 30 Nov).
+  const locked = sp.locked === "1" && esa?.state === "countersigned";
   const mayMoveOwner = can(me, "task.reassign");
   const stages = (Object.keys(STAGE_MEANINGS) as ClientStage[]).filter((s) => canMoveStage(client.stage as ClientStage, s));
   const activeHold = db.holds.filter((h) => h.clientId === client.id && h.state !== "lifted")[0] ?? null;
@@ -362,15 +364,17 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   newest?.file ??
                   null;
                 const held = client.leadId ? meetingsForLead(db, client.leadId).filter((m) => m.heldAt !== null).sort((a, b) => (b.heldAt ?? 0) - (a.heldAt ?? 0))[0] : undefined;
+                const email = agreementEmail(db, esa, templateFor(db, "esa.cover"), sp.email === "template");
                 const heldDay = held?.heldAt ? new Date(held.heldAt + 5.5 * 3_600_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) : null;
                 return (
                   <AgreementView
                     company={client.name}
                     esa={esa}
                     contact={person ? { name: person.name, title: person.role ?? "" } : null}
-                    email={agreementEmail(db, esa, templateFor(db, "esa.cover"), sp.email === "template")}
+                    // Read only, the heading drops its advice about saving.
+                    email={locked ? { ...email, heading: email.heading.split(" · ")[0] } : email}
                     templateLink={
-                      !mayManage || esa.state === "draft" || esa.state === "negotiating"
+                      !mayManage || locked || esa.state === "draft" || esa.state === "negotiating"
                         ? null
                         : sp.email === "template"
                           ? { href: href("agreement"), label: "Back to the latest email" }
@@ -380,11 +384,13 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                     }
                     callLine={heldDay ? "Enquiry, call held " + dayWords(held!.heldAt!) : null}
                     fileName={activeDoc?.name ?? client.name.replace(/[^A-Za-z0-9]+/g, "_") + "_Agreement_v" + esa.version + ".pdf"}
-                    editHref={mayManage ? panelHref(path, sp, "esa-edit") : null}
-                    mayEdit={mayManage}
+                    editHref={mayManage && !locked ? panelHref(path, sp, "esa-edit") : null}
+                    mayEdit={mayManage && !locked}
                     back={href("agreement")}
                     fileId={activeDoc?.mime === "application/pdf" ? activeDoc.id : undefined}
                     viewHref={panelHref(path, sp, "esa-view")}
+                    // In the board's popup of a "Changes wanted" agreement (owner, 30 Nov).
+                    bareEmail={sp.locked === "1" && esa.state === "negotiating"}
                   >
                     {lead ? (
                       <AgreementStep db={db} lead={lead} mayManage={mayManage} now={now} viewHref={panelHref(path, sp, "esa-view")} requirementHref={"/leads/" + lead.id + "?view=requirement"} sendHref={sendHref(path, sp, "agreement", client.id)} />

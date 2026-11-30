@@ -47,6 +47,10 @@ meant to work, so the designs fit the flow. Nothing here is a design.
      small dropdown in the column's header.
   6. **The Positions filters (29 Nov)**: a filter icon opens a small dropdown with Apply. A plain
      `<details>`, so it needs no script.
+  7. **An enquiry opened from the Enquiries board (30 Nov)**: its own page in a centred box, the board blurred
+     behind. The address is the enquiry's own; a reload, or a link from anywhere else, gives the full page.
+     Every card on the Agreements board opens the same way: the enquiry, or the client's Agreement tab. A name in
+     **Sent** opens the chase form, centred rather than a drawer.
 - **One thing now (18 Nov).** A record page says the step the work is at, once, and the rest stays
   quiet: a second current step is a small "also happening" card, finished steps are one line each,
   and the exceptions sit under "Something different?". **No progress bar (owner, 18 Nov):** a

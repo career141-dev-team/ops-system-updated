@@ -557,11 +557,13 @@ dialog.panel::backdrop {
 }
 /* Boxed panels (Positions: Weekly report, New position; 25 Nov): the page behind is blurred and each section sits
    in its own box, with the same light grey border and shade as the Inbox's items. */
+/* In these three rules the -webkit- line stays first: written after, the build drops the standard one and
+   Chrome shows no blur (30 Nov). */
 dialog.panel.panel-boxed::backdrop,
 dialog.panel.panel-blur::backdrop {
   background: rgb(22 25 29 / 0.28);
-  backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 dialog.panel.panel-boxed section {
   border: 1px solid var(--color-rule-strong);
@@ -597,8 +599,8 @@ dialog.send-modal {
 dialog.send-modal::backdrop {
   background: rgb(22 25 29 / 0.34);
   /* The page behind is blurred (25 Nov, the owner). */
-  backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 @media (max-width: 767px) {
   dialog.send-modal {
@@ -618,8 +620,49 @@ dialog.send-modal.popup-box.popup-wide {
 }
 dialog.send-modal.popup-box::backdrop {
   background: rgb(22 25 29 / 0.28);
-  backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+/* An enquiry opened from the board (30 Nov): its page without its own card or back link, the close button where the card's corner was. */
+@media (min-width: 768px) {
+  /* One width for every centred popup of Enquiries and Agreements (owner, 30 Nov): the popup over the board,
+     the windows the board opens, and those opened from inside a popup. Side drawers keep theirs. */
+  dialog.send-modal.popup-box.lead-popup,
+  [data-popup-page] > dialog.send-modal.send-modal,
+  .lead-popup dialog.send-modal.send-modal {
+    width: min(1128px, calc(100vw - 48px));
+  }
+}
+.lead-popup-body > div > section {
+  border-radius: 0;
+  box-shadow: none;
+}
+.lead-popup-body > div > section > div:first-child {
+  padding-right: 52px;
+}
+.lead-popup-body > div > section > div:first-child > a:first-child {
+  visibility: hidden;
+}
+/* "Up next" floats with a drop below only; in the popup its shade shows on all four sides (30 Nov). */
+.lead-popup-body section.shadow-float {
+  box-shadow: 0 0 10px rgb(15 23 31 / 0.1), 0 2px 8px rgb(15 23 31 / 0.07);
+}
+.client-popup-body a[aria-label="Back to Clients"] {
+  display: none;
+}
+/* The grey boxes inside the popups of Enquiries and Agreements wear the popup's own colour, with the shade on all
+   four sides (owner, 30 Nov). A box is a rounded `bg-sunk` block, or the send window's side column. The same pages
+   outside a popup stay as they are. */
+:is(.lead-popup, [data-popup-page] > dialog.send-modal)
+  :is(:is(div, details, p, section, aside).bg-sunk:is([class*="rounded-[16px]"], [class*="rounded-[20px]"], [class*="rounded-[24px]"]), aside.bg-sunk) {
+  background-color: var(--color-surface);
+  box-shadow: 0 0 10px rgb(15 23 31 / 0.1), 0 2px 8px rgb(15 23 31 / 0.07);
+}
+/* The fields and white panels those boxes hold would vanish into them, so each gets a hairline edge. */
+:is(.lead-popup, [data-popup-page] > dialog.send-modal)
+  :is(.bg-sunk:is([class*="rounded-[16px]"], [class*="rounded-[20px]"], [class*="rounded-[24px]"]), aside.bg-sunk)
+  :is(input:not([type="checkbox"], [type="radio"]), select, textarea, div.bg-surface) {
+  box-shadow: 0 0 0 1px var(--color-rule-strong);
 }
 body:has(dialog.send-modal[open]) {
   overflow: hidden;
