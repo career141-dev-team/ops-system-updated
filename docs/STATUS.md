@@ -496,6 +496,8 @@ and accuracy machinery, and the priority order. It is **built and switched off**
 - **Settings > Email Recipients** (`/settings?view=recipients`, the tab beside Rules and Templates and people): name, designation and email, with add, and remove behind a confirmation. Rows are not edited. Stored as one setting, `email.recipients` (`src/lib/emailRecipients.ts`, `changeEmailRecipient`); no schema change.
 - **Add client** sends a welcome email at once (`sendClientWelcome` in `app/actions.ts`) to the contact, the sender's mailbox and the list, through the same gate as every send. With outreach in test mode it goes to the test address alone.
 - Booking a call on the same form still makes its own invite, so the contact can get two emails.
+- The booked call's Teams link is in the welcome (`welcomeLink`), a real one the same way as today's stand-in.
+- **Sender:** wherever Clerk or Microsoft sign-in is set up, the email goes from the signed-in person's own mailbox; `OPS_DEV_SENDER_EMAIL` is read only with development sign-in.
 - Tested in `tests/emailrecipients.test.ts` and in a browser with sending switched off. Not run on the Convex store.
 
 ## Rules the code enforces, and why

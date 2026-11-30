@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { FIRST_RECIPIENTS, addRecipient, readRecipients, removeRecipient, welcomeEmail, welcomeRecipients } from "@/lib/emailRecipients";
+import { FIRST_RECIPIENTS, addRecipient, readRecipients, removeRecipient, welcomeEmail, welcomeLink, welcomeRecipients } from "@/lib/emailRecipients";
 
 const amal = { name: "Amal", designation: "Ops", email: "amal@example.test" };
 
@@ -45,4 +45,14 @@ test("the welcome says when the call is, only when one is booked", () => {
   assert.doesNotMatch(none.body, /Teams/);
   assert.match(none.body, /arrange our introductory call/);
   assert.match(none.subject, /Ceylon Cold Stores/);
+});
+
+test("a real Teams link is always carried; a stand-in never reaches real clients", () => {
+  const real = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x/0";
+  const fake = "https://teams.example/fake/1";
+  assert.equal(welcomeLink(real, true), real);
+  assert.equal(welcomeLink(real, false), real);
+  assert.equal(welcomeLink(fake, false), fake);
+  assert.equal(welcomeLink(fake, true), "");
+  assert.equal(welcomeLink(null, true), "");
 });

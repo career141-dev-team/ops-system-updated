@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { RECIPIENTS_KEY, addRecipient, readRecipients, removeRecipient, welcomeEmail, welcomeRecipients, type EmailRecipient } from "@/lib/emailRecipients";
+import { RECIPIENTS_KEY, addRecipient, readRecipients, removeRecipient, welcomeEmail, welcomeLink, welcomeRecipients, type EmailRecipient } from "@/lib/emailRecipients";
 import { isPriority, type Priority } from "@/lib/priority";
 import { redirect } from "next/navigation";
 
@@ -1716,9 +1716,7 @@ async function sendClientWelcome(member: OpsMember, client: { id: string; name: 
   const fresh = await desk();
   const list = readRecipients(fresh.settings.find((s) => s.key === RECIPIENTS_KEY)?.value);
   const booked = meetingsForLead(fresh, leadId).find((m) => m.kind === "intro" && m.state === "booked");
-  // As on the invite: a stand-in link never reaches a real client.
-  const live = switchedOn(fresh, "switch.outreachLive") && outreachLiveInEnv();
-  const link = booked?.joinUrl && !(live && isStandInTeamsLink(booked.joinUrl)) ? booked.joinUrl : "";
+  const link = welcomeLink(booked?.joinUrl, switchedOn(fresh, "switch.outreachLive") && outreachLiveInEnv());
   const message = await draftMessage({
     channel: "email",
     to: welcomeRecipients(contact.email, senderAddressFor(member.email), list),

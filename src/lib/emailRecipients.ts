@@ -5,6 +5,8 @@
  * purpose stays empty.
  */
 
+import { isStandInTeamsLink } from "./teams";
+
 export interface EmailRecipient {
   name: string;
   designation: string;
@@ -55,6 +57,12 @@ export function removeRecipient(list: EmailRecipient[], email: string): { list: 
 export function welcomeRecipients(contactEmail: string, senderEmail: string, list: EmailRecipient[]): string[] {
   const all = [contactEmail, senderEmail, ...list.map((r) => r.email)].map((a) => a.trim()).filter(Boolean);
   return all.filter((a, i) => all.findIndex((b) => same(a, b)) === i);
+}
+
+/** The meeting link the welcome may carry: a real one always, a stand-in only while nothing reaches real clients. */
+export function welcomeLink(joinUrl: string | null | undefined, outreachLive: boolean): string {
+  if (!joinUrl || (outreachLive && isStandInTeamsLink(joinUrl))) return "";
+  return joinUrl;
 }
 
 /** `callWhen` is the booked intro call in words, or null; `link` is that call's meeting link, "" when it has none. */
