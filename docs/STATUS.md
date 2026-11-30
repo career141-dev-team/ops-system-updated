@@ -740,6 +740,7 @@ Wide role cards, two side by side where there is room: main ops, backup ops and 
 - Clicking an enquiry on the board opens its page as a popup with the board blurred behind: close button, Escape, a click outside or Back closes it. Its steps and forms work inside the popup.
 - It is Next's intercepting route (`app/(clients)/leads/@modal/(.)[id]`), so the enquiry page itself is unchanged. Next also intercepts moves made on a full enquiry page; `OnlyOverBoard` loads those as full pages, so a step change or a saved form there reloads the page.
 - Closing returns to the board without a typed search.
+- Inside those popups the grey boxes are the popup's own colour with a shade on all four sides, and the fields and panels in them have a hairline edge. The same pages outside a popup are unchanged.
 - Every centred popup on Enquiries and Agreements is 1128px wide (`data-popup-page` in `app/globals.css`), the chase form and send windows included; side drawers are unchanged.
 - A countersigned agreement opened from the board is read only (`?locked` set by the popup route): no Edit, the email shown as text. The client's own page is unchanged.
 - The blur behind every pop-up and blurred drawer now shows in Chrome: the build had been keeping only the Safari-prefixed line (`app/globals.css`).

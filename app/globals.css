@@ -650,6 +650,20 @@ dialog.send-modal.popup-box::backdrop {
 .client-popup-body a[aria-label="Back to Clients"] {
   display: none;
 }
+/* The grey boxes inside the popups of Enquiries and Agreements wear the popup's own colour, with the shade on all
+   four sides (owner, 30 Nov). A box is a rounded `bg-sunk` block, or the send window's side column. The same pages
+   outside a popup stay as they are. */
+:is(.lead-popup, [data-popup-page] > dialog.send-modal)
+  :is(:is(div, details, p, section, aside).bg-sunk:is([class*="rounded-[16px]"], [class*="rounded-[20px]"], [class*="rounded-[24px]"]), aside.bg-sunk) {
+  background-color: var(--color-surface);
+  box-shadow: 0 0 10px rgb(15 23 31 / 0.1), 0 2px 8px rgb(15 23 31 / 0.07);
+}
+/* The fields and white panels those boxes hold would vanish into them, so each gets a hairline edge. */
+:is(.lead-popup, [data-popup-page] > dialog.send-modal)
+  :is(.bg-sunk:is([class*="rounded-[16px]"], [class*="rounded-[20px]"], [class*="rounded-[24px]"]), aside.bg-sunk)
+  :is(input:not([type="checkbox"], [type="radio"]), select, textarea, div.bg-surface) {
+  box-shadow: 0 0 0 1px var(--color-rule-strong);
+}
 body:has(dialog.send-modal[open]) {
   overflow: hidden;
 }
