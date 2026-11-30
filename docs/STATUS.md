@@ -725,3 +725,4 @@ Wide role cards, two side by side where there is room: main ops, backup ops and 
 
 - Each card on Clients shows name and role only (no Call, WhatsApp or Email buttons; they stay on the client's page), and one **Open positions** row with the count. It opens a popup (`?panel=positions&on=<client>`) listing the open positions and the number given, with a link to the client's Positions section.
 - The **Dormant** filter is gone. The dormant stage itself is unchanged.
+- Later the same day: the card is styled as the Positions role card, two to a row; the company tile and the contact row are gone, and the contact is a circle beside the client name under their role (name on hover; it opens Contacts).

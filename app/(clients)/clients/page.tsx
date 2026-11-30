@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { StatusChip, pillSecondary } from "@/app/ui/figma";
+import { Avatar, StatusChip, pillSecondary } from "@/app/ui/figma";
 import { EmptyState } from "@/app/ui/figma";
 import { desk, member as memberIn, switchedOn, taRosterPeople } from "@/data/desk";
 import { teamsFake } from "@/lib/graphCalendar";
@@ -25,8 +25,7 @@ import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
-import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard, TILE_CYCLE, TILE_TONE } from "../parts";
-import { initialsFor } from "@/app/ui/figma";
+import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard } from "../parts";
 import PopupBox from "@/app/ui/PopupBox";
 import CheckInPanel from "./CheckInPanel";
 import NewClientPanel from "./NewClientPanel";
@@ -48,7 +47,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const taSide = panel === "new-client" ? await taRosterPeople(db) : { ok: false as const, reason: "", data: [] as { id: string; fullName: string; isActive: boolean }[] };
   const cards = clientCards(db, now);
   const shown = filterCards(cards, f, q, me.id);
-  const visible = all ? shown : shown.slice(0, 9);
+  const visible = all ? shown : shown.slice(0, 10);
   const totals = clientTotals(db, now);
   const stands = standsClients(cards);
 
@@ -92,16 +91,30 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
               {cards.length === 0 ? "A client appears here when an enquiry becomes a company we work for." : "Try another filter, or clear the search."}
             </EmptyState>
           ) : (
-            <div data-stagger className="grid grid-cols-1 gap-5 md:grid-cols-2 pg-xl:grid-cols-3">
+            <div data-stagger className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {visible.map((c) => (
-                <article key={c.id} className="@container relative flex flex-col gap-4 rounded-[24px] bg-surface p-6 shadow-card transition-shadow hover:[box-shadow:0_0_0_1px_var(--color-card-line),var(--shadow-float)]">
-                  <div className="flex items-center gap-3">
-                    <span className={"flex size-11 shrink-0 items-center justify-center rounded-[14px] text-[17px] font-medium leading-[26px] " + TILE_TONE[TILE_CYCLE[cards.findIndex((x) => x.id === c.id) % TILE_CYCLE.length]]}>{c.tile}</span>
-                    <Link href={c.href} className="min-w-0 flex-1 truncate text-[17px] font-medium leading-[26px] @min-[340px]:text-[19px] after:absolute after:inset-0 after:rounded-[24px]">
+                <article key={c.id} className="@container relative flex flex-col gap-4 rounded-[24px] bg-surface p-5 shadow-card hover:z-10 focus-within:z-10">
+                  {/* Styled as the Positions role card (owner, 30 Nov): the name, the contact's circle beside it under their role. */}
+                  <div className="flex items-end gap-3">
+                    <Link href={c.href} className="min-w-0 truncate pb-0.5 text-[18px] font-medium leading-[28px] after:absolute after:inset-0 after:rounded-[24px]">
                       {c.name}
                     </Link>
+                    <div className="flex shrink-0 flex-col items-center gap-1">
+                      <span className="t-micro text-ink-3">{c.person?.role ? c.person.role.toUpperCase() : "CONTACT"}</span>
+                      {c.person ? (
+                        <Link href={c.href + "?view=contacts"} aria-label={"Contacts of " + c.name + ": " + c.person.name} className="group relative z-10 inline-flex rounded-full">
+                          <Avatar name={c.person.name} size="32" />
+                          <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-[8px] bg-ink px-2.5 py-1 text-[12px] text-ink-inverse opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+                            {c.person.name}
+                          </span>
+                        </Link>
+                      ) : (
+                        <Link href={c.href + "?view=contacts"} aria-label={"No contact written down for " + c.name} title="No contact written down" className="relative z-10 size-8 rounded-full border border-dashed border-ink-faint bg-sunk" />
+                      )}
+                    </div>
+                    <span className="flex-1" />
                     {/* The owner chip gave way to a menu (owner, 24 Nov). Above the card's link, so it opens instead of following it. */}
-                    <details className="relative z-10 shrink-0 open:z-30">
+                    <details className="relative z-20 shrink-0 self-start open:z-30">
                       <summary aria-label={"More about " + c.name} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full text-ink-3 hover:bg-sunk hover:text-ink [&::-webkit-details-marker]:hidden">
                         <Icon name="more" size={18} />
                       </summary>
@@ -115,14 +128,6 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                       </div>
                     </details>
                   </div>
-                  {/* Above the card's own link, so the contact opens Contacts, not the Overview. */}
-                  <Link href={c.href + "?view=contacts"} aria-label={"Contacts of " + c.name} className="relative z-10 flex items-center gap-3 rounded-[12px] bg-sunk px-3.5 py-2.5 hover:bg-shell">
-                    <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-[18px] bg-surface text-[13px] font-medium tracking-[0.06em] text-ink-2">{initialsFor(c.person?.name)}</span>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[15px] font-medium leading-[24px] @min-[340px]:text-[17px] @min-[340px]:leading-[26px]">{c.person ? c.person.name : "No contact written down"}</span>
-                      {c.person?.role && <span className="text-[13px] leading-[20px] text-ink-3 @min-[340px]:text-[15px] @min-[340px]:leading-[22px]">{c.person.role.length <= 3 ? c.person.role.toUpperCase() : c.person.role}</span>}
-                    </span>
-                  </Link>
                   <div className="h-px bg-rule" />
                   {/* One row; the positions open in a popup (owner, 30 Nov: the card was cluttered). */}
                   {c.openRoles.length ? (
