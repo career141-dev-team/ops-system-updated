@@ -115,13 +115,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                       </div>
                     </details>
                   </div>
-                  <div className="flex items-center gap-3 rounded-[12px] bg-sunk px-3.5 py-2.5">
+                  {/* Above the card's own link, so the contact opens Contacts, not the Overview. */}
+                  <Link href={c.href + "?view=contacts"} aria-label={"Contacts of " + c.name} className="relative z-10 flex items-center gap-3 rounded-[12px] bg-sunk px-3.5 py-2.5 hover:bg-shell">
                     <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-[18px] bg-surface text-[13px] font-medium tracking-[0.06em] text-ink-2">{initialsFor(c.person?.name)}</span>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-[15px] font-medium leading-[24px] @min-[340px]:text-[17px] @min-[340px]:leading-[26px]">{c.person ? c.person.name : "No contact written down"}</span>
                       {c.person?.role && <span className="text-[13px] leading-[20px] text-ink-3 @min-[340px]:text-[15px] @min-[340px]:leading-[22px]">{c.person.role.length <= 3 ? c.person.role.toUpperCase() : c.person.role}</span>}
                     </span>
-                  </div>
+                  </Link>
                   <div className="h-px bg-rule" />
                   {/* One row; the positions open in a popup (owner, 30 Nov: the card was cluttered). */}
                   {c.openRoles.length ? (
