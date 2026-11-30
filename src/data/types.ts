@@ -498,6 +498,8 @@ export interface OpsClientSet {
      * candidate rather than in a table of its own: there is exactly one claim
      * per candidate per set, and a table would only hold the same row.
      */
+    /** Typed by Ops: "Sri Lankan", or the foreign nationality (30 Nov). Never guessed. */
+    nationality?: string;
     claimedAt?: number | null;
     claimVerdict?: string | null;
     claimReason?: string | null;

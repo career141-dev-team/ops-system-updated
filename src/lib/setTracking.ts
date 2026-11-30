@@ -7,6 +7,7 @@ import type { TrackRow } from "@/lib/stageTable";
 import type { OpsDatabase, OpsPosition } from "@/data/types";
 import { LEVEL_LABELS, type CandidateLevel } from "@/lib/positionCandidates";
 import { onPosition } from "@/lib/positionCounts";
+import { candidateNationality, nationalityWords } from "@/lib/setMembers";
 import { awaiting } from "@/lib/setsBoard";
 
 export interface TrackSet {
@@ -80,12 +81,12 @@ const say = (decision: string, reason?: string | null) => (WORD[decision] ?? dec
  * One row for each candidate the client has seen: in a set that went, or further on (interview, offer, joined, out).
  * The last feedback is the newest of the set answer and the interview answers; a set still open says so.
  */
-export function trackingRows(candidates: TrackCandidate[], sets: TrackSet[], interviews: TrackInterview[]): TrackRow[] {
+export function trackingRows(candidates: TrackCandidate[], sets: TrackSet[], interviews: TrackInterview[], unsentToo = false): TrackRow[] {
   const rows: TrackRow[] = [];
   for (const cand of candidates) {
     const set = sets.find((s) => s.id === cand.setId) ?? null;
     const seen = (set !== null && set.state === "sent") || !["found", "internal"].includes(cand.level);
-    if (!seen) continue;
+    if (!seen && !unsentToo) continue;
     const inSet = set?.candidates.find((c) => c.applicationTaId === cand.applicationTaId) ?? null;
     const answers: { at: number; text: string }[] = [];
     if (inSet?.decision && inSet.decidedAt) answers.push({ at: inSet.decidedAt, text: say(inSet.decision, inSet.decisionReason) });
@@ -118,5 +119,30 @@ export function trackingForPosition(db: OpsDatabase, position: OpsPosition, cand
   const sets = db.clientSets.filter((s) => s.openingTaId === position.openingTaId).sort((a, b) => a.setNumber - b.setNumber);
   const interviews = db.interviews.filter((i) => onPosition(position, i));
   const counts = setCounts(sets);
-  return { counts, summary: summaryLine(counts), rows: trackingRows(candidates, sets, interviews) };
+  return { counts, summary: summaryLine(counts), rows: withNationality(db, position, trackingRows(candidates, sets, interviews), candidates) };
+}
+
+function withNationality(db: OpsDatabase, position: OpsPosition, rows: TrackRow[], candidates: TrackCandidate[]): TrackRow[] {
+  return rows.map((r) => {
+    const who = candidates.find((c) => c.id === r.id)?.applicationTaId ?? r.id;
+    return { ...r, nationality: nationalityWords(candidateNationality(db, position, who).nationality) };
+  });
+}
+
+/** Everybody in one set, or in every set, whether or not it has gone (30 Nov): the set's tab and its export. */
+export function setRows(db: OpsDatabase, position: OpsPosition, candidates: TrackCandidate[], setNumber: number | "all"): TrackRow[] {
+  const interviews = db.interviews.filter((i) => onPosition(position, i));
+  return db.clientSets
+    .filter((s) => s.openingTaId === position.openingTaId && (setNumber === "all" ? s.state !== "withdrawn" : s.setNumber === setNumber))
+    .sort((a, b) => a.setNumber - b.setNumber)
+    .flatMap((set) => {
+      const people = set.candidates.map((x) => ({
+        id: x.applicationTaId,
+        applicationTaId: x.applicationTaId,
+        name: x.name,
+        setId: set.id,
+        level: candidates.find((c) => c.applicationTaId === x.applicationTaId)?.level ?? ("internal" as const),
+      }));
+      return withNationality(db, position, trackingRows(people, [set], interviews, true), people);
+    });
 }

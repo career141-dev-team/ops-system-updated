@@ -12,6 +12,7 @@ export interface TrackRow {
   stage: string;
   feedback: string;
   feedbackAt: number | null;
+  nationality?: string;
 }
 
 /** Rows left after a person removes candidates from the export. */
@@ -20,12 +21,12 @@ export function stageRowsWithout(rows: TrackRow[], removedIds: Iterable<string>)
   return rows.filter((row) => !removed.has(row.id));
 }
 
-const HEADER = ["Candidate", "Set", "Stage", "Last feedback", "Feedback date"];
-const cells = (r: TrackRow) => [r.name, r.setNumber === null ? "" : "Set " + r.setNumber, r.stage, r.feedback, r.feedbackAt ? shortDay(r.feedbackAt) : ""];
+const HEADER = ["Candidate", "Set", "Stage", "Last feedback", "Feedback date", "Nationality"];
+const cells = (r: TrackRow) => [r.name, r.setNumber === null ? "" : "Set " + r.setNumber, r.stage, r.feedback, r.feedbackAt ? shortDay(r.feedbackAt) : "", r.nationality ?? ""];
 
 /** The rows as a CSV, header included. */
 export function stageRowsCsv(rows: TrackRow[]): string {
-  return csvRows(HEADER, rows.map((r) => [...cells(r).slice(0, 4), r.feedbackAt ? csvDate(r.feedbackAt) : ""]));
+  return csvRows(HEADER, rows.map((r) => [...cells(r).slice(0, 4), r.feedbackAt ? csvDate(r.feedbackAt) : "", r.nationality ?? ""]));
 }
 
 /** The rows as text for pasting into a spreadsheet or a WhatsApp message: tab-separated. */

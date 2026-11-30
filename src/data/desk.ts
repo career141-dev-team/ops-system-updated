@@ -6,6 +6,7 @@ import { SAMPLE_PREFIX, sampleOpenings } from "./sampleOpenings";
 import { sampleDesk } from "./sampleDesk";
 import { repo } from "./store";
 import { seed } from "./seed";
+import { OPS_ROUND, isOpsSet, placeTaRound } from "@/lib/setMembers";
 import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
 import { cvText } from "./cvText";
 import { putBytes, readBytes } from "./fileStore";
@@ -3646,6 +3647,39 @@ export function clientSetsNewestFirst(db: OpsDatabase): OpsClientSet[] {
   return [...db.clientSets].sort((a, b) => b.createdAt - a.createdAt);
 }
 
+/** An empty set Ops fills itself (30 Nov, owner), numbered after the ones already on the opening. */
+export async function startSetByHand(position: OpsPosition, by: Id, now = Date.now()): Promise<OpsClientSet> {
+  const db = await desk();
+  const openingTaId = position.openingTaId as string;
+  const setNumber = Math.max(0, ...db.clientSets.filter((r) => r.openingTaId === openingTaId).map((r) => r.setNumber)) + 1;
+  const client = position.clientId ? clientIn(db, position.clientId) : null;
+  const esa = client?.leadId ? agreementForLead(db, client.leadId) : null;
+  const signedAt = esa?.signedAt ?? esa?.sentAt ?? null;
+  const dueAt = signedAt ? dueFromEsa(signedAt, setNumber, numberOf(db, "set.firstDays", 7), numberOf(db, "set.laterDays", 14)) : null;
+  const row = await addClientSet({
+    taRoundId: OPS_ROUND + position.id + ":" + setNumber,
+    openingTaId,
+    setNumber,
+    clientId: client?.id ?? null,
+    clientTaId: position.clientTaId,
+    name: setName(client?.name ?? position.clientTaId, position.title, setNumber),
+    role: position.title,
+    state: "ready",
+    candidates: [],
+    dueAt,
+    sentAt: null,
+    sentMessageId: null,
+    sentTo: [],
+    receivedAt: null,
+    reason: null,
+    ownerId: position.ownerId || by,
+  });
+  if (dueAt) {
+    await startTimer({ kind: "set.due", subjectType: "clientSet", subjectId: row.id, startsAt: now, dueAt, warnAt: dueAt - 86_400_000, ownerId: row.ownerId, payload: { label: row.name } });
+  }
+  return row;
+}
+
 /**
  * TA says a round is ready (15, Phase 4 step 2).
  *
@@ -3663,8 +3697,10 @@ export async function takeClientSetReady(data: Record<string, unknown>, now = Da
   if (!openingTaId || !setNumber) return null;
 
   const db = await desk();
-  const already = db.clientSets.find((r) => r.openingTaId === openingTaId && r.setNumber === setNumber);
-  if (already) return already;
+  const mine = db.clientSets.filter((r) => r.openingTaId === openingTaId);
+  const already = mine.find((r) => r.setNumber === setNumber);
+  // With a set Ops made on this opening, only TA's own round id says whether this one is already here.
+  if (already && !mine.some(isOpsSet)) return already;
 
   const [round, job] = await Promise.all([taClientSet(openingTaId, setNumber), taOpening(openingTaId)]);
   if (!round.ok || !job.ok) return null;
@@ -3684,8 +3720,21 @@ export async function takeClientSetReadyWith(
   now = Date.now(),
 ): Promise<OpsClientSet | null> {
   const db = await desk();
-  const already = db.clientSets.find((r) => r.openingTaId === openingTaId && r.setNumber === setNumber);
-  if (already) return already;
+  const place = placeTaRound(db.clientSets.filter((r) => r.openingTaId === openingTaId), round.id, setNumber);
+  if (place.kind === "known") return place.set;
+  const fromTa = (round.applications ?? []).map((a) => ({
+    applicationTaId: a.id,
+    name: a.name,
+    fileId: null,
+    problem: a.preparedCv ? null : "TA has no prepared CV for this one yet.",
+  }));
+  if (place.kind === "fill") {
+    // TA's round of this number arrived while Ops was building it: both lots of people, under TA's round.
+    const candidates = [...place.set.candidates, ...fromTa.filter((a) => !place.set.candidates.some((x) => x.applicationTaId === a.applicationTaId))];
+    await patchClientSet(place.set.id, { taRoundId: round.id, candidates }, null, "clientSet.filledFromTa", null);
+    return { ...place.set, taRoundId: round.id, candidates };
+  }
+  setNumber = place.setNumber;
 
   const client = db.clients.find((c) => c.taClientId === job.clientId) ?? null;
   const esa = client?.leadId ? agreementForLead(db, client.leadId) : null;
@@ -3708,12 +3757,7 @@ export async function takeClientSetReadyWith(
     name: setName(client?.name ?? job.clientId, job.title, setNumber),
     role: job.title,
     state: "ready",
-    candidates: (round.applications ?? []).map((a) => ({
-      applicationTaId: a.id,
-      name: a.name,
-      fileId: null,
-      problem: a.preparedCv ? null : "TA has no prepared CV for this one yet.",
-    })),
+    candidates: fromTa,
     dueAt,
     sentAt: null,
     sentMessageId: null,

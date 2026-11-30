@@ -64,9 +64,9 @@ New position and Weekly report: you said they are fine. No change (33 fixes Week
 | ID | Asked | Today | Plan | Type · Size |
 |---|---|---|---|---|
 | F18 | Strip: sets, interview 1, 2, 3, offer, joining, guarantee | One "Interviews" cell, no guarantee | Split interviews into 1, 2, 3 and add Guarantee back (you said keep it; this reverses 26 Nov) | Both · M |
-| F19 | Candidate board: name, set, stage, Sri Lankan or international | Board shows two people per column, repeats people, hidden on phones | One card per person with name, set, stage and nationality | Both · M |
-| F19b | Nationality before the offer | Known only after a placement | Show "Unknown" until recorded. Either Ops types it (new field) or TA sends it (change in the TA repository). Never guessed (**D7**) | Back · L |
-| F20 | No empty week; show only this position's dated items, however far ahead | A week of days, mostly empty | A short "Coming up" list: interviews, meetings, joining and agreement or approval due dates for this position, nearest first; hidden when empty | Both · M |
+| F19 | Candidate board: name, set, stage, Sri Lankan or international | Board shows two people per column, repeats people, hidden on phones | One card per person with name, set, stage and nationality | **Built 30 Nov** as a tab for each set; not the Overview board |
+| F19b | Nationality before the offer | Known only after a placement | Show "Unknown" until recorded. Either Ops types it (new field) or TA sends it (change in the TA repository). Never guessed (**D7**) | **Built 30 Nov:** Ops types it; TA sending it is not built |
+| F20 | No empty week; show only this position's dated items, however far ahead | A week of days, mostly empty | A short "Coming up" list: interviews, meetings, joining and agreement or approval due dates for this position, nearest first; hidden when empty | **Built 30 Nov** (Coming up) |
 | F21 | Interviews: three rounds, needs a time, waiting, done | Columns by state; round is card text | Three round sections, each card marked Needs a time · Booked · Waiting for decision · Done | UI · M |
 | F22 | Edit buttons on Requirement and adverts | Hidden text links; some cards have none | Visible Edit on requirement, hand-over, job description and adverts. A locked requirement stays locked (**D8**) | Both · M |
 | F23 | Strategy list closed until wanted | Always open | Closed, with "Assign a strategy". Assignment stays manual until the capacity planner is connected | UI · S |
@@ -136,7 +136,7 @@ Do 33 batch 2 (missing interview buttons) before F18 and F21, or the new screens
 | D4 | What should client History show? | Tell me |
 | D5 | **The screenshot of the card layout you mentioned did not reach me.** Please attach it | – |
 | D6 | Confirm: Guarantee comes back to the position strip (removed on 26 Nov) | Yes, as you said |
-| D7 | Where does a candidate's nationality come from? "Local or international" for a position: the client, or where the job is? | Ops types it now; ask TA to send it later. The job's location |
+| D7 | Where does a candidate's nationality come from? "Local or international" for a position: the client, or where the job is? | **30 Nov, owner:** Ops types the candidate's nationality |
 | D8 | May a locked requirement be edited? | No; unlock with a reason |
 | D9 | Drag and drop was ruled out for boards on purpose. Allow it for internal hiring (and the position board)? | **30 Nov, owner:** position interview board yes, through the forms (built); hiring still open |
 | D10 | Does "one R2 storage" mean the Ops store (true today), or the TA System's own? | The Ops store |

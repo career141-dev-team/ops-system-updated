@@ -33,3 +33,11 @@ test("no invented people, with or without the stand-in TA System (18 Nov)", () =
   assert.equal(candidatesForPosition(db, empty, []).length, 0);
   delete process.env.OPS_TA_FAKE;
 });
+
+test("a person added by hand who is in a set is listed once, under that set (30 Nov)", () => {
+  delete process.env.OPS_TA_FAKE;
+  const set = { id: "s1", setNumber: 1, name: "SET 1", state: "ready", openingTaId: "o", candidates: [{ applicationTaId: "manual:mc1", name: "Nimal Silva", fileId: null, problem: null }] };
+  const list = candidatesForPosition(db, position, [set as never]);
+  assert.equal(list.length, 1);
+  assert.deepEqual([list[0].setId, list[0].manual, list[0].level], ["s1", true, "internal"]);
+});

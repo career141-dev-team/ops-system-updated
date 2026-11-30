@@ -163,6 +163,14 @@ export function candidatesForPosition(
   }
 
   for (const m of position.manualCandidates ?? []) {
+    // Already in a set (30 Nov): that row stands, so they stay under their set.
+    const inSet = byId.get("manual:" + m.id);
+    if (inSet) {
+      inSet.manual = true;
+      inSet.source = "Added by hand";
+      inSet.contactSummary = [m.email, m.phone].filter(Boolean).join(" · ") || "No contact details yet";
+      continue;
+    }
     byId.set("manual:" + m.id, {
       id: "manual:" + m.id,
       applicationTaId: "manual:" + m.id,

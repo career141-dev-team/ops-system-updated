@@ -68,7 +68,7 @@ export function roleNumbers(i: RoleNumbersInput): RoleNumbers {
 
   return {
     taSearch: { n: unset, line: unset ? "not in a set yet" : "—" },
-    ready: { n: readyN, line: readyN ? "from TA" : "—" },
+    ready: { n: readyN, line: readyN ? "not sent yet" : "—" },
     withClient: { n: withClientN, line: withClientLine || "—" },
     setsSent: { n: setsSent, line: withClientLine || (setsSent ? "all answered" : "—") },
     interviews: { n: live.length, needsTime, line: needsTime ? `${needsTime} needs a time` : live.length ? "all have a time" : "—" },

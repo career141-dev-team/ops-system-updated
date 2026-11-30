@@ -724,3 +724,7 @@ Wide role cards, two side by side where there is room: main ops, backup ops and 
 ## Built: booking, testimonials and drag on a position (30 Nov, branch `hdbinath/position-book-feedback`, not merged and not live)
 
 The decisions are in [09](09-DECISIONS-AND-QUESTIONS.md) (30 Nov). `OpsPosition` has an optional `testimonials` list (a schema change). Walked in a browser on a copy of the sample data (JSON store): the booking drawer, a logged call in history, a saved testimonial, and the drag rules with scripted drag events. Dragging with the browser tool's mouse did nothing (likely because it does not start a native drag, not confirmed), so a real mouse drag is still to be tried. Not run on the Convex store.
+
+## Built: Coming up and set tabs inside a position (30 Nov, not committed)
+
+The decisions are in [09](09-DECISIONS-AND-QUESTIONS.md) (30 Nov). **Coming up** (`src/lib/comingUp.ts`) replaces the week view. The **Sets** tab has a tab for each set with stage and nationality, lets Ops make a set and add people to one not sent, and exports a set or all of them (`src/lib/setMembers.ts`). Walked in a browser on a copy of the sample data (JSON store). Not walked: sending a set Ops made, an answer for a hand-added person, and a TA round arriving after an Ops set (unit-tested only). Not run on the Convex store. **Many CVs at once** can be uploaded to a new or unsent set (20 files, 25 MB together); each is stored and becomes a person named from the file. Walked with local file storage only: nothing has been uploaded to R2.
