@@ -1,0 +1,43 @@
+# The Ops database dashboard, without an SSH tunnel (30 Nov, owner).
+#
+# Add these two blocks to the VPS's existing Caddyfile, beside the others, and
+# reload Caddy. Nothing about the TA System's sites (db.career141.com and
+# api.career141.com are TA's) changes.
+#
+# DNS first: ops-db and ops-db-api, A records to <VPS_IP>, DNS only.
+#
+# Make the password hash on the server; it asks for the password:
+#
+#   docker run --rm -it caddy:2 caddy hash-password
+#
+# Paste it below. Keep the real file on the server, never the hash in git.
+#
+# The password guards the dashboard page only. The backend address cannot take
+# it (the admin key travels in the same header), so the admin key is what
+# protects the live data there. Never share it, and make a new one if it leaks.
+
+ops-db.career141.com {
+	encode zstd gzip
+
+	basic_auth {
+		ops <paste the bcrypt hash here>
+	}
+
+	header {
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:6893
+}
+
+ops-db-api.career141.com {
+	encode zstd gzip
+
+	header {
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:3330
+}

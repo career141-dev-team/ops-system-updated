@@ -63,7 +63,9 @@ services:
     ports:
       - "127.0.0.1:6893:6791"
     environment:
-      NEXT_PUBLIC_DEPLOYMENT_URL: http://127.0.0.1:3330
+      # 30 Nov, owner: the dashboard has its own address (Caddyfile.dashboard), so the browser
+      # reaches the backend there rather than through an SSH tunnel.
+      NEXT_PUBLIC_DEPLOYMENT_URL: https://ops-db-api.career141.com
     mem_limit: 512m
 
   app:
