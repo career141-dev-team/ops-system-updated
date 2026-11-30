@@ -502,6 +502,15 @@ and accuracy machinery, and the priority order. It is **built and switched off**
 | **Internal hiring (H1/H2) & Calendar K1** (`opsVacancies` + `opsApplicants` tables, add vacancy/applicant drawers, all 4 applicant panels wired, a CV upload on Add applicant and the call drawer (PDF or Word, 10 MB, kept in the file store), "Talked - not a fit" and a "Not a fit" drawer to reject without an interview, interview times read as Colombo time, booked internal interviews surfaced in Calendar K1) | `src/lib/hiring.ts`, `app/hiring/page.tsx`, `app/hiring/[id]/page.tsx`, `app/hiring/[id]/HiringPanel.tsx`, `app/calendar/page.tsx` | `tests/hiringbackend.test.ts`, `tests/schema.test.ts` |
 | **Clerk authentication & 3-role access model (20 Nov)** (`@clerk/nextjs`, `proxy.ts`, `src/lib/clerkAuth.ts`, `src/lib/session.ts`, `app/sign-in/[[...sign-in]]`, Settings → Templates and people) | **Ops person** (`ops_owner`), **Ops lead** (`ops_lead`), and **Admin** (`admin`, full capabilities + `View as` any role + `OPS_ADMIN_EMAILS` bootstrap). Dev sign-in automatically disables whenever Clerk or Microsoft keys are set. Committed on `hdbinath/clerk-auth-roles` ("Clerk sign-in and roles"); not live | `tests/clerkauth.test.ts`, `tests/roles.test.ts`, `tests/schema.test.ts` |
 
+## Built: Email recipients and the welcome email (30 Nov, branch `rayan/email-integration`)
+
+- **Settings > Email Recipients** (`/settings?view=recipients`, the tab beside Rules and Templates and people): name, designation and email, with add, and remove behind a confirmation. Rows are not edited. Stored as one setting, `email.recipients` (`src/lib/emailRecipients.ts`, `changeEmailRecipient`); no schema change.
+- **Add client** sends a welcome email at once (`sendClientWelcome` in `app/actions.ts`) to the contact, the sender's mailbox and the list, through the same gate as every send. With outreach in test mode it goes to the test address alone.
+- Booking a call on the same form still makes its own invite, so the contact can get two emails.
+- The booked call's Teams link is in the welcome (`welcomeLink`), a real one the same way as today's stand-in.
+- **Sender:** wherever Clerk or Microsoft sign-in is set up, the email goes from the signed-in person's own mailbox; `OPS_DEV_SENDER_EMAIL` is read only with development sign-in.
+- Tested in `tests/emailrecipients.test.ts` and in a browser with sending switched off. Not run on the Convex store.
+
 ## Rules the code enforces, and why
 
 Each of these exists because of something that went wrong, written in

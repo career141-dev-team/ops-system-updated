@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { RECIPIENTS_KEY, addRecipient, readRecipients, removeRecipient, welcomeEmail, welcomeLink, welcomeRecipients, type EmailRecipient } from "@/lib/emailRecipients";
 import { isPriority, type Priority } from "@/lib/priority";
 import { redirect } from "next/navigation";
 
@@ -1687,6 +1688,46 @@ async function workingLeadFor(client: OpsClient, member: OpsMember, state: strin
  * agreed), with its working lead, and the intro call is booked in the same form when a time is given. The
  * intro call is also where the requirement is taken. The agreement is sent from the client's own page.
  */
+/** Settings > Email Recipients (30 Nov): add a row, or remove the one whose address is `remove`. */
+export async function changeEmailRecipient(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const back = (msg: string) => redirect(withMsg("/settings?view=recipients", msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+
+  const f = (k: string) => String(formData.get(k) ?? "").trim();
+  const removing = f("remove");
+  const saved = (await desk()).settings.find((s) => s.key === RECIPIENTS_KEY)?.value;
+  const list = readRecipients(saved);
+  const answer = removing ? removeRecipient(list, removing) : addRecipient(list, { name: f("name"), designation: f("designation"), email: f("email") });
+  if ("problem" in answer) back(answer.problem);
+  const what = removing ? "Removed." : "Added.";
+  await setSetting(RECIPIENTS_KEY, JSON.stringify((answer as { list: EmailRecipient[] }).list), member.id, "Email recipients: " + what);
+  revalidatePath("/settings");
+  back(what);
+}
+
+/**
+ * The welcome email of a newly added client (owner, 30 Nov): to their contact, to whoever added them and to
+ * Settings > Email recipients. Add client is the approval, so it goes at once, through the same gate as any other
+ * send: test mode and the outbound lock apply. A failure is said, and never undoes the client.
+ */
+async function sendClientWelcome(member: OpsMember, client: { id: string; name: string }, contact: { name: string; email: string }, leadId: string): Promise<string> {
+  const fresh = await desk();
+  const list = readRecipients(fresh.settings.find((s) => s.key === RECIPIENTS_KEY)?.value);
+  const booked = meetingsForLead(fresh, leadId).find((m) => m.kind === "intro" && m.state === "booked");
+  const link = welcomeLink(booked?.joinUrl, switchedOn(fresh, "switch.outreachLive") && outreachLiveInEnv());
+  const message = await draftMessage({
+    channel: "email",
+    to: welcomeRecipients(contact.email, senderAddressFor(member.email), list),
+    ...welcomeEmail({ company: client.name, contactName: contact.name, senderName: member.name, callWhen: booked ? colomboWhen(booked.at) : null, link }),
+    templateKey: "client.welcome",
+    subjectType: "client",
+    subjectId: client.id,
+  });
+  return "Welcome email: " + (await approveOne(member, await desk(), message));
+}
+
 export async function createClient(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
@@ -1736,11 +1777,22 @@ export async function createClient(formData: FormData): Promise<void> {
   revalidatePath("/clients");
   // "+ New client" inside New position asks to come back there with the client chosen (26 Nov).
   const page = afterWithOn(formData.get("after"), client.id) ?? "/clients/" + client.id;
+  let booking = "Book the intro call from here when it is arranged.";
   if (wantsCall) {
     formData.set("alsoRequirement", "on");
-    await bookIntro(formData, member, lead.id, (msg) => redirect(withMsg(page, "Saved. " + company + " is now a client. " + msg)));
+    // The booking answers by calling back; its words are caught here so the welcome can follow it.
+    class Said extends Error {}
+    try {
+      await bookIntro(formData, member, lead.id, (msg) => {
+        throw new Said(msg);
+      });
+    } catch (e) {
+      if (!(e instanceof Said)) throw e;
+      booking = e.message;
+    }
   }
-  redirect(withMsg(page, "Saved. " + company + " is now a client. Book the intro call from here when it is arranged."));
+  const welcome = await sendClientWelcome(member, client, { name: f("contactName"), email: contactEmail }, lead.id);
+  redirect(withMsg(page, "Saved. " + company + " is now a client. " + booking + " " + welcome));
 }
 
 /**

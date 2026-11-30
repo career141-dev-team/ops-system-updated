@@ -373,3 +373,11 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Sets (owner, 30 Nov):** a tab for each set with its candidates, stage, last answer and nationality (Sri Lankan, or which foreign nationality, typed by Ops, never guessed: D7). Ops may make a set and add people to a set not yet sent, including people the TA System does not hold. This reverses the 17 Nov rule that a hand-added person cannot be in a set. TA is not told about those people or those sets, and a round from TA is never lost to a set Ops made. A sent set cannot be changed.
 - **Set CV upload (owner, 30 Nov):** many CVs are uploaded to a set at once and read by the TA System's own CV extraction. Not built; findings and open decisions are in [35](planning/35-SET-CV-UPLOAD.md).
 - **Internal hiring (owner, 30 Nov, plan 34 Phase E):** a call, booking or result is saved only for somebody at that stage. Cards drag forward through the same forms (D9 settled for hiring). The vacancy shows only its own coming interviews, takes many CVs at once, and warns when somebody added by hand looks already on file.
+
+## 30 Nov: a welcome email when a client is added (branch `rayan/email-integration`)
+
+- **Add client sends at once (owner of the task, 30 Nov).** The welcome goes to the contact, the person who added the client, and everyone in Settings > Email recipients, in one email. Pressing Add client is the approval: an exception to "approved by a person", beside the meeting invite. Test mode and the outbound lock apply as to any send.
+- **Every added client gets it**; a booked intro call's date, time and Teams link are in it (a stand-in link is left out once outreach is live).
+- **Email recipients** is a Settings tab, first row Shamra, Ops Lead. Anyone who may manage clients can change it.
+- **Open:** real Teams links; the wording of the welcome (written in code, not on the Templates screen).
+
