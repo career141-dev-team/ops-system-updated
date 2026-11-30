@@ -105,7 +105,7 @@ export interface ClientCard {
   quietDays: number | null;
   copy: (Copyable & { kind: "chase" | "checkin" }) | null;
   /** The opening in its words: for the check-in panel. */
-  openRoles: { id: string; title: string }[];
+  openRoles: { id: string; title: string; stage: string }[];
   esa: OpsEsa | null;
   needsYou: boolean;
   /** `clientAgreementNotSigned`: the one "signed" rule, for the chip, the pill and the filters (26 Nov). */
@@ -182,7 +182,7 @@ export function clientCards(db: OpsDatabase, now: number): ClientCard[] {
         line: rolesWords(roles.length) + " · " + lastTalkWords(talk, now),
         quietDays,
         copy,
-        openRoles: roles.map((p) => ({ id: p.id, title: p.title })),
+        openRoles: roles.map((p) => ({ id: p.id, title: p.title, stage: p.stage })),
         esa,
         needsYou,
         agreementNotSigned: notSigned,
@@ -191,14 +191,13 @@ export function clientCards(db: OpsDatabase, now: number): ClientCard[] {
     });
 }
 
-export type ClientFilter = "signed" | "notsigned" | "active" | "quiet" | "leads" | "dormant" | "mine";
+export type ClientFilter = "signed" | "notsigned" | "active" | "quiet" | "leads" | "mine";
 export const CLIENT_FILTERS: { key: ClientFilter; label: string }[] = [
   { key: "signed", label: "Signed" },
   { key: "notsigned", label: "Not signed" },
   { key: "active", label: "Active" },
   { key: "quiet", label: "Quiet" },
   { key: "leads", label: "Leads" },
-  { key: "dormant", label: "Dormant" },
   { key: "mine", label: "Mine" },
 ];
 
@@ -225,7 +224,6 @@ export function filterCards(cards: ClientCard[], filter: string, q: string, meId
     if (filter === "active") return c.stage === "active" || c.stage === "onboarding" || c.openRoles.length > 0;
     if (filter === "quiet") return c.quietDays !== null && c.quietDays > QUIET_AFTER;
     if (filter === "leads") return c.stage === "lead" && c.openRoles.length === 0;
-    if (filter === "dormant") return c.stage === "dormant";
     if (filter === "mine") return c.ownerId === meId;
     return true;
   });

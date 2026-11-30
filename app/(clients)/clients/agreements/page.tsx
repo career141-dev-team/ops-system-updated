@@ -4,12 +4,13 @@ import { redirect } from "next/navigation";
 import Icon from "@/app/Icon";
 import { EmptyState, pillSecondary } from "@/app/ui/figma";
 import { desk } from "@/data/desk";
-import type { AgreementColumn } from "@/lib/clientsBoard";
+import { agreementDrop, type AgreementColumn } from "@/lib/clientsBoard";
 import { type AgreementCard, agreementCards, chaseLadder, clientTotals, clientsLine } from "@/lib/clientsView";
 import { closeHref, panelHref } from "@/lib/panel";
 import { closeSendHref, sendHref } from "@/lib/sendModal";
 import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
+import BoardDrag, { type Moves } from "../../BoardDrag";
 import { ChaseAgreementSendModal, SendAgreementModal } from "../../ClientSendModals";
 import CopyButton from "../../CopyButton";
 import { ClientsHead, FlowStrip, Msg, RailCard, StandsCard, TILE_TONE, TONE_TEXT } from "../../parts";
@@ -59,6 +60,20 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   };
   const mayManage = can(me, "client.manage");
   const close = closeHref("/clients/agreements", sp);
+  const moves: Moves = Object.fromEntries(
+    (mayManage ? cards : []).map((c) => {
+      const hrefs = { send: sendHref("/clients/agreements", sp, "send-agreement", c.leadId), chase: panelHref("/clients/agreements", sp, "chase-agreement", c.id), agreement: agreementHref(c.leadId) };
+      return [
+        c.id,
+        Object.fromEntries(
+          COLUMNS.flatMap((col) => {
+            const move = agreementDrop(c.column, col.key);
+            return move ? [[col.key, "form" in move ? { href: hrefs[move.form] } : { say: move.say }]] : [];
+          }),
+        ),
+      ];
+    }),
+  );
   const esa = panel && on ? (db.agreements.find((a) => a.id === on) ?? null) : null;
   const card = esa ? (all.find((c) => c.id === esa.id) ?? null) : null;
   const open = all.filter((c) => c.column === "chasing" || c.column === "changes" || c.column === "send").map((c) => ({ id: c.id, company: c.company }));
@@ -97,18 +112,19 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
               One appears here when an intro call is held and its agreement is drafted.
             </EmptyState>
           ) : (
-            <div className="flex snap-x gap-3.5 overflow-x-auto pb-2">
+            <BoardDrag moves={moves} className="flex snap-x gap-3.5 overflow-x-auto pb-2">
               {COLUMNS.map((col) => {
                 const list = inColumn(col.key);
-                const shown = col.key === "done" ? list.slice(0, 2) : list;
                 return (
-                  <div key={col.key} className="flex w-[calc((100%-28px)/2.5)] min-w-[220px] shrink-0 snap-start flex-col gap-2.5 self-start rounded-[20px] bg-sunk px-3 py-3.5">
+                  <div key={col.key} data-column={col.key} className="flex w-[calc((100%-28px)/2.5)] min-w-[220px] shrink-0 snap-start flex-col gap-2.5 self-start rounded-[20px] bg-sunk px-3 py-3.5">
                     <div className="flex items-center gap-2 px-1 pb-0.5">
                       <span aria-hidden="true" className={"size-2 rounded-[4px] " + col.dot} />
                       <h3 className="t-body-m flex-1">{col.label}</h3>
                       <span className="t-small text-ink-3">{list.length}</span>
                     </div>
-                    {shown.map((c) => {
+                    {/* The cards scroll under a heading that stays put. */}
+                    <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-2.5 overflow-y-auto">
+                    {list.map((c) => {
                       // The lead page sends a client's agreement on to their own page.
                       const toLead = agreementHref(c.leadId);
                       const pill = "t-label inline-flex items-center gap-1.5 rounded-full border border-rule bg-surface px-3 py-[7px] hover:bg-sunk";
@@ -121,7 +137,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                           null
                         : null;
                       return (
-                        <article key={c.id} className="flex flex-col gap-2 rounded-[16px] bg-surface p-3.5">
+                        <article key={c.id} data-card={c.id} draggable={mayManage} className={"flex shrink-0 flex-col gap-2 rounded-[16px] bg-surface p-3.5" + (mayManage ? " cursor-grab active:cursor-grabbing" : "")}>
                           <div className="flex items-center gap-2.5">
                             <span className={"t-label flex size-8 shrink-0 items-center justify-center rounded-full " + TILE_TONE[col.key === "done" ? "neutral" : col.key === "signed" ? "info" : col.key === "chasing" && /^Next chase/.test(c.state.text) ? "neutral" : "warn"]}>{c.tile}</span>
                             <div className="flex min-w-0 flex-1 flex-col">
@@ -174,11 +190,11 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                         </article>
                       );
                     })}
-                    {col.key === "done" && list.length > shown.length && <p className="t-small px-1 text-ink-3">{list.length - shown.length} more</p>}
+                    </div>
                   </div>
                 );
               })}
-            </div>
+            </BoardDrag>
           )}
         </section>
         <aside className="flex w-[360px] shrink-0 flex-col gap-5 max-pg-xl:w-full">

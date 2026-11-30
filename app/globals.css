@@ -557,7 +557,8 @@ dialog.panel::backdrop {
 }
 /* Boxed panels (Positions: Weekly report, New position; 25 Nov): the page behind is blurred and each section sits
    in its own box, with the same light grey border and shade as the Inbox's items. */
-dialog.panel.panel-boxed::backdrop {
+dialog.panel.panel-boxed::backdrop,
+dialog.panel.panel-blur::backdrop {
   background: rgb(22 25 29 / 0.28);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);

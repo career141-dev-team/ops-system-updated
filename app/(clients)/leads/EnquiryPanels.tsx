@@ -100,7 +100,7 @@ export function CheckEnquiryPanel({ lead, card, close, mayManage }: { lead: OpsL
     flagged ? "Banking and finance firms are not our clients" + (lead.industryBecause ? " (it says " + lead.industryBecause + ")" : "") : "Nothing in the name points to banking or finance",
   ];
   return (
-    <Panel kicker="Check the enquiry" title={"Check the enquiry from " + lead.company} sub={["Enquiries", lead.company, sourceName(lead)].join(" > ")} closeHref={close}>
+    <Panel step kicker="Check the enquiry" title={"Check the enquiry from " + lead.company} sub={["Enquiries", lead.company, sourceName(lead)].join(" > ")} closeHref={close}>
       <Why lines={why} />
       <Who name={lead.company} line={[sourceName(lead), lead.contactEmail || lead.contactPhone].filter(Boolean).join(" · ")} />
       <PanelSection title="Checks">
@@ -175,7 +175,7 @@ export function CheckEnquiryPanel({ lead, card, close, mayManage }: { lead: OpsL
 export function DuplicatePanel({ lead, card, close, mayManage }: { lead: OpsLead; card: EnquiryCard | null; close: string; mayManage: boolean }) {
   const m = card?.match ?? null;
   return (
-    <Panel kicker="Duplicate check" title={m ? lead.company + " may already be ours" : "No client has this name"} closeHref={close}>
+    <Panel step kicker="Duplicate check" title={m ? lead.company + " may already be ours" : "No client has this name"} closeHref={close}>
       <p className="t-body pb-[18px] text-ink-2">
         {m ? "Two client records for one company is how the same company gets two owners and two agreements. Say whether this is the same one." : "Nothing on our client list looks like this name. The TA System is asked when you run the check."}
       </p>
@@ -243,7 +243,7 @@ export function IntroCallPanel({
     "Up to " + Math.max(0, MAX_REBOOKS - tried) + " tries to rebook if they miss it",
   ];
   return (
-    <Panel kicker="Intro call" title={"Intro call with " + lead.company} sub={["Enquiries", lead.company, "Intro call"].join(" > ")} closeHref={close}>
+    <Panel step kicker="Intro call" title={"Intro call with " + lead.company} sub={["Enquiries", lead.company, "Intro call"].join(" > ")} closeHref={close}>
       <Why lines={why} />
       <Who name={lead.contactName || lead.company} line={"Contact on the enquiry" + (lead.contactPhone ? " · " + lead.contactPhone : "")} phone={lead.contactPhone} email={lead.contactEmail} />
       {mayManage && (
@@ -362,7 +362,7 @@ export function SendAgreementPanel({
     "Every day it waits delays the first role",
   ];
   return (
-    <Panel kicker="Send the agreement" title={"Send the agreement to " + lead.company} sub={[lead.company, "Agreement v" + (esa?.version ?? 1)].join(" > ")} closeHref={close}>
+    <Panel step kicker="Send the agreement" title={"Send the agreement to " + lead.company} sub={[lead.company, "Agreement v" + (esa?.version ?? 1)].join(" > ")} closeHref={close}>
       <Why lines={why} />
       <Who name={signer} line={"Signatory" + (f.signatoryPhone ? " · " + f.signatoryPhone : "")} phone={f.signatoryPhone} email={f.signatoryEmail}>
         <div className="flex flex-wrap items-center gap-2">

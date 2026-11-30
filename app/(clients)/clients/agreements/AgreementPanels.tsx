@@ -57,7 +57,7 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
   ];
   const title = next ? "Chase " + next.step + " for " + card.company : "Chase " + card.company;
   return (
-    <Panel kicker="Chase the agreement" title={title} sub={[card.company, "Agreement v" + esa.version, next ? "Chase " + next.step + " of " + CHASE_PLAN.length : ""].filter(Boolean).join(" > ")} closeHref={close}>
+    <Panel step kicker="Chase the agreement" title={title} sub={[card.company, "Agreement v" + esa.version, next ? "Chase " + next.step + " of " + CHASE_PLAN.length : ""].filter(Boolean).join(" > ")} closeHref={close}>
       <Bullets title="Why now" lines={why} />
       <PanelSection title="Who and how">
         <div className="flex items-center gap-3">
@@ -157,7 +157,7 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
 export function AgreementDeclinedPanel({ db, esa, card, close, mayManage, open }: { db: OpsDatabase; esa: OpsEsa | null; card: AgreementCard | null; close: string; mayManage: boolean; open: { id: string; company: string }[] }) {
   if (!esa || !card) {
     return (
-      <Panel kicker="Agreement declined or expired" title="Which agreement?" closeHref={close}>
+      <Panel step kicker="Agreement declined or expired" title="Which agreement?" closeHref={close}>
         {open.length === 0 ? (
           <p className="t-body text-ink-2">No agreement is out waiting for an answer.</p>
         ) : (
@@ -176,7 +176,7 @@ export function AgreementDeclinedPanel({ db, esa, card, close, mayManage, open }
   const wa = waLink(person.phone);
   const sent = esa.sentAt ? "Sent on " + dayWords(esa.sentAt) + ", day " + Math.max(1, Math.round((Date.now() - esa.sentAt) / 86_400_000)) + " today" : "Not sent yet";
   return (
-    <Panel kicker="Agreement declined or expired" title={"Agreement not signed by " + card.company} sub={[card.company, "Agreement v" + esa.version].join(" > ")} closeHref={close}>
+    <Panel step kicker="Agreement declined or expired" title={"Agreement not signed by " + card.company} sub={[card.company, "Agreement v" + esa.version].join(" > ")} closeHref={close}>
       <Bullets title="Why now" lines={[sent, esa.chaseStep ? "Chase 1" + (esa.chaseStep > 1 ? " to " + esa.chaseStep : "") + " went out, no answer" : "No chase has gone out", "Or the client said no"]} />
       <PanelSection title="Who and how">
         <div className="flex items-center gap-3">
