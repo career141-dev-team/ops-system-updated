@@ -7,11 +7,12 @@
 import type { OpsDatabase, OpsInterview } from "@/data/types";
 import { COLOMBO_OFFSET_MS, DAY } from "@/lib/calendar";
 import { boardStatus, isOff } from "@/lib/interviews";
+import type { OutlookEvent } from "@/lib/outlook";
 
-export type CalendarKind = "client" | "internal" | "meeting" | "joining";
+export type CalendarKind = "client" | "internal" | "meeting" | "joining" | "outlook";
 export type CalendarFilter = "mine" | "team" | "client" | "internal" | "meetings";
 export type CalendarWho = "mine" | "team";
-export type CalendarKindFilter = "all" | "client" | "internal" | "meetings";
+export type CalendarKindFilter = "all" | "client" | "internal" | "meetings" | "outlook";
 
 export const CALENDAR_FILTERS: { key: CalendarFilter; label: string }[] = [
   { key: "mine", label: "Mine" },
@@ -31,12 +32,14 @@ export const CALENDAR_CATEGORY_FILTERS: { key: CalendarKindFilter; label: string
   { key: "client", label: "Client interviews" },
   { key: "internal", label: "Internal interviews" },
   { key: "meetings", label: "Client meetings" },
+  { key: "outlook", label: "Teams / Outlook" },
 ];
 
 const KIND_OF: Partial<Record<CalendarKindFilter, CalendarKind>> = {
   client: "client",
   internal: "internal",
   meetings: "meeting",
+  outlook: "outlook",
 };
 
 /** The filter named in the address; anything else is the whole team. */
@@ -177,6 +180,41 @@ export function calendarItems(
     });
 
   return [...interviewItems, ...meetingItems, ...joiningItems, ...internalItems];
+}
+
+/**
+ * Each person's own Teams / Outlook events as calendar cards (30 Nov). An event Ops booked is
+ * already a card of its own, so it is dropped by its event id or its join link; a meeting several
+ * of us sit in shows once, owned by the first person read, with everyone's name on it.
+ */
+export function outlookItems(
+  calendars: { memberId: string; name: string; events: OutlookEvent[] }[],
+  db: Pick<OpsDatabase, "meetings" | "interviews" | "applicants">,
+): CalendarEventItem[] {
+  const ours = new Set<string>();
+  for (const m of db.meetings) for (const v of [m.graphEventId, m.joinUrl]) if (v) ours.add(v);
+  for (const iv of db.interviews) for (const v of [iv.calendarEventId, iv.whereOrLink]) if (v) ours.add(v);
+  for (const a of db.applicants ?? []) for (const v of [a.graphEventId, a.joinUrl]) if (v) ours.add(v);
+
+  const byLink = new Map<string, { item: CalendarEventItem; names: string[] }>();
+  const out: { item: CalendarEventItem; names: string[] }[] = [];
+  for (const cal of calendars) {
+    for (const e of cal.events) {
+      if (ours.has(e.id) || (e.joinUrl && ours.has(e.joinUrl))) continue;
+      const same = e.joinUrl ? byLink.get(e.joinUrl) : undefined;
+      if (same) {
+        if (!same.names.includes(cal.name)) same.names.push(cal.name);
+        continue;
+      }
+      const row = {
+        item: { id: "ol_" + cal.memberId + "_" + e.id, kind: "outlook" as const, ownerId: cal.memberId, when: e.start, title: e.title, sub: "", href: e.joinUrl ?? "" },
+        names: [cal.name],
+      };
+      if (e.joinUrl) byLink.set(e.joinUrl, row);
+      out.push(row);
+    }
+  }
+  return out.map(({ item, names }) => ({ ...item, sub: (item.href ? "Teams" : "Outlook") + " · " + names.join(", ") }));
 }
 
 /** "08:30", Colombo time. */

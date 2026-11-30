@@ -1,4 +1,5 @@
 import Link from "next/link";
+import CopyButton from "@/app/(clients)/CopyButton";
 import { notFound, redirect } from "next/navigation";
 
 import {
@@ -729,7 +730,8 @@ export default async function LeadPage({
                       Join link:{" "}
                       <a href={meeting.joinUrl} className="text-brand hover:underline">
                         {meeting.joinUrl}
-                      </a>
+                      </a>{" "}
+                      <CopyButton text={meeting.joinUrl} label="Copy link" />
                     </p>
                   )}
                   {meeting.teamsProblem && <p className="text-warn">No Teams link was made: {meeting.teamsProblem}</p>}
@@ -1063,7 +1065,8 @@ export default async function LeadPage({
                             Join link:{" "}
                             <a href={meeting.joinUrl} className="text-brand hover:underline">
                               {meeting.joinUrl}
-                            </a>
+                            </a>{" "}
+                            <CopyButton text={meeting.joinUrl} label="Copy link" />
                           </>
                         ) : null}
                         {meeting.teamsProblem ? (

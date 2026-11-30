@@ -157,6 +157,17 @@ The **Teams meeting for the intro call and the requirement meeting** is built (1
 `MeetingBookingForm`. It needs the `Calendars.ReadWrite` permission with admin consent and
 `switch.teamsEnabled`; until then a pasted link is used. Interviews use it too: `bookInterview` creates the event when "make a Teams event" is ticked (see the 21 Nov table below).
 
+**Teams / Outlook on the Calendar (30 Nov):** the week shows each person's own events,
+yours under Mine and the ops team's under Team, with bookings made in Ops not shown twice
+(`outlookItems` in `src/lib/calendarBoard.ts`, `tests/calendarboard.test.ts`). A booked
+meeting has a Copy link button. It needs the same permission and switch as above.
+
+**Import from the old capacity planner (30 Nov):** its clients and positions, from an
+export of its MongoDB. `src/lib/mongoImport.ts` decides what to add,
+`deploy/local/import-mongo.ts` writes it (a dry run unless `DRY_RUN=off`, counts only,
+safe to run twice), `tests/mongoimport.test.ts` proves it. Positions keep where they came
+from (`sourceRef`) and the old remarks (`importNote`). Not yet run on the live backend.
+
 Also built on 17 Nov (supervisor review; each is a decision in 09):
 
 | Thing | Where it is |

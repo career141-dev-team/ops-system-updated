@@ -596,6 +596,10 @@ export interface OpsPosition {
   priority?: import("@/lib/priority").Priority;
   salaryMonthly?: number;
   salaryCurrency?: string;
+  /** Where a carried-over row came from, e.g. "mongo:JO-001" (30 Nov), so a second import adds nothing. */
+  sourceRef?: string;
+  /** The old system's remarks and this-week focus, kept as they were. */
+  importNote?: string;
   requirementId: Id | null;
   clientId: Id | null;
   clientTaId: string;
