@@ -79,10 +79,10 @@ and cards.
 
 | ID | Asked | Today | Plan | Type · Size |
 |---|---|---|---|---|
-| F25 | **Drag and drop candidates** | No drag | Dragging a card to the next column opens the same short form its button opens; the move saves when the form saves, so tries, reasons, Teams invites and counts stay right. Backward and skipping drops are refused. Buttons stay for phones and keyboard (**D9**) | Both · M |
-| F26 | (found) Booking and results can be saved for the wrong stage | No stage check in the save | Add the checks, with tests, before F25 | Back · S |
-| F27 | No empty week | Week strip, and it shows **all** vacancies | Only this vacancy's coming interviews; hidden when none | Both · S |
-| F28 | Add applicants one by one **and** by Scoop upload | One by one on the vacancy; Scoop only on the main page | "Upload CVs (Scoop)" on the vacancy too; warn on a duplicate when adding by hand | Both · S |
+| F25 | **Drag and drop candidates** | No drag | Dragging a card to the next column opens the same short form its button opens; the move saves when the form saves, so tries, reasons, Teams invites and counts stay right. Backward and skipping drops are refused. Buttons stay for phones and keyboard (**D9**) | **Built 30 Nov** |
+| F26 | (found) Booking and results can be saved for the wrong stage | No stage check in the save | Add the checks, with tests, before F25 | **Built 30 Nov** |
+| F27 | No empty week | Week strip, and it shows **all** vacancies | Only this vacancy's coming interviews; hidden when none | **Built 30 Nov** |
+| F28 | Add applicants one by one **and** by Scoop upload | One by one on the vacancy; Scoop only on the main page | "Upload CVs (Scoop)" on the vacancy too; warn on a duplicate when adding by hand | **Built 30 Nov** |
 | F29 | TA CVs and Ops uploads in one R2 storage | Both are already kept in the Ops store (TA's are copied through its API). R2 is used only when its four settings are present | Check the live settings. Sharing TA's own storage is not allowed by the repository's rules (**D10**) | Check · S |
 
 ## Phase F · The assistant (AURA)

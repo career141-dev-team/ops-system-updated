@@ -164,6 +164,9 @@ import {
   problemWithApplicant,
   problemWithHiringCall,
   problemWithCv,
+  problemWithBookingStage,
+  problemWithCallStage,
+  problemWithResultStage,
   problemWithCvBytes,
   problemWithHiringDecision,
   problemWithVacancy,
@@ -342,6 +345,7 @@ import {
   problemWithSlots,
 } from "@/lib/interviews";
 import { candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
+import { duplicateOf } from "@/lib/cvParse";
 import { onPosition } from "@/lib/positionCounts";
 import { MAX_SET_CVS, SET_UPLOAD_LIMITS, canChangeSet, candidateNationality, isOpsPerson, nationalityWords, planCvUpload, roundForTa } from "@/lib/setMembers";
 import { candidateMeetingStep } from "@/lib/roleInterviews";
@@ -9583,10 +9587,18 @@ export async function addHiringApplicant(formData: FormData): Promise<void> {
   const bytes = file ? new Uint8Array(await file.arrayBuffer()) : null;
   const problem = problemWithApplicant(name, source) ?? (file && bytes ? problemWithCv(file) ?? problemWithCvBytes(bytes) : null);
   if (problem) redirect(withMsg(dest, problem));
+  // Somebody who looks already on file is still added, and the person is told (30 Nov, F28).
+  const before = await desk();
+  const sameFile = bytes ? before.files.find((f) => f.kind === "cv" && f.subjectType === "applicant" && f.sha256 === sha256(bytes)) : undefined;
+  const twin =
+    before.applicants.find((a) => a.id === sameFile?.subjectId) ??
+    duplicateOf({ name, email: email ?? "", phone: phone ?? "", nic: "", targetPosition: "" }, before.applicants);
+  const twinWhere = twin ? (before.vacancies.find((v) => v.id === twin.vacancyId)?.title ?? "another vacancy") : "";
   const added = await addApplicant({ vacancyId, name, source, phone, email, by: member.id });
   if (file && bytes) await keepApplicantCv(member.id, added.id, file, bytes);
   revalidatePath(`/hiring/${vacancyId}`);
   revalidatePath("/hiring");
+  if (twin) redirect(withMsg(dest, `${name} added. Check: this looks like ${twin.name}, already on ${twinWhere}.`));
   redirect(dest + confirmed(`${name} added.`, dest));
 }
 
@@ -9725,7 +9737,7 @@ export async function recordHiringCall(formData: FormData): Promise<void> {
   const db = await desk();
   const app = db.applicants.find((a) => a.id === applicantId);
   if (!app) redirect(withMsg(dest, "That applicant is gone."));
-  const problem = problemWithHiringCall(result, note, notInterestedReason);
+  const problem = problemWithCallStage(app.stage) ?? problemWithHiringCall(result, note, notInterestedReason);
   if (problem) redirect(withMsg(dest, problem));
 
   const next = callOutcomeTransition({ result, currentTries: triesSoFar(app.stage, app.tries), note, notInterestedReason });
@@ -9777,6 +9789,9 @@ export async function bookHiringInterview(formData: FormData): Promise<void> {
   let teamsNote = "";
   let keepOld = false;
   const applicant = (db.applicants ?? []).find((a) => a.id === applicantId);
+  if (!applicant) redirect(withMsg(dest, "That applicant is gone."));
+  const wrongStage = problemWithBookingStage(applicant.stage);
+  if (wrongStage) redirect(withMsg(dest, wrongStage));
   const earlier = applicant?.graphEventId;
   if (earlier) {
     const gone = await cancelTeamsEvent(member.email, earlier, switchedOn(db, "switch.teamsEnabled"));
@@ -9888,6 +9903,11 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
   }
   if (!["pass", "hold", "fail"].includes(result)) redirect(withMsg(dest, "Pick Next round, Pass, Hold, or Fail."));
   if (result === "fail" && reason.length < 4) redirect(withMsg(dest, "Write the reason before marking Fail."));
+
+  const held = (await desk()).applicants.find((a) => a.id === applicantId);
+  if (!held) redirect(withMsg(dest, "That applicant is gone."));
+  const wrongStage = problemWithResultStage(held, Number(formData.get("round") ?? 0));
+  if (wrongStage) redirect(withMsg(dest, wrongStage));
 
   const nextStage = result === "pass" ? "shortlisted" : result === "fail" ? "rejected" : "interview";
   await patchApplicant(

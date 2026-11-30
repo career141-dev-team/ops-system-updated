@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { addHiringApplicant, claimApplicant } from "@/app/actions";
+import { addHiringApplicant, addScoop, claimApplicant } from "@/app/actions";
 import Icon from "@/app/Icon";
 import { Avatar, Card, EmptyState, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
@@ -12,6 +12,8 @@ import {
   REJECT_KIND_LABEL,
   STAGE_ACTION,
   colomboDateTimeInput,
+  comingInterviews,
+  hiringDragMoves,
   countOf,
   daysSince,
   defaultHiringInterviewAt,
@@ -24,7 +26,6 @@ import {
   roundOf,
   rejectedByKind,
   sectionOfStage,
-  slotsThisWeek,
   vacancyById,
   vacancyLine,
   vacancySourceLabel,
@@ -37,6 +38,8 @@ import { closeHref, panelHref } from "@/lib/panel";
 import { can } from "@/lib/roles";
 import { closeSendHref } from "@/lib/sendModal";
 import { currentMember } from "@/lib/session";
+import DragBoard from "@/app/ui/DragBoard";
+import CvDropZone from "../CvDropZone";
 import HiringPanel, { type HiringPanelKind } from "./HiringPanel";
 import { HiringSendModal } from "./HiringSendModals";
 
@@ -95,20 +98,12 @@ export default async function VacancyPage({
       ` ${v.filled === 0 ? "No one is hired yet" : v.filled + " hired"}, ${v.places} ${v.places === 1 ? "place" : "places"} to fill.`,
   ];
   const nextCall = v.applicants.find((a) => a.stage === "new" || a.stage === "call");
-  const keyOf = (at: number) => new Date(at + COLOMBO_OFFSET_MS).toISOString().slice(0, 10);
-  const interviewers = slotsThisWeek(view.slots, now);
-  const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const local = new Date(now + COLOMBO_OFFSET_MS);
-  const toMonday = local.getUTCDay() === 0 ? -6 : 1 - local.getUTCDay();
-  const week = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + toMonday + i));
-    return { name: names[d.getUTCDay()], num: d.getUTCDate(), key: d.toISOString().slice(0, 10) };
-  });
+  const coming = comingInterviews(db.applicants ?? [], v.id, now).map((a) => ({ at: a.at, name: a.name, line: [`Interview ${roundOf(a)}`, a.place, a.interviewer].filter(Boolean).join(" · ") }));
 
   const rejected = rejectedByKind(v.applicants);
   const figures: [string, number, string, string][] = [
     ["Calling", toCall + n("fits"), toCall ? `${toCall} to call · oldest ${oldest}d` : "nobody waits", "text-warn"],
-    ["Interviews", n("interview"), `${interviewers.length} this week`, "text-info"],
+    ["Interviews", n("interview"), coming.length ? `${coming.length} coming` : "none booked", "text-info"],
     ["Shortlisted & offered", n("shortlisted") + n("offered") + n("decision"), `${n("shortlisted") + n("decision")} shortlisted · ${n("offered")} offered`, "text-brand"],
     ["Hired", v.filled, `of ${v.places} places`, "text-brand"],
     ["Closed / out", n("non_responsive") + n("not_interested") + n("declined") + n("rejected"), `${n("non_responsive")} non-resp · ${n("not_interested")} not int · ${n("declined")} decl`, "text-ink"],
@@ -196,12 +191,20 @@ export default async function VacancyPage({
           </Link>
         )}
         {can(me, "client.manage") && (
+          <Link href={panelHref(path, sp, "add-scoop")} scroll={false} className={pillSecondary + " shrink-0"}>
+            <Icon name="file" size={16} />
+            Upload CVs (Scoop)
+          </Link>
+        )}
+        {can(me, "client.manage") && (
           <Link href={panelHref(path, sp, "add-applicant")} scroll={false} className={pillSecondary + " shrink-0"}>
             <Icon name="plus" size={16} />
             Add applicant
           </Link>
         )}
       </div>
+
+      {typeof sp.msg === "string" && <div className="t-body rounded-[16px] border border-rule bg-sunk px-4 py-3">{sp.msg}</div>}
 
       <Card className="!flex-row items-center">
         {figures.map(([label, value, line, tone], i) => (
@@ -226,9 +229,9 @@ export default async function VacancyPage({
             </Card>
           ) : (
             <Card title="Pipeline" sub="Call, Interview 1, 2 and 3, Shortlisted, and Offered. Scroll sideways for all stages.">
-              <div className="flex gap-3 overflow-x-auto pb-2">
+              <DragBoard className="flex gap-3 overflow-x-auto pb-2" refusal="That card cannot move there. It moves forward only, and a later round is booked before its result.">
                 {pipelineColumns(mineOnly ? v.applicants.filter((a) => sectionOfStage(a.stage) !== "calling" || a.callerId === me.id) : v.applicants).map((col) => (
-                  <div key={col.key} className="flex w-[270px] shrink-0 flex-col gap-2.5 self-start rounded-[18px] bg-sunk p-2.5">
+                  <div key={col.key} data-column={col.key} className="flex w-[270px] shrink-0 flex-col gap-2.5 self-start rounded-[18px] bg-sunk p-2.5">
                     <div className="flex items-center gap-2 px-1.5 pt-1">
                       <span className="t-micro text-ink-3">{col.label.toUpperCase()}</span>
                       <span className="t-label text-ink-3">{col.items.length}</span>
@@ -236,11 +239,19 @@ export default async function VacancyPage({
                     {col.items.length === 0 ? (
                       <p className="t-small px-1.5 text-ink-3">Nobody here.</p>
                     ) : (
-                      col.items.map(card)
+                      col.items.map((a) => {
+                        const mayDrag = can(me, "client.manage");
+                        const moves = mayDrag ? Object.fromEntries(Object.entries(hiringDragMoves(a)).map(([to, panel]) => [to, panelHref(path, sp, panel, a.id)])) : {};
+                        return (
+                          <div key={a.id} draggable={mayDrag} data-moves={JSON.stringify(moves)} className={mayDrag ? "cursor-grab active:cursor-grabbing" : undefined}>
+                            {card(a)}
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 ))}
-              </div>
+              </DragBoard>
             </Card>
           )}
           {v.applicants.some((a) => ["hired", "non_responsive", "not_interested", "declined", "rejected"].includes(a.stage)) && (
@@ -306,34 +317,23 @@ export default async function VacancyPage({
               </div>
             )}
           </section>
-          <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
-            <p className="t-micro text-ink-3">This week · internal interviews</p>
-            <div className="flex gap-1.5">
-              {week.map((d) => {
-                const has = interviewers.some((s) => keyOf(s.at) === d.key);
-                return (
-                  <div key={d.key} className={"flex w-[47px] flex-col items-center gap-0.5 rounded-[12px] py-2 " + (has ? "bg-brand-soft" : "border border-rule")}>
-                    <span className="t-micro text-ink-3">{d.name}</span>
-                    <span className={"t-body-m " + (has ? "text-brand" : "")}>{d.num}</span>
-                    {has && <span className="size-[5px] rounded-[3px] bg-brand" />}
-                  </div>
-                );
-              })}
-            </div>
-            {interviewers.length === 0 && <p className="t-small text-ink-3">No internal interviews this week.</p>}
-            {interviewers.map((s) => (
-              <div key={s.at + s.name} className="flex items-start gap-3 rounded-[12px] bg-info-soft px-3 py-2.5">
-                <span className="w-[3px] self-stretch rounded-sm bg-info" />
-                <span className="t-small w-[72px] shrink-0 text-info">
-                  {dayWord(s.at).split(" ")[0]} {clockOf(s.at)}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="t-body-m">{s.name}</span>
-                  <span className="t-small text-ink-3">{s.line}</span>
-                </span>
-              </div>
-            ))}
-          </section>
+          {coming.length > 0 && (
+            <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
+              <p className="t-micro text-ink-3">Coming interviews</p>
+              {coming.map((s) => (
+                <div key={s.at + s.name} className="flex items-start gap-3 rounded-[12px] bg-info-soft px-3 py-2.5">
+                  <span className="w-[3px] self-stretch rounded-sm bg-info" />
+                  <span className="t-small w-[96px] shrink-0 text-info">
+                    {dayWord(s.at)} {clockOf(s.at)}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="t-body-m">{s.name}</span>
+                    <span className="t-small text-ink-3">{s.line}</span>
+                  </span>
+                </div>
+              ))}
+            </section>
+          )}
         </aside>
       </div>
 
@@ -375,6 +375,23 @@ export default async function VacancyPage({
             <PanelSection title="What happens next">
               <p className="t-body text-ink-2">They appear under &ldquo;To call&rdquo; on this vacancy board so the team can screen them.</p>
               <button type="submit" className={pillPrimary + " self-start"}>Add applicant</button>
+            </PanelSection>
+          </form>
+        </Panel>
+      )}
+      {sp.panel === "add-scoop" && can(me, "client.manage") && (
+        <Panel kicker="Internal Hiring" title="Upload CVs" sub={v.title + ": many CVs at once, read into this vacancy"} closeHref={closeHref(path, sp)}>
+          <form action={addScoop}>
+            <input type="hidden" name="vacancyId" value={v.id} />
+            <input type="hidden" name="back" value={path} />
+            <PanelSection title="The CVs">
+              <PanelField label="Files (PDF or Word, up to 25 MB in all)">
+                <CvDropZone />
+              </PanelField>
+            </PanelSection>
+            <PanelSection title="What happens next">
+              <p className="t-body text-ink-2">Each CV is kept, read, and made an applicant to call on this vacancy. Somebody already on file is not added twice. Nothing is sent to anybody.</p>
+              <button type="submit" className={pillPrimary + " self-start"}>Read the CVs</button>
             </PanelSection>
           </form>
         </Panel>

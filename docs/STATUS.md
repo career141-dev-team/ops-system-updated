@@ -728,3 +728,7 @@ The decisions are in [09](09-DECISIONS-AND-QUESTIONS.md) (30 Nov). `OpsPosition`
 ## Built: Coming up and set tabs inside a position (30 Nov, not committed)
 
 The decisions are in [09](09-DECISIONS-AND-QUESTIONS.md) (30 Nov). **Coming up** (`src/lib/comingUp.ts`) replaces the week view. The **Sets** tab has a tab for each set with stage and nationality, lets Ops make a set and add people to one not sent, and exports a set or all of them (`src/lib/setMembers.ts`). Walked in a browser on a copy of the sample data (JSON store). Not walked: sending a set Ops made, an answer for a hand-added person, and a TA round arriving after an Ops set (unit-tested only). Not run on the Convex store. **Many CVs at once** can be uploaded to a new or unsent set (20 files, 25 MB together); each is stored and becomes a person named from the file. Walked with local file storage only: nothing has been uploaded to R2.
+
+## Built: internal hiring, plan 34 F25 to F28 (30 Nov)
+
+Stage checks on call, booking and result; drag forward on the vacancy board; this vacancy's coming interviews; CV upload on the vacancy and a duplicate warning (`tests/hiringStages.test.ts`).

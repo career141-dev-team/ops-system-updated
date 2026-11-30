@@ -8,7 +8,7 @@ import { useRef, useState, type ReactNode } from "react";
  * that does that move; columns carry `data-column`. A drop only opens that form: nothing is saved by
  * dragging. The cards' own buttons stay for phones and keyboards, which have no drag.
  */
-export default function DragBoard({ className, children }: { className: string; children: ReactNode }) {
+export default function DragBoard({ className, refusal, children }: { className: string; refusal: string; children: ReactNode }) {
   const router = useRouter();
   const held = useRef<{ from: string; moves: Record<string, string> } | null>(null);
   const [refused, setRefused] = useState(false);
@@ -47,7 +47,7 @@ export default function DragBoard({ className, children }: { className: string; 
       </div>
       {refused && (
         <p role="status" className="t-small text-warn">
-          That card cannot move there. It goes one column forward, and a booked one only after its time.
+          {refusal}
         </p>
       )}
     </>

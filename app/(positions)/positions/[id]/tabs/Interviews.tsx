@@ -51,7 +51,7 @@ export default function Interviews({ c, sp }: TabProps) {
                 An interview appears here when the client shortlists somebody from a CV set.
               </EmptyState>
             ) : (
-              <DragBoard className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
+              <DragBoard className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5" refusal="That card cannot move there. It goes one column forward, and a booked one only after its time.">
                 {(Object.keys(columns) as BoardColumn[]).map((col) => {
                   const rows = columns[col];
                   const shown = col === "done" ? rows.slice(0, 4) : rows;
