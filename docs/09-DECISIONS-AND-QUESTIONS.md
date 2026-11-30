@@ -356,3 +356,4 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Positions open in a popup.** This replaces the 26 Nov "two positions on each card" and answers D3 of planning/34: the card carries one count, the popup carries the titles.
 - **No reach buttons on the card:** nobody used them. Name and role only.
 - **Dormant is not a filter.** A dormant client still shows under Signed or Not signed, and can still be marked dormant.
+- **Enquiries can be dragged (owner, 30 Nov).** A drop opens that step's form rather than setting the column, so no card moves without the booked time or call notes behind it.

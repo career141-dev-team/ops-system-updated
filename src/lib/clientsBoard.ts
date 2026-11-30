@@ -95,3 +95,15 @@ export function contactsOf(
 
 /** Quiet: nothing logged for more than `days` days (or never). */
 export const isQuiet = (lastTalk: number | null, now: number, days = 3): boolean => lastTalk === null || now - lastTalk > days * DAY;
+
+/**
+ * What dropping an enquiry card on another column does (30 Nov, owner). The columns are worked out from the facts
+ * (a call booked, a call held), so a drop never writes anything: it opens the form that records the fact, and the
+ * card moves when that is saved. An open check comes first; nothing moves backwards. Null: same column, nothing to do.
+ */
+export function enquiryDrop(from: EnquiryColumn, to: EnquiryColumn, flagPanel: string | null): { panel: string } | { say: string } | null {
+  if (from === to) return null;
+  const order: EnquiryColumn[] = ["new", "intro", "send"];
+  if (order.indexOf(to) < order.indexOf(from)) return { say: "An enquiry does not move back. Change the call, or close the enquiry with a reason." };
+  return { panel: flagPanel ?? "intro-call" };
+}

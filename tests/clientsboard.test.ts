@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { agreementColumn, chaseDueAt, dueWords, enquiryColumn, lastTalkWords, tileLetters } from "@/lib/clientsBoard";
+import { agreementColumn, chaseDueAt, dueWords, enquiryColumn, lastTalkWords, tileLetters, enquiryDrop } from "@/lib/clientsBoard";
 
 const lead = (state: string, flagged = false, by: string | null = null) => ({ state, industryFlagged: flagged, industryConfirmedBy: by });
 
@@ -58,4 +58,12 @@ test("contacts and quiet", () => {
   assert.equal(isQuiet(null, now), true);
   assert.equal(isQuiet(now - 86_400_000, now), false);
   assert.equal(isQuiet(now - 4 * 86_400_000, now), true);
+});
+
+test("dropping an enquiry opens the step's form, checks first, never backwards", () => {
+  assert.equal(enquiryDrop("new", "new", null), null);
+  assert.deepEqual(enquiryDrop("new", "intro", null), { panel: "intro-call" });
+  assert.deepEqual(enquiryDrop("intro", "send", null), { panel: "intro-call" });
+  assert.deepEqual(enquiryDrop("new", "send", "duplicate-check"), { panel: "duplicate-check" });
+  assert.ok("say" in enquiryDrop("send", "new", null)!);
 });

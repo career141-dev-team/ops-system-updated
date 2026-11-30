@@ -726,3 +726,8 @@ Wide role cards, two side by side where there is room: main ops, backup ops and 
 - Each card on Clients shows name and role only (no Call, WhatsApp or Email buttons; they stay on the client's page), and one **Open positions** row with the count. It opens a popup (`?panel=positions&on=<client>`) listing the open positions and the number given, with a link to the client's Positions section.
 - The **Dormant** filter is gone. The dormant stage itself is unchanged.
 - Later the same day: the card is styled as the Positions role card, two to a row; the company tile and the contact row are gone, and the contact is a circle beside the three-dot menu with their role under it (name on hover; it opens Contacts).
+
+## Built: the enquiry board scrolls and drags (30 Nov, branch `rayan/client-UI-refactor`)
+
+- Each column's cards scroll under a fixed heading.
+- A card can be dragged to a later column. The drop writes nothing: it opens the form that records the step (the open check first, else the intro call), and the card moves when that is saved (`enquiryDrop`, `app/(clients)/leads/EnquiryDrag.tsx`). Backward drops are refused in words. Native drag and drop: not on touch screens, where the card's button does the same.
