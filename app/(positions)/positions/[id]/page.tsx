@@ -22,6 +22,8 @@ import Overview from "./tabs/Overview";
 import Requirement from "./tabs/Requirement";
 import { RoleSendModal } from "./tabs/RoleSendModals";
 import Sets from "./tabs/Sets";
+import EditPosition from "./EditPosition";
+import CloseOnOutside from "@/app/ui/CloseOnOutside";
 
 /** The one word beside the title: how far this role has got, from what the desk holds. */
 function stageWord(c: RoleCtx): { label: string; dot: string; wrap: string } {
@@ -171,13 +173,15 @@ export default async function PositionPage({
               Meeting not held
             </Link>
           )}
-          <details className="group relative">
+          {/* Keyed so it is shut again once a choice has opened something; a press outside shuts it too. */}
+          <details key={(sp.panel ?? "") + tabKey} className="group relative">
             <summary
               aria-label="More"
               className="flex size-10 cursor-pointer list-none items-center justify-center rounded-full border border-rule bg-surface text-ink hover:bg-sunk [&::-webkit-details-marker]:hidden"
             >
               <Icon name="more" size={18} />
             </summary>
+            <CloseOnOutside />
             <div className="absolute right-0 z-10 mt-2 flex w-[260px] flex-col rounded-[18px] border border-rule bg-surface p-2 shadow-card">
               {/* The header's own buttons, on a phone (PH3 has only the title row). */}
               {item("calendar", "Book an interview", to("interviews", "book"), showBook ? "md:hidden" : "")}
@@ -187,6 +191,7 @@ export default async function PositionPage({
               {/* The drawer lives on two tabs, so from any other it opens over Overview. */}
               {item("lock", "Hold, close or reopen", to(tabKey === "requirement" ? "requirement" : "overview", "hold-close-reopen"))}
               {item("clients", "People, contacts and closing", `${path}?view=overview&open=admin#opening-admin`)}
+              {item("pen", "Edit", panelHref(path, { view: tabKey }, "edit-position"))}
               {c.hold && item("flag", "Open the hold", `/holds/${c.hold.id}`)}
             </div>
           </details>
@@ -272,6 +277,17 @@ export default async function PositionPage({
       {tabKey === "requirement" && <Requirement c={c} sp={sp} />}
       {tabKey === "history" && <History c={c} sp={sp} />}
       {sp.panel === "book" && <BookMeeting c={c} sp={sp} />}
+      {sp.panel === "edit-position" && (
+        <EditPosition
+          position={position}
+          fields={requirement?.fields ?? {}}
+          me={me}
+          msg={msg}
+          back={panelHref(path, { view: tabKey }, "edit-position")}
+          done={`${path}?view=${tabKey}`}
+          closeHref={`${path}?view=${tabKey}`}
+        />
+      )}
       {sp.panel === "candidate-feedback" && !sp.on && <Testimonials c={c} sp={sp} />}
       {sp.send && <RoleSendModal send={sp.send} on={sp.on} c={c} closeHref={closeSendHref(path, sp)} />}
     </div>

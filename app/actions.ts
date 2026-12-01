@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { EDIT_BRIEF_KEYS, readPositionEdit } from "@/lib/positionEdit";
 import { backupPatch, backupsOf, changeBackups, teamAfterAdding, teamWithNewPrimary } from "@/lib/positionPeople";
 import { RECIPIENTS_KEY, addRecipient, readRecipients, removeRecipient, welcomeEmail, welcomeLink, welcomeRecipients, type EmailRecipient } from "@/lib/emailRecipients";
 import { isPriority, type Priority } from "@/lib/priority";
@@ -5338,6 +5339,67 @@ export async function savePositionRequirement(formData: FormData): Promise<void>
   await queueOpeningDetails(row, fields);
   revalidatePath("/positions/" + positionId);
   back("Requirement details saved, and the TA System will be told.");
+}
+
+/**
+ * Edit, from a position's menu (owner, 1 Dec): its name, location, package and how many while the requirement is
+ * unfinished, and its monthly salary and priority at any time. Everything is checked before anything is written.
+ */
+export async function editPosition(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "");
+  const here = backTo(formData, "/positions/" + positionId);
+  const back = (msg: string) => redirect(withMsg(here, msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) redirect("/positions?msg=" + encodeURIComponent("That position is gone."));
+  const row = position as NonNullable<typeof position>;
+  const existing = row.requirementId ? (db.requirements.find((r) => r.id === row.requirementId) ?? null) : null;
+  const f = (k: string) => String(formData.get(k) ?? "");
+  const read = readPositionEdit(
+    { title: f("title"), locations: f("locations"), salary: f("salary"), headcount: f("headcount"), salaryMonthly: f("salaryMonthly"), currency: f("currency"), priority: f("priority") },
+    // A name is always there to start from, even before anything else was written down.
+    existing?.fields ?? null,
+  );
+  if ("problem" in read) back(read.problem);
+  const { fields, salaryMonthly, salaryCurrency, priority } = (read as Extract<typeof read, { edit: unknown }>).edit;
+
+  const briefChanged = !!fields && EDIT_BRIEF_KEYS.some((k) => (fields[k] ?? "") !== (existing?.fields[k] ?? (k === "title" ? row.title : "")));
+  if (fields && briefChanged) {
+    if (existing) {
+      await patchRequirement(existing.id, { fields }, member.id, "requirement.saved", null);
+    } else {
+      const client = row.clientId ? clientIn(db, row.clientId) : null;
+      const created = await addRequirement({
+        leadId: client?.leadId ?? "",
+        clientId: row.clientId,
+        clientTaId: row.clientTaId,
+        meetingId: null,
+        version: 1,
+        fields,
+        practical: true,
+        reason: null,
+        inviteBackAt: null,
+        openedAt: row.handedOverAt ?? Date.now(),
+        ownerId: row.ownerId,
+      });
+      await patchPosition(positionId, { requirementId: created.id }, member.id, "position.requirementLinked", null);
+    }
+    await queueOpeningDetails(row, fields);
+  }
+  await patchPosition(
+    positionId,
+    { ...(fields ? { title: fields.title } : {}), salaryMonthly, salaryCurrency, priority: priority as Priority },
+    member.id,
+    "position.edited",
+    null,
+  );
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(safeBack(formData.get("after"), "/positions/" + positionId), briefChanged && row.openingTaId ? "Saved, and the TA System will be told." : "Saved."));
 }
 
 /** Approve the JD on a position and record jdApprovedAt so advertising opens. */

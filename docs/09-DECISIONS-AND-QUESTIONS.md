@@ -399,4 +399,4 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **One Main Ops**, changed (never added to) by the ops lead or Admin, with a reason.
 - **Any number of backups** (was one), added and removed by the ops lead or Admin, each with a reason; the person is told. `backupOwnerIds` on the position; `backupOwnerId` stays the first.
 - **TAs** by any Ops person. The first added to a position with none is the Primary TA. Making another primary swaps them. The Primary TA is replaced, not removed.
-
+- **Edit on a position (owner, 1 Dec):** a popup from its menu for name, location, package, how many, monthly salary and priority. A complete requirement stays locked (17 and 18 Nov): only salary and priority change.
