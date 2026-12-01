@@ -148,10 +148,12 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                         <Icon name="more" size={18} />
                       </summary>
                       <div className="absolute right-0 top-10 z-20 flex w-36 flex-col gap-0.5 rounded-[18px] bg-surface p-2 shadow-float">
-                        <Link href={c.href} className="t-small rounded-lg px-3 py-1.5 hover:bg-sunk">
+                        <Link href={c.href} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
+                          <Icon name="eye" size={16} />
                           View
                         </Link>
-                        <Link href={c.href + "?view=contacts"} className="t-small rounded-lg px-3 py-1.5 hover:bg-sunk">
+                        <Link href={c.href + "?view=contacts"} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
+                          <Icon name="pen" size={16} />
                           Edit
                         </Link>
                       </div>
