@@ -192,6 +192,7 @@ import { doNotContactFrom, gate, isRoutine, needsApproval, sentToday } from "@/l
 import {
   addressesFrom,
   buildThreads,
+  ownMail,
   problemWithCompose,
   problemWithReply,
   replySubject,
@@ -882,7 +883,8 @@ export async function pretendMailArrives(formData: FormData): Promise<void> {
       ? "Re: " + sent.subject + " " + referenceFor(sent.subjectType as string, sent.subjectId as string)
       : "A question about our search";
 
-  const r = await takeInbound([fakeArrival({ subject })], member.id);
+  // Into your own box, so it shows in your inbox (1 Dec).
+  const r = await takeInbound([fakeArrival({ subject, mailbox: senderAddressFor(member.email) })], member.id);
   revalidatePath("/mail");
   redirect(
     landed(
@@ -940,12 +942,14 @@ export async function replyInThread(formData: FormData): Promise<void> {
   if (problem) back(problem);
 
   const db = await desk();
-  const threads = buildThreads(db.inbound, db.messages);
+  // Only a conversation in your own mailbox can be answered (1 Dec).
+  const own = ownMail(db, senderAddressFor(member.email), member.id);
+  const threads = buildThreads(own.inbound, own.messages);
   const thread = threads.find((t) => t.key === threadKey);
   if (!thread) redirect("/mail?msg=" + encodeURIComponent("That conversation is gone."));
   const answering = [...(thread as Thread).items].reverse().find((item) => item.direction === "in");
 
-  await draftMessage({
+  const message = await draftMessage({
     channel: "email",
     to,
     subject: subject.trim() || replySubject((thread as Thread).subject),
@@ -958,6 +962,11 @@ export async function replyInThread(formData: FormData): Promise<void> {
 
   revalidatePath(here);
   revalidatePath("/mail");
+  if (formData.get("sendNow") === "1") {
+    // Pressing Send is the writer's approval; the same gate decides what really goes.
+    const said = await approveOne(member, await desk(), message);
+    redirect(here + confirmed(said, here));
+  }
   back("Drafted. Read it once more, then approve it to send.");
 }
 
@@ -1021,7 +1030,8 @@ export async function writeNewMessage(formData: FormData): Promise<void> {
     const said = await approveOne(member, db, message);
     redirect(dest + confirmed(said, dest));
   }
-  if (formData.get("back")) {
+  // The inbox's "Save as draft" opens the draft: with no sender yet it belongs to no thread.
+  if (formData.get("back") && formData.get("openDraft") !== "1") {
     redirect(withMsg(dest, "Drafted. Nothing goes until you approve it."));
   }
   redirect("/messages/" + message.id + "?msg=" + encodeURIComponent("Drafted. Nothing goes until you approve it."));
@@ -9145,7 +9155,7 @@ export async function chatSay(formData: FormData): Promise<void> {
   const context = [
     "Today is " + colomboDateInWords(now) + ".",
     db.messages.filter((m) => m.state === "draft").length + " drafts wait for approval.",
-    db.inbound.filter((i) => i.readState === "new").length + " new emails.",
+    db.inbound.filter((i) => i.readState === "new" && i.mailbox.toLowerCase() === member.email.toLowerCase()).length + " new emails.",
     "Clients: " + db.clients.map((c) => c.name).join("; ") + ".",
   ];
   const answer = await runAi<AgentSaid>("agent", agentPrompt(said, catalogueInWords(), context), member.id, { type: "chat", id: member.id }, ["the words typed and the counts"], now);

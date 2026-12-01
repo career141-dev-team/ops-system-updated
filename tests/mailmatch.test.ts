@@ -133,6 +133,12 @@ test("every named mailbox is read, and one bad box does not silence the rest", a
   process.env.OPS_MAILBOXES = " opsteam@example.test , someone@example.test ";
   assert.deepEqual(mailboxes(), ["opsteam@example.test", "someone@example.test"]);
   assert.match(mailboxesInWords(), /2 mailboxes/);
+  // The team's own boxes are added, each box once whatever the case (1 Dec).
+  assert.deepEqual(mailboxes(["Someone@Example.test", "new@example.test"]), [
+    "opsteam@example.test",
+    "someone@example.test",
+    "new@example.test",
+  ]);
 
   // Reading is off in a test run, so each box reports its own reason and the
   // pass still returns rather than throwing.

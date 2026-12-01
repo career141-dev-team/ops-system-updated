@@ -106,11 +106,10 @@ export const MAX_EMPTY_PAGES = 3;
  * The mailboxes we read, in order. Set as a comma-separated list, so a shared
  * box and a person's own box are the same kind of thing to this code.
  */
-export function mailboxes(): string[] {
-  return (process.env.OPS_MAILBOXES ?? "")
-    .split(",")
-    .map((m) => m.trim())
-    .filter(Boolean);
+export function mailboxes(team: string[] = []): string[] {
+  const all = [...(process.env.OPS_MAILBOXES ?? "").split(","), ...team].map((m) => m.trim()).filter(Boolean);
+  // One box once, however it is typed: the env spelling wins, so its saved cursor still matches.
+  return all.filter((m, i) => all.findIndex((x) => x.toLowerCase() === m.toLowerCase()) === i);
 }
 
 /**
@@ -137,8 +136,8 @@ export function defaultSince(now = Date.now()): number {
 }
 
 /** For the screen's heading: what we read, in words. */
-export function mailboxesInWords(): string {
-  const list = mailboxes();
+export function mailboxesInWords(team: string[] = []): string {
+  const list = mailboxes(team);
   if (!list.length) return "no mailbox is named yet";
   if (list.length === 1) return list[0];
   return list.length + " mailboxes: " + list.join(", ");
@@ -339,13 +338,15 @@ async function attachmentNames(address: string, id: string, access: string, sign
  */
 export async function readAllMailboxes(
   since: Record<string, MailCursor | number> = {},
+  /** Each active person's sign-in address (1 Dec): their own box is read without anyone editing the server. */
+  team: string[] = [],
 ): Promise<{ mail: InboundMail[]; problems: string[]; read: string[]; ignored: number; reached: Record<string, MailCursor> }> {
   const mail: InboundMail[] = [];
   const problems: string[] = [];
   const read: string[] = [];
   const reached: Record<string, MailCursor> = {};
   let ignored = 0;
-  const list = mailboxes();
+  const list = mailboxes(team);
   if (!list.length) return { mail, problems: ["No mailbox is named yet (OPS_MAILBOXES)."], read, ignored, reached };
 
   // Each box twice: what came in, and Sent Items (16 Nov). Sent has its own

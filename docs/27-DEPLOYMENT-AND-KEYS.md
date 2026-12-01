@@ -70,7 +70,7 @@ on the page; start it first.
 | **The Director's signature picture** (PNG or JPG), uploaded on the Files screen as "The Director's signature" | the Files screen | a signed agreement is not countersigned automatically; the manual upload is used |
 | **An application access policy** | the tenant | without one, those two permissions reach **every mailbox in the company**, not only ours. Ask for a policy restricting the app to a group holding exactly the boxes below |
 | ~~`ops@career141.com`~~ | **Not needed (6 Nov)** | Every message goes from the person's own address, never a shared one. Point `OPS_COMMON_MAILBOX` at `opsteam@`, which already exists and is already read, and create nothing |
-| `OPS_MAILBOXES` | the app | nothing is polled |
+| `OPS_MAILBOXES` | the app | no shared box is read. Shared boxes only (1 Dec): every active member's sign-in address is read by itself, and must be inside the access policy above |
 | `OPS_COMMON_MAILBOX` | the app | a client thread is one person's alone |
 
 The boxes: `ops@`, `opsteam@`, `joborders@`, `cv@`, `interviews@`, `hello@`,

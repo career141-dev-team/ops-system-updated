@@ -6,6 +6,7 @@ import Icon from "@/app/Icon";
 import { filedTo } from "@/lib/aboutWhom";
 import { fileThisMail, finishTask, markMailDone, readInbound, replyInThread } from "@/app/actions";
 import { pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { SubmitButton } from "@/app/ui/SubmitButton";
 import type { OpsDatabase } from "@/data/types";
 import { replySubject, replyTo, threadInWords, type Thread } from "@/lib/mailbox";
 import { bubbleWhen, firstName, initialsOf } from "@/lib/myWork";
@@ -183,9 +184,10 @@ export default function ReadingPane({
             <p className={micro}>Reply</p>
             <textarea id="mail-reply" name="body" required rows={4} aria-label={"Reply to " + who} placeholder={"Reply to " + firstName(who)} className="w-full resize-y rounded-[10px] border border-rule bg-surface px-3.5 py-3 t-body text-ink outline-none placeholder:text-ink-3 focus:border-ink" />
             <div className="flex items-center gap-3">
-              <button className={pillPrimary}>Draft the reply</button>
+              <SubmitButton id="mail-reply-send" name="sendNow" value="1" className={pillPrimary}>Send</SubmitButton>
+              <SubmitButton id="mail-reply-draft" className={pillSecondary}>Save as draft</SubmitButton>
               <Dictate into="mail-reply" label="Speak the reply" round />
-              <span className="t-small text-ink-3">It goes after you approve it.</span>
+              <span className="t-small text-ink-3">Goes from your own address.</span>
             </div>
           </form>
         </>

@@ -55,12 +55,13 @@ import { OWNERSHIP_WORKING_DAYS, ownershipWindow } from "@/lib/clientFeedback";
 import { depthInWords } from "@/lib/depth";
 import { relatedWork } from "@/data/journeyOf";
 import { clockInWords, timeLeft } from "@/lib/timers";
-import { buildThreads, threadInWords } from "@/lib/mailbox";
+import { buildThreads, ownMail, threadInWords } from "@/lib/mailbox";
+import { senderMailbox } from "@/lib/senders";
 import { positionNextStep } from "@/lib/nextStep";
 import { CANDIDATE_LEVELS, LEVEL_LABELS, type CandidateLevel, candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
 import { REQUIREMENT_FIELDS, briefText, handoverInWords, requirementLocked } from "@/lib/requirements";
 import { can } from "@/lib/roles";
-import { currentMember } from "@/lib/session";
+import { currentMember, devSignInAllowed } from "@/lib/session";
 import { TA_STRATEGIES, resolveStrategyOwner, taOwnerId } from "@/lib/strategies";
 import { byDay, subjectsOfPosition, timeline } from "@/lib/timeline";
 
@@ -151,6 +152,9 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
     (thread) => thread.about !== null && aboutIds.has(thread.about.id),
   );
 
+  const own = ownMail(db, senderMailbox(me.email, devSignInAllowed()), me.id);
+  const myThreads = new Set(buildThreads(own.inbound, own.messages).map((t) => t.key));
+
   // The number strip at the head of every tab (v6 R0).
   const headcount = Number.parseInt(requirement?.fields.headcount ?? "", 10);
   const numbers = roleNumbers({
@@ -166,7 +170,7 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
 
   const addressMissing = Boolean(client) && !(client?.billingAddress ?? "").trim();
   const daysOpen = Math.max(1, Math.floor((now - (position.handedOverAt ?? position.createdAt)) / 86_400_000));
-  return { stage, me, db, position, now, mayManage, mayAdvert, client, clientName, requirement, queued, taSide, taPeopleList, primaryTaPerson, taName, opsOwner, opsOwnerName, backupName, ad, hold, checklist, itsSets, sentSets, waitingSet, readySet, itsInterviews, liveIv, placement, guarantee, itsPlacements, step, allCandidates, related, whenDateOf, waitingOn, history, whenLocal, whenDate, itsThreads, daysOpen, numbers, addressMissing };
+  return { stage, me, db, position, now, mayManage, mayAdvert, client, clientName, requirement, queued, taSide, taPeopleList, primaryTaPerson, taName, opsOwner, opsOwnerName, backupName, ad, hold, checklist, itsSets, sentSets, waitingSet, readySet, itsInterviews, liveIv, placement, guarantee, itsPlacements, step, allCandidates, related, whenDateOf, waitingOn, history, whenLocal, whenDate, itsThreads, myThreads, daysOpen, numbers, addressMissing };
 }
 
 export type RoleCtx = NonNullable<Awaited<ReturnType<typeof buildRoleCtx>>>;

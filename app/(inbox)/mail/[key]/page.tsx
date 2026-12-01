@@ -5,9 +5,10 @@ import { aiSwitches, desk } from "@/data/desk";
 import { aboutWhom } from "@/lib/aboutWhom";
 import { PageTitle, pillSecondary } from "@/app/ui/figma";
 import { aiOffReason, anyKeySet } from "@/lib/ai";
-import { buildThreads } from "@/lib/mailbox";
+import { buildThreads, ownMail } from "@/lib/mailbox";
 import { can } from "@/lib/roles";
-import { currentMember } from "@/lib/session";
+import { senderMailbox } from "@/lib/senders";
+import { currentMember, devSignInAllowed } from "@/lib/session";
 import ReadingPane from "../ReadingPane";
 
 /** One whole conversation on its own page, in the Inbox's reading pane (Figma I1 151:351), every message shown. */
@@ -24,7 +25,9 @@ export default async function ThreadPage({
   const { msg } = await searchParams;
   const threadKey = decodeURIComponent(key);
 
-  const db = await desk();
+  const all = await desk();
+  // Somebody else's conversation is not found here (1 Dec).
+  const db = { ...all, ...ownMail(all, senderMailbox(member.email, devSignInAllowed()), member.id) };
   const thread = buildThreads(db.inbound, db.messages).find((t) => t.key === threadKey);
   if (!thread) notFound();
   const company =

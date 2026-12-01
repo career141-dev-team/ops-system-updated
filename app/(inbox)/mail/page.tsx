@@ -3,16 +3,18 @@ import { redirect } from "next/navigation";
 
 import { aiSwitches, desk } from "@/data/desk";
 import Icon from "@/app/Icon";
+import { SubmitButton } from "@/app/ui/SubmitButton";
 import { aboutWhom } from "@/lib/aboutWhom";
-import { EmptyState, figmaField, figmaLabel, pillPrimary } from "@/app/ui/figma";
+import { EmptyState, figmaField, figmaLabel, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { aiOffReason, anyKeySet } from "@/lib/ai";
 import { teamNewsView, whatsappView } from "@/lib/inboxChannels";
 import { sampleNews } from "@/lib/inboxChannelsSample";
 import { inFolder } from "@/lib/inboxView";
-import { mailboxesInWords, readerEnabled } from "@/lib/graphMail";
-import { buildThreads, type Thread } from "@/lib/mailbox";
+import { readerEnabled } from "@/lib/graphMail";
+import { buildThreads, ownMail, type Thread } from "@/lib/mailbox";
 import { firstName, shortWhen } from "@/lib/myWork";
-import { can, seesWholeDesk } from "@/lib/roles";
+import { can } from "@/lib/roles";
+import { senderMailbox } from "@/lib/senders";
 import { currentMember, devSignInAllowed } from "@/lib/session";
 import { pretendMailArrives, readMailNow, writeNewMessage } from "@/app/actions";
 import { NewsPanel, WhatsAppPanel } from "./ChannelViews";
@@ -26,7 +28,7 @@ import ReadingPane from "./ReadingPane";
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; msg?: string; box?: string; t?: string; compose?: string }>;
+  searchParams: Promise<{ view?: string; msg?: string; t?: string; compose?: string }>;
 }) {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
@@ -35,12 +37,9 @@ export default async function InboxPage({
 
   const all = await desk();
   const now = Date.now();
-  // Whose mail: your own box, the shared boxes, or everything (9 Nov).
-  const people = new Set(all.members.map((m) => m.email.toLowerCase()));
-  const mine = (i: { mailbox: string }) => i.mailbox.toLowerCase() === member.email.toLowerCase();
-  const shared = (i: { mailbox: string }) => !people.has(i.mailbox.toLowerCase());
-  const box = sp.box === "shared" || sp.box === "all" || sp.box === "mine" ? sp.box : seesWholeDesk(member) || !all.inbound.some(mine) ? "all" : "mine";
-  const db = { ...all, inbound: all.inbound.filter((i) => (box === "mine" ? mine(i) : box === "shared" ? shared(i) : true)) };
+  // Your own mailbox and nobody else's, whatever your role (1 Dec, owner). It is the box you send from.
+  const box = senderMailbox(member.email, devSignInAllowed());
+  const db = { ...all, ...ownMail(all, box, member.id) };
 
   const mailIn = db.inbound.filter((i) => i.channel !== "whatsapp");
   const readState = new Map(mailIn.map((i) => [i.id, i.readState]));
@@ -51,15 +50,16 @@ export default async function InboxPage({
   const inbox = threads.filter((t) => inFolder(t, "inbox", readState));
   const needsYou = inbox.filter((t) => inFolder(t, "unread", readState) || t.waitingOnUs);
   const filed = inbox.filter((t) => !needsYou.includes(t));
-  const wa = whatsappView(db);
+  // WhatsApp and Team news are the desk's, not a mailbox: they keep the whole record.
+  const wa = whatsappView(all);
   const waCount = wa.replies.length + wa.ready.length;
-  const real = teamNewsView(db);
+  const real = teamNewsView(all);
   const news = real.length === 0 && devSignInAllowed() ? sampleNews(now) : real;
 
   const chosen = sp.compose ? null : (inbox.find((t) => t.key === sp.t) ?? threads.find((t) => t.key === sp.t) ?? needsYou[0] ?? filed[0] ?? null);
   const hrefMail = (over: Record<string, string | undefined> = {}) => {
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ box: sp.box, ...over })) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries(over)) if (v) p.set(k, v);
     return "/mail" + (p.toString() ? "?" + p.toString() : "");
   };
   const here = hrefMail({ t: chosen?.key });
@@ -146,11 +146,9 @@ export default async function InboxPage({
         <div className="flex items-start gap-[22px] max-pg-lg:flex-col">
           <div className="flex w-[620px] max-w-[45%] shrink-0 flex-col gap-3 max-pg-lg:w-full max-pg-lg:max-w-none">
             <div className="flex flex-wrap items-center gap-3 px-2 t-small text-ink-3">
-              {([["mine", "Your mailbox"], ["shared", "Shared boxes"], ["all", "Everything"]] as const).map(([k, w]) => (
-                <Link key={k} href={hrefMail({ box: k })} aria-current={box === k ? "page" : undefined} className={box === k ? "t-label text-ink" : "hover:text-ink"}>{w}</Link>
-              ))}
+              <span className="t-label text-ink">{box}</span>
               <span className="flex-1" />
-              <span title={mailboxesInWords()}>{readerEnabled() ? "Read every five minutes" : "Mail reading is off"}</span>
+              <span title={box}>{readerEnabled() ? "Read every five minutes" : "Mail reading is off"}</span>
               <form action={readMailNow}><button className="text-brand hover:underline">Read now</button></form>
               {devSignInAllowed() && (
                 <form action={pretendMailArrives}>
@@ -166,7 +164,7 @@ export default async function InboxPage({
             {filed.map(card)}
           </div>
           {sp.compose && mayWrite ? (
-            <Compose db={db} back={hrefMail({ compose: "1" })} cancel={hrefMail()} />
+            <Compose db={all} from={box} back={hrefMail({ compose: "1" })} cancel={hrefMail()} />
           ) : chosen ? (
             <ReadingPane key={chosen.key} db={db} thread={chosen} company={companyOf(chosen)} now={now} here={here} mayWrite={mayWrite} aiOn={aiOn} aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)} />
           ) : (
@@ -181,7 +179,7 @@ export default async function InboxPage({
 }
 
 /** A plain email from your own address: a draft, like the rest. */
-function Compose({ db, back, cancel }: { db: Awaited<ReturnType<typeof desk>>; back: string; cancel: string }) {
+function Compose({ db, from, back, cancel }: { db: Awaited<ReturnType<typeof desk>>; from: string; back: string; cancel: string }) {
   const writeTo = [
     ...db.clients.filter((c) => c.stage !== "closed").map((c) => ({ value: "client|" + c.id, label: "Client · " + c.name })),
     ...db.positions.map((p) => ({ value: "position|" + p.id, label: "Position · " + p.title })),
@@ -191,7 +189,7 @@ function Compose({ db, back, cancel }: { db: Awaited<ReturnType<typeof desk>>; b
       <input type="hidden" name="back" value={back} />
       <div>
         <h2 className="t-h2">New message</h2>
-        <p className="t-small text-ink-3">From your own address. It is drafted like every other message, and nothing goes until you approve it.</p>
+        <p className="t-small text-ink-3">From {from}. Send goes now; a draft waits until you approve it.</p>
       </div>
       <label className={figmaLabel}>To<input name="to" placeholder="hr@example.test, md@example.test" className={figmaField} /></label>
       <label className={figmaLabel}>
@@ -204,7 +202,8 @@ function Compose({ db, back, cancel }: { db: Awaited<ReturnType<typeof desk>>; b
       <label className={figmaLabel}>Subject<input name="subject" className={figmaField} /></label>
       <label className={figmaLabel}>Message<textarea name="body" rows={8} className={figmaField} /></label>
       <div className="flex items-center gap-3">
-        <button className={pillPrimary}>Draft it</button>
+        <SubmitButton id="mail-new-send" name="sendNow" value="1" className={pillPrimary}>Send</SubmitButton>
+        <SubmitButton id="mail-new-draft" name="openDraft" value="1" className={pillSecondary}>Save as draft</SubmitButton>
         <Link href={cancel} className="px-3 t-body-m text-ink-2 hover:text-ink">Cancel</Link>
       </div>
     </form>

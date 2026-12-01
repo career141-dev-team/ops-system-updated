@@ -13,6 +13,7 @@ import {
   addressesFrom,
   buildThreads,
   normalSubject,
+  ownMail,
   problemWithCompose,
   problemWithReply,
   replySubject,
@@ -166,4 +167,23 @@ test("addresses are read the way a person types them", () => {
   assert.deepEqual(addressesFrom("a@b.test\n c@d.test"), ["a@b.test", "c@d.test"]);
   assert.deepEqual(addressesFrom("nobody"), []);
   assert.deepEqual(addressesFrom(""), []);
+});
+
+test("a person's inbox is their own box and their own sends, nobody else's", () => {
+  const db = {
+    inbound: [
+      { mailbox: "Me@example.test", providerId: "a" },
+      { mailbox: "other@example.test", providerId: "b" },
+    ],
+    messages: [
+      { id: "sent-by-me", approvedBy: "me", inReplyToProviderId: null },
+      { id: "sent-by-other", approvedBy: "other", inReplyToProviderId: "a" },
+      { id: "draft-to-my-mail", approvedBy: null, inReplyToProviderId: "a" },
+      { id: "draft-to-their-mail", approvedBy: null, inReplyToProviderId: "b" },
+      { id: "draft-from-nowhere", approvedBy: null },
+    ],
+  };
+  const own = ownMail(db, "me@example.test", "me");
+  assert.deepEqual(own.inbound.map((i) => i.providerId), ["a"]);
+  assert.deepEqual(own.messages.map((m) => m.id), ["sent-by-me", "draft-to-my-mail"]);
 });

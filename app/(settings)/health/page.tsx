@@ -86,7 +86,7 @@ export default async function HealthPage({ searchParams }: { searchParams: Promi
             </p>
           )}
           <p className="text-ink-soft">
-            {mailboxesInWords()}
+            {mailboxesInWords(db.members.filter((m) => m.active).map((m) => m.email))}
             {outboundLocked() ? " · the outbound lock allows only named addresses and numbers" : ""}
           </p>
         </div>

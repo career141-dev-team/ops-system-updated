@@ -253,6 +253,22 @@ export function buildThreads(inbound: InboundLike[], outbound: OutboundLike[], c
   return [...threads.values()].sort((a, b) => b.lastAt - a.lastAt);
 }
 
+/**
+ * One person's own mail (1 Dec, owner): what arrived in or left their box, what they sent from here, and
+ * the drafts answering an email in that box. Nothing of anybody else's.
+ */
+export function ownMail<
+  I extends { mailbox: string; providerId: string },
+  M extends { approvedBy: string | null; inReplyToProviderId?: string | null },
+>(db: { inbound: I[]; messages: M[] }, box: string, memberId: string): { inbound: I[]; messages: M[] } {
+  const inbound = db.inbound.filter((i) => sameAddress(i.mailbox, box));
+  const mine = new Set(inbound.map((i) => i.providerId));
+  const messages = db.messages.filter((m) =>
+    m.approvedBy ? m.approvedBy === memberId : !!m.inReplyToProviderId && mine.has(m.inReplyToProviderId),
+  );
+  return { inbound, messages };
+}
+
 /** Where a reply goes: whoever wrote last, or whoever we wrote to. */
 export function replyTo(thread: Thread): string[] {
   const lastIn = [...thread.items].reverse().find((item) => item.direction === "in");
