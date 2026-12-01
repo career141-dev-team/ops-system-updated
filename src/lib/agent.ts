@@ -1017,10 +1017,10 @@ export function resolveIntent(got: AgentIntent, db: OpsDatabase, member: OpsMemb
         break;
       }
       case "inbound": {
-        // Your own box first (9 Nov); the whole desk only when yours is empty.
-        const allNew = db.inbound.filter((i) => i.readState === "new").sort((a, b) => b.receivedAt - a.receivedAt);
-        const ownNew = allNew.filter((i) => (i.mailbox ?? "").toLowerCase() === (member.email ?? "").toLowerCase());
-        const fresh = ownNew.length ? ownNew : allNew;
+        // Your own box only (1 Dec).
+        const fresh = db.inbound
+          .filter((i) => i.readState === "new" && (i.mailbox ?? "").toLowerCase() === (member.email ?? "").toLowerCase())
+          .sort((a, b) => b.receivedAt - a.receivedAt);
         if (!fresh.length) return { kind: "refuse", said: "No new email is waiting." };
         const pick = !raw || LAST.test(raw) ? fresh[0] : fresh.find((i) => hasAllWords(i.from + " " + i.fromName + " " + i.subject, raw));
         if (!pick) return ask(field, `No new email matches "${raw}". ` + field.asks);

@@ -400,3 +400,8 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Any number of backups** (was one), added and removed by the ops lead or Admin, each with a reason; the person is told. `backupOwnerIds` on the position; `backupOwnerId` stays the first.
 - **TAs** by any Ops person. The first added to a position with none is the Primary TA. Making another primary swaps them. The Primary TA is replaced, not removed.
 - **Edit on a position (owner, 1 Dec):** a popup from its menu for name, location, package, how many, monthly salary and priority. A complete requirement stays locked (17 and 18 Nov): only salary and priority change.
+
+## 1 Dec: the Inbox until the WhatsApp number exists (owner)
+
+- **One person, one inbox:** an ops person sees only the mailbox they sign in with, Admin included. Shared boxes are still read (a reply there stops a chase) but show in nobody's inbox.
+- **Pressing Send in the Inbox is the writer's approval.** The outbound lock, test mode and the daily cap still apply; Save as draft keeps the old way.

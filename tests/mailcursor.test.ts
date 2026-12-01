@@ -53,6 +53,8 @@ function fakeGraph(messages: Fake[], asked: number[], extra: { sent?: Fake[] } =
       const names = everything.find((m) => m.id === files[1])?.files ?? [];
       return Response.json({ value: [...names.map((name) => ({ name, isInline: false })), { name: "logo.png", isInline: true }] });
     }
+    // The team's own boxes are read too (1 Dec); only the box under test holds anything. Graph's next link names no box.
+    if (url.includes("/users/") && !url.includes("/users/" + process.env.OPS_MAILBOXES + "/")) return Response.json({ value: [] });
     const sent = url.includes("/mailFolders/sentitems/");
     const ge = Date.parse(url.match(/receivedDateTime ge ([^&]+)/)![1]);
     const top = Number(url.match(/\$top=(\d+)/)![1]);

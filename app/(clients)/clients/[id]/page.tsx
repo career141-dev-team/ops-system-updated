@@ -26,13 +26,14 @@ import { requirementOrganiser } from "@/lib/meetings";
 import { lastTalkWords } from "@/lib/clientsBoard";
 import { agreementCards, clientCards, dayWords, lastTalkAt, talksOf } from "@/lib/clientsView";
 import { ESA_FIELDS, STATE_MEANINGS as ESA_STATES, agreementVersions, type EsaState } from "@/lib/esa";
-import { buildThreads, threadInWords } from "@/lib/mailbox";
+import { buildThreads, ownMail, threadInWords } from "@/lib/mailbox";
 import PopupBox from "@/app/ui/PopupBox";
 import { closeHref, panelHref } from "@/lib/panel";
 import { closeSendHref, sendHref } from "@/lib/sendModal";
 import { CheckInSendModal, ChaseAgreementSendModal, SendAgreementModal } from "../../ClientSendModals";
 import { can } from "@/lib/roles";
-import { currentMember } from "@/lib/session";
+import { senderMailbox } from "@/lib/senders";
+import { currentMember, devSignInAllowed } from "@/lib/session";
 import { byDay, subjectsOfClient, timeline } from "@/lib/timeline";
 import { Msg, RailCard, ReachIcons, StandsCard } from "../../parts";
 
@@ -106,6 +107,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const dayOf = (t: number | null) => (t ? dayWords(t).replace(/^\w+ /, "") + " " + new Date(t + 5.5 * 3_600_000).getUTCFullYear() : "—");
 
   const threads = view === "history" ? buildThreads(db.inbound, db.messages).filter((t) => t.clientId === client.id) : [];
+  // The record lists every conversation; only your own opens, in your inbox (1 Dec).
+  const own = ownMail(db, senderMailbox(me.email, devSignInAllowed()), me.id);
+  const myThreads = new Set(buildThreads(own.inbound, own.messages).map((t) => t.key));
   const search = q.trim().toLowerCase();
   const history =
     view === "history"
@@ -548,9 +552,13 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   <ul className="flex flex-col">
                     {threads.map((t) => (
                       <li key={t.key} className="flex flex-wrap items-baseline justify-between gap-2 border-t border-rule py-3 first:border-t-0">
-                        <Link href={"/mail/" + encodeURIComponent(t.key)} className="t-body-m text-brand hover:underline">
-                          {t.subject}
-                        </Link>
+                        {myThreads.has(t.key) ? (
+                          <Link href={"/mail/" + encodeURIComponent(t.key)} className="t-body-m text-brand hover:underline">
+                            {t.subject}
+                          </Link>
+                        ) : (
+                          <span className="t-body-m">{t.subject}</span>
+                        )}
                         <span className="t-small text-ink-3">
                           {t.withName} · {threadInWords(t, now)}
                         </span>

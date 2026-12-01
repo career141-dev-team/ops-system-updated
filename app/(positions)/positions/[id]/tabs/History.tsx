@@ -36,7 +36,7 @@ const fileBadge = (name: string) => {
 
 /** R7, the role's history (frame 182:2): everything that happened on this role, filtered by kind, with its files beside. */
 export default function History({ c, sp }: TabProps) {
-  const { db, position, now, history, itsThreads } = c;
+  const { db, position, now, history, itsThreads, myThreads } = c;
   const path = `/positions/${position.id}`;
   const hist = (show: string, older = false) => `${path}?view=history${show ? "&show=" + show : ""}${older ? "&older=1" : ""}`;
   const subjects = subjectsOfPosition(db, position);
@@ -156,14 +156,15 @@ export default function History({ c, sp }: TabProps) {
           <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
             <p className="t-micro text-ink-3">CONVERSATIONS WITH THE CLIENT</p>
             {itsThreads.map((thread) => (
-              <Link key={thread.key} href={`/mail/${encodeURIComponent(thread.key)}`} className="flex items-center justify-between gap-3 rounded-[12px] py-1 hover:bg-sunk/60">
+              /* Somebody else's conversation is listed, not opened (1 Dec). */
+              <Link key={thread.key} href={myThreads.has(thread.key) ? `/mail/${encodeURIComponent(thread.key)}` : "#"} aria-disabled={!myThreads.has(thread.key)} className={"flex items-center justify-between gap-3 rounded-[12px] py-1 " + (myThreads.has(thread.key) ? "hover:bg-sunk/60" : "pointer-events-none")}>
                 <span className="flex min-w-0 flex-col">
                   <span className="t-body-m truncate">{thread.subject}</span>
                   <span className="t-small text-ink-3">
                     {thread.withName} · {threadInWords(thread, now)}
                   </span>
                 </span>
-                <Icon name="chevron-right" size={16} className="shrink-0 text-ink-3" />
+                {myThreads.has(thread.key) && <Icon name="chevron-right" size={16} className="shrink-0 text-ink-3" />}
               </Link>
             ))}
           </section>
