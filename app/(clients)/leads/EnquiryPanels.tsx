@@ -26,6 +26,7 @@ import { safeName } from "@/lib/files";
 import { type EnquiryCard, clockWords, dayWords } from "@/lib/clientsView";
 import { SOURCE_MEANINGS } from "@/lib/leads";
 import { MAX_REBOOKS } from "@/lib/meetings";
+import { everyoneOnce } from "@/lib/teams";
 import { waLink } from "../parts";
 import CopyButton from "../CopyButton";
 
@@ -222,7 +223,10 @@ export function IntroCallPanel({
   taPeople,
   teamsOn,
   startFields,
+  meId,
 }: {
+  /** The signed-in person: the intro call starts in their calendar (1 Dec). */
+  meId: string;
   lead: OpsLead;
   meetings: OpsMeeting[];
   esa: OpsEsa | null;
@@ -279,6 +283,7 @@ export function IntroCallPanel({
                     <input type="checkbox" name="clientReplied" />
                     The client is still answering us
                   </label>
+                  {booked.graphEventId && <span className="t-small text-ink-3">Outlook tells everyone on the invite that it is cancelled.</span>}
                   <SubmitButton id={"not-held-" + booked.id} className={pillSecondary + " self-start"}>
                     It was not held
                   </SubmitButton>
@@ -293,7 +298,8 @@ export function IntroCallPanel({
               contact={{ name: lead.contactName, email: lead.contactEmail }}
               taPeople={taPeople}
               members={members as { id: string; name: string }[]}
-              organiserId={lead.ownerId}
+              contacts={everyoneOnce(intro.find((m) => m.attendees?.length)?.attendees ?? [])}
+              organiserId={meId}
               teamsOn={teamsOn}
               submitLabel={intro.length ? "Book it again" : "Book the intro call"}
               primary

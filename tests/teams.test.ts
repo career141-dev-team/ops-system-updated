@@ -1,4 +1,4 @@
-/** Teams meetings: what Microsoft is sent, and that a client is never on the event. */
+/** Teams meetings: what Microsoft is sent, and when a client may be on the event. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -6,7 +6,10 @@ import { problemWithBooking } from "@/lib/meetings";
 import {
   attendeesFrom,
   canAutoSendInvite,
+  clientInvitees,
   eventFor,
+  introInviteBody,
+  everyoneOnce,
   isStandInTeamsLink,
   problemWithAttendees,
   problemWithLength,
@@ -212,4 +215,42 @@ test("a booking on the JSON store with sending off keeps the booking and records
   } finally {
     if (prevSend !== undefined) process.env.OPS_SEND = prevSend;
   }
+});
+
+test("the typed contact is always invited first, each address once", () => {
+  const rows = [{ name: "Bob", email: "bob@client.com" }, { name: "Ann again", email: "ann@client.com" }];
+  assert.deepEqual(everyoneOnce([{ name: "Ann", email: "Ann@Client.com" }], rows), [
+    { name: "Ann", email: "ann@client.com" },
+    { name: "Bob", email: "bob@client.com" },
+  ]);
+  assert.deepEqual(everyoneOnce([{ name: "Ann", email: "" }], []), []);
+});
+
+test("a client goes on the Outlook event only when our own email to them would have gone", () => {
+  const client = [{ name: "Ann", email: "ann@client.com" }];
+  const live = { ok: true as const, to: ["ann@client.com"], note: null };
+  const base = { client, sendNow: true, sending: true, fake: false, verdict: live, allowed: () => true };
+  assert.deepEqual(clientInvitees(base).to, client);
+  for (const off of [{ sendNow: false }, { sending: false }, { fake: true }, { allowed: () => false }, { client: [] }]) {
+    assert.deepEqual(clientInvitees({ ...base, ...off }).to, [], JSON.stringify(off));
+  }
+  const refused = clientInvitees({ ...base, verdict: { ok: false, state: "blocked", note: "ann@client.com is on the do-not-contact list." } });
+  assert.deepEqual(refused.to, []);
+  assert.match(refused.note ?? "", /do-not-contact/);
+  // Test mode: the test address stands in, and the client is not on the event.
+  const testing = clientInvitees({ ...base, verdict: { ok: true, to: ["me@career141.com"], note: "Test mode" } });
+  assert.deepEqual(testing.to, [{ name: "", email: "me@career141.com" }]);
+});
+
+test("the invite says who is meeting and why, and the event carries it and the client", () => {
+  const client = [{ name: "Ann", email: "ann@client.com" }];
+  const words = introInviteBody({ company: "Delmege", contactName: "Ann", organiserName: "Amal", taLeadName: "Sam", client, welcome: true });
+  assert.match(words, /^Dear Ann,/);
+  assert.match(words, /Thank you for choosing Career 141/);
+  assert.match(words, /From Career 141: Amal, Sam/);
+  assert.match(words, /From Delmege: Ann/);
+  assert.doesNotMatch(introInviteBody({ company: "Delmege", contactName: "", organiserName: "Amal", client, welcome: false }), /Thank you/);
+  const body = eventFor({ company: "Delmege", kind: "intro", at: AT, lengthMin: 30, internalAttendees: [{ name: "Sam", email: "sam@career141.com" }], clientAttendees: client, body: words });
+  assert.deepEqual(body.attendees.map((a) => a.emailAddress.address), ["sam@career141.com", "ann@client.com"]);
+  assert.deepEqual(body.body, { contentType: "Text", content: words });
 });

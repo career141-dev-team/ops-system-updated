@@ -123,6 +123,12 @@ test("PR 8: Client meetings label, combined Mine/Team + category filters, organi
   assert(mtg);
   assert.equal(mtg.kind, "meeting");
   assert.equal(mtg.ownerId, "m_lead");
+  assert.equal(mtg.joinUrl, undefined);
+  // The card opens the meeting itself (1 Dec); an address typed in the link box is not a link.
+  db.meetings[0].joinUrl = "https://teams.microsoft.com/l/meetup-join/x";
+  assert.equal(calendarItems(db).find((i) => i.id === "mtg_mtg1")?.joinUrl, db.meetings[0].joinUrl);
+  db.meetings[0].joinUrl = "Our office, room 2";
+  assert.equal(calendarItems(db).find((i) => i.id === "mtg_mtg1")?.joinUrl, undefined);
 });
 
 test("Outlook events: Ops bookings drop out, a shared Teams meeting shows once with both names", () => {

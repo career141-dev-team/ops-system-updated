@@ -95,6 +95,8 @@ export interface CalendarEventItem {
   clientName?: string;
   roleTitle?: string;
   positionId?: string | null;
+  /** A client meeting's link, so the card can open it. */
+  joinUrl?: string;
 }
 
 /** Build all calendar items from the desk in one pure function (26 Nov, PR 8). */
@@ -145,6 +147,7 @@ export function calendarItems(
         title: who,
         sub: label,
         href: lead ? `/leads/${lead.id}?step=${m.kind === "requirement" ? "requirement" : "intro"}` : client ? `/clients/${client.id}` : "/leads",
+        joinUrl: /^https?:\/\//.test(m.joinUrl ?? "") ? (m.joinUrl as string) : undefined,
       };
     });
 

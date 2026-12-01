@@ -288,8 +288,16 @@ export default async function CalendarPage({
                   </div>
                 )
               ) : (
-                <div className="flex gap-2.5 pt-1">
-                  <Link href={selectedOther.href} className={pillPrimary}>
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  {selectedOther.joinUrl && (
+                    <>
+                      <a href={selectedOther.joinUrl} target="_blank" rel="noreferrer" className={pillPrimary}>
+                        Join in Teams
+                      </a>
+                      <CopyButton text={selectedOther.joinUrl} label="Copy link" tone="pill" />
+                    </>
+                  )}
+                  <Link href={selectedOther.href} className={selectedOther.joinUrl ? pillSecondary : pillPrimary}>
                     Open
                   </Link>
                 </div>

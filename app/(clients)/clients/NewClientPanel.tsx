@@ -7,7 +7,7 @@ import { PanelField, panelInput, pillPrimary } from "@/app/ui/figma";
 
 type CallSetup = {
   taPeople: { id: string; fullName: string }[];
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; active?: boolean }[];
   organiserId: string;
   teamsOn: boolean;
 };
@@ -63,7 +63,7 @@ export default function NewClientPanel({ closeHref, msg, mayAdd, refusal, call, 
             </PanelField>
           </PanelSection>
           <PanelSection title="Intro call (optional)">
-            <p className="t-small text-ink-3">The requirement is taken in the same call. Leave the time empty to book it later from the client&rsquo;s page. The Teams link goes to the contact above.</p>
+            <p className="t-small text-ink-3">The requirement is taken in the same call. Leave the time empty to book it later from the client&rsquo;s page. The invite goes to the contact above, and anyone you add here.</p>
             <MeetingFields {...call} contact={{ name: "", email: "" }} timeOptional />
           </PanelSection>
           <div className="flex flex-wrap items-center gap-3">

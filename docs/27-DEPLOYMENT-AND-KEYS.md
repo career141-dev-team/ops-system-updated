@@ -202,6 +202,8 @@ For a laptop test in `.env.local` (never committed):
 - Remove `OPS_TEAMS_FAKE` (or set it off) so a real Teams link is made (requires `switch.teamsEnabled` on in Settings)
 - Leave `OPS_OUTREACH_LIVE` unset so test mode stays active
 
+For an intro call, everyone put on the Outlook event is emailed by Microsoft (1 Dec). In test mode that is `OPS_TEST_EMAIL`, never the client; with `OPS_SEND` off, the lock refusing or Teams faked, no client address goes on the event.
+
 In Microsoft Entra on the existing app registration (`MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`):
 
 - Application permissions `Mail.Send`, `Mail.ReadWrite` (to be confirmed, see 2.2) and `Calendars.ReadWrite` with admin consent

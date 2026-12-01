@@ -201,7 +201,7 @@ import {
 import { settingChange } from "@/lib/settingsRules";
 import { askWithTools, problemWithRunning } from "@/lib/ai";
 import { agentSystemPrompt, AGENT_TOOLS, runAgentTool, withTaNames } from "@/lib/agentTools";
-import { answerGroupJoinRequest, clientIdForMessage, createWhatsAppGroup, getGroupInviteLink, graphToken, senderMailbox, groupPostIsManual, outreachLiveInEnv, sendEmail, sendWhatsApp, sendingEnabled, subjectWithReference, threadFor } from "@/lib/senders";
+import { answerGroupJoinRequest, clientIdForMessage, createWhatsAppGroup, getGroupInviteLink, graphToken, senderMailbox, groupPostIsManual, outreachLiveInEnv, emailAllowed, sendEmail, sendWhatsApp, sendingEnabled, subjectWithReference, threadFor } from "@/lib/senders";
 import { problemWith } from "@/lib/templates";
 import { fakeArrival } from "@/lib/graphMail";
 import { putBytes, readBytes } from "@/data/fileStore";
@@ -393,6 +393,10 @@ import {
   type Attendee,
   DEFAULT_LENGTH,
   attendeesFrom,
+  clientInvitees,
+  eventFor,
+  introInviteBody,
+  everyoneOnce,
   canAutoSendInvite,
   isStandInTeamsLink,
   problemWithAttendees,
@@ -1146,6 +1150,20 @@ export async function healthSendTestEmail(): Promise<void> {
   redirect(withMsg("/health", outcome.ok ? "Test email sent to " + member.email + "." : (outcome.reason ?? "The test email did not go.")));
 }
 
+/** What the outbound gate is told, for an email and for an Outlook invite alike. */
+function sendContext(db: OpsDatabase, fresh: OpsDatabase, to: string[]) {
+  return {
+    // Both have to agree: the environment may permit it and the desk must
+    // have switched it on. A restored database carries the setting; it
+    // cannot carry the environment (6 Nov).
+    outreachLive: switchedOn(db, "switch.outreachLive") && outreachLiveInEnv(),
+    testRecipient: (process.env.OPS_TEST_EMAIL ?? "").trim() || "test@example.test",
+    doNotContact: doNotContactFrom(fresh.leads),
+    sentToClientToday: sentToday(fresh.messages, to),
+    dailyCapPerClient: numberOf(db, "message.dailyCapPerClient", 4),
+  };
+}
+
 /**
  * One draft through the gate and out, and the sentence that says what
  * happened (7 Nov, UX order 2).
@@ -1174,19 +1192,7 @@ async function approveOne(
     if (stale) return stale;
   }
   // Approved first, then the gate decides what really happens to it.
-  const verdict = gate(
-    { ...message, state: "approved" },
-    {
-      // Both have to agree: the environment may permit it and the desk must
-      // have switched it on. A restored database carries the setting; it
-      // cannot carry the environment (6 Nov).
-      outreachLive: switchedOn(db, "switch.outreachLive") && outreachLiveInEnv(),
-      testRecipient: (process.env.OPS_TEST_EMAIL ?? "").trim() || "test@example.test",
-      doNotContact: doNotContactFrom(fresh.leads),
-      sentToClientToday: sentToday(fresh.messages, message.to),
-      dailyCapPerClient: numberOf(db, "message.dailyCapPerClient", 4),
-    },
-  );
+  const verdict = gate({ ...message, state: "approved" }, sendContext(db, fresh, message.to));
 
   if (!verdict.ok) {
     const said = [options?.notePrefix, verdict.note].filter(Boolean).join(" ") || verdict.note;
@@ -1720,25 +1726,46 @@ export async function changeEmailRecipient(formData: FormData): Promise<void> {
 }
 
 /**
- * The welcome email of a newly added client (owner, 30 Nov): to their contact, to whoever added them and to
+ * The welcome email of a newly added client (owner, 30 Nov): to their contacts, to whoever added them and to
  * Settings > Email recipients. Add client is the approval, so it goes at once, through the same gate as any other
  * send: test mode and the outbound lock apply. A failure is said, and never undoes the client.
+ * The client gets one email (1 Dec): when Outlook already invited them, this goes to our side only; otherwise it
+ * carries the call, with the calendar file. Unticked "send now", or an invite that may have gone, waits in To approve.
  */
-async function sendClientWelcome(member: OpsMember, client: { id: string; name: string }, contact: { name: string; email: string }, leadId: string): Promise<string> {
+async function sendClientWelcome(
+  member: OpsMember,
+  client: { id: string; name: string },
+  contact: { name: string; email: string },
+  leadId: string,
+  call: BookedCall,
+): Promise<string> {
   const fresh = await desk();
   const list = readRecipients(fresh.settings.find((s) => s.key === RECIPIENTS_KEY)?.value);
   const booked = meetingsForLead(fresh, leadId).find((m) => m.kind === "intro" && m.state === "booked");
   const link = welcomeLink(booked?.joinUrl, switchedOn(fresh, "switch.outreachLive") && outreachLiveInEnv());
+  const organiser = fresh.members.find((m) => m.id === booked?.organiserId) ?? member;
+  const contacts = booked?.attendees?.length ? booked.attendees.map((a) => a.email) : [contact.email];
+  const to = welcomeRecipients(call.invited ? [] : contacts, senderAddressFor(member.email), list);
+  const fileId =
+    booked && !call.invited
+      ? await keepInvite(meetingInvite(organiser, client.name, booked, link, contacts), "meeting", booked.id, member.id)
+      : null;
   const message = await draftMessage({
     channel: "email",
-    to: welcomeRecipients(contact.email, senderAddressFor(member.email), list),
+    to,
     ...welcomeEmail({ company: client.name, contactName: contact.name, senderName: member.name, callWhen: booked ? colomboWhen(booked.at) : null, link }),
     templateKey: "client.welcome",
+    attachmentFileIds: fileId ? [fileId] : [],
     subjectType: "client",
     subjectId: client.id,
   });
-  return "Welcome email: " + (await approveOne(member, await desk(), message));
+  if (booked && !call.invited && !call.send) return "The welcome email, with the invite, is waiting in To approve.";
+  const said = await approveOne(member, await desk(), message, { from: senderAddressFor(organiser.email) });
+  return "Welcome email: " + said;
 }
+
+/** How a booking's invite went: by Outlook, or still ours to send. */
+type BookedCall = { invited: boolean; send: boolean };
 
 export async function createClient(formData: FormData): Promise<void> {
   const member = await currentMember();
@@ -1768,6 +1795,19 @@ export async function createClient(formData: FormData): Promise<void> {
   if (wantsCall) {
     const bad = problemWithBooking({ at: Date.parse(f("at") + ":00+05:30"), taLeadId: f("taLeadId") }, Date.now());
     if (bad) back(bad);
+    // The typed contact is always invited; "Add member" rows are on top of them (1 Dec).
+    const people = everyoneOnce(
+      [{ name: f("contactName"), email: contactEmail }],
+      attendeesFrom(formData.getAll("attendeeName").map(String), formData.getAll("attendeeEmail").map(String)),
+    );
+    const badPeople = people.length || !f("link") ? problemWithAttendees(people) : null;
+    if (badPeople) back(badPeople);
+    formData.delete("attendeeName");
+    formData.delete("attendeeEmail");
+    for (const person of people) {
+      formData.append("attendeeName", person.name);
+      formData.append("attendeeEmail", person.email);
+    }
   }
 
   const client = await addClient({
@@ -1790,20 +1830,27 @@ export async function createClient(formData: FormData): Promise<void> {
   // "+ New client" inside New position asks to come back there with the client chosen (26 Nov).
   const page = afterWithOn(formData.get("after"), client.id) ?? "/clients/" + client.id;
   let booking = "Book the intro call from here when it is arranged.";
+  const call: BookedCall = { invited: false, send: true };
   if (wantsCall) {
     formData.set("alsoRequirement", "on");
     // The booking answers by calling back; its words are caught here so the welcome can follow it.
     class Said extends Error {}
     try {
-      await bookIntro(formData, member, lead.id, (msg) => {
-        throw new Said(msg);
-      });
+      await bookIntro(
+        formData,
+        member,
+        lead.id,
+        (msg) => {
+          throw new Said(msg);
+        },
+        call,
+      );
     } catch (e) {
       if (!(e instanceof Said)) throw e;
       booking = e.message;
     }
   }
-  const welcome = await sendClientWelcome(member, client, { name: f("contactName"), email: contactEmail }, lead.id);
+  const welcome = await sendClientWelcome(member, client, { name: f("contactName"), email: contactEmail }, lead.id, call);
   redirect(withMsg(page, "Saved. " + company + " is now a client. " + booking + " " + welcome));
 }
 
@@ -2005,8 +2052,8 @@ export async function closeLead(formData: FormData): Promise<void> {
  *
  * Never blocks the booking: when Microsoft cannot make the link the meeting
  * still stands, `problem` says why in a sentence, and a pasted link is used.
- * Clients are not put on the Outlook event (Exchange would email them
- * unapproved); they get the link in the drafted invite.
+ * An intro call puts the client contacts on the event only through
+ * `clientInvitees`, because Exchange emails everyone on it (1 Dec).
  */
 async function teamsPartOf(
   formData: FormData,
@@ -2015,6 +2062,8 @@ async function teamsPartOf(
   kind: "intro" | "requirement",
   at: number,
   taLeadId: string,
+  /** The client is being added now, so the invite carries the welcome words. */
+  welcome = false,
 ): Promise<{
   lengthMin: number;
   organiserId: string;
@@ -2023,6 +2072,10 @@ async function teamsPartOf(
   graphEventId: string | null;
   problem: string | null;
   refusal: string | null;
+  /** The invite Outlook sent to the client, to be kept as a message; null when it sent none. */
+  invite: { to: string[]; subject: string; body: string; note: string | null } | null;
+  /** Microsoft gave no good answer, so an invite may have gone: nothing else is sent unasked. */
+  unsure: boolean;
 }> {
   const db = await desk();
   const pasted = String(formData.get("link") ?? "").trim();
@@ -2033,7 +2086,7 @@ async function teamsPartOf(
   const attendees = typed
     ? attendeesFrom(formData.getAll("attendeeName").map(String), formData.getAll("attendeeEmail").map(String))
     : attendeesFrom([lead.contactName ?? ""], [lead.contactEmail ?? ""]);
-  const none = { lengthMin, organiserId: organiser.id, attendees, link: pasted, graphEventId: null, problem: null, refusal: null };
+  const none = { lengthMin, organiserId: organiser.id, attendees, link: pasted, graphEventId: null, problem: null, refusal: null, invite: null, unsure: false };
 
   const badLength = problemWithLength(lengthMin);
   const badPeople = attendees.length || !pasted ? problemWithAttendees(attendees) : null;
@@ -2045,15 +2098,54 @@ async function teamsPartOf(
   }
   const people = await taRosterPeople(db);
   const taLead = people.ok ? people.data.find((p) => p.id === taLeadId) : null;
-  const made = await createTeamsEvent(organiser.email, {
+  const words =
+    kind === "intro"
+      ? introInviteBody({
+          company: lead.company,
+          contactName: lead.contactName ?? "",
+          organiserName: organiser.name,
+          taLeadName: taLead?.fullName,
+          client: attendees,
+          welcome,
+        })
+      : undefined;
+  const emails = attendees.map((a) => a.email);
+  const client =
+    kind === "intro"
+      ? clientInvitees({
+          client: attendees,
+          sendNow: formData.get("sendNow") === "on",
+          sending: sendingEnabled(),
+          fake: teamsFake(),
+          verdict: gate({ channel: "email", to: emails, state: "approved" }, sendContext(db, db, emails)),
+          allowed: emailAllowed,
+        })
+      : { to: [], note: null };
+  const input = {
     company: lead.company,
     kind,
     at,
     lengthMin,
     internalAttendees: taLead ? [{ name: taLead.fullName, email: taLead.email }] : [],
-  });
-  if (!made.ok) return { ...none, problem: made.reason };
-  return { ...none, link: made.joinUrl, graphEventId: made.eventId };
+    clientAttendees: client.to,
+    body: words,
+  };
+  const made = await createTeamsEvent(senderAddressFor(organiser.email), input);
+  // An event made without a link keeps its id, so it can still be cancelled.
+  if (!made.ok) return { ...none, graphEventId: made.eventId ?? null, problem: made.reason, unsure: Boolean(made.unsure) && client.to.length > 0 };
+  return {
+    ...none,
+    link: made.joinUrl,
+    graphEventId: made.eventId,
+    invite: client.to.length
+      ? {
+          to: client.to.map((a) => a.email),
+          subject: eventFor(input).subject,
+          body: words + "\n\nJoin on Microsoft Teams:\n" + made.joinUrl,
+          note: client.note,
+        }
+      : null,
+  };
 }
 
 /**
@@ -2088,7 +2180,14 @@ export async function bookIntroCall(formData: FormData): Promise<void> {
  * its intro call in the same form, through its working lead (`workingLeadFor`), so the reminders, the Teams
  * meeting, the invite draft and the rest of the lead's steps all work unchanged. `back` answers and ends.
  */
-async function bookIntro(formData: FormData, member: OpsMember, leadId: string, back: (msg: string) => never): Promise<void> {
+async function bookIntro(
+  formData: FormData,
+  member: OpsMember,
+  leadId: string,
+  back: (msg: string) => never,
+  /** Set by "Add a client": its welcome email carries the call, so no invite email is made here. */
+  onboarding?: BookedCall,
+): Promise<void> {
   const here = "/leads/" + leadId;
   if (!can(member, "client.manage")) back(refusal("client.manage"));
 
@@ -2105,8 +2204,16 @@ async function bookIntro(formData: FormData, member: OpsMember, leadId: string, 
 
   const problem = problemWithBooking({ at, taLeadId }, now);
   if (problem) back(problem);
-  const teams = await teamsPartOf(formData, member, lead as NonNullable<typeof lead>, "intro", at, taLeadId);
+  const teams = await teamsPartOf(formData, member, lead as NonNullable<typeof lead>, "intro", at, taLeadId, Boolean(onboarding));
   if (teams.refusal) back(teams.refusal);
+
+  // Booked again: the earlier call goes, with its event and reminders, so nobody holds two (1 Dec).
+  let replaced = "";
+  for (const old of meetingsForLead(db, leadId).filter((m) => m.kind === "intro" && m.state === "booked")) {
+    replaced = " The earlier booking is cancelled." + (await dropMeetingEvent(db, old));
+    await patchMeeting(old.id, { state: "cancelled", reason: "Booked again." }, member.id, "meeting.cancelled", "Booked again.");
+    await cancelMeetingClocks(db, old.id, member.id);
+  }
 
   // The count of attempts belongs to the lead, not to one booking: a new
   // booking carries it forward, or three attempts would never be reached and a
@@ -2150,21 +2257,41 @@ async function bookIntro(formData: FormData, member: OpsMember, leadId: string, 
   }
 
   await patchLead(leadId, { state: "intro_call" }, member.id, "lead.introCallBooked", null);
-  const invite = await draftMeetingInvite(
-    member,
-    lead as NonNullable<typeof lead>,
-    { id: meeting.id, kind: "intro", at },
-    teams.link,
-    teams.attendees,
-  );
-  const inviteSentence = await sendBookingInvite(
-    member,
-    db,
-    teams.organiserId,
-    invite,
-    teams.link,
-    formData.get("sendNow") === "on",
-  );
+  const sendNow = formData.get("sendNow") === "on" && !teams.unsure;
+  if (onboarding) {
+    onboarding.invited = Boolean(teams.invite);
+    onboarding.send = sendNow;
+  }
+  let inviteSentence = "";
+  if (teams.invite) {
+    // Outlook sent it. Kept as a sent message, so the history shows it and the daily cap counts it.
+    const kept = await draftMessage({
+      channel: "email",
+      to: teams.invite.to,
+      subject: teams.invite.subject,
+      body: teams.invite.body,
+      templateKey: null,
+      attachmentFileIds: [],
+      subjectType: "meeting",
+      subjectId: meeting.id,
+    });
+    const said = ["Outlook sent the meeting invite to " + teams.invite.to.join(", ") + ".", teams.invite.note].filter(Boolean).join(" ");
+    await settleMessage(kept.id, member.id, "sent", teams.invite.to, said);
+    inviteSentence = " " + said;
+  } else if (!onboarding) {
+    const invite = await draftMeetingInvite(
+      db.members.find((m) => m.id === teams.organiserId) ?? member,
+      lead as NonNullable<typeof lead>,
+      { id: meeting.id, kind: "intro", at, lengthMin: teams.lengthMin },
+      teams.link,
+      teams.attendees,
+    );
+    // Not sure Outlook did not send it: our email stays a draft, and nothing goes unasked.
+    inviteSentence = teams.unsure
+      ? " An Outlook invite may already have gone: check the calendar first. Our email is waiting in To approve."
+      : await sendBookingInvite(member, db, teams.organiserId, invite, teams.link, sendNow);
+  }
+  if (teams.unsure && onboarding) inviteSentence = " An Outlook invite may already have gone: check the calendar before sending anything.";
   revalidatePath(here);
   const warning = warningAboutBooking(at, db.holidays.map((h) => h.date));
   const clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
@@ -2173,9 +2300,19 @@ async function bookIntro(formData: FormData, member: OpsMember, leadId: string, 
       (teams.graphEventId ? " The Teams meeting is in the organiser's Outlook calendar." : "") +
       (teams.problem ? " No Teams link was made: " + teams.problem : "") +
       inviteSentence +
+      replaced +
       (warning ? " " + warning : "") +
       clash,
   );
+}
+
+/** The Outlook event goes, so nobody turns up to a meeting that was dropped. "" or why it could not. */
+async function dropMeetingEvent(db: OpsDatabase, meeting: { graphEventId?: string | null; organiserId?: string | null }): Promise<string> {
+  if (!meeting.graphEventId) return "";
+  const organiser = db.members.find((m) => m.id === meeting.organiserId);
+  if (!organiser) return "";
+  const gone = await cancelTeamsEvent(senderAddressFor(organiser.email), meeting.graphEventId, switchedOn(db, "switch.teamsEnabled"));
+  return gone && !gone.ok ? " The Outlook meeting could not be cancelled: " + gone.reason : "";
 }
 
 /**
@@ -2306,13 +2443,7 @@ export async function markMeetingNotHeld(formData: FormData): Promise<void> {
 
   const outcome = afterNotHeld(row.rebookCount, clientReplied);
   const now = Date.now();
-  // The Outlook event goes too, so nobody turns up to a meeting that was dropped.
-  let calendarNote = "";
-  if (row.graphEventId) {
-    const organiser = db.members.find((m) => m.id === row.organiserId);
-    const cancelled = organiser ? await cancelTeamsEvent(organiser.email, row.graphEventId, switchedOn(db, "switch.teamsEnabled")) : null;
-    if (cancelled && !cancelled.ok) calendarNote = " The Outlook meeting could not be cancelled: " + cancelled.reason;
-  }
+  const calendarNote = await dropMeetingEvent(db, row);
   await patchMeeting(
     meetingId,
     { state: "not_held", rebookCount: outcome.rebookCount, reason: why },
@@ -3190,6 +3321,26 @@ function interviewInvite(
   };
 }
 
+/** The calendar file of a client meeting: its real length, from the calendar owner (1 Dec). */
+function meetingInvite(
+  organiser: OpsMember,
+  company: string,
+  meeting: { id: string; kind: string; at: number; lengthMin?: number | null },
+  link: string,
+  to: string[],
+): InviteInput {
+  return {
+    uid: "meeting-" + meeting.id + "@ops.career141.com",
+    startsAt: meeting.at,
+    endsAt: meeting.at + (meeting.lengthMin || DEFAULT_LENGTH) * 60_000,
+    summary: "Career 141 and " + company + ": " + (meeting.kind === "intro" ? "introductory call" : "requirement meeting"),
+    location: link || undefined,
+    url: /^https?:\/\//.test(link) ? link : undefined,
+    organizer: { name: organiser.name, email: senderAddressFor(organiser.email) },
+    attendees: to,
+  };
+}
+
 /**
  * The invite email to a client's contact for an intro call or a requirement meeting.
  * A draft, with the .ics attached. No address on the lead means no draft, and the caller says so.
@@ -3197,7 +3348,7 @@ function interviewInvite(
 async function draftMeetingInvite(
   member: OpsMember,
   lead: { company: string; contactName: string; contactEmail: string },
-  meeting: { id: string; kind: string; at: number },
+  meeting: { id: string; kind: string; at: number; lengthMin?: number | null },
   link: string,
   attendees: Attendee[] = [],
 ): Promise<string | null> {
@@ -3205,20 +3356,7 @@ async function draftMeetingInvite(
   const to = attendees.length ? attendees.map((a) => a.email) : interviewersFrom(lead.contactEmail);
   if (!to.length) return null;
   const what = meeting.kind === "intro" ? "introductory call" : "requirement meeting";
-  const fileId = await keepInvite(
-    {
-      uid: "meeting-" + meeting.id + "@ops.career141.com",
-      startsAt: meeting.at,
-      summary: "Career 141 and " + lead.company + ": " + what,
-      location: link || undefined,
-      url: /^https?:\/\//.test(link) ? link : undefined,
-      organizer: { name: member.name, email: member.email },
-      attendees: to,
-    },
-    "meeting",
-    meeting.id,
-    member.id,
-  );
+  const fileId = await keepInvite(meetingInvite(member, lead.company, meeting, link, to), "meeting", meeting.id, member.id);
   const message = await draftMessage({
     channel: "email",
     to,
@@ -4323,9 +4461,9 @@ async function bookRequirement(formData: FormData, member: OpsMember, leadId: st
   );
 
   const invite = await draftMeetingInvite(
-    member,
+    db.members.find((m) => m.id === teams.organiserId) ?? member,
     row,
-    { id: meeting.id, kind: "requirement", at },
+    { id: meeting.id, kind: "requirement", at, lengthMin: teams.lengthMin },
     teams.link,
     teams.attendees,
   );
@@ -8504,7 +8642,7 @@ export async function readRequirementFromCall(formData: FormData): Promise<void>
   if (!row.joinUrl || !organiser || !row.graphEventId) {
     back("This meeting was not made by Ops, so there is no Teams meeting to read a transcript from.");
   }
-  const got = await fetchTranscript((organiser as NonNullable<typeof organiser>).email, row.joinUrl as string);
+  const got = await fetchTranscript(senderAddressFor((organiser as NonNullable<typeof organiser>).email), row.joinUrl as string);
   if (!got.ok) back(got.reason);
   const text = vttToText((got as { ok: true; vtt: string }).vtt);
   if (text.length < 40) back("The transcript is empty. Was transcription started in the meeting?");

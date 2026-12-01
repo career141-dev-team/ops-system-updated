@@ -155,7 +155,10 @@ Added 16 Nov (scheduling and follow-ups):
 The **Teams meeting for the intro call and the requirement meeting** is built (17 Nov):
 `src/lib/teams.ts`, `src/lib/graphCalendar.ts`, `teamsPartOf` in `app/actions.ts`,
 `MeetingBookingForm`. It needs the `Calendars.ReadWrite` permission with admin consent and
-`switch.teamsEnabled`; until then a pasted link is used. Interviews use it too: `bookInterview` creates the event when "make a Teams event" is ticked (see the 21 Nov table below).
+`switch.teamsEnabled`; until then a pasted link is used. For the intro call (1 Dec) the client
+contacts are invited on the Outlook event itself when our own email to them would have gone
+(`clientInvitees`); "Add a client" invites the typed contact and any added rows, and the Calendar
+card has the join link. Interviews use it too: `bookInterview` creates the event when "make a Teams event" is ticked (see the 21 Nov table below).
 
 **Teams / Outlook on the Calendar (30 Nov):** the week shows each person's own events,
 yours under Mine and the ops team's under Team, with bookings made in Ops not shown twice

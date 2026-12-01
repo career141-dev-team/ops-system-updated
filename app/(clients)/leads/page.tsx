@@ -242,6 +242,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           taPeople={ta && ta.ok ? ta.data.filter((p) => p.isActive) : []}
           teamsOn={teamsFake() || switchedOn(db, "switch.teamsEnabled")}
           startFields={startFields}
+          meId={me.id}
         />
       )}
       {lead && panel === "send-agreement" && (

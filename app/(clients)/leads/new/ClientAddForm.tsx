@@ -21,7 +21,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 /** "Add a client": one form, one record. No enquiry, direct-client or discovery choice (23 Nov, the owner). */
 type CallSetup = {
   taPeople: { id: string; fullName: string }[];
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; active?: boolean }[];
   organiserId: string;
   teamsOn: boolean;
 };
@@ -50,7 +50,7 @@ export default function ClientAddForm({ call }: { call: CallSetup }) {
       <div className="flex flex-col gap-3">
         <span className={figmaLabel}>Intro call (optional): the requirement is taken in the same call</span>
         <p className="text-[13px] text-ink-soft">
-          Leave the time empty to book it later from the client&rsquo;s page. The Teams link goes to the contact above.
+          Leave the time empty to book it later from the client&rsquo;s page. The invite goes to the contact above, and anyone you add here.
         </p>
         <MeetingFields {...call} contact={{ name: "", email: "" }} timeOptional />
       </div>
