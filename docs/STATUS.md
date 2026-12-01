@@ -519,6 +519,11 @@ and accuracy machinery, and the priority order. It is **built and switched off**
 - They open `?panel=contacts&on=<client>`: a popup holding the `Contacts` list, in a white shaded box there (grey on the client's own page). Its forms send `back`, so `saveContact`, `editContact` and `removeContact` answer inside the popup.
 - Checked in a browser on invented data. Not run on the Convex store.
 
+## Built: Positions list view (1 Dec, branch `rayan/UI-refactor-3`)
+
+- `/positions?layout=list` draws each role as a row; without it, as before. The row and the card are the same parts arranged two ways (`app/(positions)/positions/page.tsx`).
+- Checked in a browser at 1440 and 800 wide on invented data.
+
 ## Rules the code enforces, and why
 
 Each of these exists because of something that went wrong, written in

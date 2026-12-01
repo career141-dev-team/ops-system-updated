@@ -387,3 +387,9 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Nobody written down on the client: a + circle** with "CONTACT". A person known only from the enquiry does not count.
 - **Clicking opens a popup** on the Clients page with the same People we write to list (edit, remove, add), in place of jumping to the client's Contacts tab (30 Nov).
 
+## 1 Dec: Positions as a list or as cards (branch `rayan/UI-refactor-3`)
+
+- **A List view / Card view switch** under the filters. Card view is the default, unchanged.
+- **List view is one low row to a role** with everything the card shows: name, placed, people, the five numbers, the tags, what happens next and its buttons.
+- The choice is in the address (`?layout=list`), so filters, Back and a reload keep it; opening Positions afresh shows cards.
+
