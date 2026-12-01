@@ -111,6 +111,7 @@ import { REQUIREMENT_FIELDS, briefText, handoverChecklist, missingFields as requ
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { fakeTa } from "@/lib/ta";
+import { everyoneOnce } from "@/lib/teams";
 
 /**
  * Unified Lead Record & Sub-views:
@@ -747,7 +748,7 @@ export default async function LeadPage({
                     </p>
                   )}
                   <HeardMore meeting={meeting} />
-                  {mayManage && meeting.state === "booked" && <CallOutcomeForms meetingId={meeting.id} />}
+                  {mayManage && meeting.state === "booked" && <CallOutcomeForms meetingId={meeting.id} onOutlook={Boolean(meeting.graphEventId)} />}
                 </div>
               ))}
 
@@ -1126,7 +1127,7 @@ export default async function LeadPage({
 
                     <HeardMore meeting={meeting} />
 
-                    {mayManage && meeting.state === "booked" && <CallOutcomeForms meetingId={meeting.id} />}
+                    {mayManage && meeting.state === "booked" && <CallOutcomeForms meetingId={meeting.id} onOutlook={Boolean(meeting.graphEventId)} />}
                   </div>
                 ))}
 
@@ -1137,7 +1138,9 @@ export default async function LeadPage({
                     contact={{ name: lead.contactName, email: lead.contactEmail }}
                     taPeople={taPeopleList}
                     members={db.members}
-                    organiserId={lead.ownerId}
+                    // Booked again, it starts with who was invited last time (1 Dec).
+                    contacts={everyoneOnce(meetings.find((m) => m.kind === "intro" && m.attendees?.length)?.attendees ?? [])}
+                    organiserId={member.id}
                     teamsOn={teamsOn}
                     submitLabel={meetings.length ? "Book it again" : "Book the intro call"}
                     primary

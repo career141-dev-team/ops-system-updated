@@ -34,6 +34,7 @@ import { CheckInSendModal, ChaseAgreementSendModal, SendAgreementModal } from ".
 import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { byDay, subjectsOfClient, timeline } from "@/lib/timeline";
+import { everyoneOnce } from "@/lib/teams";
 import { Msg, RailCard, ReachIcons, StandsCard } from "../../parts";
 
 type SP = { msg?: string; tab?: string; view?: string; q?: string; summary?: string; panel?: string; on?: string; send?: string; position?: string; email?: string; locked?: string };
@@ -671,10 +672,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   leadId=""
                   hidden={{ clientId: client.id, ...(forPosition ? { positionId: forPosition.id } : {}) }}
                   contact={{ name: person?.name ?? "", email: person?.email ?? "" }}
+                  contacts={everyoneOnce(callKind === "intro" ? (calls.find((m) => m.kind === "intro" && m.attendees?.length)?.attendees ?? []) : [], contacts)}
                   taPeople={taSide?.ok ? taSide.data.filter((p) => p.isActive) : []}
                   taLeadId={forPosition?.primaryTaId ?? undefined}
                   members={db.members}
-                  organiserId={(forPosition && requirementOrganiser(forPosition, db.members)) || client.ownerId}
+                  organiserId={callKind === "intro" ? me.id : (forPosition && requirementOrganiser(forPosition, db.members)) || client.ownerId}
                   teamsOn={teamsOn}
                   submitLabel={callKind === "intro" ? "Book the intro call" : "Book the requirement call"}
                   primary

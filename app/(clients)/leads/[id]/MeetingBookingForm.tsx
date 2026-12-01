@@ -48,10 +48,12 @@ export function MeetingBookingForm({
 
 type MeetingFieldsProps = {
   contact: { name: string; email: string };
+  /** Every saved contact of the client (1 Dec): all who have an email start in the list. */
+  contacts?: { name: string; email: string }[];
   taPeople: { id: string; fullName: string }[];
   /** A requirement call: the position's TA, picked to start with. */
   taLeadId?: string;
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; active?: boolean }[];
   organiserId: string;
   teamsOn: boolean;
   /** Intro call only: tick it when the same meeting settles the requirement too. */
@@ -63,6 +65,7 @@ type MeetingFieldsProps = {
 /** The fields of a booking, without the form around them, so "Add a client" can carry them too (23 Nov). */
 export function MeetingFields({
   contact,
+  contacts = [],
   taPeople,
   taLeadId,
   members,
@@ -71,10 +74,12 @@ export function MeetingFields({
   offerAlsoRequirement = false,
   timeOptional = false,
 }: MeetingFieldsProps) {
-  const [attendees, setAttendees] = useState<{ key: number; name: string; email: string }[]>(() =>
-    contact.name || contact.email ? [{ key: 0, name: contact.name, email: contact.email }] : [],
-  );
-  const [nextKey, setNextKey] = useState(1);
+  const [attendees, setAttendees] = useState<{ key: number; name: string; email: string }[]>(() => {
+    const saved = contacts.filter((c) => c.email);
+    const start = saved.length ? saved : contact.name || contact.email ? [contact] : [];
+    return start.map((c, key) => ({ key, name: c.name, email: c.email }));
+  });
+  const [nextKey, setNextKey] = useState(() => attendees.length + 1);
 
   return (
     <>
@@ -99,7 +104,7 @@ export function MeetingFields({
         <label className="flex flex-col gap-1">
           <span className={figmaLabel}>In whose calendar</span>
           <select name="organiserId" defaultValue={organiserId} className={field}>
-            {members.map((m) => (
+            {members.filter((m) => m.active !== false || m.id === organiserId).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>
@@ -122,9 +127,9 @@ export function MeetingFields({
         </label>
       </div>
 
-      {!timeOptional && (
       <fieldset className="flex flex-col gap-2">
-        <legend className={figmaLabel}>Who from the client gets the link</legend>
+        {/* On "Add a client" the contact typed above is always invited, so these are the extra people. */}
+        <legend className={figmaLabel}>{timeOptional ? "Anyone else from the client to invite" : "Who from the client gets the link"}</legend>
         {attendees.map((row, idx) => (
           <div key={row.key} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
             <input
@@ -164,12 +169,11 @@ export function MeetingFields({
           Add member
         </button>
       </fieldset>
-      )}
 
       {teamsOn ? (
         <label className="flex items-center gap-2 text-[13px] text-ink">
           <input type="checkbox" name="makeTeams" defaultChecked />
-          <span>Make the Teams meeting for me (it goes in that calendar; the client gets the link in the invite)</span>
+          <span>Make the Teams meeting for me (it goes in that calendar, with the link)</span>
         </label>
       ) : (
         <p className="text-[13px] text-ink-soft">
@@ -185,7 +189,7 @@ export function MeetingFields({
 
       <label className="flex items-center gap-2 text-[13px] text-ink">
         <input type="checkbox" name="sendNow" defaultChecked />
-        <span>Email the invite to them now</span>
+        <span>Send the invite to them now</span>
       </label>
 
       {offerAlsoRequirement && (

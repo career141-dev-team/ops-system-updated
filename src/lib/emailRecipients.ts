@@ -53,9 +53,9 @@ export function removeRecipient(list: EmailRecipient[], email: string): { list: 
   return rest.length < list.length ? { list: rest } : { problem: "That recipient is no longer on the list." };
 }
 
-/** The contact first, then whoever added the client, then the list; each address once. */
-export function welcomeRecipients(contactEmail: string, senderEmail: string, list: EmailRecipient[]): string[] {
-  const all = [contactEmail, senderEmail, ...list.map((r) => r.email)].map((a) => a.trim()).filter(Boolean);
+/** The client contacts first, then whoever added the client, then the list; each address once. */
+export function welcomeRecipients(contactEmails: string[], senderEmail: string, list: EmailRecipient[]): string[] {
+  const all = [...contactEmails, senderEmail, ...list.map((r) => r.email)].map((a) => a.trim()).filter(Boolean);
   return all.filter((a, i) => all.findIndex((b) => same(a, b)) === i);
 }
 

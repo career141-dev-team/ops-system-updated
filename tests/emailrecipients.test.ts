@@ -32,8 +32,9 @@ test("a half row, a bad address, a repeat and a row that is gone are refused", (
 });
 
 test("the contact, the sender and the list are each written to once", () => {
-  assert.deepEqual(welcomeRecipients("c@x.test", "me@x.test", [amal, { ...amal, email: "ME@x.test" }]), ["c@x.test", "me@x.test", amal.email]);
-  assert.deepEqual(welcomeRecipients("", "me@x.test", []), ["me@x.test"]);
+  assert.deepEqual(welcomeRecipients(["c@x.test", "d@x.test"], "me@x.test", [amal, { ...amal, email: "ME@x.test" }]), ["c@x.test", "d@x.test", "me@x.test", amal.email]);
+  // No client on it: Outlook already invited them, so only our side is written to (1 Dec).
+  assert.deepEqual(welcomeRecipients([], "me@x.test", []), ["me@x.test"]);
 });
 
 test("the welcome says when the call is, only when one is booked", () => {

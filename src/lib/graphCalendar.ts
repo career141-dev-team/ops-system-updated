@@ -17,7 +17,8 @@ const GRAPH = "https://graph.microsoft.com/v1.0";
 
 export type CalendarOutcome =
   | { ok: true; eventId: string; joinUrl: string }
-  | { ok: false; reason: string };
+  /** `unsure`: the event may have been made, and its invites sent, though we got no good answer. */
+  | { ok: false; reason: string; unsure?: boolean; eventId?: string };
 
 export function teamsFake(): boolean {
   return (process.env.OPS_TEAMS_FAKE ?? "").trim().toLowerCase() === "on";
@@ -39,12 +40,13 @@ export async function createTeamsEvent(organiserEmail: string, input: EventInput
     });
     if (!response.ok) return { ok: false, reason: sayGraphFailure(response.status, organiserEmail) };
     forgetCalendar(organiserEmail);
-    const made = readEvent(await response.json(), input.online !== false);
+    const answer: unknown = await response.json();
+    const made = readEvent(answer, input.online !== false);
     return made
       ? { ok: true, ...made }
-      : { ok: false, reason: "Microsoft made the event but sent no Teams link back. Is the organiser licensed for Teams?" };
+      : { ok: false, unsure: true, eventId: readEvent(answer, false)?.eventId, reason: "Microsoft made the event but sent no Teams link back. Is the organiser licensed for Teams?" };
   } catch {
-    return { ok: false, reason: "Microsoft did not answer in time." };
+    return { ok: false, unsure: true, reason: "Microsoft did not answer in time." };
   }
 }
 
@@ -106,7 +108,7 @@ function sayTranscriptFailure(status: number): string {
 export const TEAMS_OFF = "Teams is switched off in Settings (switch.teamsEnabled), so the Outlook event was left as it is.";
 
 /**
- * Cancels the event; the TA lead on it is told by Microsoft, nobody else.
+ * Cancels the event; Microsoft tells everyone on it.
  * `enabled` is switch.teamsEnabled: off, Graph is not called (fake mode is always allowed).
  * Returns null when it went (or nothing was needed), else a sentence.
  */
@@ -121,7 +123,7 @@ export async function cancelTeamsEvent(organiserEmail: string, eventId: string, 
       {
         method: "POST",
         headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-        body: JSON.stringify({ comment: "This meeting was not held." }),
+        body: JSON.stringify({ comment: "This meeting is cancelled." }),
         signal: AbortSignal.timeout(SEND_TIME_LIMIT_MS),
       },
     );

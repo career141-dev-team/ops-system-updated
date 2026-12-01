@@ -4,11 +4,15 @@
  * Pure: this only builds what Microsoft is sent and reads what comes back, so
  * every case is testable with nothing sent. `graphCalendar.ts` does the talking.
  *
- * One rule shapes it: the client is never put on the Outlook event. Exchange
- * would email them the moment it is created, which is a message to a client no
- * person approved. The event holds our own side (the organiser's calendar and
- * the TA lead's); the client gets the join link in the drafted invite.
+ * One rule shapes it: Exchange emails everyone on an event the moment it is
+ * made, so putting a client on it is sending them a message. For an intro call
+ * (1 Dec, owner) the client contacts go on it only through `clientInvitees`:
+ * a person ticked "send now", sending is on, and the outbound gate and lock
+ * pass. Otherwise the event holds our own side only, and the client gets the
+ * join link in our email.
  */
+
+import type { GateResult } from "./messages";
 
 export const MEETING_LENGTHS = [30, 45, 60] as const;
 export const DEFAULT_LENGTH = 30;
@@ -44,6 +48,63 @@ export function problemWithAttendees(rows: Attendee[]): string | null {
   return null;
 }
 
+/** Several lists of people as one: blanks dropped, each address once, the first spelling of a name kept (1 Dec). */
+export function everyoneOnce(...lists: Attendee[][]): Attendee[] {
+  const rows = lists.flat();
+  const all = attendeesFrom(rows.map((r) => r.name), rows.map((r) => r.email));
+  return all.filter((a, i) => all.findIndex((b) => b.email === a.email) === i);
+}
+
+/**
+ * Who of the client's goes on the Outlook event, which is who Exchange emails.
+ * In test mode the gate's test address stands in for them. Nobody, with the
+ * reason, whenever our own email to them would not have gone.
+ */
+export function clientInvitees(input: {
+  client: Attendee[];
+  sendNow: boolean;
+  sending: boolean;
+  /** A stand-in meeting calls nobody, so nobody can be said to be invited. */
+  fake: boolean;
+  verdict: GateResult;
+  allowed: (to: string[]) => boolean;
+}): { to: Attendee[]; note: string | null } {
+  const no = (note: string | null) => ({ to: [], note });
+  if (!input.sendNow || !input.client.length || input.fake || !input.sending) return no(null);
+  if (!input.verdict.ok) return no(input.verdict.note);
+  if (!input.allowed(input.verdict.to)) return no(null);
+  const to = input.verdict.to.map((email) => ({
+    name: input.client.find((c) => c.email === email.toLowerCase())?.name ?? "",
+    email,
+  }));
+  return { to, note: input.verdict.note };
+}
+
+/** What the client reads in the invite for an intro call. Microsoft adds the join block, date and length. */
+export function introInviteBody(input: {
+  company: string;
+  contactName: string;
+  organiserName: string;
+  taLeadName?: string;
+  client: Attendee[];
+  /** True when the client is being added now, so the welcome words come with it. */
+  welcome: boolean;
+}): string {
+  const dear = input.client.length > 1 ? "all" : input.client[0]?.name || input.contactName.trim() || "all";
+  return [
+    "Dear " + dear + ",",
+    input.welcome
+      ? "Thank you for choosing Career 141. " + input.company + " is now set up with us, and " + input.organiserName + " is looking after you."
+      : "",
+    "This is our introductory call, to get to know " + input.company + " and take down what you are hiring for.",
+    "From Career 141: " + [input.organiserName, input.taLeadName].filter(Boolean).join(", ") +
+      "\nFrom " + input.company + ": " + input.client.map((c) => c.name || c.email).join(", "),
+    "Kind regards\n" + input.organiserName,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 export function problemWithLength(lengthMin: number): string | null {
   return Number.isInteger(lengthMin) && lengthMin >= 15 && lengthMin <= 120
     ? null
@@ -65,8 +126,12 @@ export interface EventInput {
   /** False for an interview at their office: a plain calendar event with an address. Default true. */
   online?: boolean;
   location?: string;
-  /** Our own people only. Never a client address. */
+  /** Our own people. */
   internalAttendees: Attendee[];
+  /** The client's, only ever what `clientInvitees` returned. */
+  clientAttendees?: Attendee[];
+  /** The words of the invite, as plain text. */
+  body?: string;
 }
 
 /** The body of `POST /users/{organiser}/events`. */
@@ -80,8 +145,9 @@ export function eventFor(input: EventInput) {
     isOnlineMeeting: online,
     ...(online ? { onlineMeetingProvider: "teamsForBusiness" } : {}),
     ...(input.location ? { location: { displayName: input.location } } : {}),
-    // Microsoft's own invites would tell the attendees; we only list ours.
-    attendees: input.internalAttendees.map((a) => ({
+    ...(input.body ? { body: { contentType: "Text", content: input.body } } : {}),
+    // Everyone listed is emailed by Microsoft.
+    attendees: [...input.internalAttendees, ...(input.clientAttendees ?? [])].map((a) => ({
       emailAddress: { address: a.email, name: a.name || a.email },
       type: "required",
     })),
