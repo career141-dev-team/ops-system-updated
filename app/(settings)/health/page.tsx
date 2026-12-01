@@ -19,10 +19,12 @@ import { people, readsEnabled, writesEnabled } from "@/lib/ta";
  * made. It says "switched off" plainly rather than showing a zero that could be
  * mistaken for an answer.
  */
-export default async function HealthPage() {
+export default async function HealthPage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
 
+  // What "Check Microsoft" and the test email answered (1 Dec: it only reached the address bar).
+  const { msg } = await searchParams;
   const ta = await people();
   const db = await desk();
   const audit = [...db.audit].sort((a, b) => b.at - a.at).slice(0, 10);
@@ -77,6 +79,11 @@ export default async function HealthPage() {
                 <button className="rounded-full bg-sunk px-4 py-2 text-[13px] text-ink hover:bg-rule">Send a test email to me</button>
               </form>
             </div>
+          )}
+          {msg && (
+            <p role="status" className="mt-2 rounded-[16px] bg-sunk px-4 py-3 text-ink">
+              {msg}
+            </p>
           )}
           <p className="text-ink-soft">
             {mailboxesInWords()}
