@@ -527,6 +527,7 @@ and accuracy machinery, and the priority order. It is **built and switched off**
 
 ## Built: people on a position, from its card (1 Dec, branch `rayan/UI-refactor-3`)
 
+- The detail tags under a position's title are blue on light blue.
 - `CircleStack` (`app/ui`) is shared with the client cards. `?panel=people-main|people-backup|people-ta&on=<position>` opens the forms in `app/(positions)/positions/PeopleForms.tsx`; the position's overview uses the backup one too.
 - **Schema change:** `opsPositions.backupOwnerIds` (optional), so the backend must be deployed with the app. Rules in `src/lib/positionPeople.ts` (`tests/positionpeople.test.ts`).
 - Checked in a browser on invented data with a stand-in TA System. Not run on the Convex store or against the real TA System.

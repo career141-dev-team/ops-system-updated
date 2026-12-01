@@ -193,20 +193,21 @@ export default async function PositionPage({
         </div>
         <ul aria-label="Position details" className="flex basis-full flex-wrap gap-2">
           {tags.map((t) => {
-            const chip = "t-small inline-flex items-center gap-1.5 rounded-full border border-rule bg-surface px-3 py-1.5 text-ink";
+            // Blue on light blue (owner, 1 Dec): the icon, the label and the value alike.
+            const chip = "t-small inline-flex items-center gap-1.5 rounded-full bg-info-soft px-3 py-1.5 text-info";
             const body = (
               <>
-                <Icon name={t.icon} size={14} className="text-ink-3" />
-                <span className="text-ink-3">{t.label}</span>
+                <Icon name={t.icon} size={14} />
+                <span className="opacity-80">{t.label}</span>
                 {t.value}
               </>
             );
             return (
               <li key={t.label} className="max-w-full">
                 {t.href ? (
-                  <Link href={t.href} className={chip + " hover:bg-sunk"}>
+                  <Link href={t.href} className={chip + " hover:brightness-95"}>
                     {body}
-                    <Icon name="chevron-right" size={12} className="text-ink-3" />
+                    <Icon name="chevron-right" size={12} />
                   </Link>
                 ) : (
                   <span className={chip}>{body}</span>
