@@ -521,6 +521,7 @@ and accuracy machinery, and the priority order. It is **built and switched off**
 
 ## Built: Positions list view (1 Dec, branch `rayan/UI-refactor-3`)
 
+- The **Chase the HR** drawer blurs the page behind and keeps its close button in the top right corner (`Panel step`).
 - `/positions?layout=list` draws each role as a row; without it, as before. The row and the card are the same parts arranged two ways (`app/(positions)/positions/page.tsx`).
 - Checked in a browser at 1440 and 800 wide on invented data.
 
