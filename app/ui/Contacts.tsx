@@ -13,6 +13,7 @@ export function Contacts({
   mayManage,
   heading,
   hint,
+  back,
 }: {
   scope: "client" | "position";
   id: string;
@@ -20,7 +21,10 @@ export function Contacts({
   mayManage: boolean;
   heading: string;
   hint: string;
+  /** Where the three forms answer, when the list is not on its own page (the Clients card popup). */
+  back?: string;
 }) {
+  const backField = back && <input type="hidden" name="back" value={back} />;
   return (
     <div className="flex flex-col gap-3 rounded-[24px] bg-sunk px-6 py-5">
       <div className="flex flex-col gap-0.5">
@@ -40,6 +44,7 @@ export function Contacts({
                 <details className="w-full">
                   <summary className="cursor-pointer text-[13px] text-brand hover:underline">Edit</summary>
                   <form action={editContact} className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-[1fr_1.3fr_1fr_110px_auto]">
+                    {backField}
                     <input type="hidden" name="scope" value={scope} />
                     <input type="hidden" name="id" value={id} />
                     <input type="hidden" name="oldEmail" value={c.email} />
@@ -55,6 +60,7 @@ export function Contacts({
               )}
               {mayManage && (
                 <form action={removeContact}>
+                  {backField}
                   <input type="hidden" name="scope" value={scope} />
                   <input type="hidden" name="id" value={id} />
                   <input type="hidden" name="email" value={c.email} />
@@ -68,7 +74,8 @@ export function Contacts({
         </ul>
       )}
       {mayManage && (
-        <form action={saveContact} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-[1fr_1.3fr_1fr_110px_auto]">
+        <form key={contacts.map((c) => c.email).join()} action={saveContact} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-[1fr_1.3fr_1fr_110px_auto]">
+          {backField}
           <input type="hidden" name="scope" value={scope} />
           <input type="hidden" name="id" value={id} />
           <input name="name" required placeholder="Name" className={figmaField} />

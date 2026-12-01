@@ -47,6 +47,12 @@ export function contactOf(client: Pick<OpsClient, "contacts">, lead: Pick<OpsLea
   return null;
 }
 
+/** The circles on a client's card: the client's own people who have a name or an email, those marked hr first. */
+export function cardContacts(client: Pick<OpsClient, "contacts">): NonNullable<OpsClient["contacts"]> {
+  const list = (client.contacts ?? []).filter((c) => c.name || c.email);
+  return [...list.filter((c) => c.role === "hr"), ...list.filter((c) => c.role !== "hr")];
+}
+
 /** The newest talk with a client: a call written down, a mail either way, or a message of ours that went. */
 export function lastTalkAt(db: OpsDatabase, client: OpsClient): number | null {
   const ids = new Set<string>([client.id]);
@@ -100,6 +106,8 @@ export interface ClientCard {
   ownerId: string;
   stage: string;
   person: Person | null;
+  /** The people written down on the client itself, hr first: the card's circles and its Contacts popup. */
+  contacts: NonNullable<OpsClient["contacts"]>;
   status: { text: string; tone: Tone };
   line: string;
   quietDays: number | null;
@@ -178,6 +186,7 @@ export function clientCards(db: OpsDatabase, now: number): ClientCard[] {
         ownerId: client.ownerId,
         stage: client.stage,
         person,
+        contacts: cardContacts(client),
         status,
         line: rolesWords(roles.length) + " · " + lastTalkWords(talk, now),
         quietDays,

@@ -5112,7 +5112,7 @@ export async function saveContact(formData: FormData): Promise<void> {
   const scope = String(formData.get("scope") ?? "") === "position" ? "position" : "client";
   const id = String(formData.get("id") ?? "");
   const here = scope === "position" ? "/positions/" + id : "/clients/" + id;
-  const back = (msg: string) => redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent(msg));
+  const back = (msg: string) => redirect(landed(formData, here, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
 
   const db = await desk();
@@ -5147,7 +5147,7 @@ export async function editContact(formData: FormData): Promise<void> {
   const scope = String(formData.get("scope") ?? "") === "position" ? "position" : "client";
   const id = String(formData.get("id") ?? "");
   const here = scope === "position" ? "/positions/" + id : "/clients/" + id + "?view=contacts";
-  const back = (msg: string) => redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent(msg));
+  const back = (msg: string) => redirect(landed(formData, here, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
 
   const db = await desk();
@@ -5179,7 +5179,7 @@ export async function removeContact(formData: FormData): Promise<void> {
   const scope = String(formData.get("scope") ?? "") === "position" ? "position" : "client";
   const id = String(formData.get("id") ?? "");
   const here = scope === "position" ? "/positions/" + id : "/clients/" + id;
-  const back = (msg: string) => redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent(msg));
+  const back = (msg: string) => redirect(landed(formData, here, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
 
   const db = await desk();

@@ -27,6 +27,7 @@ import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
 import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard } from "../parts";
 import PopupBox from "@/app/ui/PopupBox";
+import { Contacts } from "@/app/ui/Contacts";
 import CheckInPanel from "./CheckInPanel";
 import NewClientPanel from "./NewClientPanel";
 
@@ -66,6 +67,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   };
   const positionsCard = panel === "positions" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const checkInCard = panel === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
+  const contactsCard = panel === "contacts" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const sendCheckInCard = send === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
 
   return (
@@ -101,17 +103,25 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     </Link>
                     <span className="flex-1" />
                     <div className="flex shrink-0 flex-col items-center gap-1 pt-0.5">
-                      {c.person ? (
-                        <Link href={c.href + "?view=contacts"} aria-label={"Contacts of " + c.name + ": " + c.person.name} className="group relative z-10 inline-flex rounded-full">
-                          <Avatar name={c.person.name} size="32" />
-                          <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-[8px] bg-ink px-2.5 py-1 text-[12px] text-ink-inverse opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
-                            {c.person.name}
+                      {/* Everyone written down on the client, overlapped; a + when there is nobody (1 Dec). */}
+                      <Link
+                        href={panelHref("/clients", sp, "contacts", c.id)}
+                        scroll={false}
+                        aria-label={c.contacts.length ? "Contacts of " + c.name + ": " + c.contacts.map((p) => p.name || p.email).join(", ") : "Add a contact for " + c.name}
+                        title={c.contacts.map((p) => p.name || p.email).join(", ") || "Add a contact"}
+                        className="relative z-10 flex rounded-full -space-x-2 [&>*]:ring-2 [&>*]:ring-surface"
+                      >
+                        {c.contacts.slice(0, 3).map((p) => (
+                          <Avatar key={p.email || p.name} name={p.name || p.email} size="32" />
+                        ))}
+                        {c.contacts.length > 3 && <span className="t-micro flex size-8 items-center justify-center rounded-full bg-sunk text-ink-2">+{c.contacts.length - 3}</span>}
+                        {c.contacts.length === 0 && (
+                          <span className="flex size-8 items-center justify-center rounded-full border border-dashed border-ink-faint bg-sunk text-ink-2">
+                            <Icon name="plus" size={16} />
                           </span>
-                        </Link>
-                      ) : (
-                        <Link href={c.href + "?view=contacts"} aria-label={"No contact written down for " + c.name} title="No contact written down" className="relative z-10 size-8 rounded-full border border-dashed border-ink-faint bg-sunk" />
-                      )}
-                      <span className="t-micro text-ink-3">{c.person?.role ? c.person.role.toUpperCase() : "CONTACT"}</span>
+                        )}
+                      </Link>
+                      <span className="t-micro text-ink-3">{c.contacts[0]?.role === "hr" ? "HR" : "CONTACT"}</span>
                     </div>
                     {/* The owner chip gave way to a menu (owner, 24 Nov). Above the card's link, so it opens instead of following it. */}
                     <details className="relative z-20 shrink-0 self-start open:z-30">
@@ -222,6 +232,24 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           <Link href={positionsCard.href + "#positions"} className="t-small w-fit text-ink-2 underline underline-offset-2 hover:text-ink">
             All positions on the client page
           </Link>
+        </PopupBox>
+      )}
+      {contactsCard && (
+        <PopupBox title="Contacts" sub={contactsCard.name} closeHref={closeHref("/clients", sp)}>
+          {msg && (
+            <p role="status" className="t-small rounded-[14px] bg-warn-soft px-4 py-3">
+              {msg}
+            </p>
+          )}
+          <Contacts
+            scope="client"
+            id={contactsCard.id}
+            contacts={contactsCard.contacts}
+            mayManage={can(me, "client.manage")}
+            heading="PEOPLE WE WRITE TO"
+            hint="Their standard contacts get everything: CV sets, interview times, meeting invites. A person marked hr receives the CV sets."
+            back={panelHref("/clients", sp, "contacts", contactsCard.id)}
+          />
         </PopupBox>
       )}
       {checkInCard && (

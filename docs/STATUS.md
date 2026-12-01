@@ -511,6 +511,12 @@ and accuracy machinery, and the priority order. It is **built and switched off**
 - **Sender:** wherever Clerk or Microsoft sign-in is set up, the email goes from the signed-in person's own mailbox; `OPS_DEV_SENDER_EMAIL` is read only with development sign-in.
 - Tested in `tests/emailrecipients.test.ts` and in a browser with sending switched off. Not run on the Convex store.
 
+## Built: contacts on the client card (1 Dec, branch `rayan/UI-refactor-3`)
+
+- The card shows the client's own contacts as overlapping circles (`cardContacts` in `src/lib/clientsView.ts`), or a + circle when there is none.
+- They open `?panel=contacts&on=<client>`: a popup holding the `Contacts` list. Its forms send `back`, so `saveContact`, `editContact` and `removeContact` answer inside the popup.
+- Checked in a browser on invented data. Not run on the Convex store.
+
 ## Rules the code enforces, and why
 
 Each of these exists because of something that went wrong, written in
