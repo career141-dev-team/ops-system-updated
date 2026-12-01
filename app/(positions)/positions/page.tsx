@@ -4,6 +4,7 @@ import { Fragment } from "react";
 
 import Icon from "@/app/Icon";
 import PopupBox from "@/app/ui/PopupBox";
+import CircleStack from "@/app/ui/CircleStack";
 import { Avatar, Card, EmptyState, PageTitle, StatusChip, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import {
   clientIn,
@@ -20,6 +21,7 @@ import { agreementToChase, positionAgreementNotSigned, positionValue } from "@/l
 import { contactsFor } from "@/lib/contacts";
 import { COUNT_TITLES, countItems, isCountKind, type CountItem } from "@/lib/positionCounts";
 import { PRIORITIES, isPriority } from "@/lib/priority";
+import { backupsOf } from "@/lib/positionPeople";
 import { can } from "@/lib/roles";
 import { colomboIsoWeek } from "@/lib/weekNumber";
 import { closeHref, panelHref } from "@/lib/panel";
@@ -42,10 +44,11 @@ import { currentMember } from "@/lib/session";
 import { PriorityMenu } from "@/app/ui/Priority";
 import { AskTaPanel, ChaseHrPanel, ChooseTaPanel, WeeklyReportPanel, NewPositionPanel } from "./Panels";
 import { PositionSendModal } from "./PositionSendModals";
+import { BackupOpsForms, MainOpsForms, TaForms } from "./PeopleForms";
 
 export const dynamic = "force-dynamic";
 
-type Sp = { msg?: string; q?: string; filter?: string; ops?: string; type?: string; min?: string; max?: string; currency?: string; priority?: string; reason?: string; layout?: string; panel?: string; send?: string; on?: string; all?: string; k?: string };
+type Sp = { msg?: string; q?: string; filter?: string; ops?: string; type?: string; min?: string; max?: string; currency?: string; priority?: string; reason?: string; layout?: string; did?: string; panel?: string; send?: string; on?: string; all?: string; k?: string };
 
 const FILTERS: { key: ListFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -69,24 +72,12 @@ const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
 const TAG = "t-small rounded-full bg-sunk px-3 py-1 text-ink-2";
 
-/** The people on a role as their icons; the name shows on hover, and on a tap or Tab (29 Nov, owner). */
-function People({ role, names }: { role: string; names: string[] }) {
+/** The people on a role as their circles; pressing them opens the popup that changes them (1 Dec). */
+function People({ role, names, href, title }: { role: string; names: string[]; href: string; title: string }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="t-micro text-ink-3">{role.toUpperCase()}</span>
-      <div className="flex -space-x-1.5">
-        {names.length === 0 && (
-          <span role="img" aria-label={role + ": not assigned"} title="Not assigned" className="size-8 rounded-full border border-dashed border-ink-faint bg-sunk" />
-        )}
-        {names.map((name) => (
-          <span key={name} tabIndex={0} role="img" aria-label={role + ": " + name} className="group relative inline-flex rounded-full ring-2 ring-surface hover:z-10 focus:z-10">
-            <Avatar name={name} size="32" />
-            <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-[8px] bg-ink px-2.5 py-1 text-[12px] text-ink-inverse opacity-0 group-hover:opacity-100 group-focus:opacity-100">
-              {name}
-            </span>
-          </span>
-        ))}
-      </div>
+      <CircleStack href={href} label={`${role} on ${title}: ${names.join(", ") || "not assigned"}`} names={names} empty={"Add " + role} />
     </div>
   );
 }
@@ -180,7 +171,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const anyExtraFilter = Boolean(ops || type || min || max || currency || priority || reason);
   // What the filter icon holds; the reason chips show their own state.
   const filtersOn = [ops, type, priority, min || max].filter(Boolean).length;
-  const mine = openRows.filter((r) => r.ownerId === me.id || r.backupOwnerId === me.id).length;
+  const mine = openRows.filter((r) => r.ownerId === me.id || r.backupOwnerIds.includes(me.id)).length;
   const week = colomboIsoWeek(now);
 
   const href = (over: Record<string, string>) => {
@@ -310,6 +301,25 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
         recipients={recipientsFrom(db.settings.find((s) => s.key === "report.recipients")?.value)}
         latest={latest ? { id: latest.id, weekOf: latest.weekOf, state: latest.state } : null}
       />
+    );
+  } else if (panelRow && (sp.panel === "people-main" || sp.panel === "people-backup" || sp.panel === "people-ta")) {
+    const common = { position: byId.get(panelRow.id)!, me, back: panelHref("/positions", sp, sp.panel, panelRow.id) };
+    const said = sp.msg ?? sp.did;
+    panel = (
+      <PopupBox title={sp.panel === "people-main" ? "Main Ops" : sp.panel === "people-backup" ? "Backup Ops" : "TA"} sub={`${panelRow.clientName} · ${panelRow.title}`} closeHref={here}>
+        {said && (
+          <p role="status" className="t-small rounded-[14px] bg-warn-soft px-4 py-3">
+            {said}
+          </p>
+        )}
+        {sp.panel === "people-main" ? (
+          <MainOpsForms {...common} members={db.members} />
+        ) : sp.panel === "people-backup" ? (
+          <BackupOpsForms {...common} members={db.members} />
+        ) : (
+          <TaForms {...common} taName={(id) => taName(id) ?? id} tas={taList.map((t) => ({ id: t.id, name: t.fullName }))} />
+        )}
+      </PopupBox>
     );
   } else if (panelRow && sp.panel === "choose-ta") {
     const pos = byId.get(panelRow.id)!;
@@ -590,15 +600,15 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                     {g.rows.map((r) => {
                       const pos = byId.get(r.id)!;
                       const mainOps = memberIn(db, pos.ownerId)?.name;
-                      const backupOps = pos.backupOwnerId ? memberIn(db, pos.backupOwnerId)?.name : undefined;
+                      const backupOps = backupsOf(pos).map((id) => memberIn(db, id)?.name ?? id);
                       const posTas = [...new Set([pos.primaryTaId, ...(pos.team ?? []).map((t) => t.taId)].filter((x): x is string => !!x))].map((id) => taName(id) ?? id);
                       const where = db.requirements.find((q) => q.id === pos.requirementId)?.fields.locations?.trim();
                       // The same parts in both views; only their arrangement differs.
                       const people = (
                         <>
-                          <People role="Main ops" names={mainOps ? [mainOps] : []} />
-                            <People role="Backup ops" names={backupOps ? [backupOps] : []} />
-                            <People role="TA" names={posTas} />
+                          <People role="Main ops" names={mainOps ? [mainOps] : []} title={r.title} href={panelHref("/positions", sp, "people-main", r.id)} />
+                            <People role="Backup ops" names={backupOps} title={r.title} href={panelHref("/positions", sp, "people-backup", r.id)} />
+                            <People role="TA" names={posTas} title={r.title} href={panelHref("/positions", sp, "people-ta", r.id)} />
                         </>
                       );
                       const title = (

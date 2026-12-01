@@ -393,3 +393,10 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **List view is one low row to a role** with everything the card shows: name, placed, people, the five numbers, the tags, what happens next and its buttons.
 - The choice is in the address (`?layout=list`), so filters, Back and a reload keep it; opening Positions afresh shows cards.
 
+## 1 Dec: assigning people from the position card (branch `rayan/UI-refactor-3`)
+
+- **Main ops, Backup ops and TA circles open a popup**, in both views; nobody assigned shows a +. Several are overlapped; the one under the pointer enlarges and shows its name.
+- **One Main Ops**, changed (never added to) by the ops lead or Admin, with a reason.
+- **Any number of backups** (was one), added and removed by the ops lead or Admin, each with a reason; the person is told. `backupOwnerIds` on the position; `backupOwnerId` stays the first.
+- **TAs** by any Ops person. The first added to a position with none is the Primary TA. Making another primary swaps them. The Primary TA is replaced, not removed.
+

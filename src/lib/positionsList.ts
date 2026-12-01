@@ -6,6 +6,7 @@
  * Nothing here reads a database or sends anything, so every rule below is a test.
  */
 
+import { backupsOf } from "./positionPeople";
 import { LIVE_INTERVIEW, type CountKind } from "./positionCounts";
 import { unanswered } from "./setsBoard";
 
@@ -49,6 +50,7 @@ export interface PositionIn {
   closedAt: number | null;
   ownerId: string;
   backupOwnerId?: string;
+  backupOwnerIds?: string[];
   clientType?: "local" | "international" | "";
   value?: number | null;
   currency?: string;
@@ -109,7 +111,7 @@ export interface RoleRow {
   clientName: string;
   title: string;
   ownerId: string;
-  backupOwnerId: string;
+  backupOwnerIds: string[];
   clientType: "local" | "international" | "";
   value: number | null;
   currency: string;
@@ -202,7 +204,7 @@ export function roleRows(input: ListInput): RoleRow[] {
       clientName: input.clientNameOf(p),
       title: p.title,
       ownerId: p.ownerId,
-      backupOwnerId: p.backupOwnerId ?? "",
+      backupOwnerIds: backupsOf(p),
       clientType: p.clientType ?? "",
       value: p.value ?? null,
       currency: p.currency ?? "",
@@ -370,9 +372,9 @@ export function filterRoleRows(
       return false;
     }
     if (filter === "client" && !r.withClient) return false;
-    if (filter === "mine" && r.ownerId !== meId && r.backupOwnerId !== meId) return false;
+    if (filter === "mine" && r.ownerId !== meId && !r.backupOwnerIds.includes(meId)) return false;
     if (filter === "needs" && !r.needsYou) return false;
-    if (opts.opsId && r.ownerId !== opts.opsId && r.backupOwnerId !== opts.opsId) return false;
+    if (opts.opsId && r.ownerId !== opts.opsId && !r.backupOwnerIds.includes(opts.opsId)) return false;
     if (opts.clientType && r.clientType !== opts.clientType) return false;
     if (opts.priority && r.priority !== opts.priority) return false;
     if (opts.reason && !r.reasons.some((why) => why.action.kind === opts.reason)) return false;

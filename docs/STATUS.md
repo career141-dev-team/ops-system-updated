@@ -525,6 +525,12 @@ and accuracy machinery, and the priority order. It is **built and switched off**
 - `/positions?layout=list` draws each role as a row; without it, as before. The row and the card are the same parts arranged two ways (`app/(positions)/positions/page.tsx`).
 - Checked in a browser at 1440 and 800 wide on invented data.
 
+## Built: people on a position, from its card (1 Dec, branch `rayan/UI-refactor-3`)
+
+- `CircleStack` (`app/ui`) is shared with the client cards. `?panel=people-main|people-backup|people-ta&on=<position>` opens the forms in `app/(positions)/positions/PeopleForms.tsx`; the position's overview uses the backup one too.
+- **Schema change:** `opsPositions.backupOwnerIds` (optional), so the backend must be deployed with the app. Rules in `src/lib/positionPeople.ts` (`tests/positionpeople.test.ts`).
+- Checked in a browser on invented data with a stand-in TA System. Not run on the Convex store or against the real TA System.
+
 ## Rules the code enforces, and why
 
 Each of these exists because of something that went wrong, written in

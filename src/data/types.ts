@@ -593,6 +593,8 @@ export interface OpsPosition {
   id: Id;
   // 26 Nov: the Nov 25 ops meeting: main and backup ops, priority, salary.
   backupOwnerId?: string;
+  /** 1 Dec: every backup. Absent on a position that only ever had the one above. */
+  backupOwnerIds?: Id[];
   priority?: import("@/lib/priority").Priority;
   salaryMonthly?: number;
   salaryCurrency?: string;

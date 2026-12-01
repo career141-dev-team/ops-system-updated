@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { Avatar, StatusChip, pillSecondary } from "@/app/ui/figma";
+import { StatusChip, pillSecondary } from "@/app/ui/figma";
 import { EmptyState } from "@/app/ui/figma";
 import { desk, member as memberIn, switchedOn, taRosterPeople } from "@/data/desk";
 import { teamsFake } from "@/lib/graphCalendar";
@@ -27,24 +27,13 @@ import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
 import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard } from "../parts";
 import PopupBox from "@/app/ui/PopupBox";
+import CircleStack from "@/app/ui/CircleStack";
 import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { Contacts } from "@/app/ui/Contacts";
 import CheckInPanel from "./CheckInPanel";
 import NewClientPanel from "./NewClientPanel";
 
 type SP = { msg?: string; q?: string; f?: string; filter?: string; all?: string; panel?: string; send?: string; on?: string; after?: string };
-
-/** One circle of a card's contacts: under the pointer it comes forward, a little larger, with its own name (1 Dec). */
-function Circle({ name, children }: { name: string; children: React.ReactNode }) {
-  return (
-    <span className="group/circle relative rounded-full hover:z-10">
-      <span className="flex rounded-full ring-2 ring-surface transition-transform duration-150 group-hover/circle:scale-125 motion-reduce:transition-none">{children}</span>
-      <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full mt-2.5 -translate-x-1/2 whitespace-nowrap rounded-[8px] bg-ink px-2.5 py-1 text-[12px] text-ink-inverse opacity-0 group-hover/circle:opacity-100">
-        {name}
-      </span>
-    </span>
-  );
-}
 
 /** C1 · Clients, all clients (v6 frame 177:122): a card for each client, the rail on the right. */
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -117,30 +106,12 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     <span className="flex-1" />
                     <div className="flex shrink-0 flex-col items-center gap-1 pt-0.5">
                       {/* Everyone written down on the client, overlapped; a + when there is nobody (1 Dec). */}
-                      <Link
+                      <CircleStack
                         href={panelHref("/clients", sp, "contacts", c.id)}
-                        scroll={false}
-                        aria-label={c.contacts.length ? "Contacts of " + c.name + ": " + c.contacts.map((p) => p.name || p.email).join(", ") : "Add a contact for " + c.name}
-                        className="relative z-10 flex rounded-full -space-x-2"
-                      >
-                        {c.contacts.slice(0, 3).map((p) => (
-                          <Circle key={p.email || p.name} name={p.name || p.email}>
-                            <Avatar name={p.name || p.email} size="32" />
-                          </Circle>
-                        ))}
-                        {c.contacts.length > 3 && (
-                          <Circle name={c.contacts.slice(3).map((p) => p.name || p.email).join(", ")}>
-                            <span className="t-micro flex size-8 items-center justify-center rounded-full bg-sunk text-ink-2">+{c.contacts.length - 3}</span>
-                          </Circle>
-                        )}
-                        {c.contacts.length === 0 && (
-                          <Circle name="Add a contact">
-                            <span className="flex size-8 items-center justify-center rounded-full border border-dashed border-ink-faint bg-sunk text-ink-2">
-                              <Icon name="plus" size={16} />
-                            </span>
-                          </Circle>
-                        )}
-                      </Link>
+                        label={c.contacts.length ? "Contacts of " + c.name + ": " + c.contacts.map((p) => p.name || p.email).join(", ") : "Add a contact for " + c.name}
+                        names={c.contacts.map((p) => p.name || p.email)}
+                        empty="Add a contact"
+                      />
                       <span className="t-micro text-ink-3">{c.contacts[0]?.role === "hr" ? "HR" : "CONTACT"}</span>
                     </div>
                     {/* The owner chip gave way to a menu (owner, 24 Nov). Above the card's link, so it opens instead of following it. */}
