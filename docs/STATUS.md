@@ -511,6 +511,28 @@ and accuracy machinery, and the priority order. It is **built and switched off**
 - **Sender:** wherever Clerk or Microsoft sign-in is set up, the email goes from the signed-in person's own mailbox; `OPS_DEV_SENDER_EMAIL` is read only with development sign-in.
 - Tested in `tests/emailrecipients.test.ts` and in a browser with sending switched off. Not run on the Convex store.
 
+## Built: contacts on the client card (1 Dec, branch `rayan/UI-refactor-3`)
+
+- The card shows the client's own contacts as overlapping circles (`cardContacts` in `src/lib/clientsView.ts`), or a + circle when there is none.
+- The circle under the pointer comes forward, a little larger, with that one person's name.
+- The card's three-dot menu has icons and closes on a press anywhere else or Escape (`app/ui/CloseOnOutside.tsx`).
+- They open `?panel=contacts&on=<client>`: a popup holding the `Contacts` list, in a white shaded box there (grey on the client's own page). Its forms send `back`, so `saveContact`, `editContact` and `removeContact` answer inside the popup.
+- Checked in a browser on invented data. Not run on the Convex store.
+
+## Built: Positions list view (1 Dec, branch `rayan/UI-refactor-3`)
+
+- The **Chase the HR** drawer blurs the page behind and keeps its close button in the top right corner (`Panel step`).
+- `/positions?layout=list` draws each role as a row; without it, as before. The row and the card are the same parts arranged two ways (`app/(positions)/positions/page.tsx`).
+- Checked in a browser at 1440 and 800 wide on invented data.
+
+## Built: people on a position, from its card (1 Dec, branch `rayan/UI-refactor-3`)
+
+- The detail tags under a position's title are blue on light blue.
+- The position's menu has **Edit** (`?panel=edit-position`, `editPosition`, rules in `src/lib/positionEdit.ts`): name, location, package, how many while the requirement is unfinished; salary and priority always.
+- `CircleStack` (`app/ui`) is shared with the client cards. `?panel=people-main|people-backup|people-ta&on=<position>` opens the forms in `app/(positions)/positions/PeopleForms.tsx`; the position's overview uses the backup one too.
+- **Schema change:** `opsPositions.backupOwnerIds` (optional), so the backend must be deployed with the app. Rules in `src/lib/positionPeople.ts` (`tests/positionpeople.test.ts`).
+- Checked in a browser on invented data with a stand-in TA System. Not run on the Convex store or against the real TA System.
+
 ## Rules the code enforces, and why
 
 Each of these exists because of something that went wrong, written in

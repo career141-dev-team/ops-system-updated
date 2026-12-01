@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { Avatar, StatusChip, pillSecondary } from "@/app/ui/figma";
+import { StatusChip, pillSecondary } from "@/app/ui/figma";
 import { EmptyState } from "@/app/ui/figma";
 import { desk, member as memberIn, switchedOn, taRosterPeople } from "@/data/desk";
 import { teamsFake } from "@/lib/graphCalendar";
@@ -27,6 +27,9 @@ import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
 import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard } from "../parts";
 import PopupBox from "@/app/ui/PopupBox";
+import CircleStack from "@/app/ui/CircleStack";
+import CloseOnOutside from "@/app/ui/CloseOnOutside";
+import { Contacts } from "@/app/ui/Contacts";
 import CheckInPanel from "./CheckInPanel";
 import NewClientPanel from "./NewClientPanel";
 
@@ -66,6 +69,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   };
   const positionsCard = panel === "positions" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const checkInCard = panel === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
+  const contactsCard = panel === "contacts" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const sendCheckInCard = send === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
 
   return (
@@ -101,28 +105,28 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     </Link>
                     <span className="flex-1" />
                     <div className="flex shrink-0 flex-col items-center gap-1 pt-0.5">
-                      {c.person ? (
-                        <Link href={c.href + "?view=contacts"} aria-label={"Contacts of " + c.name + ": " + c.person.name} className="group relative z-10 inline-flex rounded-full">
-                          <Avatar name={c.person.name} size="32" />
-                          <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-[8px] bg-ink px-2.5 py-1 text-[12px] text-ink-inverse opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
-                            {c.person.name}
-                          </span>
-                        </Link>
-                      ) : (
-                        <Link href={c.href + "?view=contacts"} aria-label={"No contact written down for " + c.name} title="No contact written down" className="relative z-10 size-8 rounded-full border border-dashed border-ink-faint bg-sunk" />
-                      )}
-                      <span className="t-micro text-ink-3">{c.person?.role ? c.person.role.toUpperCase() : "CONTACT"}</span>
+                      {/* Everyone written down on the client, overlapped; a + when there is nobody (1 Dec). */}
+                      <CircleStack
+                        href={panelHref("/clients", sp, "contacts", c.id)}
+                        label={c.contacts.length ? "Contacts of " + c.name + ": " + c.contacts.map((p) => p.name || p.email).join(", ") : "Add a contact for " + c.name}
+                        names={c.contacts.map((p) => p.name || p.email)}
+                        empty="Add a contact"
+                      />
+                      <span className="t-micro text-ink-3">{c.contacts[0]?.role === "hr" ? "HR" : "CONTACT"}</span>
                     </div>
                     {/* The owner chip gave way to a menu (owner, 24 Nov). Above the card's link, so it opens instead of following it. */}
                     <details className="relative z-20 shrink-0 self-start open:z-30">
                       <summary aria-label={"More about " + c.name} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full text-ink-3 hover:bg-sunk hover:text-ink [&::-webkit-details-marker]:hidden">
                         <Icon name="more" size={18} />
                       </summary>
+                      <CloseOnOutside />
                       <div className="absolute right-0 top-10 z-20 flex w-36 flex-col gap-0.5 rounded-[18px] bg-surface p-2 shadow-float">
-                        <Link href={c.href} className="t-small rounded-lg px-3 py-1.5 hover:bg-sunk">
+                        <Link href={c.href} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
+                          <Icon name="eye" size={16} />
                           View
                         </Link>
-                        <Link href={c.href + "?view=contacts"} className="t-small rounded-lg px-3 py-1.5 hover:bg-sunk">
+                        <Link href={c.href + "?view=contacts"} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
+                          <Icon name="pen" size={16} />
                           Edit
                         </Link>
                       </div>
@@ -222,6 +226,24 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           <Link href={positionsCard.href + "#positions"} className="t-small w-fit text-ink-2 underline underline-offset-2 hover:text-ink">
             All positions on the client page
           </Link>
+        </PopupBox>
+      )}
+      {contactsCard && (
+        <PopupBox title="Contacts" sub={contactsCard.name} closeHref={closeHref("/clients", sp)}>
+          {msg && (
+            <p role="status" className="t-small rounded-[14px] bg-warn-soft px-4 py-3">
+              {msg}
+            </p>
+          )}
+          <Contacts
+            scope="client"
+            id={contactsCard.id}
+            contacts={contactsCard.contacts}
+            mayManage={can(me, "client.manage")}
+            heading="PEOPLE WE WRITE TO"
+            hint="Their standard contacts get everything: CV sets, interview times, meeting invites. A person marked hr receives the CV sets."
+            back={panelHref("/clients", sp, "contacts", contactsCard.id)}
+          />
         </PopupBox>
       )}
       {checkInCard && (

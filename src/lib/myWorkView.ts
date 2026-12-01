@@ -5,6 +5,7 @@
  * nothing sent. A row type with no source is absent, never invented.
  */
 
+import { backupsOf } from "./positionPeople";
 import type { OpsCallLog, OpsClient, OpsClientSet, OpsDatabase, OpsInterview, OpsMessage, OpsPosition, OpsTask } from "../data/types";
 import { telLink, tidyPhone } from "./calls";
 import { DRAFT_KINDS, draftKind, isRoutine, messageInWords, messageTitle } from "./messages";
@@ -312,7 +313,7 @@ export function workView(
   const myPositions: WorkView["myPositions"] = [];
   for (const p of db.positions) {
     if (p.stage === "closed" || p.closedAt) continue;
-    const role = p.ownerId === memberId ? "Main" : p.backupOwnerId === memberId ? "Backup" : null;
+    const role = p.ownerId === memberId ? "Main" : backupsOf(p).includes(memberId) ? "Backup" : null;
     if (!role) continue;
     myPositions.push({ id: p.id, title: p.title, client: clientName(p.clientId), role, value: positionValue(db, p), currency: p.salaryCurrency ?? "", href: "/positions/" + p.id });
   }
@@ -324,7 +325,7 @@ export function workView(
   for (const x of db.placements) {
     if (!(x.state === "joined" || x.joinedAt) || !x.testimonial) continue;
     const pos = db.positions.find((p) => p.id === x.positionId);
-    if (x.ownerId !== memberId && pos?.ownerId !== memberId && pos?.backupOwnerId !== memberId) continue;
+    if (x.ownerId !== memberId && pos?.ownerId !== memberId && !(pos && backupsOf(pos).includes(memberId))) continue;
     const sides = (["candidate", "client"] as const).filter((s) => x.testimonial![s] === "pending");
     if (sides.length === 0) continue;
     testimonialsPending.push({ id: x.id, candidate: x.candidateName, client: clientName(x.clientId ?? pos?.clientId ?? null), sides, href: pos ? "/positions/" + pos.id + "?view=offer" : "/positions" });

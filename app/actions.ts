@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { EDIT_BRIEF_KEYS, readPositionEdit } from "@/lib/positionEdit";
+import { backupPatch, backupsOf, changeBackups, teamAfterAdding, teamWithNewPrimary } from "@/lib/positionPeople";
 import { RECIPIENTS_KEY, addRecipient, readRecipients, removeRecipient, welcomeEmail, welcomeLink, welcomeRecipients, type EmailRecipient } from "@/lib/emailRecipients";
 import { isPriority, type Priority } from "@/lib/priority";
 import { redirect } from "next/navigation";
@@ -3332,8 +3334,8 @@ export async function setPositionOwner(formData: FormData): Promise<void> {
   if (problem) back(problem);
 
   // The backup cannot also be the main person (26 Nov, Nov 25 ops meeting), so taking over clears it.
-  const wasBackup = newId === row.backupOwnerId;
-  await patchPosition(positionId, { ownerId: newId, ...(wasBackup ? { backupOwnerId: "" } : {}) }, member.id, "position.handlerChanged", reason + " (was " + (db.members.find((m) => m.id === row.ownerId)?.name ?? row.ownerId) + ")");
+  const wasBackup = backupsOf(row).includes(newId);
+  await patchPosition(positionId, { ownerId: newId, ...(wasBackup ? backupPatch(backupsOf(row).filter((x) => x !== newId)) : {}) }, member.id, "position.handlerChanged", reason + " (was " + (db.members.find((m) => m.id === row.ownerId)?.name ?? row.ownerId) + ")");
   await createTask({
     kind: "check",
     title: "You now handle " + row.title,
@@ -3346,12 +3348,12 @@ export async function setPositionOwner(formData: FormData): Promise<void> {
   });
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
-  redirect(here + confirmed("Now handled by " + (db.members.find((m) => m.id === newId)?.name ?? "them") + "." + (wasBackup ? " They were the backup, so there is no backup now." : ""), here));
+  redirect(here + confirmed("Now handled by " + (db.members.find((m) => m.id === newId)?.name ?? "them") + "." + (wasBackup ? " They were a backup, so they are off that list." : ""), here));
 }
 
 /**
- * Backup Ops person for a position (26 Nov, Nov 25 ops meeting). Same right and same reason as the main
- * handler; a blank choice removes the backup.
+ * Backup Ops people on a position: several since 1 Dec, added or removed one at a time (`op`). Same right and
+ * same reason as the main handler.
  */
 export async function setPositionBackup(formData: FormData): Promise<void> {
   const member = await currentMember();
@@ -3364,45 +3366,29 @@ export async function setPositionBackup(formData: FormData): Promise<void> {
   const position = positionIn(db, positionId);
   if (!position) back("That position is gone.");
   const row = position as NonNullable<typeof position>;
-  const newId = String(formData.get("backupId") ?? "");
+  const id = String(formData.get("backupId") ?? "");
+  const op = formData.get("op") === "remove" ? "remove" : "add";
   const reason = String(formData.get("reason") ?? "").trim();
   if (reason.length < 4) back("Say why the backup is changing. It is kept with the change.");
-  if (newId) {
-    const problem = problemWithNewBackup(newId, row.ownerId, db.members);
-    if (problem) back(problem);
-  } else if (!row.backupOwnerId) back("There is no backup to remove.");
-  // "" means none: a patch with undefined would not remove the field on the Convex store.
-  const nameOf = (id?: string) => (id ? (db.members.find((m) => m.id === id)?.name ?? id) : "nobody");
+  const answer = changeBackups(backupsOf(row), op, id, row.ownerId, db.members);
+  if ("problem" in answer) back(answer.problem);
+  const name = db.members.find((m) => m.id === id)?.name ?? id;
 
-  await patchPosition(positionId, { backupOwnerId: newId }, member.id, "position.backupOwner", reason + " (was " + nameOf(row.backupOwnerId) + ")");
-  if (newId) {
-    await createTask({
-      kind: "check",
-      title: "You are the backup on " + row.title,
-      body: "You were made the backup: " + reason,
-      assigneeId: newId,
-      dueAt: Date.now(),
-      subjectType: "position",
-      subjectId: positionId,
-      link: "/positions/" + positionId,
-    });
-  }
-  // Whoever was the backup is told they no longer are.
-  if (row.backupOwnerId && row.backupOwnerId !== newId) {
-    await createTask({
-      kind: "check",
-      title: "You are no longer the backup on " + row.title,
-      body: (newId ? "The backup is now " + nameOf(newId) + ": " : "The backup was removed: ") + reason,
-      assigneeId: row.backupOwnerId,
-      dueAt: Date.now(),
-      subjectType: "position",
-      subjectId: positionId,
-      link: "/positions/" + positionId,
-    });
-  }
+  await patchPosition(positionId, backupPatch((answer as { list: string[] }).list), member.id, "position.backupOwner", reason + " (" + (op === "add" ? "added " : "removed ") + name + ")");
+  // Whoever it is about is told.
+  await createTask({
+    kind: "check",
+    title: (op === "add" ? "You are a backup on " : "You are no longer a backup on ") + row.title,
+    body: (op === "add" ? "You were made a backup: " : "You were removed as a backup: ") + reason,
+    assigneeId: id,
+    dueAt: Date.now(),
+    subjectType: "position",
+    subjectId: positionId,
+    link: "/positions/" + positionId,
+  });
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
-  redirect(here + confirmed(newId ? "Backup is now "+ nameOf(newId) + "." : "Backup removed.", here));
+  redirect(here + confirmed(op === "add" ? name + " is now a backup." : name + " is no longer a backup.", here));
 }
 
 /** Priority of a position: P1 to P5 or none (26 Nov, Nov 25 ops meeting). No reason needed. */
@@ -5112,7 +5098,7 @@ export async function saveContact(formData: FormData): Promise<void> {
   const scope = String(formData.get("scope") ?? "") === "position" ? "position" : "client";
   const id = String(formData.get("id") ?? "");
   const here = scope === "position" ? "/positions/" + id : "/clients/" + id;
-  const back = (msg: string) => redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent(msg));
+  const back = (msg: string) => redirect(landed(formData, here, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
 
   const db = await desk();
@@ -5147,7 +5133,7 @@ export async function editContact(formData: FormData): Promise<void> {
   const scope = String(formData.get("scope") ?? "") === "position" ? "position" : "client";
   const id = String(formData.get("id") ?? "");
   const here = scope === "position" ? "/positions/" + id : "/clients/" + id + "?view=contacts";
-  const back = (msg: string) => redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent(msg));
+  const back = (msg: string) => redirect(landed(formData, here, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
 
   const db = await desk();
@@ -5179,7 +5165,7 @@ export async function removeContact(formData: FormData): Promise<void> {
   const scope = String(formData.get("scope") ?? "") === "position" ? "position" : "client";
   const id = String(formData.get("id") ?? "");
   const here = scope === "position" ? "/positions/" + id : "/clients/" + id;
-  const back = (msg: string) => redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent(msg));
+  const back = (msg: string) => redirect(landed(formData, here, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
 
   const db = await desk();
@@ -5213,9 +5199,14 @@ export async function setPositionTeam(formData: FormData): Promise<void> {
   const hundredPercentDay = String(formData.get("hundredPercentDay") ?? "").trim() || null;
   if (!primaryTaId && !hundredPercentDay) back("Nothing to change.");
 
+  // The new Primary TA leaves the other TAs, and the old one joins them (1 Dec).
+  const was = row.team ?? [];
+  const team = primaryTaId
+    ? teamWithNewPrimary(was.map((t) => t.taId), primaryTaId, row.primaryTaId).map((id) => was.find((t) => t.taId === id) ?? { taId: id, addedBy: member.id, addedAt: Date.now() })
+    : was;
   await patchPosition(
     positionId,
-    { primaryTaId: primaryTaId ?? row.primaryTaId, hundredPercentDay: hundredPercentDay ?? row.hundredPercentDay },
+    { primaryTaId: primaryTaId ?? row.primaryTaId, hundredPercentDay: hundredPercentDay ?? row.hundredPercentDay, team },
     member.id,
     "position.teamSet",
     null,
@@ -5224,10 +5215,11 @@ export async function setPositionTeam(formData: FormData): Promise<void> {
   if (row.openingTaId) {
     await queueTaWrite(
       "/integrations/v1/openings/" + row.openingTaId + "/team",
-      { primaryRecruiterId: primaryTaId, memberIds: (row.team ?? []).map((t) => t.taId), hundredPercentDay },
+      { primaryRecruiterId: primaryTaId ?? row.primaryTaId, memberIds: team.map((t) => t.taId), hundredPercentDay },
       { type: "position", id: positionId },
     );
   }
+  revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
   back(
     row.openingTaId
@@ -5256,26 +5248,30 @@ export async function setOpeningPeople(formData: FormData): Promise<void> {
   const row = position as NonNullable<typeof position>;
 
   const current = row.team ?? [];
+  let primary = row.primaryTaId;
   const picked = formData.getAll("taId").map((v) => String(v));
   let next = current;
   if (formData.get("op") === "remove") {
     next = current.filter((t) => !picked.includes(t.taId));
   } else {
     if (!picked.length) back("Pick at least one person to add.");
-    const ids = withPeople(current.map((t) => t.taId), picked, row.primaryTaId);
-    next = ids.map((id) => current.find((t) => t.taId === id) ?? { taId: id, addedBy: member.id, addedAt: Date.now() });
+    // With no Primary TA yet, the first one added is it (owner, 1 Dec).
+    const after = teamAfterAdding(row.primaryTaId, current.map((t) => t.taId), picked);
+    primary = after.primary;
+    next = after.team.map((id) => current.find((t) => t.taId === id) ?? { taId: id, addedBy: member.id, addedAt: Date.now() });
   }
-  const problem = problemWithTeam(row.primaryTaId, next.map((t) => t.taId));
+  const problem = problemWithTeam(primary, next.map((t) => t.taId));
   if (problem) back(problem);
 
-  await patchPosition(positionId, { team: next }, member.id, "position.peopleChanged", null);
+  await patchPosition(positionId, { team: next, primaryTaId: primary }, member.id, "position.peopleChanged", null);
   if (row.openingTaId) {
     await queueTaWrite(
       "/integrations/v1/openings/" + row.openingTaId + "/team",
-      { primaryRecruiterId: row.primaryTaId, memberIds: next.map((t) => t.taId), hundredPercentDay: row.hundredPercentDay },
+      { primaryRecruiterId: primary, memberIds: next.map((t) => t.taId), hundredPercentDay: row.hundredPercentDay },
       { type: "position", id: positionId },
     );
   }
+  revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
   back(row.openingTaId ? "Saved, and the TA System will be told." : "Saved. It goes to the TA System with the opening once TA confirms it.");
 }
@@ -5343,6 +5339,67 @@ export async function savePositionRequirement(formData: FormData): Promise<void>
   await queueOpeningDetails(row, fields);
   revalidatePath("/positions/" + positionId);
   back("Requirement details saved, and the TA System will be told.");
+}
+
+/**
+ * Edit, from a position's menu (owner, 1 Dec): its name, location, package and how many while the requirement is
+ * unfinished, and its monthly salary and priority at any time. Everything is checked before anything is written.
+ */
+export async function editPosition(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "");
+  const here = backTo(formData, "/positions/" + positionId);
+  const back = (msg: string) => redirect(withMsg(here, msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) redirect("/positions?msg=" + encodeURIComponent("That position is gone."));
+  const row = position as NonNullable<typeof position>;
+  const existing = row.requirementId ? (db.requirements.find((r) => r.id === row.requirementId) ?? null) : null;
+  const f = (k: string) => String(formData.get(k) ?? "");
+  const read = readPositionEdit(
+    { title: f("title"), locations: f("locations"), salary: f("salary"), headcount: f("headcount"), salaryMonthly: f("salaryMonthly"), currency: f("currency"), priority: f("priority") },
+    // A name is always there to start from, even before anything else was written down.
+    existing?.fields ?? null,
+  );
+  if ("problem" in read) back(read.problem);
+  const { fields, salaryMonthly, salaryCurrency, priority } = (read as Extract<typeof read, { edit: unknown }>).edit;
+
+  const briefChanged = !!fields && EDIT_BRIEF_KEYS.some((k) => (fields[k] ?? "") !== (existing?.fields[k] ?? (k === "title" ? row.title : "")));
+  if (fields && briefChanged) {
+    if (existing) {
+      await patchRequirement(existing.id, { fields }, member.id, "requirement.saved", null);
+    } else {
+      const client = row.clientId ? clientIn(db, row.clientId) : null;
+      const created = await addRequirement({
+        leadId: client?.leadId ?? "",
+        clientId: row.clientId,
+        clientTaId: row.clientTaId,
+        meetingId: null,
+        version: 1,
+        fields,
+        practical: true,
+        reason: null,
+        inviteBackAt: null,
+        openedAt: row.handedOverAt ?? Date.now(),
+        ownerId: row.ownerId,
+      });
+      await patchPosition(positionId, { requirementId: created.id }, member.id, "position.requirementLinked", null);
+    }
+    await queueOpeningDetails(row, fields);
+  }
+  await patchPosition(
+    positionId,
+    { ...(fields ? { title: fields.title } : {}), salaryMonthly, salaryCurrency, priority: priority as Priority },
+    member.id,
+    "position.edited",
+    null,
+  );
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(safeBack(formData.get("after"), "/positions/" + positionId), briefChanged && row.openingTaId ? "Saved, and the TA System will be told." : "Saved."));
 }
 
 /** Approve the JD on a position and record jdApprovedAt so advertising opens. */

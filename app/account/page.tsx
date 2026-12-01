@@ -1,5 +1,6 @@
 import { SignOutButton } from "@clerk/nextjs";
 import Link from "next/link";
+import { backupsOf } from "@/lib/positionPeople";
 import { redirect } from "next/navigation";
 
 import { addOpsMember, addTaPerson, inviteOpsMember, removeTaPerson, signOutAction, syncTaRosterFromApi, updateMyProfile, updateOpsMember } from "@/app/actions";
@@ -27,7 +28,7 @@ export default async function AccountPage({
 
   const db = await desk();
   const myClients = db.clients.filter((c) => c.ownerId === me.id);
-  const myPositions = db.positions.filter((p) => p.stage !== "closed" && (p.ownerId === me.id || p.backupOwnerId === me.id));
+  const myPositions = db.positions.filter((p) => p.stage !== "closed" && (p.ownerId === me.id || backupsOf(p).includes(me.id)));
   const members = activeMembers(db).filter((m) => m.id !== me.id);
   const coverMember = members[0] ?? null;
   const mayManagePeople = can(me, "settings.manage");

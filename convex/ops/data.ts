@@ -603,6 +603,8 @@ export const addPosition = internalMutation({
   args: {
     // 26 Nov: the Nov 25 ops meeting: main and backup ops per position, a priority, and the salary the client named.
     backupOwnerId: v.optional(v.string()),
+    // 1 Dec: a position may have several backups; the field above stays the first of them.
+    backupOwnerIds: v.optional(v.array(v.string())),
     priority: v.optional(v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"), v.literal("P4"), v.literal("P5"))),
     salaryMonthly: v.optional(v.number()),
     salaryCurrency: v.optional(v.string()),

@@ -13,6 +13,7 @@ export function Contacts({
   mayManage,
   heading,
   hint,
+  back,
 }: {
   scope: "client" | "position";
   id: string;
@@ -20,9 +21,13 @@ export function Contacts({
   mayManage: boolean;
   heading: string;
   hint: string;
+  /** Where the three forms answer, when the list is not on its own page (the Clients card popup). */
+  back?: string;
 }) {
+  const backField = back && <input type="hidden" name="back" value={back} />;
   return (
-    <div className="flex flex-col gap-3 rounded-[24px] bg-sunk px-6 py-5">
+    // In the Clients popup (it passes `back`) the box is white, shaded on all four sides (1 Dec).
+    <div className={"flex flex-col gap-3 rounded-[24px] px-6 py-5 " + (back ? "bg-surface shadow-[0_0_10px_rgb(15_23_31/0.1),0_2px_8px_rgb(15_23_31/0.07)]" : "bg-sunk")}>
       <div className="flex flex-col gap-0.5">
         <span className={figmaLabel}>{heading}</span>
         <p className="text-[13px] text-ink-soft">{hint}</p>
@@ -40,6 +45,7 @@ export function Contacts({
                 <details className="w-full">
                   <summary className="cursor-pointer text-[13px] text-brand hover:underline">Edit</summary>
                   <form action={editContact} className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-[1fr_1.3fr_1fr_110px_auto]">
+                    {backField}
                     <input type="hidden" name="scope" value={scope} />
                     <input type="hidden" name="id" value={id} />
                     <input type="hidden" name="oldEmail" value={c.email} />
@@ -55,6 +61,7 @@ export function Contacts({
               )}
               {mayManage && (
                 <form action={removeContact}>
+                  {backField}
                   <input type="hidden" name="scope" value={scope} />
                   <input type="hidden" name="id" value={id} />
                   <input type="hidden" name="email" value={c.email} />
@@ -68,7 +75,8 @@ export function Contacts({
         </ul>
       )}
       {mayManage && (
-        <form action={saveContact} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-[1fr_1.3fr_1fr_110px_auto]">
+        <form key={contacts.map((c) => c.email).join()} action={saveContact} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-[1fr_1.3fr_1fr_110px_auto]">
+          {backField}
           <input type="hidden" name="scope" value={scope} />
           <input type="hidden" name="id" value={id} />
           <input name="name" required placeholder="Name" className={figmaField} />

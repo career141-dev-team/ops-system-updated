@@ -1,4 +1,5 @@
 import { roleNumbers } from "@/lib/roleNumbers";
+import { backupsOf } from "@/lib/positionPeople";
 import { onPosition } from "@/lib/positionCounts";
 import { unanswered } from "@/lib/setsBoard";
 import Link from "next/link";
@@ -83,8 +84,7 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
   const taName = (taSide.ok ? taSide.data : []).find((p) => p.id === position.primaryTaId)?.fullName.split(" ")[0] ?? (position.primaryTaId || "TA");
   const opsOwner = memberIn(db, position.ownerId);
   const opsOwnerName = opsOwner?.name.split(" ")[0] ?? "Ops";
-  // "" is how a removed backup is stored.
-  const backupName = position.backupOwnerId ? (memberIn(db, position.backupOwnerId)?.name.split(" ")[0] ?? null) : null;
+  const backupName = backupsOf(position).map((id) => memberIn(db, id)?.name.split(" ")[0]).filter(Boolean).join(", ") || null;
 
   const ad = position.openingTaId ? liveAdFor(db, position.openingTaId) : null;
   const hold = position.openingTaId ? liveHoldFor(db, position.openingTaId) : null;

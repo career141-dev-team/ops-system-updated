@@ -381,3 +381,22 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Email recipients** is a Settings tab, first row Shamra, Ops Lead. Anyone who may manage clients can change it.
 - **Open:** real Teams links; the wording of the welcome (written in code, not on the Templates screen).
 
+## 1 Dec: contacts on the client card (branch `rayan/UI-refactor-3`)
+
+- **Every contact has a circle**, overlapped beside the card's menu (three at most, then "+N"), hr people first. "HR" under them when one is marked hr, else "CONTACT".
+- **Nobody written down on the client: a + circle** with "CONTACT". A person known only from the enquiry does not count.
+- **Clicking opens a popup** on the Clients page with the same People we write to list (edit, remove, add), in place of jumping to the client's Contacts tab (30 Nov).
+
+## 1 Dec: Positions as a list or as cards (branch `rayan/UI-refactor-3`)
+
+- **A List view / Card view switch** under the filters. Card view is the default, unchanged.
+- **List view is one low row to a role** with everything the card shows: name, placed, people, the five numbers, the tags, what happens next and its buttons.
+- The choice is in the address (`?layout=list`), so filters, Back and a reload keep it; opening Positions afresh shows cards.
+
+## 1 Dec: assigning people from the position card (branch `rayan/UI-refactor-3`)
+
+- **Main ops, Backup ops and TA circles open a popup**, in both views; nobody assigned shows a +. Several are overlapped; the one under the pointer enlarges and shows its name.
+- **One Main Ops**, changed (never added to) by the ops lead or Admin, with a reason.
+- **Any number of backups** (was one), added and removed by the ops lead or Admin, each with a reason; the person is told. `backupOwnerIds` on the position; `backupOwnerId` stays the first.
+- **TAs** by any Ops person. The first added to a position with none is the Primary TA. Making another primary swaps them. The Primary TA is replaced, not removed.
+- **Edit on a position (owner, 1 Dec):** a popup from its menu for name, location, package, how many, monthly salary and priority. A complete requirement stays locked (17 and 18 Nov): only salary and priority change.

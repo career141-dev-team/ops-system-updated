@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-import { openCloseByHand, setOpeningPeople, setPositionBackup, setPositionOwner, setPositionPriority, setPositionSalary, setPositionTeam } from "@/app/actions";
+import { BackupOpsForms } from "@/app/(positions)/positions/PeopleForms";
+import { openCloseByHand, setOpeningPeople, setPositionOwner, setPositionPriority, setPositionSalary, setPositionTeam } from "@/app/actions";
 import { PRIORITIES } from "@/lib/priority";
 import Icon from "@/app/Icon";
 import { Contacts } from "@/app/ui/Contacts";
@@ -189,30 +190,7 @@ export default function OpeningAdmin({ c, open = false }: { c: RoleCtx; /** Open
                     Save Main Ops
                   </button>
                 </form>
-                <form action={setPositionBackup} className="flex flex-wrap items-end gap-2.5">
-                  <input type="hidden" name="positionId" value={position.id} />
-                  <input type="hidden" name="back" value={`/positions/${position.id}?view=overview`} />
-                  <label className="t-small flex min-w-[170px] flex-1 flex-col gap-1 text-ink-3">
-                    Backup Ops
-                    <select name="backupId" defaultValue={position.backupOwnerId ?? ""} className={figmaField}>
-                      <option value="">None</option>
-                      {c.db.members
-                        .filter((m) => m.active && m.id !== position.ownerId && (m.role === "ops_owner" || m.role === "ops_lead" || m.role === "admin"))
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label className="t-small flex min-w-[160px] flex-1 flex-col gap-1 text-ink-3">
-                    Reason
-                    <input name="reason" required placeholder="Why changing Backup Ops" className={figmaField} />
-                  </label>
-                  <button type="submit" className={pillSecondary}>
-                    Save Backup Ops
-                  </button>
-                </form>
+                <BackupOpsForms position={position} me={c.me} members={c.db.members} back={`/positions/${position.id}?view=overview`} />
               </div>
             )}
           </div>

@@ -4,6 +4,7 @@ import { Fragment } from "react";
 
 import Icon from "@/app/Icon";
 import PopupBox from "@/app/ui/PopupBox";
+import CircleStack from "@/app/ui/CircleStack";
 import { Avatar, Card, EmptyState, PageTitle, StatusChip, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import {
   clientIn,
@@ -20,6 +21,7 @@ import { agreementToChase, positionAgreementNotSigned, positionValue } from "@/l
 import { contactsFor } from "@/lib/contacts";
 import { COUNT_TITLES, countItems, isCountKind, type CountItem } from "@/lib/positionCounts";
 import { PRIORITIES, isPriority } from "@/lib/priority";
+import { backupsOf } from "@/lib/positionPeople";
 import { can } from "@/lib/roles";
 import { colomboIsoWeek } from "@/lib/weekNumber";
 import { closeHref, panelHref } from "@/lib/panel";
@@ -42,10 +44,11 @@ import { currentMember } from "@/lib/session";
 import { PriorityMenu } from "@/app/ui/Priority";
 import { AskTaPanel, ChaseHrPanel, ChooseTaPanel, WeeklyReportPanel, NewPositionPanel } from "./Panels";
 import { PositionSendModal } from "./PositionSendModals";
+import { BackupOpsForms, MainOpsForms, TaForms } from "./PeopleForms";
 
 export const dynamic = "force-dynamic";
 
-type Sp = { msg?: string; q?: string; filter?: string; ops?: string; type?: string; min?: string; max?: string; currency?: string; priority?: string; reason?: string; panel?: string; send?: string; on?: string; all?: string; k?: string };
+type Sp = { msg?: string; q?: string; filter?: string; ops?: string; type?: string; min?: string; max?: string; currency?: string; priority?: string; reason?: string; layout?: string; did?: string; panel?: string; send?: string; on?: string; all?: string; k?: string };
 
 const FILTERS: { key: ListFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -69,24 +72,12 @@ const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
 const TAG = "t-small rounded-full bg-sunk px-3 py-1 text-ink-2";
 
-/** The people on a role as their icons; the name shows on hover, and on a tap or Tab (29 Nov, owner). */
-function People({ role, names }: { role: string; names: string[] }) {
+/** The people on a role as their circles; pressing them opens the popup that changes them (1 Dec). */
+function People({ role, names, href, title }: { role: string; names: string[]; href: string; title: string }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="t-micro text-ink-3">{role.toUpperCase()}</span>
-      <div className="flex -space-x-1.5">
-        {names.length === 0 && (
-          <span role="img" aria-label={role + ": not assigned"} title="Not assigned" className="size-8 rounded-full border border-dashed border-ink-faint bg-sunk" />
-        )}
-        {names.map((name) => (
-          <span key={name} tabIndex={0} role="img" aria-label={role + ": " + name} className="group relative inline-flex rounded-full ring-2 ring-surface hover:z-10 focus:z-10">
-            <Avatar name={name} size="32" />
-            <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-[8px] bg-ink px-2.5 py-1 text-[12px] text-ink-inverse opacity-0 group-hover:opacity-100 group-focus:opacity-100">
-              {name}
-            </span>
-          </span>
-        ))}
-      </div>
+      <CircleStack href={href} label={`${role} on ${title}: ${names.join(", ") || "not assigned"}`} names={names} empty={"Add " + role} />
     </div>
   );
 }
@@ -98,6 +89,8 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const filter = (FILTERS.some((f) => f.key === sp.filter) ? sp.filter : "all") as ListFilter;
   const q = sp.q ?? "";
   const { ops = "", type = "", min = "", max = "", currency = "", priority = "", reason = "" } = sp;
+  // Cards, or one row to a role (1 Dec). In the address, so filters, Back and a reload keep it.
+  const layout = sp.layout === "list" ? "list" : "";
 
   await runClocks();
   const now = Date.now();
@@ -178,12 +171,12 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const anyExtraFilter = Boolean(ops || type || min || max || currency || priority || reason);
   // What the filter icon holds; the reason chips show their own state.
   const filtersOn = [ops, type, priority, min || max].filter(Boolean).length;
-  const mine = openRows.filter((r) => r.ownerId === me.id || r.backupOwnerId === me.id).length;
+  const mine = openRows.filter((r) => r.ownerId === me.id || r.backupOwnerIds.includes(me.id)).length;
   const week = colomboIsoWeek(now);
 
   const href = (over: Record<string, string>) => {
     const p = new URLSearchParams();
-    const merged: Record<string, string> = { filter, q, ops, type, min, max, currency, priority, reason, ...over };
+    const merged: Record<string, string> = { filter, q, ops, type, min, max, currency, priority, reason, layout, ...over };
     for (const [k, v] of Object.entries(merged)) if (v && !(k === "filter" && v === "all")) p.set(k, v);
     const text = p.toString();
     return "/positions" + (text ? "?" + text : "");
@@ -309,6 +302,25 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
         latest={latest ? { id: latest.id, weekOf: latest.weekOf, state: latest.state } : null}
       />
     );
+  } else if (panelRow && (sp.panel === "people-main" || sp.panel === "people-backup" || sp.panel === "people-ta")) {
+    const common = { position: byId.get(panelRow.id)!, me, back: panelHref("/positions", sp, sp.panel, panelRow.id) };
+    const said = sp.msg ?? sp.did;
+    panel = (
+      <PopupBox title={sp.panel === "people-main" ? "Main Ops" : sp.panel === "people-backup" ? "Backup Ops" : "TA"} sub={`${panelRow.clientName} · ${panelRow.title}`} closeHref={here}>
+        {said && (
+          <p role="status" className="t-small rounded-[14px] bg-warn-soft px-4 py-3">
+            {said}
+          </p>
+        )}
+        {sp.panel === "people-main" ? (
+          <MainOpsForms {...common} members={db.members} />
+        ) : sp.panel === "people-backup" ? (
+          <BackupOpsForms {...common} members={db.members} />
+        ) : (
+          <TaForms {...common} taName={(id) => taName(id) ?? id} tas={taList.map((t) => ({ id: t.id, name: t.fullName }))} />
+        )}
+      </PopupBox>
+    );
   } else if (panelRow && sp.panel === "choose-ta") {
     const pos = byId.get(panelRow.id)!;
     const counts = taList.map((t) => ({ id: t.id, name: t.fullName, roles: rolesOf(t.id) }));
@@ -432,6 +444,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                   {max && <input type="hidden" name="max" value={max} />}
                   {currency && <input type="hidden" name="currency" value={currency} />}
                   {reason && <input type="hidden" name="reason" value={reason} />}
+                  {layout && <input type="hidden" name="layout" value={layout} />}
                   <Icon name="find" size={18} className="shrink-0 text-ink-faint" />
                   <input type="search" name="q" autoComplete="off" defaultValue={q} placeholder="Role, client or TA" className="t-body w-full bg-transparent placeholder:text-ink-faint focus:outline-none" />
                 </form>
@@ -460,6 +473,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                 {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
                 {q && <input type="hidden" name="q" value={q} />}
                 {reason && <input type="hidden" name="reason" value={reason} />}
+                {layout && <input type="hidden" name="layout" value={layout} />}
                 <label className="col-span-2 flex flex-col gap-1">
                   <span className="t-small text-ink-3">Ops person</span>
                   <select name="ops" defaultValue={ops} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
@@ -509,7 +523,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                     Apply
                   </button>
                   {anyExtraFilter && (
-                    <Link href="/positions" className="t-small text-ink-3 hover:underline">
+                    <Link href={layout ? "/positions?layout=list" : "/positions"} className="t-small text-ink-3 hover:underline">
                       Clear
                     </Link>
                   )}
@@ -548,6 +562,24 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
             </div>
           </Card>
 
+          <nav aria-label="How the roles are shown" className="-mb-2 flex w-fit gap-1 self-end rounded-full bg-surface p-1 shadow-card">
+            {[
+              { key: "list", label: "List view", icon: "list" as const },
+              { key: "", label: "Card view", icon: "grid" as const },
+            ].map((v) => (
+              <Link
+                key={v.label}
+                href={href({ layout: v.key, all: sp.all ?? "" })}
+                scroll={false}
+                aria-current={v.key === layout ? "true" : undefined}
+                className={"t-label flex items-center gap-1.5 rounded-full px-4 py-2 " + (v.key === layout ? "bg-ink text-ink-inverse" : "text-ink-2 hover:bg-sunk")}
+              >
+                <Icon name={v.icon} size={14} />
+                {v.label}
+              </Link>
+            ))}
+          </nav>
+
           {visible.length === 0 ? (
             <EmptyState icon="find" title={view.rows.length === 0 ? "No roles yet" : "No role matches"}>
               {view.rows.length === 0 ? "A role appears here after the intro call is held, the agreement is signed and the requirement is complete, and it is handed to the TA System. \"New position\" starts a requirement for a client we already work for; an enquiry for a new company is added from Clients." : "Try another filter or a different search."}
@@ -564,23 +596,24 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                       {c?.name ? ` · ${c.name}${c.role ? ", " + c.role.toUpperCase() : ""}` : ""}
                     </span>
                   </div>
-                  <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(440px,100%),1fr))]">
+                  <div className={layout ? "flex flex-col gap-2.5" : "grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(440px,100%),1fr))]"}>
                     {g.rows.map((r) => {
                       const pos = byId.get(r.id)!;
                       const mainOps = memberIn(db, pos.ownerId)?.name;
-                      const backupOps = pos.backupOwnerId ? memberIn(db, pos.backupOwnerId)?.name : undefined;
+                      const backupOps = backupsOf(pos).map((id) => memberIn(db, id)?.name ?? id);
                       const posTas = [...new Set([pos.primaryTaId, ...(pos.team ?? []).map((t) => t.taId)].filter((x): x is string => !!x))].map((id) => taName(id) ?? id);
                       const where = db.requirements.find((q) => q.id === pos.requirementId)?.fields.locations?.trim();
-                      return (
-                      <article key={r.id} className="relative flex flex-col gap-4 rounded-[24px] bg-surface p-5 shadow-card hover:z-10 focus-within:z-10 has-[details[open]]:z-20">
-                        <div className="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-3">
-                          <div className="flex flex-wrap items-start gap-4">
-                            <People role="Main ops" names={mainOps ? [mainOps] : []} />
-                            <People role="Backup ops" names={backupOps ? [backupOps] : []} />
-                            <People role="TA" names={posTas} />
-                          </div>
-                          <div className="ml-auto flex min-w-0 flex-1 basis-[130px] flex-col items-end gap-1 text-right">
-                            <Link href={`/positions/${r.id}?view=overview`} className="text-[18px] font-medium leading-[26px] hover:underline">
+                      // The same parts in both views; only their arrangement differs.
+                      const people = (
+                        <>
+                          <People role="Main ops" names={mainOps ? [mainOps] : []} title={r.title} href={panelHref("/positions", sp, "people-main", r.id)} />
+                            <People role="Backup ops" names={backupOps} title={r.title} href={panelHref("/positions", sp, "people-backup", r.id)} />
+                            <People role="TA" names={posTas} title={r.title} href={panelHref("/positions", sp, "people-ta", r.id)} />
+                        </>
+                      );
+                      const title = (
+                        <>
+                          <Link href={`/positions/${r.id}?view=overview`} className="text-[18px] font-medium leading-[26px] hover:underline">
                               {r.title}
                             </Link>
                             <span className="flex flex-wrap items-center justify-end gap-2">
@@ -593,13 +626,11 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                                 <span className="t-small text-ink-3">placed 0</span>
                               )}
                             </span>
-                          </div>
-                        </div>
-                        {/* The pipeline on the left, what happens next on the right, the tags under both. */}
-                        <div className="flex flex-1 flex-col gap-3 border-t border-rule pt-4">
-                          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-                            <div className="flex gap-2">
-                              {STEPS.map((s) => {
+                        </>
+                      );
+                      const steps = (
+                        <>
+                          {STEPS.map((s) => {
                                 const some = (r.counts[s.key] ?? 0) > 0;
                                 const label = (
                                   <>
@@ -620,9 +651,11 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                                   </div>
                                 );
                               })}
-                            </div>
-                          <div className="flex min-w-[130px] flex-1 flex-col items-end gap-2 text-right">
-                            <span className="t-small flex items-center gap-2 text-ink-2">
+                        </>
+                      );
+                      const status = (
+                        <>
+                          <span className="t-small flex items-center gap-2 text-ink-2">
                               <span className={"size-[7px] shrink-0 rounded-full " + (r.needsYou ? "bg-warn" : r.closed || r.onHold ? "bg-rule" : "bg-info")} aria-hidden="true" />
                               {r.statusText}
                             </span>
@@ -640,8 +673,11 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                                 ))}
                               </span>
                             )}
-                            <div className="flex flex-wrap justify-end gap-2">
-                              {r.action && (
+                        </>
+                      );
+                      const actions = (
+                        <>
+                          {r.action && (
                                 <Link href={actionHref(r)} scroll={false} className={pillPrimary + " !px-4 !py-2"}>
                                   {r.action.label}
                                 </Link>
@@ -651,11 +687,11 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                                   Open
                                 </Link>
                               )}
-                            </div>
-                          </div>
-                          </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className={TAG + " inline-flex items-center gap-1.5"}>
+                        </>
+                      );
+                      const tags = (
+                        <>
+                          <span className={TAG + " inline-flex items-center gap-1.5"}>
                                 <Icon name="pin" size={14} />
                                 {where || "Location not recorded"}
                               </span>
@@ -664,9 +700,44 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                               <PriorityMenu positionId={r.id} title={r.title} value={r.priority} canEdit={can(me, "client.manage")} />
                               {/* The client's own type, as its agreement gives it; where the job is is the location tag. */}
                               <StatusChip label={r.clientType === "local" ? "Local client" : r.clientType === "international" ? "International client" : "Client type not set"} tone="neutral" />
+                        </>
+                      );
+                      const box = "relative flex flex-col bg-surface shadow-card hover:z-10 focus-within:z-10 has-[details[open]]:z-20 ";
+                      // A row: two lines on the left, what happens next beside both.
+                      return layout ? (
+                        <article key={r.id} className={box.replace("flex-col", "flex-row flex-wrap") + "gap-x-6 gap-y-3 rounded-[18px] px-5 pb-2.5 pt-5"}>
+                          <div className="flex min-w-0 flex-[999_1_540px] flex-col justify-between gap-3.5">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                              <div className="flex w-[160px] min-w-0 flex-col items-start">{title}</div>
+                              <div className="flex items-start gap-3">{people}</div>
+                              {/* At the right, clear of the people (owner, 1 Dec). */}
+                              <div className="ml-auto flex gap-1">{steps}</div>
                             </div>
-                        </div>
-                      </article>
+                            <div className="flex flex-wrap items-center gap-1.5">{tags}</div>
+                          </div>
+                          <div className="flex min-w-0 flex-[1_1_200px] flex-col items-end justify-center gap-2 text-right">
+                            {status}
+                            <div className="flex flex-wrap justify-end gap-2">{actions}</div>
+                          </div>
+                        </article>
+                      ) : (
+                        <article key={r.id} className={box + "gap-4 rounded-[24px] p-5"}>
+                          <div className="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-3">
+                            <div className="flex flex-wrap items-start gap-4">{people}</div>
+                            <div className="ml-auto flex min-w-0 flex-1 basis-[130px] flex-col items-end gap-1 text-right">{title}</div>
+                          </div>
+                          {/* The pipeline on the left, what happens next on the right, the tags under both. */}
+                          <div className="flex flex-1 flex-col gap-3 border-t border-rule pt-4">
+                            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+                              <div className="flex gap-2">{steps}</div>
+                              <div className="flex min-w-[130px] flex-1 flex-col items-end gap-2 text-right">
+                                {status}
+                                <div className="flex flex-wrap justify-end gap-2">{actions}</div>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">{tags}</div>
+                          </div>
+                        </article>
                       );
                     })}
                   </div>

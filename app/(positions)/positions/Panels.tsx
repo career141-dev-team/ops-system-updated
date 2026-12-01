@@ -144,7 +144,7 @@ export function ChaseHrPanel(p: {
   ask: string[];
 }) {
   return (
-    <Panel kicker="Chase the client HR" title={p.title} sub={p.sub} closeHref={p.closeHref}>
+    <Panel step kicker="Chase the client HR" title={p.title} sub={p.sub} closeHref={p.closeHref}>
       <Why lines={p.why} />
       <PanelSection title="Who and how">
         {p.contact ? <PersonRow p={p.contact} actions={<ContactButtons phone={p.contact.phone} />} /> : <p className="t-body text-ink-2">No contact is on file for this client yet.</p>}
