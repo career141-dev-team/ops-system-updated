@@ -693,14 +693,15 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                         </>
                       );
                       const box = "relative flex flex-col bg-surface shadow-card hover:z-10 focus-within:z-10 has-[details[open]]:z-20 ";
-                      // A row: two short lines on the left, what happens next beside both.
+                      // A row: two lines on the left, what happens next beside both.
                       return layout ? (
-                        <article key={r.id} className={box.replace("flex-col", "flex-row flex-wrap items-center") + "gap-x-4 gap-y-3 rounded-[18px] px-5 py-3"}>
-                          <div className="flex min-w-0 flex-[999_1_540px] flex-col gap-2">
+                        <article key={r.id} className={box.replace("flex-col", "flex-row flex-wrap items-center") + "gap-x-6 gap-y-3 rounded-[18px] px-5 py-5"}>
+                          <div className="flex min-w-0 flex-[999_1_540px] flex-col gap-3.5">
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                               <div className="flex w-[160px] min-w-0 flex-col items-start">{title}</div>
                               <div className="flex items-start gap-3">{people}</div>
-                              <div className="flex gap-1">{steps}</div>
+                              {/* At the right, clear of the people (owner, 1 Dec). */}
+                              <div className="ml-auto flex gap-1">{steps}</div>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">{tags}</div>
                           </div>
