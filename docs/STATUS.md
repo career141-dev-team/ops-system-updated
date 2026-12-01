@@ -514,6 +514,7 @@ and accuracy machinery, and the priority order. It is **built and switched off**
 ## Built: contacts on the client card (1 Dec, branch `rayan/UI-refactor-3`)
 
 - The card shows the client's own contacts as overlapping circles (`cardContacts` in `src/lib/clientsView.ts`), or a + circle when there is none.
+- The circle under the pointer comes forward, a little larger, with that one person's name.
 - They open `?panel=contacts&on=<client>`: a popup holding the `Contacts` list. Its forms send `back`, so `saveContact`, `editContact` and `removeContact` answer inside the popup.
 - Checked in a browser on invented data. Not run on the Convex store.
 

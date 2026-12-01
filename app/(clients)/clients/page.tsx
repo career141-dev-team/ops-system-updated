@@ -33,6 +33,18 @@ import NewClientPanel from "./NewClientPanel";
 
 type SP = { msg?: string; q?: string; f?: string; filter?: string; all?: string; panel?: string; send?: string; on?: string; after?: string };
 
+/** One circle of a card's contacts: under the pointer it comes forward, a little larger, with its own name (1 Dec). */
+function Circle({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <span className="group/circle relative rounded-full hover:z-10">
+      <span className="flex rounded-full ring-2 ring-surface transition-transform duration-150 group-hover/circle:scale-125 motion-reduce:transition-none">{children}</span>
+      <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full mt-2.5 -translate-x-1/2 whitespace-nowrap rounded-[8px] bg-ink px-2.5 py-1 text-[12px] text-ink-inverse opacity-0 group-hover/circle:opacity-100">
+        {name}
+      </span>
+    </span>
+  );
+}
+
 /** C1 · Clients, all clients (v6 frame 177:122): a card for each client, the rail on the right. */
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const me = await currentMember();
@@ -108,17 +120,24 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                         href={panelHref("/clients", sp, "contacts", c.id)}
                         scroll={false}
                         aria-label={c.contacts.length ? "Contacts of " + c.name + ": " + c.contacts.map((p) => p.name || p.email).join(", ") : "Add a contact for " + c.name}
-                        title={c.contacts.map((p) => p.name || p.email).join(", ") || "Add a contact"}
-                        className="relative z-10 flex rounded-full -space-x-2 [&>*]:ring-2 [&>*]:ring-surface"
+                        className="relative z-10 flex rounded-full -space-x-2"
                       >
                         {c.contacts.slice(0, 3).map((p) => (
-                          <Avatar key={p.email || p.name} name={p.name || p.email} size="32" />
+                          <Circle key={p.email || p.name} name={p.name || p.email}>
+                            <Avatar name={p.name || p.email} size="32" />
+                          </Circle>
                         ))}
-                        {c.contacts.length > 3 && <span className="t-micro flex size-8 items-center justify-center rounded-full bg-sunk text-ink-2">+{c.contacts.length - 3}</span>}
+                        {c.contacts.length > 3 && (
+                          <Circle name={c.contacts.slice(3).map((p) => p.name || p.email).join(", ")}>
+                            <span className="t-micro flex size-8 items-center justify-center rounded-full bg-sunk text-ink-2">+{c.contacts.length - 3}</span>
+                          </Circle>
+                        )}
                         {c.contacts.length === 0 && (
-                          <span className="flex size-8 items-center justify-center rounded-full border border-dashed border-ink-faint bg-sunk text-ink-2">
-                            <Icon name="plus" size={16} />
-                          </span>
+                          <Circle name="Add a contact">
+                            <span className="flex size-8 items-center justify-center rounded-full border border-dashed border-ink-faint bg-sunk text-ink-2">
+                              <Icon name="plus" size={16} />
+                            </span>
+                          </Circle>
                         )}
                       </Link>
                       <span className="t-micro text-ink-3">{c.contacts[0]?.role === "hr" ? "HR" : "CONTACT"}</span>
