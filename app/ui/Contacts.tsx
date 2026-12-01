@@ -26,7 +26,8 @@ export function Contacts({
 }) {
   const backField = back && <input type="hidden" name="back" value={back} />;
   return (
-    <div className="flex flex-col gap-3 rounded-[24px] bg-sunk px-6 py-5">
+    // In the Clients popup (it passes `back`) the box is white, shaded on all four sides (1 Dec).
+    <div className={"flex flex-col gap-3 rounded-[24px] px-6 py-5 " + (back ? "bg-surface shadow-[0_0_10px_rgb(15_23_31/0.1),0_2px_8px_rgb(15_23_31/0.07)]" : "bg-sunk")}>
       <div className="flex flex-col gap-0.5">
         <span className={figmaLabel}>{heading}</span>
         <p className="text-[13px] text-ink-soft">{hint}</p>
