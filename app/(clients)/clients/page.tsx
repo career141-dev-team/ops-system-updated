@@ -27,6 +27,7 @@ import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
 import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard } from "../parts";
 import PopupBox from "@/app/ui/PopupBox";
+import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { Contacts } from "@/app/ui/Contacts";
 import CheckInPanel from "./CheckInPanel";
 import NewClientPanel from "./NewClientPanel";
@@ -147,6 +148,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                       <summary aria-label={"More about " + c.name} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full text-ink-3 hover:bg-sunk hover:text-ink [&::-webkit-details-marker]:hidden">
                         <Icon name="more" size={18} />
                       </summary>
+                      <CloseOnOutside />
                       <div className="absolute right-0 top-10 z-20 flex w-36 flex-col gap-0.5 rounded-[18px] bg-surface p-2 shadow-float">
                         <Link href={c.href} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
                           <Icon name="eye" size={16} />
