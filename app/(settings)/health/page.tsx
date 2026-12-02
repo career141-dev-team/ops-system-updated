@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { mailboxesInWords, readerEnabled } from "@/lib/graphMail";
-import { healthCheckMicrosoft, healthSendTestEmail } from "@/app/actions";
+import { healthCheckMicrosoft, healthCheckStorage, healthSendTestEmail } from "@/app/actions";
 import { can } from "@/lib/roles";
 import { healthLines, senderMailbox, outboundLocked, outreachInWords, outreachLiveInEnv } from "@/lib/senders";
 import { CLOCK_PASS_KEY, clockSchedulerReady, parsePass, passInWords } from "@/lib/clockPass";
@@ -74,6 +74,9 @@ export default async function HealthPage({ searchParams }: { searchParams: Promi
             <div className="mt-2 flex flex-wrap gap-2">
               <form action={healthCheckMicrosoft}>
                 <button className="rounded-full bg-sunk px-4 py-2 text-[13px] text-ink hover:bg-rule">Check Microsoft</button>
+              </form>
+              <form action={healthCheckStorage}>
+                <button className="rounded-full bg-sunk px-4 py-2 text-[13px] text-ink hover:bg-rule">Check file storage</button>
               </form>
               <form action={healthSendTestEmail}>
                 <button className="rounded-full bg-sunk px-4 py-2 text-[13px] text-ink hover:bg-rule">Send a test email to me</button>

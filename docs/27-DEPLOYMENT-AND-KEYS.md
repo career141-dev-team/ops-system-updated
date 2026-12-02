@@ -97,6 +97,10 @@ is a ninth, for Ops, and the two never share a number.
 | `R2_BUCKET` (`c141-ops`, Ops' own, never TA's) | the app | files go to a folder on the server's disk, which the backups do not cover |
 | `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | the app | the same |
 
+The R2 key must be able to **write** (Object Read & Write on `c141-ops`), not only read: a read-only key answers
+"Access Denied" to the first file the app saves (the invite's calendar file, 2 Dec). **Health > Check file storage**
+writes and reads one small test file and says which. Without a folder the app can write to, files are not kept at all.
+
 A download is a signed link that stops working after ten minutes. Nothing is
 ever public.
 
