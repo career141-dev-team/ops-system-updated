@@ -33,8 +33,6 @@ export default function TopBar({
   who,
   bell,
   chatOpen,
-  viewing,
-  chips,
   dark,
   clerkEnabled = false,
 }: {
@@ -42,8 +40,6 @@ export default function TopBar({
   who: { name: string; role: string };
   bell: BellCount;
   chatOpen: boolean;
-  viewing: string | null;
-  chips: { role: string; label: string; active: boolean }[];
   dark: boolean;
   clerkEnabled?: boolean;
 }) {
@@ -109,7 +105,7 @@ export default function TopBar({
             <Image unoptimized src={brandAsset("career141-lockup.png")} alt="career141 · 20 years" width={178} height={56} priority className="h-[38px] w-[120px] object-contain" />
           </Link>
           <nav aria-label="Workspaces" className="ml-3 flex h-full items-stretch border-l border-rule">
-            {workspaces.pages.map((page) => {
+            {workspaces.pages.filter((page) => !page.needs || may[page.needs]).map((page) => {
                 const here = isHere(path, page.href);
                 return (
                   <Link
@@ -129,11 +125,11 @@ export default function TopBar({
 
           <FindOrDo />
 
-          <QuickAdd />
+          {may["task.do"] && <QuickAdd />}
           <Bell initial={bell} round />
 
           {/* The profile: who you are, and what is behind it. */}
-          <ProfileMenu may={may} who={who} viewing={viewing} chips={chips} dark={dark} chatOpen={chatOpen} clerkEnabled={clerkEnabled} />
+          <ProfileMenu may={may} who={who} dark={dark} chatOpen={chatOpen} clerkEnabled={clerkEnabled} />
         </header>
       </div>
     </div>

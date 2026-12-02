@@ -105,7 +105,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   return (
     <div data-popup-page className="flex flex-col gap-[22px]">
-      <ClientsHead tab="enquiries" line={clientsLine(totals)} counts={totals} q={q} />
+      <ClientsHead tab="enquiries" line={clientsLine(totals)} counts={totals} q={q} mayAdd={can(me, "client.manage")} />
       <FlowStrip
         items={[
           { label: "New", n: count("new"), dot: true },

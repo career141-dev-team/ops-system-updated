@@ -19,6 +19,11 @@ export function seed(now = Date.now()): OpsDatabase {
       { id: "m_lead", name: "Sample Ops lead", email: "lead@example.test", role: "ops_lead", active: true, taUserId: null },
       { id: "m_accounts", name: "Sample Accounts", email: "accounts@example.test", role: "accounts", active: true, taUserId: null },
       { id: "m_dirops", name: "Sample Director of Operations", email: "dirops@example.test", role: "director_ops", active: true, taUserId: null },
+      // The other four roles, so every access level can be signed into on the laptop (2 Dec). Invented.
+      { id: "m_admin", name: "Sample Admin", email: "admin@example.test", role: "admin", active: true, taUserId: null },
+      { id: "m_marketing", name: "Sample Marketing", email: "marketing@example.test", role: "marketing", active: true, taUserId: null },
+      { id: "m_director_ro", name: "Sample Director (read only)", email: "director@example.test", role: "director_ro", active: true, taUserId: null },
+      { id: "m_ta_lead_ro", name: "Sample TA lead (read only)", email: "talead@example.test", role: "ta_lead_ro", active: true, taUserId: null },
     ],
     settings: [
       { key: "esa.sendHours", value: 2, updatedBy: null, updatedAt: null },

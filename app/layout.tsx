@@ -17,9 +17,8 @@ import { CHAT_COOKIE, chatLines, chatOpen as chatShown, chatsOf } from "@/data/c
 import { desk, pinsOf } from "@/data/desk";
 import { nextSteps } from "@/lib/agent";
 import { bellOf } from "@/lib/bell";
-import { clerkSignInConfigured, currentMember, realMember } from "@/lib/session";
-import { ROLE_LABEL, can, previewList } from "@/lib/roles";
-import { viewAs } from "@/app/actions";
+import { clerkSignInConfigured, currentMember } from "@/lib/session";
+import { ROLE_LABEL, can } from "@/lib/roles";
 import Welcome from "@/app/Welcome";
 import { ChatClose } from "@/app/ChatFrame";
 import PageNotch from "@/app/PageNotch";
@@ -63,13 +62,11 @@ export const metadata: Metadata = {
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const member = await currentMember();
-  // Who really signed in: the profile card's name, and the roles they may look through (16 Nov).
-  const real = member ? await realMember() : null;
-  const previewing = member && real && member.role !== real.role;
   const may = {
     "money.manage": member ? can(member, "money.manage") : false,
     "settings.manage": member ? can(member, "settings.manage") : false,
     "report.read": member ? can(member, "report.read") : false,
+    "task.do": member ? can(member, "task.do") : false,
   };
 
   const now = Date.now();
@@ -77,7 +74,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // The bell's first number comes with the page; the bell keeps it live after.
   const bell = member && db ? bellOf(db, member.id, now) : { waiting: 0, late: 0, inbox: 0 };
   // The clients' names, for the quick-add box to file a call or a note under.
-  const chips = member && real ? previewList(real.role).map((role) => ({ role, label: ROLE_LABEL[role], active: role === member.role })) : [];
   const clients = db ? db.clients.map((c) => ({ id: c.id, name: c.name })) : [];
   // AURA's column (the desk assistant, named AURA 13 Nov), open or shut (8 Nov, docs/31). A cookie, so
   // the page is rendered with it already there rather than appearing after.
@@ -106,18 +102,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               may={may}
               bell={bell}
               chatOpen={chatOpen}
-              who={{ name: member.name, role: ROLE_LABEL[(real ?? member).role] }}
-              viewing={previewing ? ROLE_LABEL[member.role] : null}
-              chips={chips}
+              who={{ name: member.name, role: ROLE_LABEL[member.role] }}
               dark={dark}
               clerkEnabled={clerkEnabled}
             />
             <PhoneNav
               may={may}
               bell={bell}
-              who={{ name: member.name, role: ROLE_LABEL[(real ?? member).role] }}
-              viewing={previewing ? ROLE_LABEL[member.role] : null}
-              chips={chips}
+              who={{ name: member.name, role: ROLE_LABEL[member.role] }}
               dark={dark}
               chatOpen={chatOpen}
               clerkEnabled={clerkEnabled}
@@ -159,16 +151,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
           {/* AURA's button in the corner, on every page while the column is shut (23 Nov, the owner). */}
           {!chatOpen && <AuraLauncher />}
-          {/* Never invisible while previewing (16 Nov): who you are looking as, and the way back. */}
-          {previewing && real && (
-            <form action={viewAs} className="fixed inset-x-0 bottom-4 z-40 flex justify-center">
-              <input type="hidden" name="role" value={real.role} />
-              <span className="flex items-center gap-3 rounded-full bg-ink py-1.5 pl-4 pr-1.5 text-[14px] leading-[21px] text-ink-inverse shadow-float">
-                Viewing as {ROLE_LABEL[member.role]}
-                <button className="rounded-full bg-surface px-3.5 py-1 text-[14px] font-medium text-ink">Back to {ROLE_LABEL[real.role]}</button>
-              </span>
-            </form>
-          )}
         </>
       ) : (
         <main className="mx-auto max-w-[760px] px-5 py-10">{children}</main>

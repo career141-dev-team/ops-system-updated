@@ -86,6 +86,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
         line={clientsLine(totals)}
         counts={totals}
         q={q}
+        mayAdd={can(me, "client.manage")}
         extra={
           <Link href={panelHref("/clients/agreements", sp, "agreement-declined")} scroll={false} className={pillSecondary + " !px-3.5 !py-2 !text-[12px]"}>
             Agreement declined or expired

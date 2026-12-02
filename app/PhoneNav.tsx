@@ -26,8 +26,6 @@ export default function PhoneNav({
   may,
   bell,
   who,
-  chips,
-  viewing,
   dark,
   chatOpen,
   clerkEnabled = false,
@@ -36,8 +34,6 @@ export default function PhoneNav({
   /** What is waiting on this person right now, kept live by the bell itself. */
   bell: BellCount;
   who: { name: string; role: string };
-  viewing: string | null;
-  chips: { role: string; label: string; active: boolean }[];
   dark: boolean;
   chatOpen: boolean;
   clerkEnabled?: boolean;
@@ -56,7 +52,7 @@ export default function PhoneNav({
         </Link>
         <div className="flex-1" />
         <Bell initial={bell} />
-        <ProfileMenu phone may={may} who={who} viewing={viewing} chips={chips} dark={dark} chatOpen={chatOpen} clerkEnabled={clerkEnabled} />
+        <ProfileMenu phone may={may} who={who} dark={dark} chatOpen={chatOpen} clerkEnabled={clerkEnabled} />
       </header>
 
       {/* The bar along the foot. */}
@@ -74,7 +70,7 @@ export default function PhoneNav({
             </Link>
           );
         })}
-        <QuickAdd phone />
+        {may["task.do"] && <QuickAdd phone />}
       </nav>
     </>
   );

@@ -74,7 +74,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="flex flex-col gap-[22px]">
-      <ClientsHead tab="clients" line={clientsLine(totals)} counts={totals} q={q} filter={f} />
+      <ClientsHead tab="clients" line={clientsLine(totals)} counts={totals} q={q} filter={f} mayAdd={can(me, "client.manage")} />
       <Msg msg={msg} />
       <div className="flex items-start gap-[22px] max-pg-xl:flex-col">
         <div className="flex min-w-0 flex-1 flex-col gap-[22px] max-pg-xl:w-full">

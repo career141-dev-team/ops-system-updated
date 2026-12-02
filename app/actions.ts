@@ -153,7 +153,7 @@ import {
 import { CHAT_COOKIE, CHAT_COOKIE_LIFE, addChatThread, chatLines, chatName, chatOpen, chatsOf, deleteChatThread, renameChatThread } from "@/data/chats";
 import { DAY, HOUR, colomboDate, colomboDateInWords, nextNineAm } from "@/lib/calendar";
 import { moveTarget, problemWithMove, problemWithMover } from "@/lib/taskMove";
-import { can, refusal } from "@/lib/roles";
+import { can, refusal, type Capability } from "@/lib/roles";
 import { afterWithOn, safeBack, withMsg } from "@/lib/back";
 import {
   CALL_NOT_FIT,
@@ -455,8 +455,7 @@ import {
 import { devSignInAllowed } from "@/lib/session";
 import type { Id, OpsClient, OpsDatabase, OpsFile, OpsInterview, OpsLead, OpsMember, OpsMessage, OpsPlacement, OpsClientSet, OpsPosition } from "@/data/types";
 import { buildInvite, colomboWhen, type InviteInput } from "@/lib/ics";
-import { currentMember, realMember, signOut, VIEW_AS } from "@/lib/session";
-import { previewRoleFrom } from "@/lib/roles";
+import { currentMember, signOut } from "@/lib/session";
 
 /**
  * What the screens can do. Every one of them checks the role first, and every
@@ -481,6 +480,15 @@ function leadMoved(here: string, msg: string, formData: FormData): string {
   return answerBack(here, msg, formData);
 }
 
+
+/**
+ * Actions that once asked only "signed in?" (2 Dec, access audit): a read-only account or a Marketing
+ * person could stop chases, edit a draft or run the system's passes. They now ask for the power the work needs.
+ */
+function needs(member: OpsMember, capability: Capability, to: string): void {
+  if (!can(member, capability)) redirect(withMsg(to, refusal(capability)));
+}
+
 /** The same for a page that has no steps (a placement, an invoice): the answer comes back beside the button. */
 function answerBack(url: string, msg: string, formData: FormData): string {
   const at = String(formData.get("at") ?? "");
@@ -491,6 +499,7 @@ function answerBack(url: string, msg: string, formData: FormData): string {
 export async function startTestClock(): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "settings.manage", "/");
   await startTimer({
     kind: "test.clock",
     subjectType: "test",
@@ -508,6 +517,7 @@ export async function startTestClock(): Promise<void> {
 export async function runClocksNow(): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "task.do", "/");
   const result = await runClocks();
   revalidatePath("/");
   const said =
@@ -521,6 +531,7 @@ export async function runClocksNow(): Promise<void> {
 export async function recordReply(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "task.do", backTo(formData, "/"));
   const subjectType = String(formData.get("subjectType") ?? "");
   const subjectId = String(formData.get("subjectId") ?? "");
   const back = String(formData.get("back") ?? "/");
@@ -590,6 +601,7 @@ export async function saveCover(formData: FormData): Promise<void> {
 export async function readMailNow(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "task.do", backTo(formData, "/mail"));
   const r = await readTheMailboxes(member.id);
   const counted =
     r.read + " new, " + r.filed + " filed, " + r.waiting + " waiting for you, " + r.chasesStopped + " chases stopped" +
@@ -909,6 +921,7 @@ function mailBack(formData: FormData): string {
 export async function fileThisMail(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "task.do", "/mail");
   const inboundId = String(formData.get("inboundId") ?? "");
   const pair = String(formData.get("subject") ?? "");
   const here = mailBack(formData);
@@ -1044,6 +1057,7 @@ export async function writeNewMessage(formData: FormData): Promise<void> {
 export async function markMailDone(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "task.do", "/mail");
   await markInboundActioned(String(formData.get("inboundId") ?? ""), member.id);
   revalidatePath("/mail");
   redirect(mailBack(formData) + "msg=" + encodeURIComponent("Archived: marked as dealt with."));
@@ -1105,6 +1119,7 @@ export async function finishTask(formData: FormData): Promise<void> {
 export async function saveDraft(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "message.approve", backTo(formData, "/messages"));
   const messageId = String(formData.get("messageId") ?? "");
   await editMessage(messageId, { subject: String(formData.get("subject") ?? ""), body: String(formData.get("body") ?? "") }, member.id);
   revalidatePath("/messages/" + messageId);
@@ -1539,6 +1554,7 @@ export async function recordBaseline(formData: FormData): Promise<void> {
 export async function pushOutboxNow(): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "settings.manage", "/ta");
   const result = await pushOutbox();
   revalidatePath("/ta");
   redirect(
@@ -1553,6 +1569,7 @@ export async function pushOutboxNow(): Promise<void> {
 export async function readEventsNow(): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "settings.manage", "/ta");
   const result = await readTaEvents();
   revalidatePath("/ta");
   redirect(
@@ -8960,6 +8977,7 @@ export async function askTheDesk(formData: FormData): Promise<void> {
 export async function recordAiUse(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "task.do", "/ai");
   const runId = String(formData.get("runId") ?? "");
   const outcome = String(formData.get("outcome") ?? "");
   const back = String(formData.get("back") ?? "/ai");
@@ -9404,6 +9422,7 @@ async function sayResolved(memberId: string, thread: string, resolved: Exclude<R
 export async function chatDo(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "task.do", backTo(formData, "/chat"));
   const back = backTo(formData, "/chat");
   const db = await desk();
   const rowId = String(formData.get("rowId") ?? "");
@@ -9496,20 +9515,6 @@ export async function signOutAction(): Promise<void> {
 export async function setTheme(theme: "dark" | "light"): Promise<void> {
   const jar = await cookies();
   jar.set("ops_theme", theme === "dark" ? "dark" : "light", { path: "/", sameSite: "lax", maxAge: 365 * 24 * 60 * 60 });
-}
-
-/**
- * View as (16 Nov): look at the desk as a role with no more powers than yours, until you sign out.
- * Your own role clears it. Anything else is refused here and ignored again on every request.
- */
-export async function viewAs(formData: FormData): Promise<void> {
-  const real = await realMember();
-  if (!real) redirect("/sign-in");
-  const jar = await cookies();
-  const as = previewRoleFrom(real.role, String(formData.get("role") ?? ""));
-  if (as) jar.set(VIEW_AS, as, { httpOnly: true, path: "/", sameSite: "lax" });
-  else jar.delete(VIEW_AS);
-  redirect(backTo(formData, "/"));
 }
 
 /** The desk's column, open or shut, kept in a cookie so the page renders it without a flicker. */
@@ -9736,6 +9741,7 @@ export async function savePlacementPhone(formData: FormData): Promise<void> {
 export async function recordHistoryCorrection(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "client.manage", backTo(formData, "/positions"));
   const auditId = String(formData.get("auditId") ?? "").trim();
   const subjectType = String(formData.get("subjectType") ?? "position").trim();
   const subjectId = String(formData.get("subjectId") ?? "").trim();
@@ -9797,6 +9803,7 @@ export async function decideRefundCustom(formData: FormData): Promise<void> {
 export async function postTeamNote(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
+  needs(member, "task.do", backTo(formData, "/mail?view=news"));
   const body = String(formData.get("body") ?? "").trim();
   const dest = backTo(formData, "/mail?view=news");
   const problem = problemWithTeamNote(body);
