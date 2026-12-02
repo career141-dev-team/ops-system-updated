@@ -22,6 +22,7 @@ export function SubmitButton({
   formNoValidate,
   answerAt,
   disabled = false,
+  autoFocus = false,
   "aria-label": ariaLabel,
 }: {
   id: string;
@@ -33,6 +34,7 @@ export function SubmitButton({
   value?: string;
   formNoValidate?: boolean;
   disabled?: boolean;
+  autoFocus?: boolean;
   "aria-label"?: string;
 }) {
   const { pending, data } = useFormStatus();
@@ -55,6 +57,7 @@ export function SubmitButton({
         value={name ? value : at}
         formNoValidate={formNoValidate}
         disabled={pending || disabled}
+        autoFocus={autoFocus}
         aria-label={ariaLabel}
         aria-busy={pending && mine}
         className={className + " inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"}

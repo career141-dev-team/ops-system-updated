@@ -99,6 +99,7 @@ import {
   startReceiptClocks,
   restartReceiptClocks,
   clientsNewestFirst,
+  deleteClient,
   patchClient,
   draftMessage,
   patchAgreement,
@@ -3639,6 +3640,25 @@ export async function moveClientStage(formData: FormData): Promise<void> {
   revalidatePath(here);
   revalidatePath("/clients");
   back("Moved. " + STAGE_MEANINGS[to] + ".");
+}
+
+/** Delete a client, its positions, and all of its details. */
+export async function deleteClientAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const dest = safeBack(formData.get("back"), "/clients");
+  if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
+  const clientId = String(formData.get("clientId") ?? "");
+  if (!clientId) redirect(dest + confirmed("Could not delete — the client is missing.", dest));
+
+  const res = await deleteClient(clientId, member.id);
+  revalidatePath("/clients");
+  revalidatePath("/positions");
+  revalidatePath("/leads");
+  revalidatePath("/clients/agreements");
+  revalidatePath("/work");
+  if (!res.ok) redirect(dest + confirmed("That client is already deleted.", dest));
+  redirect(dest + confirmed(`Deleted ${res.name ?? "client"}.`, dest));
 }
 
 /**

@@ -44,6 +44,54 @@ test("a team note can be posted, seen and deleted by its author only, and the de
   assert.ok(after.audit.some((a) => a.action === "teamNote.deleted" && a.subjectId === note.id));
 });
 
+test("a client and its positions can be deleted and the delete is audited", async () => {
+  const { addClient, addPosition, deleteClient } = await import("@/data/desk");
+  const client = await addClient({
+    leadId: null,
+    taClientId: null,
+    name: "Temp Client " + Date.now(),
+    nameKey: "temp client " + Date.now(),
+    stage: "active",
+    billingName: "Temp",
+    billingEmail: "temp@example.test",
+    billingAddress: "1 Temp Way",
+    groupName: "",
+    notes: "",
+    reason: null,
+    ownerId: "m_owner",
+  });
+  const pos = await addPosition({
+    requirementId: null,
+    clientId: client.id,
+    clientTaId: "",
+    openingTaId: null,
+    title: "Temp Role",
+    stage: "live",
+    primaryTaId: null,
+    hundredPercentDay: null,
+    taStatus: null,
+    jdApprovedAt: null,
+    linkedInUrl: null,
+    linkedInPostedAt: null,
+    depthStage: null,
+    shortlistedTotal: null,
+    pendingCount: null,
+    depthCheckedAt: null,
+    handedOverAt: Date.now(),
+    closedAt: null,
+    ownerId: "m_owner",
+  });
+  assert.ok((await desk()).clients.some((c) => c.id === client.id));
+  assert.ok((await desk()).positions.some((p) => p.id === pos.id));
+
+  const res = await deleteClient(client.id, "m_owner");
+  assert.equal(res.ok, true);
+  const after = await desk();
+  assert.ok(!after.clients.some((c) => c.id === client.id));
+  assert.ok(!after.positions.some((p) => p.id === pos.id));
+  assert.ok(after.audit.some((a) => a.action === "client.deleted" && a.subjectId === client.id));
+});
+
 const WHICH = usingConvex() ? "convex" : "json";
 
 /**

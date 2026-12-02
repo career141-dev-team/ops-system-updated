@@ -3815,6 +3815,12 @@ export async function patchClient(
   await convexMutation("ops/data:patchClient", { clientId, patch, by, what, reason });
 }
 
+export async function deleteClient(clientId: Id, by: Id): Promise<{ ok: boolean; name?: string }> {
+  if (!usingConvex()) return repo.deleteClient(clientId, by);
+  const res = await convexMutation<{ ok: boolean; name?: string }>("ops/data:deleteClient", { clientId, actorId: by });
+  return res ?? { ok: false };
+}
+
 export function clientIn(db: OpsDatabase, clientId: Id): OpsClient | null {
   return db.clients.find((c) => c.id === clientId) ?? null;
 }

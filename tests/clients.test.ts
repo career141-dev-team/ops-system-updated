@@ -168,3 +168,168 @@ test("an invoice is not drafted without billing name, address and email (16 Nov)
   assert.match(none, /billing name, billing address, billing email/);
   assert.match(problemWithInvoiceBilling({ billingName: "A", billingEmail: "a@b.test" }) ?? "", /billing address/);
 });
+
+test("deleting a client removes its details, positions, and related records while leaving other clients intact", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  process.env.OPS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "ops-clients-delete-"));
+  process.env.OPS_STORE = "json";
+  const { repo } = await import("@/data/store");
+  const desk = await import("@/data/desk");
+  repo.reset();
+
+  const lead = repo.addLead({
+    company: "Delete Me Ltd",
+    nameKey: "delete me",
+    contactName: "Sam",
+    contactEmail: "sam@deleteme.test",
+    contactPhone: "",
+    source: "cold",
+    industry: "IT",
+    website: "",
+    notes: "",
+    industryFlagged: false,
+    industryBecause: null,
+    industryConfirmedBy: null,
+    state: "won",
+    reason: null,
+    doNotInvite: false,
+    clientTaId: null,
+    ownerId: "m_owner",
+    createdBy: "m_owner",
+  });
+
+  const target = repo.addClient({
+    leadId: lead.id,
+    taClientId: null,
+    name: "Delete Me Ltd",
+    nameKey: "delete me",
+    stage: "active",
+    billingName: "Sam",
+    billingEmail: "sam@deleteme.test",
+    billingAddress: "10 Test St",
+    groupName: "",
+    notes: "Secret notes",
+    reason: null,
+    ownerId: "m_owner",
+  });
+
+  const keep = repo.addClient({
+    leadId: null,
+    taClientId: null,
+    name: "Keep Me Ltd",
+    nameKey: "keep me",
+    stage: "active",
+    billingName: "Pat",
+    billingEmail: "pat@keepme.test",
+    billingAddress: "20 Keep Rd",
+    groupName: "",
+    notes: "",
+    reason: null,
+    ownerId: "m_owner",
+  });
+
+  const pos1 = repo.addPosition({
+    requirementId: null,
+    clientId: target.id,
+    clientTaId: "",
+    openingTaId: "ta_open_del_1",
+    title: "Backend Engineer",
+    stage: "live",
+    primaryTaId: null,
+    hundredPercentDay: null,
+    taStatus: null,
+    jdApprovedAt: null,
+    linkedInUrl: null,
+    linkedInPostedAt: null,
+    depthStage: null,
+    shortlistedTotal: null,
+    pendingCount: null,
+    depthCheckedAt: null,
+    handedOverAt: Date.now(),
+    closedAt: null,
+    ownerId: "m_owner",
+  });
+
+  const keepPos = repo.addPosition({
+    requirementId: null,
+    clientId: keep.id,
+    clientTaId: "",
+    openingTaId: "ta_open_keep_1",
+    title: "Product Designer",
+    stage: "live",
+    primaryTaId: null,
+    hundredPercentDay: null,
+    taStatus: null,
+    jdApprovedAt: null,
+    linkedInUrl: null,
+    linkedInPostedAt: null,
+    depthStage: null,
+    shortlistedTotal: null,
+    pendingCount: null,
+    depthCheckedAt: null,
+    handedOverAt: Date.now(),
+    closedAt: null,
+    ownerId: "m_owner",
+  });
+
+  repo.addAgreement({
+    leadId: lead.id,
+    clientTaId: null,
+    state: "signed",
+    version: 1,
+    fields: {},
+    draftFileId: null,
+    sentAt: null,
+    sentMessageId: null,
+    chaseStep: 0,
+    expiresAt: null,
+    signedAt: Date.now(),
+    signedFileId: null,
+    countersignedAt: Date.now(),
+    countersignedFileId: null,
+    reason: null,
+    ownerId: "m_owner",
+  });
+
+  await desk.createTask({
+    kind: "call",
+    title: "Follow up Delete Me",
+    body: "",
+    assigneeId: "m_owner",
+    subjectType: "position",
+    subjectId: pos1.id,
+    link: "/positions/" + pos1.id,
+    dueAt: Date.now() + 1000,
+  });
+
+  await desk.startTimer({
+    kind: "esa_chase",
+    subjectType: "client",
+    subjectId: target.id,
+    startsAt: Date.now(),
+    dueAt: Date.now() + 1000,
+    warnAt: null,
+    ownerId: "m_owner",
+    payload: {},
+  });
+
+  const res = await desk.deleteClient(target.id, "m_owner");
+  assert.equal(res.ok, true);
+  assert.equal(res.name, "Delete Me Ltd");
+
+  const after = repo.all();
+  assert.ok(!after.clients.some((c) => c.id === target.id), "deleted client is gone");
+  assert.ok(after.clients.some((c) => c.id === keep.id), "other client remains");
+  assert.ok(!after.positions.some((p) => p.id === pos1.id), "deleted client's position is gone");
+  assert.ok(after.positions.some((p) => p.id === keepPos.id), "other client's position remains");
+  assert.ok(!after.leads.some((l) => l.id === lead.id), "lead is gone");
+  assert.ok(!after.agreements.some((a) => a.leadId === lead.id), "agreement is gone");
+  assert.ok(!after.tasks.some((t) => t.subjectId === pos1.id), "position task is gone");
+  assert.ok(!after.timers.some((t) => t.subjectId === target.id), "client timer is gone");
+  assert.ok(after.audit.some((a) => a.action === "client.deleted" && a.subjectId === target.id && a.before === "Delete Me Ltd"));
+
+  const again = await desk.deleteClient(target.id, "m_owner");
+  assert.equal(again.ok, false);
+});

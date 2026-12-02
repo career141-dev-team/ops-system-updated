@@ -231,3 +231,135 @@ export function clientForLead(db: OpsDatabase, leadId: string): OpsClient | null
     null
   );
 }
+
+export interface ClientDeletionTargets {
+  clientId: string;
+  clientName: string;
+  positionIds: Set<string>;
+  leadIds: Set<string>;
+  esaIds: Set<string>;
+  meetingIds: Set<string>;
+  requirementIds: Set<string>;
+  setIds: Set<string>;
+  holdIds: Set<string>;
+  interviewIds: Set<string>;
+  referenceIds: Set<string>;
+  placementIds: Set<string>;
+  invoiceIds: Set<string>;
+  guaranteeIds: Set<string>;
+  checklistIds: Set<string>;
+  adIds: Set<string>;
+  allSubjectIds: Set<string>;
+}
+
+/**
+ * Everything that belongs to a client and its positions, so deleting a client
+ * removes all of its details and positions without leaving orphaned rows.
+ */
+export function clientDeletionTargets(db: OpsDatabase, clientId: string): ClientDeletionTargets | null {
+  const client = db.clients.find((c) => c.id === clientId);
+  if (!client) return null;
+
+  const positions = db.positions.filter((p) => p.clientId === clientId);
+  const positionIds = new Set(positions.map((p) => p.id));
+  const openingTaIds = new Set(positions.map((p) => p.openingTaId).filter((id): id is string => !!id));
+
+  const leadIds = new Set<string>();
+  if (client.leadId && !db.clients.some((c) => c.id !== clientId && c.leadId === client.leadId)) {
+    leadIds.add(client.leadId);
+  }
+
+  const esaIds = new Set(db.agreements.filter((a) => leadIds.has(a.leadId)).map((a) => a.id));
+  const meetingIds = new Set(
+    db.meetings
+      .filter((m) => leadIds.has(m.leadId) || (m.positionId ? positionIds.has(m.positionId) : false))
+      .map((m) => m.id),
+  );
+  const requirementIds = new Set(
+    db.requirements.filter((r) => r.clientId === clientId || leadIds.has(r.leadId)).map((r) => r.id),
+  );
+  for (const p of positions) if (p.requirementId) requirementIds.add(p.requirementId);
+
+  const setIds = new Set(
+    db.clientSets.filter((s) => s.clientId === clientId || openingTaIds.has(s.openingTaId)).map((s) => s.id),
+  );
+  const holdIds = new Set(
+    db.holds
+      .filter((h) => h.clientId === clientId || openingTaIds.has(h.openingTaId) || (h.setId ? setIds.has(h.setId) : false))
+      .map((h) => h.id),
+  );
+  const interviewIds = new Set(
+    db.interviews
+      .filter((i) => i.clientId === clientId || (i.positionId ? positionIds.has(i.positionId) : false) || openingTaIds.has(i.openingTaId))
+      .map((i) => i.id),
+  );
+  const referenceIds = new Set(
+    db.references.filter((r) => openingTaIds.has(r.openingTaId)).map((r) => r.id),
+  );
+  const placementIds = new Set(
+    db.placements
+      .filter((p) => p.clientId === clientId || (p.positionId ? positionIds.has(p.positionId) : false) || openingTaIds.has(p.openingTaId))
+      .map((p) => p.id),
+  );
+  const invoiceIds = new Set(
+    db.invoices
+      .filter(
+        (i) =>
+          i.clientId === clientId ||
+          (i.placementId ? placementIds.has(i.placementId) : false) ||
+          (i.setId ? setIds.has(i.setId) : false),
+      )
+      .map((i) => i.id),
+  );
+  const guaranteeIds = new Set(
+    db.guarantees.filter((g) => g.clientId === clientId || placementIds.has(g.placementId)).map((g) => g.id),
+  );
+  const checklistIds = new Set(
+    db.closeChecklists
+      .filter((c) => c.clientId === clientId || (c.positionId ? positionIds.has(c.positionId) : false) || openingTaIds.has(c.openingTaId))
+      .map((c) => c.id),
+  );
+  const adIds = new Set(
+    db.ads
+      .filter((a) => a.clientId === clientId || (a.positionId ? positionIds.has(a.positionId) : false) || openingTaIds.has(a.openingTaId))
+      .map((a) => a.id),
+  );
+
+  const allSubjectIds = new Set<string>([
+    clientId,
+    ...positionIds,
+    ...leadIds,
+    ...esaIds,
+    ...meetingIds,
+    ...requirementIds,
+    ...setIds,
+    ...holdIds,
+    ...interviewIds,
+    ...referenceIds,
+    ...placementIds,
+    ...invoiceIds,
+    ...guaranteeIds,
+    ...checklistIds,
+    ...adIds,
+  ]);
+
+  return {
+    clientId,
+    clientName: client.name,
+    positionIds,
+    leadIds,
+    esaIds,
+    meetingIds,
+    requirementIds,
+    setIds,
+    holdIds,
+    interviewIds,
+    referenceIds,
+    placementIds,
+    invoiceIds,
+    guaranteeIds,
+    checklistIds,
+    adIds,
+    allSubjectIds,
+  };
+}
