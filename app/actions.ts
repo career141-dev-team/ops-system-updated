@@ -204,7 +204,7 @@ import { agentSystemPrompt, AGENT_TOOLS, runAgentTool, withTaNames } from "@/lib
 import { answerGroupJoinRequest, clientIdForMessage, createWhatsAppGroup, getGroupInviteLink, graphToken, senderMailbox, groupPostIsManual, outreachLiveInEnv, emailAllowed, sendEmail, sendWhatsApp, sendingEnabled, subjectWithReference, threadFor } from "@/lib/senders";
 import { problemWith } from "@/lib/templates";
 import { fakeArrival } from "@/lib/graphMail";
-import { putBytes, readBytes } from "@/data/fileStore";
+import { fileStoreInWords, putBytes, readBytes } from "@/data/fileStore";
 import { fillDocx, problemWithFill } from "@/lib/docxFill";
 import {
   AD_DAYS,
@@ -1151,6 +1151,27 @@ export async function healthCheckMicrosoft(): Promise<void> {
   redirect(withMsg("/health", said));
 }
 
+/**
+ * Health page: can we write and read a file? (2 Dec: R2 answered "Access Denied" to the first invite, and every file
+ * save would have failed the same way.) One tiny object under `health/`, overwritten each time, never deleted.
+ */
+export async function healthCheckStorage(): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  if (!can(member, "settings.manage")) redirect(withMsg("/health", refusal("settings.manage")));
+  const where = fileStoreInWords();
+  let said: string;
+  try {
+    const stamp = new TextEncoder().encode("health check " + new Date().toISOString());
+    await putBytes("health/check.txt", stamp, "text/plain");
+    const back = await readBytes("health/check.txt");
+    said = back && back.byteLength === stamp.byteLength ? "File storage works: wrote and read a test file. " + where : "File storage wrote a test file but could not read it back. " + where;
+  } catch (e) {
+    said = "File storage failed: " + (e instanceof Error ? e.message : String(e)).slice(0, 200) + ". If this says Access Denied, the R2 key needs Object Read & Write on the bucket. " + where;
+  }
+  redirect(withMsg("/health", said));
+}
+
 /** Health page: one test email to the member's own address, through sendEmail (OPS_SEND and the outbound lock apply). */
 export async function healthSendTestEmail(): Promise<void> {
   const member = await currentMember();
@@ -1763,10 +1784,17 @@ async function sendClientWelcome(
   const organiser = fresh.members.find((m) => m.id === booked?.organiserId) ?? member;
   const contacts = booked?.attendees?.length ? booked.attendees.map((a) => a.email) : [contact.email];
   const to = welcomeRecipients(call.invited ? [] : contacts, senderAddressFor(member.email), list);
-  const fileId =
-    booked && !call.invited
-      ? await keepInvite(meetingInvite(organiser, client.name, booked, link, contacts), "meeting", booked.id, member.id)
-      : null;
+  // A refused file save (R2, 2 Dec) must not lose the welcome: it goes without the calendar file, and says so.
+  let fileId: string | null = null;
+  let noFile = "";
+  if (booked && !call.invited) {
+    try {
+      fileId = await keepInvite(meetingInvite(organiser, client.name, booked, link, contacts), "meeting", booked.id, member.id);
+    } catch (e) {
+      console.error("sendClientWelcome: the calendar file was not kept", e);
+      noFile = " The calendar file could not be saved (" + (e instanceof Error ? e.message : String(e)).slice(0, 120) + "), so it has the time and link but no attachment.";
+    }
+  }
   const message = await draftMessage({
     channel: "email",
     to,
@@ -1776,9 +1804,9 @@ async function sendClientWelcome(
     subjectType: "client",
     subjectId: client.id,
   });
-  if (booked && !call.invited && !call.send) return "The welcome email, with the invite, is waiting in To approve.";
+  if (booked && !call.invited && !call.send) return "The welcome email, with the invite, is waiting in To approve." + noFile;
   const said = await approveOne(member, await desk(), message, { from: senderAddressFor(organiser.email) });
-  return "Welcome email: " + said;
+  return "Welcome email: " + said + noFile;
 }
 
 /** How a booking's invite went: by Outlook, or still ours to send. */
@@ -2311,17 +2339,20 @@ async function bookIntro(
     await settleMessage(kept.id, member.id, "sent", teams.invite.to, said);
     inviteSentence = " " + said;
   } else if (!onboarding) {
+    const fileNotes: string[] = [];
     const invite = await draftMeetingInvite(
       db.members.find((m) => m.id === teams.organiserId) ?? member,
       lead as NonNullable<typeof lead>,
       { id: meeting.id, kind: "intro", at, lengthMin: teams.lengthMin },
       teams.link,
       teams.attendees,
+      fileNotes,
     );
     // Not sure Outlook did not send it: our email stays a draft, and nothing goes unasked.
-    inviteSentence = teams.unsure
-      ? " An Outlook invite may already have gone: check the calendar first. Our email is waiting in To approve."
-      : await sendBookingInvite(member, db, teams.organiserId, invite, teams.link, sendNow);
+    inviteSentence =
+      (teams.unsure
+        ? " An Outlook invite may already have gone: check the calendar first. Our email is waiting in To approve."
+        : await sendBookingInvite(member, db, teams.organiserId, invite, teams.link, sendNow)) + fileNotes.join("");
   }
   if (teams.unsure && onboarding) inviteSentence = " An Outlook invite may already have gone: check the calendar before sending anything.";
   revalidatePath(here);
@@ -2329,7 +2360,8 @@ async function bookIntro(
   clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
   } catch (e) {
     console.error("bookIntro: a step after saving the call failed", e);
-    late = " Something after saving failed (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + "). The call is saved; check its invite in To approve.";
+    // Said as it is: a failure can land before the invite email was drafted, so "check To approve" would mislead.
+    late = " Something after saving failed (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + "). The call is saved; the invite email may not have been made, so check To approve and the Calendar.";
   }
   back(
     "Booked, with a reminder the day before and an hour before. It is on the Interviews calendar." +
@@ -3388,12 +3420,22 @@ async function draftMeetingInvite(
   meeting: { id: string; kind: string; at: number; lengthMin?: number | null },
   link: string,
   attendees: Attendee[] = [],
+  /** Said back to the person when the calendar file could not be kept (2 Dec). */
+  notes: string[] = [],
 ): Promise<string | null> {
   // The people the booking named; the lead's one contact when it named none.
   const to = attendees.length ? attendees.map((a) => a.email) : interviewersFrom(lead.contactEmail);
   if (!to.length) return null;
   const what = meeting.kind === "intro" ? "introductory call" : "requirement meeting";
-  const fileId = await keepInvite(meetingInvite(member, lead.company, meeting, link, to), "meeting", meeting.id, member.id);
+  // The email already carries the time and the link, so a storage fault (R2 refused the file, 2 Dec) must not
+  // lose the invite: it goes without the calendar file, and the person is told.
+  let fileId: string | null = null;
+  try {
+    fileId = await keepInvite(meetingInvite(member, lead.company, meeting, link, to), "meeting", meeting.id, member.id);
+  } catch (e) {
+    console.error("draftMeetingInvite: the calendar file was not kept", e);
+    notes.push(" The calendar file could not be saved (" + (e instanceof Error ? e.message : String(e)).slice(0, 120) + "), so the email has the time and link but no attachment.");
+  }
   const message = await draftMessage({
     channel: "email",
     to,
@@ -3407,10 +3449,11 @@ async function draftMeetingInvite(
       colomboWhen(meeting.at) +
       "." +
       (link ? "\n\nJoin on Microsoft Teams:\n" + link : "") +
-      "\n\nThe calendar invite is attached.\n\nKind regards\n" +
+      (fileId ? "\n\nThe calendar invite is attached." : "") +
+      "\n\nKind regards\n" +
       member.name,
     templateKey: null,
-    attachmentFileIds: [fileId],
+    attachmentFileIds: fileId ? [fileId] : [],
     subjectType: "meeting",
     subjectId: meeting.id,
   });
@@ -4488,6 +4531,13 @@ async function bookRequirement(formData: FormData, member: OpsMember, leadId: st
     teamsProblem: teams.problem,
   });
 
+  // Saved by now, as in bookIntro (2 Dec): a later failure is added to "Booked", never reported as not booked,
+  // which made people book the same call again.
+  let inviteSentence = "";
+  let warning = "";
+  let clash = "";
+  let late = "";
+  try {
   for (const reminder of remindersFor(at, Date.now())) {
     await startTimer({
       kind: reminder.kind,
@@ -4510,31 +4560,39 @@ async function bookRequirement(formData: FormData, member: OpsMember, leadId: st
     { type: "meeting", id: meeting.id },
   );
 
+  const fileNotes: string[] = [];
   const invite = await draftMeetingInvite(
     db.members.find((m) => m.id === teams.organiserId) ?? member,
     row,
     { id: meeting.id, kind: "requirement", at, lengthMin: teams.lengthMin },
     teams.link,
     teams.attendees,
+    fileNotes,
   );
-  const inviteSentence = await sendBookingInvite(
-    member,
-    db,
-    teams.organiserId,
-    invite,
-    teams.link,
-    formData.get("sendNow") === "on",
-  );
-  const warning = warningAboutBooking(at, db.holidays.map((h) => h.date));
-  const clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
+  inviteSentence =
+    (await sendBookingInvite(
+      member,
+      db,
+      teams.organiserId,
+      invite,
+      teams.link,
+      formData.get("sendNow") === "on",
+    )) + fileNotes.join("");
   revalidatePath(here);
+  warning = warningAboutBooking(at, db.holidays.map((h) => h.date)) ?? "";
+  clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
+  } catch (e) {
+    console.error("bookRequirement: a step after saving the call failed", e);
+    late = " Something after saving failed (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + "). The call is saved; the invite email may not have been made, so check To approve and the Calendar.";
+  }
   back(
     "Booked, with a reminder the day before and an hour before. It is on the Interviews calendar." +
       (teams.graphEventId ? " The Teams meeting is in the organiser's Outlook calendar." : "") +
       (teams.problem ? " No Teams link was made: " + teams.problem : "") +
       inviteSentence +
       (warning ? " " + warning : "") +
-      clash,
+      clash +
+      late,
   );
 }
 
