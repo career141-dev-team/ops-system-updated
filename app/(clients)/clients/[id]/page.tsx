@@ -220,7 +220,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           { key: "history", label: "History", href: href("history") },
         ]}
       />
-      <Msg msg={msg} />
+      {sp.panel !== "requirement-call" && <Msg msg={msg} />}
 
       <div className="flex items-start gap-[22px] max-pg-xl:flex-col">
         <div className="flex min-w-0 flex-1 flex-col gap-[18px] max-pg-xl:w-full">
@@ -658,6 +658,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             </Link>
           }
         >
+          {/* The answer to a booking shows here, where it was made (2 Dec). */}
+          <Msg msg={msg} />
           {calls.length > 0 && (
             <div className="flex flex-col">
               {calls.map((m) => (
@@ -678,7 +680,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 <MeetingBookingForm
                   action={bookClientCall}
                   leadId=""
-                  hidden={{ clientId: client.id, ...(forPosition ? { positionId: forPosition.id } : {}) }}
+                  hidden={{ clientId: client.id, back: panelHref(path, sp, "requirement-call"), ...(forPosition ? { positionId: forPosition.id } : {}) }}
                   contact={{ name: person?.name ?? "", email: person?.email ?? "" }}
                   contacts={everyoneOnce(callKind === "intro" ? (calls.find((m) => m.kind === "intro" && m.attendees?.length)?.attendees ?? []) : [], contacts)}
                   taPeople={taSide?.ok ? taSide.data.filter((p) => p.isActive) : []}
