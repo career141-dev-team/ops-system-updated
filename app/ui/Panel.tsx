@@ -33,7 +33,7 @@ export default function Panel({
   closeHref: string;
   /** Each section in its own bordered box and the page behind blurred (Positions panels, 25 Nov). */
   boxed?: boolean;
-  /** A step form of the enquiry and agreement boards, and Chase the client HR (30 Nov, 1 Dec): blurred behind, the close button in the top right corner. */
+  /** Blurred behind, the close button in the top right corner: the step forms of the boards, Chase the client HR (30 Nov, 1 Dec) and the Add panels (2 Dec). */
   step?: boolean;
   /** Drawn as a centred popup instead of a drawer on the right (the chase form, 30 Nov). */
   centred?: boolean;

@@ -284,7 +284,7 @@ export function NewPositionPanel(p: {
   msg?: string;
 }) {
   return (
-    <Panel kicker="New position" title="New position" sub="Pick the client, then name the position" closeHref={p.closeHref} boxed>
+    <Panel step kicker="New position" title="New position" sub="Pick the client, then name the position" closeHref={p.closeHref} boxed>
       {p.msg && <p className="t-small mb-3.5 rounded-[14px] bg-warn-soft px-4 py-3">{p.msg}</p>}
       <form action={createPosition} className="flex flex-col gap-5">
         <input type="hidden" name="back" value={p.closeHref} />
