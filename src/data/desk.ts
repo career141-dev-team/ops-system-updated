@@ -17,7 +17,7 @@ import { problemWithCv, problemWithCvBytes } from "@/lib/hiring";
 import { fetchWhatsAppMedia, threadFor } from "@/lib/senders";
 import { unanswered } from "@/lib/setsBoard";
 import { MAX_PER_BATCH, PER_PASS, WA_BATCH_TITLE, WA_KEEPS_MS, WA_QUEUE, WA_RETRY_GAP_MS, isDirectCv, isGroupCv, parseWaRow, waBatchId, waQueueKey, waRowOf, type WaCvRow, batchesOf, batchesOn, isScoopSender, keyOf as scoopKeyOf, newBatch, nextSummaryAt, sendersFrom, summaryOf, type ScoopBatch } from "@/lib/scoop";
-import { graphScoopSource, scoopProblem, type ScoopSource } from "@/lib/graphMail";
+import { graphScoopSource, mailboxes, scoopProblem, type ScoopSource } from "@/lib/graphMail";
 import { people as fetchTaPeople, type TaPerson, type TaResult } from "@/lib/ta";
 import { TA_ROSTER_KEY, parseTaRoster, rosterWithLive } from "@/lib/taRoster";
 import { matchPhone, type GroupEvent, type WaMessage } from "@/lib/whatsapp";
@@ -4509,51 +4509,73 @@ export function scoopConfig(db: OpsDatabase): { mailbox: string; senders: string
 const SCOOP_REACHED = "scoop.reached";
 
 /**
- * One pass over the Scoop mailbox: take the next few files off the next Scoop email. A Scoop of sixty is spread
- * over passes (PER_PASS a pass) so none runs long; each pass carries on from where the last one stopped, and the
- * mailbox's cursor moves past an email only when every file on it has been handled.
+ * One pass over the Scoop inboxes: the one mailbox named in Settings, or else every ops inbox the mail reader
+ * reads (2 Dec: Scoops arrive in each person's own), each with its own "read up to here". A Scoop of sixty is
+ * spread over passes (PER_PASS files a pass, across all boxes); a box moves past an email only when every file
+ * on it has been handled. One box that cannot be read does not stop the others.
  */
-export async function runScoopPass(by: Id, now = Date.now(), source?: ScoopSource): Promise<{ ok: boolean; reason?: string; handled: number; added: number }> {
+export async function runScoopPass(by: Id, now = Date.now(), sourceFor?: (box: string) => ScoopSource): Promise<{ ok: boolean; reason?: string; handled: number; added: number }> {
   const db = await desk();
   const config = scoopConfig(db);
-  const problem = source ? null : scoopProblem(config.mailbox, config.senders);
+  const boxes = config.mailbox ? [config.mailbox] : mailboxes(db.members.filter((m) => m.active).map((m) => m.email));
+  const problem = sourceFor ? null : scoopProblem(boxes, config.senders, !config.mailbox);
   if (problem) return { ok: false, reason: problem, handled: 0, added: 0 };
-  const src = source ?? graphScoopSource(config.mailbox, config.senders, isScoopSender);
-
-  const reached = Number(textOf(db, SCOOP_REACHED, "")) || now - 2 * 86_400_000;
-  const listed = await src.messages(reached);
-  if (!listed.ok) return { ok: false, reason: listed.reason, handled: 0, added: 0 };
 
   let budget = PER_PASS;
   let handled = 0;
   let added = 0;
-  for (const message of listed.messages) {
-    const stored = scoopBatches(await desk()).find((b) => b.id === message.id);
-    if (stored?.complete) {
-      await noteSetting(SCOOP_REACHED, String(message.at));
+  const problems: string[] = [];
+  for (const box of boxes) {
+    if (budget <= 0) break;
+    const src = sourceFor ? sourceFor(box) : graphScoopSource(box, config.senders, isScoopSender);
+    const cursor = config.mailbox ? SCOOP_REACHED : SCOOP_REACHED + "." + box.toLowerCase();
+    const reached = Number(textOf(db, cursor, "")) || now - 2 * 86_400_000;
+    const listed = await src.messages(reached);
+    if (!listed.ok) {
+      problems.push(listed.reason);
       continue;
     }
-    const files = (await src.attachments(message.id)).filter((a) => problemWithCv({ name: a.name, size: a.size }) === null).slice(0, MAX_PER_BATCH);
-    const batch = stored ?? newBatch({ id: message.id, at: message.at, source: "mail", mailbox: config.mailbox, from: message.from, subject: message.subject, found: files.length });
-    batch.found = files.length;
-    for (const f of files) {
-      if (budget <= 0) break;
-      if (batch.done.includes(f.id)) continue;
-      const bytes = await src.bytes(message.id, f.id);
-      budget -= 1;
-      handled += 1;
-      const result: CvResult = bytes ? await ingestCv({ name: f.name, bytes }, { by, scoopId: batch.id, now: message.at }) : { name: f.name, status: "unreadable", why: "The file could not be taken from the email." };
-      if (result.status === "added") added += 1;
-      tallyResult(batch, result);
-      batch.done.push(f.id);
+    let finished = true;
+    for (const message of listed.messages) {
+      const id = message.key ?? message.id;
+      const stored = scoopBatches(await desk()).find((b) => b.id === id);
+      if (stored?.complete) {
+        await noteSetting(cursor, String(message.at));
+        continue;
+      }
+      // Attachment ids differ from one inbox to the next, so a half-read Scoop is finished from the box it began in.
+      if (budget <= 0 || (stored && stored.mailbox !== box && boxes.includes(stored.mailbox))) {
+        finished = false;
+        break;
+      }
+      const files = (await src.attachments(message.id)).filter((a) => problemWithCv({ name: a.name, size: a.size }) === null).slice(0, MAX_PER_BATCH);
+      const batch = stored ?? newBatch({ id, at: message.at, source: "mail", mailbox: box, from: message.from, subject: message.subject, found: files.length });
+      batch.found = files.length;
+      batch.mailbox = box;
+      for (const f of files) {
+        if (budget <= 0) break;
+        if (batch.done.includes(f.id)) continue;
+        const bytes = await src.bytes(message.id, f.id);
+        budget -= 1;
+        handled += 1;
+        const result: CvResult = bytes ? await ingestCv({ name: f.name, bytes }, { by, scoopId: batch.id, now: message.at }) : { name: f.name, status: "unreadable", why: "The file could not be taken from the email." };
+        if (result.status === "added") added += 1;
+        tallyResult(batch, result);
+        batch.done.push(f.id);
+        await saveBatch(batch);
+      }
+      batch.complete = files.every((f) => batch.done.includes(f.id));
       await saveBatch(batch);
+      if (!batch.complete) {
+        finished = false; // carry on with this one next pass; never skip past an unfinished email
+        break;
+      }
+      await noteSetting(cursor, String(message.at));
     }
-    batch.complete = files.every((f) => batch.done.includes(f.id));
-    await saveBatch(batch);
-    if (!batch.complete) break; // carry on with this one next pass; never skip past an unfinished email
-    await noteSetting(SCOOP_REACHED, String(message.at));
+    const last = listed.messages.at(-1)?.at ?? 0;
+    if (finished && listed.scannedTo && listed.scannedTo > Math.max(reached, last)) await noteSetting(cursor, String(listed.scannedTo));
   }
-  return { ok: true, handled, added };
+  return { ok: problems.length === 0, reason: problems.join(" ") || undefined, handled, added };
 }
 
 const SUMMARISED_ON = "scoop.summarisedOn";

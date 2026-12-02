@@ -85,6 +85,11 @@ export function isScoopSender(from: string, senders: string[]): boolean {
   });
 }
 
+/** True when a sender entry is the whole of one of our own domains: across every inbox that would make every PDF we pass around a Scoop. */
+export function namesOurDomain(senders: string[], domains: string[]): boolean {
+  return senders.some((s) => domains.some((d) => s.replace(/^@/, "") === d.trim().toLowerCase()));
+}
+
 /** The next 17:30 Colombo on a working day, strictly after `at` unless today's has not come yet. */
 export function nextSummaryAt(at: number, holidays: string[] = []): number {
   const local = new Date(at + COLOMBO_OFFSET_MS);

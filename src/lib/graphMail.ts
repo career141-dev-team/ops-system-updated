@@ -37,7 +37,9 @@ import "server-only";
  * like good news.
  */
 
+import { sha256 } from "./files";
 import { isOurs, machineMail } from "./mailMatch";
+import { namesOurDomain } from "./scoop";
 
 export interface InboundMail {
   /** Which of our mailboxes it arrived in. */
@@ -421,6 +423,8 @@ export function fakeArrival(over: Partial<InboundMail> = {}): InboundMail {
 
 export interface ScoopMessage {
   id: string;
+  /** The same for one email in every inbox it reached (Graph's `id` is not), so it is taken once. */
+  key?: string;
   at: number;
   from: string;
   subject: string;
@@ -432,17 +436,20 @@ export interface ScoopAttachment {
 }
 export interface ScoopSource {
   /** Messages with files that arrived at or after `since`, oldest first, from the Scoop senders only. */
-  messages(since: number): Promise<{ ok: true; messages: ScoopMessage[] } | { ok: false; reason: string }>;
+  messages(since: number): Promise<{ ok: true; messages: ScoopMessage[]; scannedTo?: number } | { ok: false; reason: string }>;
   attachments(messageId: string): Promise<ScoopAttachment[]>;
   bytes(messageId: string, attachmentId: string): Promise<Uint8Array | null>;
 }
 
+export const OWN_DOMAIN_SENDER = "While every ops inbox is read, name the Scoop senders as people, not our whole domain.";
+
 /** Why the Scoop mailbox cannot be read, or null when it can. Microsoft keys, the mail switch, a mailbox, senders. */
-export function scoopProblem(mailbox: string, senders: string[]): string | null {
+export function scoopProblem(boxes: string[], senders: string[], everyInbox = false): string | null {
   if (!readerEnabled()) return "Mail reading is off (OPS_MAIL_READ), so no Scoop is read from email.";
   if (!graphReady()) return "Microsoft is not set up here, so no Scoop is read from email.";
-  if (!mailbox.trim()) return "No Scoop mailbox is named yet (setting scoop.mailbox or OPS_SCOOP_MAILBOX).";
+  if (!boxes.length) return "There is no mailbox to read a Scoop from yet.";
   if (!senders.length) return "Nobody is named as a Scoop sender yet (setting scoop.senders or OPS_SCOOP_SENDERS).";
+  if (everyInbox && namesOurDomain(senders, ourDomains())) return OWN_DOMAIN_SENDER;
   return null;
 }
 
@@ -460,15 +467,31 @@ export function graphScoopSource(address: string, senders: string[], isSender: (
     async messages(since) {
       try {
         const filter = "receivedDateTime ge " + new Date(since).toISOString() + " and hasAttachments eq true";
-        const url = GRAPH + encodeURIComponent(address) + "/messages?$filter=" + encodeURIComponent(filter) + "&$orderby=" + encodeURIComponent("receivedDateTime asc") + "&$select=id,subject,receivedDateTime,from&$top=25";
-        const r = await get(url);
-        if (!r) return { ok: false, reason: "Microsoft did not give a token." };
-        if (!r.ok) return { ok: false, reason: address + " could not be read: " + r.status };
-        const json = (await r.json()) as { value?: GraphMessage[] };
-        const messages = (json.value ?? [])
-          .map((m) => ({ id: m.id, at: Date.parse(m.receivedDateTime ?? ""), from: (m.from?.emailAddress?.address ?? "").toLowerCase(), subject: m.subject ?? "" }))
-          .filter((m) => Number.isFinite(m.at) && isSender(m.from, senders));
-        return { ok: true, messages };
+        let url: string | undefined = GRAPH + encodeURIComponent(address) + "/messages?$filter=" + encodeURIComponent(filter) + "&$orderby=" + encodeURIComponent("receivedDateTime asc") + "&$select=id,internetMessageId,subject,receivedDateTime,from&$top=25";
+        let scannedTo: number | undefined;
+        // A person's own inbox is full of other people's attachments, so a page with no Scoop is read past and
+        // reported as scanned; otherwise the first 25 of them would hide every Scoop behind them for ever.
+        for (let page = 0; url && page < 4; page++) {
+          const r: Response | null = await get(url);
+          if (!r) return { ok: false, reason: "Microsoft did not give a token." };
+          if (!r.ok) return { ok: false, reason: address + " could not be read: " + r.status };
+          const json = (await r.json()) as { value?: (GraphMessage & { internetMessageId?: string })[]; "@odata.nextLink"?: string };
+          const all = (json.value ?? [])
+            .map((m) => ({
+              id: m.id,
+              key: "mail-" + sha256(new TextEncoder().encode(m.internetMessageId || m.id)).slice(0, 32),
+              at: Date.parse(m.receivedDateTime ?? ""),
+              from: (m.from?.emailAddress?.address ?? "").toLowerCase(),
+              subject: m.subject ?? "",
+            }))
+            .filter((m) => Number.isFinite(m.at));
+          scannedTo = all.at(-1)?.at ?? scannedTo;
+          // Never the box owner's own mail: /messages includes Sent Items, so a sender's CV sets to clients would be read.
+          const messages = all.filter((m) => m.from !== address.trim().toLowerCase() && isSender(m.from, senders));
+          if (messages.length) return { ok: true, messages, scannedTo };
+          url = json["@odata.nextLink"];
+        }
+        return { ok: true, messages: [], scannedTo };
       } catch (e) {
         return { ok: false, reason: address + " could not be read: " + String((e as Error)?.message ?? e).slice(0, 120) };
       }

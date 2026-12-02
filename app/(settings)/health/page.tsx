@@ -87,7 +87,7 @@ export default async function HealthPage({ searchParams }: { searchParams: Promi
           )}
           <p className="text-ink-soft">
             {mailboxesInWords(db.members.filter((m) => m.active).map((m) => m.email))}
-            {outboundLocked() ? " · the outbound lock allows only named addresses and numbers" : ""}
+            {outboundLocked() ? " · the outbound lock allows only our own addresses and named ones" : ""}
           </p>
         </div>
       </section>
@@ -111,7 +111,7 @@ export default async function HealthPage({ searchParams }: { searchParams: Promi
       <section className={card}>
         <h2 className="t-h2">Scoops</h2>
         <div className="mt-2 flex flex-col gap-1 text-[13.5px]">
-          {scoopLines(scoopConfig(db), readerEnabled(), scoopBatches(db).length, Number(db.settings.find((s) => s.key === "scoop.reached")?.value) || null).map((line) => (
+          {scoopLines(scoopConfig(db), readerEnabled(), scoopBatches(db).length, Math.max(0, ...db.settings.filter((s) => s.key.startsWith("scoop.reached")).map((s) => Number(s.value) || 0)) || null).map((line) => (
             <p key={line}>{line}</p>
           ))}
         </div>
