@@ -1,13 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef } from "react";
+import { useRef } from "react";
 
 import { removeThread } from "@/app/actions";
 import Icon from "@/app/Icon";
 import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { pillSecondary } from "@/app/ui/figma";
 import { SubmitButton } from "@/app/ui/SubmitButton";
+
+const boxId = (threadKey: string) => "remove-box-" + threadKey;
+const askToRemove = (threadKey: string) => (document.getElementById(boxId(threadKey)) as HTMLDialogElement | null)?.showModal();
+
+/** The "Delete" beside Send in Inbox and Sent (2 Dec): the same deletion as the menu's, behind the same box. */
+export function RemoveButton({ threadKey }: { threadKey: string }) {
+  return (
+    <button type="button" onClick={() => askToRemove(threadKey)} className={pillSecondary + " !text-danger"}>
+      Delete
+    </button>
+  );
+}
+
+function RemoveBox({ threadKey, subject }: { threadKey: string; subject: string }) {
+  const id = boxId(threadKey);
+  return (
+    <dialog id={id} aria-labelledby={id + "-title"} className="m-auto w-[min(420px,calc(100vw-48px))] rounded-[24px] bg-surface p-6 text-ink shadow-float backdrop:bg-veil backdrop:backdrop-blur-[4px]">
+      <h2 id={id + "-title"} className="t-h2 text-danger">Delete this conversation?</h2>
+      <p className="t-body pt-2 text-danger">
+        &ldquo;{subject || "(no subject)"}&rdquo; will be removed from your Inbox, Sent and Draft. It stays in Outlook and in the records.
+      </p>
+      <div className="flex flex-wrap items-center justify-end gap-3 pt-5">
+        <button type="button" autoFocus onClick={(e) => e.currentTarget.closest("dialog")?.close()} className={pillSecondary}>
+          Cancel
+        </button>
+        <form action={removeThread}>
+          <input type="hidden" name="threadKey" value={threadKey} />
+          <SubmitButton id="mail-remove" className="rounded-full bg-danger px-5 py-2.5 text-[14px] font-medium text-ink-inverse">
+            Delete
+          </SubmitButton>
+        </form>
+      </div>
+    </dialog>
+  );
+}
 
 const item = "t-small flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-sunk";
 
@@ -17,8 +52,6 @@ const item = "t-small flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text
  */
 export default function MailMenu({ threadKey, subject, fullView, mayWrite, mayDelete }: { threadKey: string; subject: string; fullView: boolean; mayWrite: boolean; mayDelete: boolean }) {
   const menu = useRef<HTMLDetailsElement>(null);
-  const box = useRef<HTMLDialogElement>(null);
-  const title = useId();
   const shut = () => menu.current && (menu.current.open = false);
 
   if (!fullView && !mayWrite && !mayDelete) return null;
@@ -62,7 +95,7 @@ export default function MailMenu({ threadKey, subject, fullView, mayWrite, mayDe
               type="button"
               onClick={() => {
                 shut();
-                box.current?.showModal();
+                askToRemove(threadKey);
               }}
               className={item + " text-danger hover:!bg-danger-soft"}
             >
@@ -72,23 +105,7 @@ export default function MailMenu({ threadKey, subject, fullView, mayWrite, mayDe
           )}
         </div>
       </details>
-      <dialog ref={box} aria-labelledby={title} className="m-auto w-[min(420px,calc(100vw-48px))] rounded-[24px] bg-surface p-6 text-ink shadow-float backdrop:bg-veil backdrop:backdrop-blur-[4px]">
-        <h2 id={title} className="t-h2 text-danger">Delete this conversation?</h2>
-        <p className="t-body pt-2 text-danger">
-          &ldquo;{subject || "(no subject)"}&rdquo; will be removed from your Inbox, Sent and Draft. It stays in Outlook and in the records.
-        </p>
-        <div className="flex flex-wrap items-center justify-end gap-3 pt-5">
-          <button type="button" autoFocus onClick={() => box.current?.close()} className={pillSecondary}>
-            Cancel
-          </button>
-          <form action={removeThread}>
-            <input type="hidden" name="threadKey" value={threadKey} />
-            <SubmitButton id="mail-remove" className="rounded-full bg-danger px-5 py-2.5 text-[14px] font-medium text-ink-inverse">
-              Delete
-            </SubmitButton>
-          </form>
-        </div>
-      </dialog>
+      {mayDelete && <RemoveBox threadKey={threadKey} subject={subject} />}
     </>
   );
 }

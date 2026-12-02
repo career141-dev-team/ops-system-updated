@@ -219,7 +219,7 @@ export default async function InboxPage({
               cancel={hrefMail()}
             />
           ) : chosen ? (
-            <ReadingPane key={chosen.key} db={db} thread={chosen} company={companyOf(chosen)} now={now} here={here} mayWrite={mayWrite} aiOn={aiOn} aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)} full={folder !== "inbox"} mayDelete={can(member, "task.do")} />
+            <ReadingPane key={chosen.key} db={db} thread={chosen} company={companyOf(chosen)} now={now} here={here} mayWrite={mayWrite} aiOn={aiOn} aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)} full={folder !== "inbox"} mayDelete={can(member, "task.do")} inDrafts={folder === "drafts"} />
           ) : (
             <section className="flex min-w-0 flex-1 rounded-[28px] inbox-item bg-surface px-9 py-8">
               <p className="t-body text-ink-3">A conversation opens here when somebody writes to us.</p>

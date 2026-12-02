@@ -11,7 +11,7 @@ import { SubmitButton } from "@/app/ui/SubmitButton";
 import type { OpsDatabase } from "@/data/types";
 import { replySubject, replyTo, threadInWords, canDeleteDraft, type Thread } from "@/lib/mailbox";
 import { bubbleWhen, firstName, initialsOf } from "@/lib/myWork";
-import MailMenu from "./MailMenu";
+import MailMenu, { RemoveButton } from "./MailMenu";
 
 const micro = "t-micro text-ink-3";
 
@@ -31,6 +31,7 @@ export default function ReadingPane({
   full = false,
   standalone = false,
   mayDelete = false,
+  inDrafts = false,
 }: {
   db: OpsDatabase;
   thread: Thread;
@@ -44,6 +45,8 @@ export default function ReadingPane({
   /** On the conversation's own page, so "Full View" has nowhere to go. */
   standalone?: boolean;
   mayDelete?: boolean;
+  /** The Draft list deletes drafts ("Delete Draft"), not whole conversations. */
+  inDrafts?: boolean;
 }) {
   const who = thread.withName.replace(/@.*/, "") || thread.with[0] || "them";
   const lastIn = [...thread.items].reverse().find((i) => i.direction === "in");
@@ -193,6 +196,7 @@ export default function ReadingPane({
               <SubmitButton id="mail-reply-send" name="sendNow" value="1" className={pillPrimary}>Send</SubmitButton>
               <SubmitButton id="mail-reply-draft" className={pillSecondary}>Save as draft</SubmitButton>
               {doomed && <DeleteDraftButton messageId={doomed.id} />}
+              {mayDelete && !inDrafts && <RemoveButton threadKey={thread.key} />}
               <Dictate into="mail-reply" label="Speak the reply" round />
               <span className="t-small text-ink-3">Goes from your own address.</span>
             </div>
