@@ -62,6 +62,61 @@ type MeetingFieldsProps = {
   timeOptional?: boolean;
 };
 
+/** Name and email rows for the people a meeting link goes to, posted as `attendeeName` / `attendeeEmail`. */
+export function AttendeeRows({
+  legend,
+  start = [],
+  keepFirst = false,
+  addLabel,
+  placeholder,
+  emailType = "email",
+}: {
+  legend: string;
+  start?: { name: string; email: string }[];
+  /** The first row cannot be removed while it is the only one. */
+  keepFirst?: boolean;
+  addLabel: string;
+  placeholder: string;
+  /** "text" where the rows can be hidden: a hidden field the browser refuses would block the save silently. */
+  emailType?: "email" | "text";
+}) {
+  const [attendees, setAttendees] = useState(() => start.map((c, key) => ({ key, name: c.name, email: c.email })));
+  const [nextKey, setNextKey] = useState(() => attendees.length + 1);
+
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className={figmaLabel}>{legend}</legend>
+      {attendees.map((row, idx) => (
+        <div key={row.key} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+          <input name="attendeeName" placeholder="Name" defaultValue={row.name} className={field} />
+          <input type={emailType} inputMode="email" name="attendeeEmail" placeholder={placeholder} defaultValue={row.email} className={field} />
+          {(attendees.length > 1 || !(idx === 0 && keepFirst)) && (
+            <button
+              type="button"
+              onClick={() => setAttendees((prev) => prev.filter((item) => item.key !== row.key))}
+              aria-label="Remove member"
+              className="rounded-[10px] border border-rule bg-surface px-3 py-2 text-[13px] text-ink-soft hover:text-ink"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => {
+          const key = nextKey;
+          setNextKey((k) => k + 1);
+          setAttendees((prev) => [...prev, { key, name: "", email: "" }]);
+        }}
+        className={pillSecondary + " self-start"}
+      >
+        {addLabel}
+      </button>
+    </fieldset>
+  );
+}
+
 /** The fields of a booking, without the form around them, so "Add a client" can carry them too (23 Nov). */
 export function MeetingFields({
   contact,
@@ -74,12 +129,7 @@ export function MeetingFields({
   offerAlsoRequirement = false,
   timeOptional = false,
 }: MeetingFieldsProps) {
-  const [attendees, setAttendees] = useState<{ key: number; name: string; email: string }[]>(() => {
-    const saved = contacts.filter((c) => c.email);
-    const start = saved.length ? saved : contact.name || contact.email ? [contact] : [];
-    return start.map((c, key) => ({ key, name: c.name, email: c.email }));
-  });
-  const [nextKey, setNextKey] = useState(() => attendees.length + 1);
+  const saved = contacts.filter((c) => c.email);
 
   return (
     <>
@@ -127,48 +177,14 @@ export function MeetingFields({
         </label>
       </div>
 
-      <fieldset className="flex flex-col gap-2">
-        {/* On "Add a client" the contact typed above is always invited, so these are the extra people. */}
-        <legend className={figmaLabel}>{timeOptional ? "Anyone else from the client to invite" : "Who from the client gets the link"}</legend>
-        {attendees.map((row, idx) => (
-          <div key={row.key} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <input
-              name="attendeeName"
-              placeholder="Name"
-              defaultValue={row.name}
-              className={field}
-            />
-            <input
-              type="email"
-              name="attendeeEmail"
-              placeholder="email@client.com"
-              defaultValue={row.email}
-              className={field}
-            />
-            {(attendees.length > 1 || !(idx === 0 && (contact.name || contact.email))) && (
-              <button
-                type="button"
-                onClick={() => setAttendees((prev) => prev.filter((item) => item.key !== row.key))}
-                aria-label="Remove member"
-                className="rounded-[10px] border border-rule bg-surface px-3 py-2 text-[13px] text-ink-soft hover:text-ink"
-              >
-                Remove
-              </button>
-            )}
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={() => {
-            const key = nextKey;
-            setNextKey((k) => k + 1);
-            setAttendees((prev) => [...prev, { key, name: "", email: "" }]);
-          }}
-          className={pillSecondary + " self-start"}
-        >
-          Add member
-        </button>
-      </fieldset>
+      {/* On "Add a client" the contact typed above is always invited, so these are the extra people. */}
+      <AttendeeRows
+        legend={timeOptional ? "Anyone else from the client to invite" : "Who from the client gets the link"}
+        start={saved.length ? saved : contact.name || contact.email ? [contact] : []}
+        keepFirst={Boolean(contact.name || contact.email)}
+        addLabel="Add member"
+        placeholder="email@client.com"
+      />
 
       {/* No tick box (2 Dec): an empty link always means "make the Teams meeting", so a call never goes out without one. */}
       <p className="text-[13px] text-ink-soft">

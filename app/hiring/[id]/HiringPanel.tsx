@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { AttendeeRows } from "@/app/(clients)/leads/[id]/MeetingBookingForm";
 import { addApplicantCv, bookHiringInterview, decideHiringApplicant, recordHiringCall, recordHiringResult, saveApplicantDetails } from "@/app/actions";
 import Icon from "@/app/Icon";
 import CopyButton from "@/app/hiring/CopyButton";
@@ -88,13 +89,13 @@ function Draft({ label, text, copy, missing }: { label: string; text: string | n
   );
 }
 
-function Save({ happens }: { happens: string }) {
+function Save({ happens, label = "Save" }: { happens: string; label?: string }) {
   return (
     <PanelSection title="What happens next">
       <p className="t-body text-ink-2">{happens}</p>
       <div>
         <button type="submit" className={pillPrimary}>
-          Save
+          {label}
         </button>
       </div>
     </PanelSection>
@@ -327,7 +328,7 @@ export default function HiringPanel({
   if (kind === "book-interview") {
     const invite = inviteMessage(a, v.title);
     return (
-      <Panel kicker="Book an interview" title={`Book ${a.name}`} sub={`Internal Hiring > ${v.title} > Called · fits`} closeHref={closeHref}>
+      <Panel kicker="Book an interview" title={`Book ${a.name}`} sub={`Internal Hiring > ${v.title} > Interview ${a.stage === "interview" ? roundOf(a) : 1} of ${LAST_ROUND}`} closeHref={closeHref}>
         <PanelMsg />
         <Why v={v} a={a} now={now} />
         <Who a={a}>
@@ -338,7 +339,7 @@ export default function HiringPanel({
           </div>
           <Draft label="Invite message" text={invite} copy="Copy invite" missing="Book the interview below to generate the invite message and place it on the Calendar." />
         </Who>
-        <form action={bookHiringInterview}>
+        <form action={bookHiringInterview} className="group">
           <input type="hidden" name="vacancyId" value={v.id} />
           <input type="hidden" name="applicantId" value={a.id} />
           <PanelBack id={"hiring-book-" + a.id} done={closeHref} />
@@ -360,10 +361,22 @@ export default function HiringPanel({
               )}
             </PanelField>
             <PanelField label="Place">
-              <ChoiceGroup name="place" label="Place" required options={["Office", "Online"]} value="Office" />
+              <ChoiceGroup name="place" label="Place" required options={["Office", "Teams"]} value="Office" />
             </PanelField>
           </PanelSection>
-          <Save happens={`The time goes on the Calendar under Internal interviews, ${name} moves to Interview, and if ${name}'s email is on file, the interview email is drafted for approval.`} />
+          <div className="hidden group-has-[input[value=Teams]:checked]:block">
+            <PanelSection title="Who gets the Teams link">
+              <PanelField label="Candidate name">
+                <input name="candidateName" defaultValue={a.name} className={panelInput} />
+              </PanelField>
+              <PanelField label="Candidate email">
+                <input name="candidateEmail" inputMode="email" defaultValue={a.email ?? ""} placeholder="None on file: type it here" className={panelInput} />
+              </PanelField>
+              <AttendeeRows legend="Anyone else to invite" addLabel="Add person" placeholder="email@example.com" emailType="text" />
+              <p className="t-small text-ink-3">Booking with Teams makes the meeting in your calendar and emails the link to everyone here. Check the addresses first.</p>
+            </PanelSection>
+          </div>
+          <Save label="Book interview" happens={`The time goes on the Calendar under Internal interviews and ${name} moves to Interview. Teams: the link is emailed to the people above, or waits in To approve if it cannot be sent. Office: the interview email is drafted for approval if ${name}'s email is on file.`} />
         </form>
       </Panel>
     );

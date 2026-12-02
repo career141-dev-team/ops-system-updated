@@ -431,3 +431,9 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 
 - **No pasted link means the Teams meeting is made.** The intro call and requirement meeting forms lost the "Make the Teams meeting for me" tick box; a pasted link or address still wins. Found on live: Teams was switched off, the box was hidden, and a new client's welcome went out with the time but no link and no word why.
 - **A call never reaches a client without its link.** The "Add a client" welcome now follows the same rule as a lead page's invite (`canAutoSendInvite`): with no link it waits in To approve, and the banner says why (for example "Teams is switched off in Settings").
+
+## 2 Dec: Internal Hiring interviews on Teams (Binath, branch `hdbinath/hiring-teams-interview`)
+
+- **Booking is the approval.** Place = Teams makes the meeting in the booker's calendar with the candidate and any added people on it, so Outlook emails them, through the intro call's checks (`clientInvitees`: sending on, outbound gate, lock, test address while outreach is not live). When it cannot, the same email waits in To approve.
+- **Cancelling now reaches them:** rebooking, or closing a candidate with a coming interview, sends them Outlook's cancellation.
+- **Open:** the organiser is not stored on the applicant, so a rebook or rejection by another person cannot cancel the first booker's event (the banner says so).

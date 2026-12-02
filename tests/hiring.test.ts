@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EMPTY_HIRING, hiringView, inviteMessage, offerLetter, totals, vacancyById, whereItStands, whyNow } from "@/lib/hiring";
+import { EMPTY_HIRING, hiringInterviewInvite, hiringView, inviteMessage, offerLetter, problemWithTeamsInvitees, totals, vacancyById, whereItStands, whyNow } from "@/lib/hiring";
 import { hiringSample } from "@/lib/hiringSample";
 
 const now = Date.UTC(2026, 10, 19, 6, 0);
@@ -32,4 +32,22 @@ test("why now says only what is known, and a draft is made only when every fact 
   assert.match(inviteMessage(rec.applicants.find((a) => a.id === "a5")!, rec.title)!, /Hello Dilini/);
   assert.equal(offerLetter(rec.applicants.find((a) => a.id === "a10")!, rec.title), null);
   assert.match(offerLetter(rec.applicants.find((a) => a.id === "a9")!, rec.title)!, /LKR 160,000/);
+});
+
+test("an interview invite is marked as internal hiring with its round, and carries the link only when there is one", () => {
+  const d = { name: "Test Person", vacancyTitle: "Recruiter", interviewer: "Lead", whenText: "Monday at 16:00", place: "Teams", round: 2, organiser: "Ops" };
+  const plain = hiringInterviewInvite(d);
+  assert.equal(plain.subject, "Internal hiring interview (round 2): Test Person - Recruiter");
+  assert.match(plain.body, /^Hi Test,/);
+  assert.equal(hiringInterviewInvite({ ...d, place: "Office" }).subject, "Interview with Career 141 — Recruiter");
+  assert.doesNotMatch(plain.body, /Meeting link/);
+  assert.match(hiringInterviewInvite({ ...d, joinUrl: "https://teams.example/x" }).body, /Meeting link: https:\/\/teams\.example\/x/);
+});
+
+test("a Teams interview needs the candidate's email, and every added address has to be one", () => {
+  const candidate = { name: "Test Person", email: "test@example.test" };
+  assert.match(problemWithTeamsInvitees({ ...candidate, email: " " }, [{ name: "", email: "b@example.test" }])!, /candidate's email/);
+  assert.match(problemWithTeamsInvitees({ ...candidate, email: "nope" }, [])!, /not an email/);
+  assert.match(problemWithTeamsInvitees(candidate, [{ name: "B", email: "bad" }])!, /not an email/);
+  assert.equal(problemWithTeamsInvitees(candidate, [candidate, { name: "B", email: "b@example.test" }]), null);
 });
