@@ -47,7 +47,7 @@ test("WhatsApp: sending and receiving are named apart, with what is missing", ()
 });
 
 test("Scoop: the mailbox, the senders, and whether reading is on", () => {
-  assert.match(scoopLines({ mailbox: "", senders: [] }, false, 0, null).join("\n"), /not set.*\n.*nobody named yet.*\n.*switched off.*\n0 Scoops so far$/);
+  assert.match(scoopLines({ mailbox: "", senders: [] }, false, 0, null).join("\n"), /every ops inbox.*\n.*nobody named yet.*\n.*switched off.*\n0 Scoops so far$/);
   const ready = scoopLines({ mailbox: "scoop@career141.com", senders: ["sir@career141.com"] }, true, 1, Date.UTC(2026, 10, 25, 4, 30));
   assert.equal(ready[0], "Scoop mailbox: scoop@career141.com");
   assert.equal(ready[2], "Reading it: on");

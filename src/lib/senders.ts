@@ -29,7 +29,8 @@ import "server-only";
  */
 
 import type { OpsDatabase } from "@/data/types";
-import { referenceFor } from "./mailMatch";
+import { ourDomains } from "./graphMail";
+import { isOurs, referenceFor } from "./mailMatch";
 
 export interface SendOutcome {
   ok: boolean;
@@ -91,11 +92,15 @@ export function outboundLocked(): boolean {
   return (process.env.OPS_OUTBOUND_LOCK ?? "").trim().toLowerCase() === "on";
 }
 
-/** Every address must be allowed, not just the first one. */
+/**
+ * Every address must be allowed, not just the first one. Our own people always are (2 Dec): the lock is there
+ * for clients and candidates, and a new ops person must not need an edit on the server to get a test email.
+ */
 export function emailAllowed(to: string[]): boolean {
   if (!outboundLocked()) return true;
   const allowed = list("OPS_OUTBOUND_ALLOW_EMAILS").map((a) => a.toLowerCase());
-  return to.length > 0 && to.every((address) => allowed.includes(address.trim().toLowerCase()));
+  const ok = (a: string) => allowed.includes(a) || (a.split("@").length === 2 && isOurs(a, ourDomains()));
+  return to.length > 0 && to.every((address) => ok(address.trim().toLowerCase()));
 }
 
 /**
@@ -597,6 +602,6 @@ export function healthLines(env: Record<string, string | undefined>, sender: str
   return [
     "Sending: " + (on("OPS_SEND") ? "on" : "switched off (OPS_SEND)"),
     "Sender mailbox: " + (sender || "none"),
-    "Outbound lock: " + (on("OPS_OUTBOUND_LOCK") ? "on, " + allowed + " address" + (allowed === 1 ? "" : "es") + " allowed" : "off"),
+    "Outbound lock: " + (on("OPS_OUTBOUND_LOCK") ? "on, our own addresses and " + allowed + " listed one" + (allowed === 1 ? "" : "s") + " allowed" : "off"),
   ];
 }

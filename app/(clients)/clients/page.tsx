@@ -26,10 +26,12 @@ import { currentMember } from "@/lib/session";
 import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
 import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard } from "../parts";
+import { deleteClientAction } from "@/app/actions";
 import PopupBox from "@/app/ui/PopupBox";
 import CircleStack from "@/app/ui/CircleStack";
 import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { Contacts } from "@/app/ui/Contacts";
+import { SubmitButton } from "@/app/ui/SubmitButton";
 import CheckInPanel from "./CheckInPanel";
 import NewClientPanel from "./NewClientPanel";
 
@@ -70,6 +72,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const positionsCard = panel === "positions" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const checkInCard = panel === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const contactsCard = panel === "contacts" && on ? (cards.find((c) => c.id === on) ?? null) : null;
+  const deleteCard = panel === "delete" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const sendCheckInCard = send === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
 
   return (
@@ -120,7 +123,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                         <Icon name="more" size={18} />
                       </summary>
                       <CloseOnOutside />
-                      <div className="absolute right-0 top-10 z-20 flex w-36 flex-col gap-0.5 rounded-[18px] bg-surface p-2 shadow-float">
+                      <div className="absolute right-0 top-10 z-20 flex w-44 flex-col gap-0.5 rounded-[18px] bg-surface p-2 shadow-float">
                         <Link href={c.href} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
                           <Icon name="eye" size={16} />
                           View
@@ -129,6 +132,12 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                           <Icon name="pen" size={16} />
                           Edit
                         </Link>
+                        {can(me, "client.manage") && (
+                          <Link href={panelHref("/clients", sp, "delete", c.id)} scroll={false} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 text-danger hover:bg-danger-soft">
+                            <Icon name="trash" size={16} />
+                            Delete client
+                          </Link>
+                        )}
                       </div>
                     </details>
                   </div>
@@ -256,6 +265,31 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       )}
       {sendCheckInCard && (
         <CheckInSendModal card={sendCheckInCard} me={me} closeHref={closeSendHref("/clients", sp)} db={db} now={now} />
+      )}
+      {deleteCard && (
+        <PopupBox title="Are you sure?" sub={deleteCard.name} closeHref={closeHref("/clients", sp)}>
+          <p className="t-body text-ink-2">
+            Deleting <span className="font-medium text-ink">{deleteCard.name}</span> will permanently remove all of this client&apos;s details
+            {deleteCard.positionsGiven > 0
+              ? ` and the ${deleteCard.positionsGiven} ${deleteCard.positionsGiven === 1 ? "position" : "positions"} under it`
+              : ""}
+            . This cannot be undone.
+          </p>
+          <form action={deleteClientAction} className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+            <input type="hidden" name="clientId" value={deleteCard.id} />
+            <input type="hidden" name="back" value={closeHref("/clients", sp)} />
+            <Link href={closeHref("/clients", sp)} scroll={false} replace className={pillSecondary}>
+              Cancel
+            </Link>
+            <SubmitButton
+              id="delete-client-confirm"
+              autoFocus
+              className="t-label cursor-pointer rounded-full bg-danger px-4 py-2 text-ink-inverse hover:brightness-95"
+            >
+              Okay
+            </SubmitButton>
+          </form>
+        </PopupBox>
       )}
     </div>
   );

@@ -67,6 +67,11 @@ test("the outbound lock allows only named addresses and numbers", () => {
     "every address must be allowed, not just the first",
   );
 
+  assert.equal(emailAllowed(["New.Person@career141.com"]), true, "our own people need no list");
+  assert.equal(emailAllowed(["new.person@career141.com", "hr@client.test"]), false, "and open nothing for anyone else");
+  assert.equal(emailAllowed(["hr@notcareer141.com"]), false);
+  assert.equal(emailAllowed(["hr@client.test@career141.com"]), false);
+
   process.env.OPS_OUTBOUND_ALLOW_PHONES = "+94 77 123 4567";
   // The same number, as three different people write it.
   assert.equal(phoneAllowed("94771234567"), true);
@@ -215,7 +220,7 @@ test("the health screen says which of the two is off, not just that it is off", 
 
 test("health lines show the sender and only the count of allowed addresses", () => {
   const lines = healthLines({ OPS_SEND: "on", OPS_OUTBOUND_LOCK: "on", OPS_OUTBOUND_ALLOW_EMAILS: "a@x.test, b@x.test," }, "me@x.test");
-  assert.deepEqual(lines, ["Sending: on", "Sender mailbox: me@x.test", "Outbound lock: on, 2 addresses allowed"]);
+  assert.deepEqual(lines, ["Sending: on", "Sender mailbox: me@x.test", "Outbound lock: on, our own addresses and 2 listed ones allowed"]);
   assert.ok(!lines.join(" ").includes("a@x.test"));
   assert.match(healthLines({}, "")[0], /switched off/);
   assert.equal(senderMailbox("me@x.test", true, { OPS_DEV_SENDER_EMAIL: "dev@x.test" }), "dev@x.test");

@@ -59,6 +59,7 @@ import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
 import { tick } from "@/lib/tick";
 import { escalationFor } from "@/lib/escalation";
 import { cancelledByReply } from "@/lib/timers";
+import { clientDeletionTargets } from "@/lib/clients";
 
 const dir = process.env.OPS_DATA_DIR || path.join(process.cwd(), ".data");
 const file = path.join(dir, "ops.json");
@@ -577,6 +578,50 @@ export const repo = {
       reason,
     });
     save();
+  },
+
+  deleteClient(clientId: Id, by: Id): { ok: boolean; name?: string } {
+    const db = load();
+    const targets = clientDeletionTargets(db, clientId);
+    if (!targets) return { ok: false };
+
+    const { allSubjectIds } = targets;
+    db.clients = db.clients.filter((c) => c.id !== clientId);
+    db.positions = db.positions.filter((p) => !targets.positionIds.has(p.id));
+    db.leads = db.leads.filter((l) => !targets.leadIds.has(l.id));
+    db.agreements = db.agreements.filter((a) => !targets.esaIds.has(a.id));
+    db.meetings = db.meetings.filter((m) => !targets.meetingIds.has(m.id));
+    db.requirements = db.requirements.filter((r) => !targets.requirementIds.has(r.id));
+    db.clientSets = db.clientSets.filter((s) => !targets.setIds.has(s.id));
+    db.holds = db.holds.filter((h) => !targets.holdIds.has(h.id));
+    db.interviews = db.interviews.filter((i) => !targets.interviewIds.has(i.id));
+    db.references = db.references.filter((r) => !targets.referenceIds.has(r.id));
+    db.placements = db.placements.filter((p) => !targets.placementIds.has(p.id));
+    db.invoices = db.invoices.filter((i) => !targets.invoiceIds.has(i.id));
+    db.guarantees = db.guarantees.filter((g) => !targets.guaranteeIds.has(g.id));
+    db.closeChecklists = db.closeChecklists.filter((c) => !targets.checklistIds.has(c.id));
+    db.ads = db.ads.filter((a) => !targets.adIds.has(a.id));
+
+    db.timers = db.timers.filter((t) => !allSubjectIds.has(t.subjectId));
+    db.tasks = db.tasks.filter((t) => !(t.subjectId && allSubjectIds.has(t.subjectId)));
+    db.messages = db.messages.filter((m) => !(m.subjectId && allSubjectIds.has(m.subjectId)));
+    db.inbound = db.inbound.filter((i) => i.clientId !== clientId && !(i.subjectId && allSubjectIds.has(i.subjectId)));
+    db.files = db.files.filter((f) => !(f.subjectId && allSubjectIds.has(f.subjectId)));
+    db.calls = db.calls.filter((c) => !(c.subjectId && allSubjectIds.has(c.subjectId)));
+    db.outbox = db.outbox.filter((o) => !(o.subjectId && allSubjectIds.has(o.subjectId)));
+    db.aiRuns = db.aiRuns.filter((r) => !(r.subjectId && allSubjectIds.has(r.subjectId)));
+
+    audit({
+      actorId: by,
+      action: "client.deleted",
+      subjectType: "client",
+      subjectId: clientId,
+      before: targets.clientName,
+      after: null,
+      reason: null,
+    });
+    save();
+    return { ok: true, name: targets.clientName };
   },
 
   /* ── Client sets (15, Phase 4) ──────────────────────────── */

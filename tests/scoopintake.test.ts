@@ -86,19 +86,64 @@ test("a Scoop email is taken a few files at a time, and the mailbox moves on onl
     bytes: async (_m, a) => files[Number(a.slice(4))],
   };
 
-  const first = await desk.runScoopPass("clock", MORNING, mailbox);
+  const first = await desk.runScoopPass("clock", MORNING, () => mailbox);
   assert.deepEqual([first.ok, first.handled], [true, PER_PASS]);
   let batch = desk.scoopBatches(await desk.desk()).find((b) => b.id === "msg-1")!;
   assert.deepEqual([batch.complete, batch.done.length], [false, PER_PASS]);
 
-  const second = await desk.runScoopPass("clock", MORNING, mailbox);
+  const second = await desk.runScoopPass("clock", MORNING, () => mailbox);
   assert.equal(second.handled, 5, "it carries on where it stopped");
   batch = desk.scoopBatches(await desk.desk()).find((b) => b.id === "msg-1")!;
   assert.deepEqual([batch.complete, batch.applicantIds.length, batch.found], [true, total, total]);
 
-  const third = await desk.runScoopPass("clock", MORNING, mailbox);
+  const third = await desk.runScoopPass("clock", MORNING, () => mailbox);
   assert.equal(third.handled, 0, "a finished email is not read again");
   assert.equal((await desk.desk()).applicants.filter((x) => x.scoopId === "msg-1").length, total);
+});
+
+test("with no Scoop mailbox named, every ops inbox is read, one email in two boxes is taken once, and a bad box stops nothing", async () => {
+  const desk = await import("@/data/desk");
+  const file = await cv("TWO BOXES PERSON", "twoboxes@example.test", "071 987 6543", "771234321V", "Recruitment Consultant");
+  const asked: string[] = [];
+  const team = (await desk.desk()).members.filter((m) => m.active).map((m) => m.email);
+  const r = await desk.runScoopPass("clock", MORNING, (box) => {
+    asked.push(box);
+    if (box === team[0]) return { messages: async () => ({ ok: false, reason: box + " could not be read: 403" }), attachments: async () => [], bytes: async () => null };
+    return {
+      messages: async () => ({ ok: true, messages: [{ id: "id-in-" + box, key: "mail-same", at: MORNING, from: "sir@career141.com", subject: "CVs" }], scannedTo: MORNING + 5 }),
+      attachments: async () => [{ id: "att-" + box, name: "nimal.pdf", size: file.length }],
+      bytes: async () => file,
+    };
+  });
+  assert.deepEqual(asked, team);
+  assert.deepEqual([r.ok, r.handled, r.added], [false, 1, 1]);
+  assert.match(r.reason ?? "", /403/);
+  const db = await desk.desk();
+  assert.equal(db.settings.find((x) => x.key === "scoop.reached." + team[1].toLowerCase())?.value, String(MORNING + 5));
+  assert.notEqual(db.settings.find((x) => x.key === "scoop.reached." + team[0].toLowerCase())?.value, String(MORNING + 5), "the bad box stays where it was");
+});
+
+test("across every inbox our whole domain is not a sender, and a box owner's own sent mail is never a Scoop", async () => {
+  const { graphScoopSource, scoopProblem } = await import("@/lib/graphMail");
+  const { isScoopSender } = await import("@/lib/scoop");
+  const keys = ["OPS_MAIL_READ", "MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET"];
+  const before = keys.map((k) => process.env[k]);
+  const realFetch = globalThis.fetch;
+  try {
+    process.env.OPS_MAIL_READ = "on";
+    for (const k of keys.slice(1)) process.env[k] = "test";
+    assert.match(scoopProblem(["a@career141.com"], ["@career141.com"], true) ?? "", /as people/);
+    assert.equal(scoopProblem(["a@career141.com"], ["sir@career141.com"], true), null);
+    assert.equal(scoopProblem(["a@career141.com"], ["career141.com"]), null, "one named mailbox may take the domain");
+    const mail = (id: string, from: string) => ({ id, internetMessageId: id, receivedDateTime: new Date(MORNING).toISOString(), from: { emailAddress: { address: from } } });
+    globalThis.fetch = (async (url: string) =>
+      new Response(JSON.stringify(String(url).includes("oauth2") ? { access_token: "t" } : { value: [mail("1", "Sir@career141.com"), mail("2", "other@career141.com")] }))) as typeof fetch;
+    const own = await graphScoopSource("sir@career141.com", ["sir@career141.com", "other@career141.com"], isScoopSender).messages(MORNING);
+    assert.deepEqual(own.ok && own.messages.map((m) => m.from), ["other@career141.com"]);
+  } finally {
+    globalThis.fetch = realFetch;
+    keys.forEach((k, i) => (before[i] === undefined ? delete process.env[k] : (process.env[k] = before[i])));
+  }
 });
 
 test("with no mailbox set up the pass says why and touches nothing", async () => {

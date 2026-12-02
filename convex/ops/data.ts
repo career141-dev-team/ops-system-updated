@@ -478,6 +478,180 @@ export const addClient = internalMutation({
   },
 });
 
+/** Delete a client, its positions, and every record hanging off them. */
+export const deleteClient = internalMutation({
+  args: { clientId: v.string(), actorId: v.string() },
+  handler: async (ctx, args) => {
+    const clients = await ctx.db.query("opsClients").collect();
+    const client = clients.find((c) => (c._id as string) === args.clientId);
+    if (!client) return { ok: false };
+
+    const [
+      positions,
+      agreements,
+      meetings,
+      requirements,
+      clientSets,
+      holds,
+      interviews,
+      references,
+      placements,
+      invoices,
+      guarantees,
+      closeChecklists,
+      ads,
+      timers,
+      tasks,
+      messages,
+      inbound,
+      files,
+      calls,
+      outbox,
+      aiRuns,
+    ] = await Promise.all([
+      ctx.db.query("opsPositions").collect(),
+      ctx.db.query("opsEsa").collect(),
+      ctx.db.query("opsMeetings").collect(),
+      ctx.db.query("opsRequirements").collect(),
+      ctx.db.query("opsClientSets").collect(),
+      ctx.db.query("opsHolds").collect(),
+      ctx.db.query("opsInterviews").collect(),
+      ctx.db.query("opsReferences").collect(),
+      ctx.db.query("opsPlacements").collect(),
+      ctx.db.query("opsInvoices").collect(),
+      ctx.db.query("opsGuarantees").collect(),
+      ctx.db.query("opsCloseChecklists").collect(),
+      ctx.db.query("opsAds").collect(),
+      ctx.db.query("opsTimers").collect(),
+      ctx.db.query("opsTasks").collect(),
+      ctx.db.query("opsMessages").collect(),
+      ctx.db.query("opsInbound").collect(),
+      ctx.db.query("opsFiles").collect(),
+      ctx.db.query("opsCalls").collect(),
+      ctx.db.query("opsOutbox").collect(),
+      ctx.db.query("opsAiRuns").collect(),
+    ]);
+
+    const clientPositions = positions.filter((p) => p.clientId === args.clientId);
+    const positionIds = new Set(clientPositions.map((p) => p._id as string));
+    const openingTaIds = new Set(clientPositions.map((p) => p.openingTaId).filter((id): id is string => !!id));
+
+    const leadIds = new Set<string>();
+    if (client.leadId && !clients.some((c) => (c._id as string) !== args.clientId && c.leadId === client.leadId)) {
+      leadIds.add(client.leadId);
+    }
+
+    const esaIds = new Set(agreements.filter((a) => leadIds.has(a.leadId)).map((a) => a._id as string));
+    const meetingIds = new Set(
+      meetings
+        .filter((m) => leadIds.has(m.leadId) || (m.positionId ? positionIds.has(m.positionId) : false))
+        .map((m) => m._id as string),
+    );
+    const requirementIds = new Set(
+      requirements.filter((r) => r.clientId === args.clientId || leadIds.has(r.leadId)).map((r) => r._id as string),
+    );
+    for (const p of clientPositions) if (p.requirementId) requirementIds.add(p.requirementId);
+
+    const setIds = new Set(
+      clientSets.filter((s) => s.clientId === args.clientId || openingTaIds.has(s.openingTaId)).map((s) => s._id as string),
+    );
+    const holdIds = new Set(
+      holds
+        .filter((h) => h.clientId === args.clientId || openingTaIds.has(h.openingTaId) || (h.setId ? setIds.has(h.setId) : false))
+        .map((h) => h._id as string),
+    );
+    const interviewIds = new Set(
+      interviews
+        .filter((i) => i.clientId === args.clientId || (i.positionId ? positionIds.has(i.positionId) : false) || openingTaIds.has(i.openingTaId))
+        .map((i) => i._id as string),
+    );
+    const referenceIds = new Set(
+      references.filter((r) => openingTaIds.has(r.openingTaId)).map((r) => r._id as string),
+    );
+    const placementIds = new Set(
+      placements
+        .filter((p) => p.clientId === args.clientId || (p.positionId ? positionIds.has(p.positionId) : false) || openingTaIds.has(p.openingTaId))
+        .map((p) => p._id as string),
+    );
+    const invoiceIds = new Set(
+      invoices
+        .filter(
+          (i) =>
+            i.clientId === args.clientId ||
+            (i.placementId ? placementIds.has(i.placementId) : false) ||
+            (i.setId ? setIds.has(i.setId) : false),
+        )
+        .map((i) => i._id as string),
+    );
+    const guaranteeIds = new Set(
+      guarantees.filter((g) => g.clientId === args.clientId || placementIds.has(g.placementId)).map((g) => g._id as string),
+    );
+    const checklistIds = new Set(
+      closeChecklists
+        .filter((c) => c.clientId === args.clientId || (c.positionId ? positionIds.has(c.positionId) : false) || openingTaIds.has(c.openingTaId))
+        .map((c) => c._id as string),
+    );
+    const adIds = new Set(
+      ads
+        .filter((a) => a.clientId === args.clientId || (a.positionId ? positionIds.has(a.positionId) : false) || openingTaIds.has(a.openingTaId))
+        .map((a) => a._id as string),
+    );
+
+    const allSubjectIds = new Set<string>([
+      args.clientId,
+      ...positionIds,
+      ...leadIds,
+      ...esaIds,
+      ...meetingIds,
+      ...requirementIds,
+      ...setIds,
+      ...holdIds,
+      ...interviewIds,
+      ...referenceIds,
+      ...placementIds,
+      ...invoiceIds,
+      ...guaranteeIds,
+      ...checklistIds,
+      ...adIds,
+    ]);
+
+    const toDelete: Array<Id<any>> = [client._id];
+    for (const p of clientPositions) toDelete.push(p._id);
+    for (const lid of leadIds) toDelete.push(lid as Id<"opsLeads">);
+    for (const a of agreements) if (esaIds.has(a._id as string)) toDelete.push(a._id);
+    for (const m of meetings) if (meetingIds.has(m._id as string)) toDelete.push(m._id);
+    for (const r of requirements) if (requirementIds.has(r._id as string)) toDelete.push(r._id);
+    for (const s of clientSets) if (setIds.has(s._id as string)) toDelete.push(s._id);
+    for (const h of holds) if (holdIds.has(h._id as string)) toDelete.push(h._id);
+    for (const i of interviews) if (interviewIds.has(i._id as string)) toDelete.push(i._id);
+    for (const r of references) if (referenceIds.has(r._id as string)) toDelete.push(r._id);
+    for (const p of placements) if (placementIds.has(p._id as string)) toDelete.push(p._id);
+    for (const i of invoices) if (invoiceIds.has(i._id as string)) toDelete.push(i._id);
+    for (const g of guarantees) if (guaranteeIds.has(g._id as string)) toDelete.push(g._id);
+    for (const c of closeChecklists) if (checklistIds.has(c._id as string)) toDelete.push(c._id);
+    for (const a of ads) if (adIds.has(a._id as string)) toDelete.push(a._id);
+
+    for (const t of timers) if (allSubjectIds.has(t.subjectId)) toDelete.push(t._id);
+    for (const t of tasks) if (t.subjectId && allSubjectIds.has(t.subjectId)) toDelete.push(t._id);
+    for (const m of messages) if (m.subjectId && allSubjectIds.has(m.subjectId)) toDelete.push(m._id);
+    for (const i of inbound) if (i.clientId === args.clientId || (i.subjectId && allSubjectIds.has(i.subjectId))) toDelete.push(i._id);
+    for (const f of files) if (f.subjectId && allSubjectIds.has(f.subjectId)) toDelete.push(f._id);
+    for (const c of calls) if (c.subjectId && allSubjectIds.has(c.subjectId)) toDelete.push(c._id);
+    for (const o of outbox) if (o.subjectId && allSubjectIds.has(o.subjectId)) toDelete.push(o._id);
+    for (const r of aiRuns) if (r.subjectId && allSubjectIds.has(r.subjectId)) toDelete.push(r._id);
+
+    await Promise.all(toDelete.map((id) => ctx.db.delete(id)));
+    await writeAudit(ctx, {
+      actorId: args.actorId,
+      action: "client.deleted",
+      subjectType: "client",
+      subjectId: args.clientId,
+      before: client.name,
+    });
+    return { ok: true, name: client.name };
+  },
+});
+
 /** One round of CVs for a client (15, Phase 4 step 2). */
 export const addClientSet = internalMutation({
   args: {

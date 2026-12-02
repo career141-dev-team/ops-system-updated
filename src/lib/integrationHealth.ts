@@ -9,6 +9,9 @@
  * Pure: no network, no database.
  */
 
+import { OWN_DOMAIN_SENDER, ourDomains } from "@/lib/graphMail";
+import { namesOurDomain } from "@/lib/scoop";
+
 /** The application permissions the desk uses, what each is for, and which grants satisfy it (any one of them). */
 export const PERMISSIONS: { what: string; any: string[] }[] = [
   { what: "Reading the mailboxes, and a Scoop's attachments", any: ["Mail.Read", "Mail.ReadWrite"] },
@@ -59,8 +62,9 @@ export function whatsappLines(env: Record<string, string | undefined>, inbound: 
 
 export function scoopLines(config: { mailbox: string; senders: string[] }, mailReading: boolean, batches: number, reachedAt: number | null): string[] {
   return [
-    "Scoop mailbox: " + (config.mailbox || "not set (Settings, or OPS_SCOOP_MAILBOX)"),
+    "Scoop mailbox: " + (config.mailbox || "every ops inbox (name one in Settings to read only that one)"),
     "Scoop senders: " + (config.senders.length ? config.senders.join(", ") : "nobody named yet (Settings, or OPS_SCOOP_SENDERS)"),
+    ...(!config.mailbox && namesOurDomain(config.senders, ourDomains()) ? [OWN_DOMAIN_SENDER] : []),
     "Reading it: " + (mailReading ? "on" : "switched off (OPS_MAIL_READ), so a Scoop by email is not read; one added by hand still is"),
     batches + (batches === 1 ? " Scoop" : " Scoops") + " so far" + (reachedAt ? ", the mailbox read up to " + new Date(reachedAt + 5.5 * 3_600_000).toISOString().slice(0, 16).replace("T", " ") + " Colombo" : ""),
   ];
