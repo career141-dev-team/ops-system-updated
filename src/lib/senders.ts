@@ -232,6 +232,7 @@ export interface EmailToSend {
   /** The ops person's own mailbox. The client sees them, and replies to them. */
   from: string;
   to: string[];
+  cc?: string[];
   subject: string;
   body: string;
   /** Files that go with it, read from the file registry (3 Nov). */
@@ -285,6 +286,12 @@ async function replyDraft(
   }
 }
 
+/** The writer's copies plus the common box, each once and none that is already on the To line. */
+export function copiesFor(to: string[], cc: string[], common: string): string[] {
+  const seen = new Set(to.map((a) => a.trim().toLowerCase()));
+  return [...cc, common].map((a) => a.trim()).filter((a) => a && !seen.has(a.toLowerCase()) && Boolean(seen.add(a.toLowerCase())));
+}
+
 /**
  * Sends as a draft and then sends the draft, rather than Graph's one-step
  * `sendMail`.
@@ -299,7 +306,7 @@ async function replyDraft(
 export async function sendEmail(mail: EmailToSend): Promise<SendOutcome> {
   if (!sendingEnabled()) return { ok: false, providerMessageId: null, reason: "Sending is switched off (OPS_SEND)." };
   if (!mail.from) return { ok: false, providerMessageId: null, reason: "Nobody is named as the sender." };
-  if (!emailAllowed(mail.to)) {
+  if (!emailAllowed([...mail.to, ...(mail.cc ?? [])])) {
     return { ok: false, providerMessageId: null, reason: "The outbound lock allows only named addresses, and these are not on it." };
   }
 
@@ -316,7 +323,7 @@ export async function sendEmail(mail: EmailToSend): Promise<SendOutcome> {
       subject: mail.subject,
       body: { contentType: "Text", content: mail.body },
       toRecipients: mail.to.map((address) => ({ emailAddress: { address } })),
-      ccRecipients: copyTo && !mail.to.includes(copyTo) ? [{ emailAddress: { address: copyTo } }] : [],
+      ccRecipients: copiesFor(mail.to, mail.cc ?? [], copyTo).map((address) => ({ emailAddress: { address } })),
     };
     const reply = mail.inReplyTo ? await replyDraft(mailbox, mail.inReplyTo, auth, stop) : null;
     // createReply addresses the draft itself, so our recipients and words replace its own before anything goes.

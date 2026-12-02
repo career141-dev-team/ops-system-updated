@@ -269,6 +269,14 @@ export async function editMessage(messageId: Id, patch: Pick<OpsMessage, "subjec
   await convexMutation("ops/data:editMessage", { messageId, subject: patch.subject, body: patch.body, by });
 }
 
+export async function deleteMessage(messageId: Id, by: Id): Promise<void> {
+  if (!usingConvex()) {
+    repo.deleteMessage(messageId, by);
+    return;
+  }
+  await convexMutation("ops/data:deleteMessage", { messageId, by });
+}
+
 export async function settleMessage(
   messageId: Id,
   by: Id,
@@ -279,12 +287,14 @@ export async function settleMessage(
   note: string | null,
   /** What the mail server called it, once a sender knows. */
   providerMessageId?: string | null,
+  /** The copies that really went; left alone when not said. */
+  cc?: string[],
 ): Promise<void> {
   if (!usingConvex()) {
-    repo.settleMessage(messageId, by, state, to, note, providerMessageId);
+    repo.settleMessage(messageId, by, state, to, note, providerMessageId, cc);
     return;
   }
-  await convexMutation("ops/data:settleMessage", { messageId, by, state, to, note, providerMessageId });
+  await convexMutation("ops/data:settleMessage", { messageId, by, state, to, note, providerMessageId, cc });
 }
 
 export async function setSetting(key: string, value: string | number | boolean, by: Id, reason: string): Promise<void> {
@@ -748,6 +758,14 @@ export async function markInboundActioned(inboundId: Id, by: Id): Promise<void> 
     return;
   }
   repo.markInboundActioned(inboundId, by);
+}
+
+export async function removeMail(inboundIds: Id[], messageIds: Id[], by: Id): Promise<void> {
+  if (!usingConvex()) {
+    repo.removeMail(inboundIds, messageIds, by);
+    return;
+  }
+  await convexMutation("ops/data:removeMail", { inboundIds, messageIds, by });
 }
 
 export function inboundWaiting(db: OpsDatabase): OpsInbound[] {

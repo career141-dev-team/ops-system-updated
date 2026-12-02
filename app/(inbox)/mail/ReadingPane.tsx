@@ -7,11 +7,13 @@ import { filedTo } from "@/lib/aboutWhom";
 import { isHtmlMail, mailDocument, mailText } from "@/lib/mailHtml";
 import MailFrame from "./MailFrame";
 import { fileThisMail, finishTask, markMailDone, readInbound, replyInThread } from "@/app/actions";
+import { DeleteDraftBox, DeleteDraftButton } from "@/app/ui/DeleteDraft";
 import { pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import type { OpsDatabase } from "@/data/types";
-import { replySubject, replyTo, threadInWords, type Thread } from "@/lib/mailbox";
+import { replySubject, replyTo, threadInWords, canDeleteDraft, type Thread } from "@/lib/mailbox";
 import { bubbleWhen, firstName, initialsOf } from "@/lib/myWork";
+import MailMenu, { RemoveButton } from "./MailMenu";
 
 const micro = "t-micro text-ink-3";
 
@@ -29,6 +31,9 @@ export default function ReadingPane({
   aiOn,
   aiOff,
   full = false,
+  standalone = false,
+  mayDelete = false,
+  inDrafts = false,
 }: {
   db: OpsDatabase;
   thread: Thread;
@@ -39,6 +44,11 @@ export default function ReadingPane({
   aiOn: boolean;
   aiOff: string | null;
   full?: boolean;
+  /** On the conversation's own page, so "Full View" has nowhere to go. */
+  standalone?: boolean;
+  mayDelete?: boolean;
+  /** The Draft list deletes drafts ("Delete Draft"), not whole conversations. */
+  inDrafts?: boolean;
 }) {
   const who = thread.withName.replace(/@.*/, "") || thread.with[0] || "them";
   const lastIn = [...thread.items].reverse().find((i) => i.direction === "in");
@@ -61,6 +71,8 @@ export default function ReadingPane({
       )
     : undefined;
   const readAs = reading?.body.split("\n")[0]?.trim();
+  // The newest unsent mail of yours here: what "Delete Draft" beside Send throws away.
+  const doomed = [...thread.items].reverse().find((i) => i.direction === "out" && db.messages.some((m) => m.id === i.id && canDeleteDraft(m)));
   const line = <div className="h-px w-full bg-rule" />;
 
   return (
@@ -79,11 +91,7 @@ export default function ReadingPane({
               <button className={pillSecondary}>Archive</button>
             </form>
           )}
-          {!full && (
-            <Link href={"/mail/" + encodeURIComponent(thread.key)} aria-label="Open the whole conversation" title="The whole conversation, its files and filing" className={pillSecondary + " !px-3"}>
-              <Icon name="more" size={16} />
-            </Link>
-          )}
+          <MailMenu key={thread.key} threadKey={thread.key} subject={thread.subject} fullView={!standalone} mayWrite={mayWrite} mayDelete={mayDelete} />
         </div>
         <h2 className="t-h2">{thread.subject || "(no subject)"}</h2>
         {shown.map((item) => (
@@ -94,6 +102,7 @@ export default function ReadingPane({
                 {item.direction === "out" && item.state && item.state !== "sent" ? " · " + item.state : ""}
               </p>
             )}
+            {item.cc?.length ? <p className="t-small break-words text-ink-3">CC {item.cc.join(", ")}</p> : null}
             {isHtmlMail(item.body) ? (
               <MailFrame doc={mailDocument(item.body)} title={thread.subject || "The email"} />
             ) : (
@@ -189,13 +198,16 @@ export default function ReadingPane({
             <input type="hidden" name="back" value={here} />
             <p className={micro}>Reply</p>
             <textarea id="mail-reply" name="body" required rows={4} aria-label={"Reply to " + who} placeholder={"Reply to " + firstName(who)} className="w-full resize-y rounded-[10px] border border-rule bg-surface px-3.5 py-3 t-body text-ink outline-none placeholder:text-ink-3 focus:border-ink" />
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <SubmitButton id="mail-reply-send" name="sendNow" value="1" className={pillPrimary}>Send</SubmitButton>
               <SubmitButton id="mail-reply-draft" className={pillSecondary}>Save as draft</SubmitButton>
+              {doomed && <DeleteDraftButton messageId={doomed.id} />}
+              {mayDelete && !inDrafts && <RemoveButton threadKey={thread.key} />}
               <Dictate into="mail-reply" label="Speak the reply" round />
               <span className="t-small text-ink-3">Goes from your own address.</span>
             </div>
           </form>
+          {doomed && <DeleteDraftBox messageId={doomed.id} subject={doomed.subject} />}
         </>
       )}
 

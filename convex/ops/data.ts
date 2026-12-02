@@ -1694,6 +1694,8 @@ export const draftMessage = internalMutation({
   args: {
     channel: messageChannel,
     to: v.array(v.string()),
+    cc: v.optional(v.array(v.string())),
+    createdBy: v.optional(v.union(v.string(), v.null())),
     subject: v.string(),
     body: v.string(),
     templateKey: v.union(v.string(), v.null()),
@@ -1716,7 +1718,7 @@ export const draftMessage = internalMutation({
       createdAt: Date.now(),
     });
     await writeAudit(ctx, {
-      actorId: null,
+      actorId: args.createdBy ?? null,
       action: "message.drafted",
       subjectType: "message",
       subjectId: id as string,
@@ -2161,6 +2163,27 @@ export const editMessage = internalMutation({
   },
 });
 
+/** An unsent hand-written message thrown away (2 Dec); the audit row keeps who it was to and its subject. */
+export const deleteMessage = internalMutation({
+  args: { messageId: v.string(), by: v.string() },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId as never);
+    if (!message) return { ok: false };
+    const row = message as unknown as Doc<"opsMessages">;
+    if (!row.createdBy || !["draft", "blocked", "failed"].includes(row.state)) return { ok: false };
+    await ctx.db.delete(args.messageId as never);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "message.deleted",
+      subjectType: "message",
+      subjectId: args.messageId,
+      before: row.to.join(", ") + " / " + row.subject,
+      after: null,
+    });
+    return { ok: true };
+  },
+});
+
 /** Approval and what the gate decided, in one write, so neither happens alone. */
 export const settleMessage = internalMutation({
   args: {
@@ -2169,6 +2192,8 @@ export const settleMessage = internalMutation({
     // "approved" is where a group post stops: a person posts it (3 Nov).
     state: v.union(v.literal("sent"), v.literal("failed"), v.literal("blocked"), v.literal("queued"), v.literal("approved")),
     to: v.array(v.string()),
+    /** The copies that really went; left alone when not said. */
+    cc: v.optional(v.array(v.string())),
     note: v.union(v.string(), v.null()),
     /** What the mail server called it, once a sender knows. */
     providerMessageId: v.optional(v.union(v.string(), v.null())),
@@ -2183,6 +2208,7 @@ export const settleMessage = internalMutation({
       state: args.state,
       note: args.note,
       to: args.to,
+      ...(args.cc === undefined ? {} : { cc: args.cc }),
       ...(args.state === "sent" ? { sentAt: Date.now() } : {}),
       ...(args.providerMessageId === undefined ? {} : { providerMessageId: args.providerMessageId }),
     });
@@ -2393,6 +2419,23 @@ export const markInboundActioned = internalMutation({
       before: "filed",
       after: "actioned",
     });
+    return { ok: true };
+  },
+});
+
+/** Takes a conversation out of its owner's mail lists (2 Dec). Nothing is erased. */
+export const removeMail = internalMutation({
+  args: { inboundIds: v.array(v.string()), messageIds: v.array(v.string()), by: v.string() },
+  handler: async (ctx, args) => {
+    const removedAt = Date.now();
+    for (const [ids, kind] of [[args.inboundIds, "inbound"], [args.messageIds, "message"]] as const) {
+      for (const id of ids) {
+        const found = await ctx.db.get(id as never);
+        if (!found) continue;
+        await ctx.db.patch(id as never, kind === "inbound" ? { removedAt, readState: "actioned" } : { removedAt });
+        await writeAudit(ctx, { actorId: args.by, action: kind + ".removed", subjectType: kind, subjectId: id, before: null, after: (found as { subject: string }).subject });
+      }
+    }
     return { ok: true };
   },
 });

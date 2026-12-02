@@ -11,6 +11,7 @@
  * they are tested; this only reads and writes.
  */
 
+import { canDeleteDraft } from "@/lib/mailbox";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -386,6 +387,16 @@ export const repo = {
     save();
   },
 
+  /** An unsent hand-written message thrown away (2 Dec). The audit row keeps who it was to and its subject. */
+  deleteMessage(messageId: Id, by: Id): void {
+    const db = load();
+    const message = db.messages.find((m) => m.id === messageId);
+    if (!message || !canDeleteDraft(message)) return;
+    db.messages = db.messages.filter((m) => m.id !== messageId);
+    audit({ actorId: by, action: "message.deleted", subjectType: "message", subjectId: messageId, before: message.to.join(", ") + " / " + message.subject, after: null, reason: null });
+    save();
+  },
+
   /** Approval and the gate's verdict in one write, so neither can happen alone. */
   settleMessage(
     messageId: Id,
@@ -394,6 +405,7 @@ export const repo = {
     to: string[],
     note: string | null,
     providerMessageId?: string | null,
+    cc?: string[],
   ): void {
     const db = load();
     const message = db.messages.find((m) => m.id === messageId);
@@ -404,6 +416,7 @@ export const repo = {
     message.state = state;
     message.note = note;
     message.to = to;
+    if (cc !== undefined) message.cc = cc;
     if (state === "sent") message.sentAt = Date.now();
     if (providerMessageId !== undefined) message.providerMessageId = providerMessageId;
     audit({ actorId: by, action: "message." + state, subjectType: "message", subjectId: messageId, before, after: state, reason: note });
@@ -1243,7 +1256,7 @@ export const repo = {
     };
     db.messages.push(row);
     audit({
-      actorId: null,
+      actorId: row.createdBy ?? null,
       action: "message.drafted",
       subjectType: "message",
       subjectId: row.id,
@@ -1597,6 +1610,22 @@ export const repo = {
     if (!row) return;
     row.readState = "actioned";
     audit({ actorId: by, action: "inbound.actioned", subjectType: "inbound", subjectId: inboundId, before: "filed", after: "actioned", reason: null });
+    save();
+  },
+
+  /** Takes a conversation out of its owner's mail lists (2 Dec). Nothing is erased. */
+  removeMail(inboundIds: Id[], messageIds: Id[], by: Id): void {
+    const db = load();
+    const at = Date.now();
+    for (const row of db.inbound.filter((i) => inboundIds.includes(i.id))) {
+      row.removedAt = at;
+      row.readState = "actioned";
+      audit({ actorId: by, action: "inbound.removed", subjectType: "inbound", subjectId: row.id, before: null, after: row.subject, reason: null });
+    }
+    for (const row of db.messages.filter((m) => messageIds.includes(m.id))) {
+      row.removedAt = at;
+      audit({ actorId: by, action: "message.removed", subjectType: "message", subjectId: row.id, before: null, after: row.subject, reason: null });
+    }
     save();
   },
 

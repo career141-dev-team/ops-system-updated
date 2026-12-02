@@ -76,12 +76,12 @@ test("with nobody to send to it fails rather than silently passing", () => {
 
 test("live outreach sends to the real recipients and adds no note", () => {
   const r = gate(message, ctx({ outreachLive: true }));
-  assert.deepEqual(r, { ok: true, to: ["hr@example.test"], note: null });
+  assert.deepEqual(r, { ok: true, to: ["hr@example.test"], cc: [], note: null });
 });
 
 test("an internal note skips the gate entirely", () => {
   const r = gate({ to: ["m_owner"], channel: "internal", state: "draft" }, ctx());
-  assert.deepEqual(r, { ok: true, to: ["m_owner"], note: null });
+  assert.deepEqual(r, { ok: true, to: ["m_owner"], cc: [], note: null });
 });
 
 test("a template with a hole left in it reports the hole", () => {

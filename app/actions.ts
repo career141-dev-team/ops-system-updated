@@ -101,6 +101,8 @@ import {
   clientsNewestFirst,
   deleteClient,
   patchClient,
+  deleteMessage,
+  removeMail,
   draftMessage,
   patchAgreement,
   cancelMeetingClocks,
@@ -197,8 +199,7 @@ import {
   problemWithCompose,
   problemWithReply,
   replySubject,
-  type Thread,
-} from "@/lib/mailbox";
+  type Thread, sameAddress, canDeleteDraft } from "@/lib/mailbox";
 import { settingChange } from "@/lib/settingsRules";
 import { askWithTools, problemWithRunning } from "@/lib/ai";
 import { agentSystemPrompt, AGENT_TOOLS, runAgentTool, withTaNames } from "@/lib/agentTools";
@@ -977,6 +978,7 @@ export async function replyInThread(formData: FormData): Promise<void> {
     subjectType: (thread as Thread).about?.type ?? null,
     subjectId: (thread as Thread).about?.id ?? null,
     inReplyToProviderId: answering?.providerId ?? null,
+    createdBy: member.id,
   });
 
   revalidatePath(here);
@@ -1009,10 +1011,12 @@ export async function writeNewMessage(formData: FormData): Promise<void> {
   const to = channel === "whatsapp"
     ? [String(formData.get("to") ?? "").trim()].filter(Boolean)
     : addressesFrom(String(formData.get("to") ?? ""));
+  // Copies are email only; an address already on the To line is not copied as well.
+  const cc = channel === "email" ? addressesFrom(String(formData.get("cc") ?? "")).filter((a) => !to.some((t) => sameAddress(t, a))) : [];
   const subject = String(formData.get("subject") ?? "");
   const body = String(formData.get("body") ?? "");
   if (channel === "email") {
-    const problem = problemWithCompose(to, subject, body);
+    const problem = problemWithCompose(to, subject, body, cc);
     if (problem) back(problem);
   } else {
     if (!to.length) back("Enter a phone number or WhatsApp recipient.");
@@ -1033,6 +1037,8 @@ export async function writeNewMessage(formData: FormData): Promise<void> {
   const message = await draftMessage({
     channel,
     to,
+    ...(cc.length ? { cc } : {}),
+    createdBy: member.id,
     subject: subject.trim(),
     body,
     templateKey: checkin ? "checkin" : null,
@@ -1054,6 +1060,38 @@ export async function writeNewMessage(formData: FormData): Promise<void> {
     redirect(withMsg(dest, "Drafted. Nothing goes until you approve it."));
   }
   redirect("/messages/" + message.id + "?msg=" + encodeURIComponent("Drafted. Nothing goes until you approve it."));
+}
+
+/** Throws away your own unsent message (2 Dec). The screen asks first; this checks whose it is and that it never went. */
+export async function deleteDraft(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const to = "/mail?folder=drafts";
+  needs(member, "message.approve", to);
+  const own = ownMail(await desk(), senderAddressFor(member.email), member.id);
+  const message = own.messages.find((m) => m.id === String(formData.get("messageId") ?? ""));
+  if (!message || !canDeleteDraft(message)) redirect(withMsg(to, "That one cannot be deleted: only your own unsent mail can."));
+  await deleteMessage(message.id, member.id);
+  revalidatePath("/mail");
+  redirect(withMsg(to, "Draft deleted."));
+}
+
+/** "Delete" on an open conversation (2 Dec): out of your own mail lists. The screen asks first. */
+export async function removeThread(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  needs(member, "task.do", "/mail");
+  const own = ownMail(await desk(), senderAddressFor(member.email), member.id);
+  const thread = buildThreads(own.inbound, own.messages).find((t) => t.key === String(formData.get("threadKey") ?? ""));
+  if (!thread) redirect(withMsg("/mail", "That conversation is gone."));
+  const ids = new Set(thread.items.map((i) => i.id));
+  await removeMail(
+    own.inbound.filter((i) => ids.has(i.id)).map((i) => i.id),
+    own.messages.filter((m) => ids.has(m.id)).map((m) => m.id),
+    member.id,
+  );
+  revalidatePath("/mail");
+  redirect(withMsg("/mail", "Conversation deleted."));
 }
 
 export async function markMailDone(formData: FormData): Promise<void> {
@@ -1230,7 +1268,7 @@ async function approveOne(
     if (stale) return stale;
   }
   // Approved first, then the gate decides what really happens to it.
-  const verdict = gate({ ...message, state: "approved" }, sendContext(db, fresh, message.to));
+  const verdict = gate({ ...message, state: "approved" }, sendContext(db, fresh, [...message.to, ...(message.cc ?? [])]));
 
   if (!verdict.ok) {
     const said = [options?.notePrefix, verdict.note].filter(Boolean).join(" ") || verdict.note;
@@ -1250,6 +1288,7 @@ async function approveOne(
         : await sendEmail({
             from: options?.from ?? senderAddressFor(member.email),
             to: verdict.to,
+            cc: verdict.cc,
             subject,
             body: message.body,
             // The agreement, the invoice and the offer letter travel with
@@ -1279,6 +1318,7 @@ async function approveOne(
     verdict.to,
     said,
     outcome.providerMessageId,
+    verdict.cc,
   );
   if (invoiceId && outcome.ok) await invoiceWentOut(fresh, invoiceId, message.id, member.id);
   return said ?? "Sent.";

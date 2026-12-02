@@ -17,6 +17,8 @@
  * (`messages.ts` and `senders.ts`), with the outbound lock underneath.
  */
 
+import { mailText } from "./mailHtml";
+
 /* ── What a thread is made of ───────────────────────────────────── */
 
 export interface ThreadItem {
@@ -26,6 +28,8 @@ export interface ThreadItem {
   at: number;
   /** The person at the other end, as an address. */
   who: string;
+  /** Out only: who was copied. */
+  cc?: string[];
   whoName: string;
   subject: string;
   body: string;
@@ -141,6 +145,7 @@ export interface OutboundLike {
   id: string;
   channel: string;
   to: string[];
+  cc?: string[];
   subject: string;
   body: string;
   state: string;
@@ -196,6 +201,7 @@ export function buildThreads(inbound: InboundLike[], outbound: OutboundLike[], c
       id: message.id,
       at: message.sentAt ?? message.createdAt,
       who,
+      cc: message.cc,
       whoName: who,
       subject: message.subject,
       body: message.body,
@@ -258,15 +264,16 @@ export function buildThreads(inbound: InboundLike[], outbound: OutboundLike[], c
  * the drafts answering an email in that box. Nothing of anybody else's.
  */
 export function ownMail<
-  I extends { mailbox: string; providerId: string },
-  M extends { approvedBy: string | null; inReplyToProviderId?: string | null },
+  I extends { mailbox: string; providerId: string; removedAt?: number },
+  M extends { approvedBy: string | null; createdBy?: string | null; inReplyToProviderId?: string | null; removedAt?: number },
 >(db: { inbound: I[]; messages: M[] }, box: string, memberId: string): { inbound: I[]; messages: M[] } {
   const inbound = db.inbound.filter((i) => sameAddress(i.mailbox, box));
   const mine = new Set(inbound.map((i) => i.providerId));
   const messages = db.messages.filter((m) =>
-    m.approvedBy ? m.approvedBy === memberId : !!m.inReplyToProviderId && mine.has(m.inReplyToProviderId),
+    m.approvedBy ? m.approvedBy === memberId : m.createdBy === memberId || (!!m.inReplyToProviderId && mine.has(m.inReplyToProviderId)),
   );
-  return { inbound, messages };
+  // What its owner deleted is left out here, and only here: the records keep it (2 Dec).
+  return { inbound: inbound.filter((x) => !x.removedAt), messages: messages.filter((x) => !x.removedAt) };
 }
 
 /** Where a reply goes: whoever wrote last, or whoever we wrote to. */
@@ -308,10 +315,11 @@ export function problemWithReply(to: string[], body: string): string | null {
 }
 
 /** Why a new message cannot be drafted yet. */
-export function problemWithCompose(to: string[], subject: string, body: string): string | null {
-  const real = to.filter((address) => address.includes("@") && address.length <= 254);
+export function problemWithCompose(to: string[], subject: string, body: string, cc: string[] = []): string | null {
+  const usable = (address: string) => address.includes("@") && address.length <= 254;
+  const real = to.filter(usable);
   if (real.length === 0) return "Say who it goes to: one address, or several separated by commas.";
-  if (real.length > 10) return "That is more than ten addresses. Send it to the people who need it.";
+  if (real.length + cc.filter(usable).length > 10) return "That is more than ten addresses. Send it to the people who need it.";
   if (subject.trim().length < 2) return "Give it a subject: it is what the reader sees first, and how a reply finds its way back.";
   if (body.trim().length < 2) return "Write something first.";
   return null;
@@ -323,4 +331,42 @@ export function addressesFrom(text: string): string[] {
     .split(/[,;\s]+/)
     .map((part) => part.trim())
     .filter((part) => part.includes("@"));
+}
+
+/** What a tag box makes of typed or pasted text: the new addresses, and what is not one and stays in the box. */
+export function splitAddresses(typed: string, have: string[]): { good: string[]; rest: string } {
+  const good: string[] = [];
+  const rest: string[] = [];
+  for (const part of typed.split(/[,;\s]+/).filter(Boolean)) {
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(part)) rest.push(part);
+    else if (![...have, ...good].some((a) => sameAddress(a, part))) good.push(part);
+  }
+  return { good, rest: rest.join(" ") };
+}
+
+/**
+ * Whether a message may be thrown away (2 Dec): only one somebody wrote by hand that has not gone. What the
+ * system drafted belongs to a step of a flow, and what was sent is the record. Whose it is, `ownMail` says.
+ */
+export function canDeleteDraft(message: { state: string; createdBy?: string | null }): boolean {
+  return Boolean(message.createdBy) && ["draft", "blocked", "failed"].includes(message.state);
+}
+
+/** What "Forward" starts the new message with: the latest mail of the conversation, quoted. */
+export function forwardOf(thread: Thread, when: (at: number) => string): { subject: string; body: string } {
+  const last = thread.items[thread.items.length - 1];
+  return {
+    subject: "Fwd: " + (normalSubject(thread.subject) || "(no subject)"),
+    body: [
+      "",
+      "",
+      "---------- Forwarded message ----------",
+      "From: " + (last.direction === "in" ? [last.whoName, last.who && last.who !== last.whoName ? "<" + last.who + ">" : ""].filter(Boolean).join(" ") : "us, to " + last.who),
+      "Date: " + when(last.at),
+      "Subject: " + (last.subject || "(no subject)"),
+      ...(last.attachmentNames.length ? ["Attachments (not included): " + last.attachmentNames.join(", ")] : []),
+      "",
+      mailText(last.body).trim(),
+    ].join("\n"),
+  };
 }

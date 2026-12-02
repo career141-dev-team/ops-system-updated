@@ -90,6 +90,12 @@ export interface OpsMessage {
   id: Id;
   channel: MessageChannel;
   to: string[];
+  /** Email copies (2 Dec). Missing on older rows and on every other channel. */
+  cc?: string[];
+  /** Who wrote it by hand (2 Dec): their unsent mail is theirs before anybody approves it. */
+  createdBy?: Id | null;
+  /** Deleted from its owner's mail lists (2 Dec). The row stays: it is the record. */
+  removedAt?: number;
   subject: string;
   body: string;
   templateKey: string | null;
@@ -154,6 +160,8 @@ export interface OpsInbound {
   to?: string[];
   /** File names the email carried (16 Nov). */
   attachments?: string[];
+  /** Deleted from the mailbox owner's lists (2 Dec). Kept, so the reader never brings it back in. */
+  removedAt?: number;
 }
 
 /** Who changed what, before and after, and why. */

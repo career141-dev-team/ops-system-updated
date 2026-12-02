@@ -416,6 +416,17 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Buttons follow the role:** Add a client, New position and the quick-add + are not drawn for a role that cannot use them.
 - **Open:** a page opened by its address is still drawn for any role (only the bar hides Accounts and Settings); whether to refuse it outright is the owner's call.
 
+## 2 Dec: Inbox / Sent / Draft, CC and address tags (branch `rayan/inbox-fix`)
+
+- **The Inbox heading is a toggle** (Inbox, Sent, Draft; `?folder=`) on the Mail view. WhatsApp and Team news keep the heading.
+- **Draft is your own unsent mail only** (owner of the task, 2 Dec): written or replied by you, or answering mail in your box, including blocked and failed ones with the reason. System drafts stay under My work > To approve.
+- **New message has CC**, and To and CC turn an address into a tag on Enter, comma, semicolon or space. Enter never sends.
+- **A copy is treated as a recipient:** do-not-contact, the daily cap and the outbound lock read it, and test mode drops it.
+- **Schema (additive):** `opsMessages.cc`, `opsMessages.createdBy`. The backend must be deployed with the app. Older drafts have no writer and do not show under Draft. CC on incoming mail is still not stored.
+- **Delete draft:** your own hand-written mail that has not gone (draft, blocked or failed) can be deleted after a confirmation in red. Sent mail and system-made drafts cannot. The audit keeps who it was to and its subject.
+- **The three dots on a conversation** open Full View, Reply, Forward and Delete. Forward starts a new message with the latest mail quoted; attachments are named, not carried. Delete takes the conversation out of your own mail lists only (`removedAt`): it stays in Outlook and the records, and a newer reply shows again.
+- **Delete beside Send:** in Inbox and Sent (and the full view) the reply row has Delete, the same deletion as the menu's. The Draft list keeps Delete Draft.
+
 ## 2 Dec: a booked call always has its Teams link (Binath, branch `hdbinath/intro-teams-link`)
 
 - **No pasted link means the Teams meeting is made.** The intro call and requirement meeting forms lost the "Make the Teams meeting for me" tick box; a pasted link or address still wins. Found on live: Teams was switched off, the box was hidden, and a new client's welcome went out with the time but no link and no word why.
