@@ -4,6 +4,7 @@ import { recordCall } from "@/app/actions";
 import Icon from "@/app/Icon";
 import { Avatar, pillPrimary, pillSecondary, panelInput } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { ClientCard } from "@/lib/clientsView";
 import { dayWords } from "@/lib/clientsView";
 import CopyButton from "../CopyButton";
@@ -25,6 +26,7 @@ export default function CheckInPanel({ card, now, close, checkIn }: { card: Clie
   ];
   return (
     <Panel kicker="Check in with the client" title={"Check in with " + card.name} sub={[card.name, card.openRoles[0]?.title].filter(Boolean).join(" > ")} closeHref={close}>
+      <PanelMsg />
       <PanelSection title="Why now">
         <ul className="flex flex-col gap-3">
           {why.map((w, i) => (
@@ -78,7 +80,7 @@ export default function CheckInPanel({ card, now, close, checkIn }: { card: Clie
         </div>
       </PanelSection>
       <form action={recordCall}>
-        <input type="hidden" name="back" value={close} />
+        <PanelBack id={"check-in-" + card.id} done={close} />
         <input type="hidden" name="subjectType" value="client" />
         <input type="hidden" name="subjectId" value={card.id} />
         <input type="hidden" name="purpose" value="check-in" />

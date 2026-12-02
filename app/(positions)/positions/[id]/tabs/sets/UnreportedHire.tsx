@@ -1,4 +1,5 @@
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { ChoiceGroup, EmptyState, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { confirmUnreportedHire, dismissUnreportedHire } from "@/app/actions";
 import { OWNERSHIP_WORKING_DAYS, ownershipWindow } from "@/lib/clientFeedback";
@@ -28,6 +29,7 @@ export default function UnreportedHire({ c, sp }: TabProps) {
   const first = (contactOf(c)?.name ?? c.clientName).split(" ")[0];
   return (
     <Panel kicker="Unreported hire" title={`Did ${c.clientName} hire from SET ${set.setNumber}?`} sub={trail(c, set)} closeHref={close}>
+      <PanelMsg />
       <WhyNow
         items={[
           `SET ${set.setNumber} was sent${set.sentAt ? " on " + shortDay(set.sentAt) : ""}${win ? ` and the ${windowDays} working day window ${win.closesAt > c.now ? "ends" : "ended"} on ${shortDay(win.closesAt)}` : ""}`,
@@ -55,7 +57,7 @@ export default function UnreportedHire({ c, sp }: TabProps) {
             <>
               <form action={confirmUnreportedHire} className="flex flex-col gap-3">
                 <input type="hidden" name="setId" value={set.id} />
-                <input type="hidden" name="back" value={close} />
+                <PanelBack id={"unreported-" + set.id} />
                 <PanelField label="Hire found: who was hired">
                   <ChoiceGroup name="candidateName" label="Who was hired" required options={set.candidates.map((x) => x.name)} />
                 </PanelField>

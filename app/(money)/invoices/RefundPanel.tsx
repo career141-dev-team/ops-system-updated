@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Icon from "@/app/Icon";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack } from "@/app/ui/PanelBack";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import { Avatar, ChoicePill, PanelField, panelInput, pillPrimary } from "@/app/ui/figma";
 import { clientIn, invoiceIn, placementIn, positionIn } from "@/data/desk";
@@ -114,7 +115,7 @@ export default function RefundPanel({
         ) : (
           <form action={decideRefundWithAnswer} className="flex flex-col gap-4">
             <input type="hidden" name="guaranteeId" value={g.id} />
-            <input type="hidden" name="back" value={closeHref} />
+            <PanelBack id={"refund-" + g.id} done={closeHref} />
             <PanelField label="Record his answer">
               <div className="flex flex-wrap gap-2">
                 <ChoicePill name="answer" value="yes" label={`Yes, ${pct}% = ${money(amount, currency)}`} defaultChecked required />

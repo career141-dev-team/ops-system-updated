@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { Avatar, EmptyState, StatusChip, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { dropFromClientSet, recordInternalInterview, reviewClientSet, sendClientSet } from "@/app/actions";
 import { MIN_CVS, dueInWords, problemWithSending } from "@/lib/clientSets";
@@ -53,6 +54,7 @@ export default function BuildSet({ c, sp }: TabProps) {
     : null;
   return (
     <Panel kicker="Build the set" title={`Build SET ${set.setNumber} for ${c.clientName}`} sub={trail(c, set)} closeHref={close}>
+      <PanelMsg />
       <WhyNow
         items={[
           `${set.candidates.length} ${set.candidates.length === 1 ? "person is" : "people are"} ready from the TA${set.dueAt ? `. SET ${set.setNumber} is ${dueInWords(set.dueAt, c.now)}, on ${shortDay(set.dueAt)}` : ""}`,
@@ -79,7 +81,7 @@ export default function BuildSet({ c, sp }: TabProps) {
               <form action={recordInternalInterview} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="setId" value={set.id} />
                 <input type="hidden" name="applicationTaId" value={x.applicationTaId} />
-                <input type="hidden" name="back" value={close} />
+                <PanelBack id={"our-interview-" + set.id + "-" + x.applicationTaId} done={close} />
                 <input name="notes" placeholder="Our interview: notes" aria-label={`Interview notes for ${x.name}`} className={panelInput + " min-w-[200px] flex-1"} />
                 {(["pass", "hold", "fail"] as const).map((o) => (
                   <button key={o} type="submit" name="outcome" value={o} className={o === "pass" ? pillPrimary : pillSecondary}>

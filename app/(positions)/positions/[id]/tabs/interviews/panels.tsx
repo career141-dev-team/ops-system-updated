@@ -18,6 +18,7 @@ import {
 } from "@/app/actions";
 import { ChoiceGroup, EmptyState, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { referenceForApplication } from "@/data/desk";
 import { contactsFor } from "@/lib/contacts";
 import { ROUND_DECISIONS, chosenSlot, slotAnswerFor } from "@/lib/interviews";
@@ -54,6 +55,7 @@ export default function InterviewPanel({ c, sp }: TabProps) {
   if (!iv) {
     return (
       <Panel kicker={kicker} title={kicker} sub={`${c.clientName} > ${c.position.title}`} closeHref={close}>
+        <PanelMsg />
         <Chooser
           items={c.itsInterviews.map((x) => ({ id: x.id, name: x.candidateName, line: `Round ${x.round}${x.at ? " · " + slotWords(x.at) : ""}` }))}
           hrefFor={(id) => panelHref(path, sp, name, id)}
@@ -67,10 +69,18 @@ export default function InterviewPanel({ c, sp }: TabProps) {
   const contacts = contactsFor({ position: c.position.contacts, client: c.client?.contacts });
   const contact = contacts.find((x) => iv.interviewers.includes(x.email)) ?? contacts[0] ?? null;
   const contactFirst = contact?.name.split(" ")[0] ?? c.clientName;
+  const idField = <input type="hidden" name="interviewId" value={iv.id} />;
   const hidden = (
     <>
-      <input type="hidden" name="interviewId" value={iv.id} />
+      {idField}
       <input type="hidden" name="back" value={close} />
+    </>
+  );
+  // For a form with something typed in it: a refusal keeps the panel open.
+  const kept = (form: string, done?: string) => (
+    <>
+      {idField}
+      <PanelBack id={form + "-" + iv.id} done={done} />
     </>
   );
   const clientPerson = contact ? (
@@ -80,7 +90,7 @@ export default function InterviewPanel({ c, sp }: TabProps) {
   );
   const candidatePerson = <Person name={iv.candidateName} line="Candidate · the number is in the TA System" />;
 
-  const p: P = { c, iv, first, sub, close, hidden, clientPerson, candidatePerson, contactFirst };
+  const p: P = { c, iv, first, sub, close, hidden, kept, clientPerson, candidatePerson, contactFirst };
   if (name === "find-a-time") return <FindATime {...p} />;
   if (name === "reconfirm") return <Reconfirm {...p} />;
   if (name === "add-result") return <AddResult {...p} />;
@@ -96,12 +106,13 @@ type P = {
   sub: string;
   close: string;
   hidden: React.ReactNode;
+  kept: (form: string, done?: string) => React.ReactNode;
   clientPerson: React.ReactNode;
   candidatePerson: React.ReactNode;
   contactFirst: string;
 };
 
-function FindATime({ c, iv, first, sub, close, hidden, clientPerson, candidatePerson, contactFirst }: P) {
+function FindATime({ c, iv, first, sub, close, hidden, kept, clientPerson, candidatePerson, contactFirst }: P) {
   const why = [
     `${first} was shortlisted on ${dayWords(iv.createdAt)} and is not booked`,
     iv.slots.length ? `${contactFirst} gave ${iv.slots.length} ${iv.slots.length === 1 ? "time" : "times"}, recorded on ${dayWords(iv.updatedAt)}` : "No times from the client are recorded yet",
@@ -112,6 +123,7 @@ function FindATime({ c, iv, first, sub, close, hidden, clientPerson, candidatePe
   const free = iv.slots.filter((at) => slotAnswerFor(iv, at) !== "busy");
   return (
     <Panel kicker="Find a time" title={`Find a time for ${iv.candidateName}`} sub={sub} closeHref={close}>
+      <PanelMsg />
       <WhyNow lines={why} />
       <PanelSection title="Who and how">
         {clientPerson}
@@ -194,7 +206,7 @@ function FindATime({ c, iv, first, sub, close, hidden, clientPerson, candidatePe
       )}
       {iv.state === "agreed" && iv.at && (
         <PanelSection title="Book it">
-          <BookItForm iv={iv} hidden={hidden} />
+          <BookItForm iv={iv} hidden={kept("book")} />
         </PanelSection>
       )}
     </Panel>
@@ -232,10 +244,11 @@ export function BookItForm({ iv, hidden }: { iv: Iv; hidden: React.ReactNode }) 
   );
 }
 
-function Reconfirm({ c, iv, first, sub, close, hidden, candidatePerson }: P) {
+function Reconfirm({ c, iv, first, sub, close, kept, candidatePerson }: P) {
   const live = iv.state === "booked" || iv.state === "reconfirmed";
   return (
     <Panel kicker="Reconfirm" title={`Reconfirm ${iv.candidateName}`} sub={sub} closeHref={close}>
+      <PanelMsg />
       <WhyNow
         lines={[
           iv.at ? `Interview ${slotWords(iv.at)}${iv.whereOrLink ? ", " + iv.whereOrLink : ""}` : "No time is booked",
@@ -249,7 +262,7 @@ function Reconfirm({ c, iv, first, sub, close, hidden, candidatePerson }: P) {
       {live ? (
         <PanelSection title="Log it here">
           <form action={recordCandidateReconfirm} className="flex flex-col gap-3 border-b border-rule pb-4">
-            {hidden}
+            {kept("reconfirm", close)}
             <PanelField label={`If ${first} confirmed, add an optional note`}>
               <input name="note" className={panelInput} placeholder="e.g. Confirmed by WhatsApp" />
             </PanelField>
@@ -260,7 +273,7 @@ function Reconfirm({ c, iv, first, sub, close, hidden, candidatePerson }: P) {
             </div>
           </form>
           <form action={recordCandidateOut} className="flex flex-col gap-3 pt-1">
-            {hidden}
+            {kept("cannot-come")}
             <PanelField label={`If ${first} cannot come, say why`}>
               <input name="reason" required className={panelInput} placeholder={`Note: what ${first} said, and how (call or WhatsApp)`} />
             </PanelField>
@@ -279,7 +292,7 @@ function Reconfirm({ c, iv, first, sub, close, hidden, candidatePerson }: P) {
   );
 }
 
-function AddResult({ c, iv, first, sub, close, hidden, clientPerson, contactFirst }: P) {
+function AddResult({ c, iv, first, sub, close, hidden, kept, clientPerson, contactFirst }: P) {
   const before = c.itsInterviews.filter((x) => x.applicationTaId === iv.applicationTaId && x.round < iv.round && x.decision);
   const why = [
     iv.at ? `Add this after the interview on ${slotWords(iv.at)}` : "There is no interview time yet",
@@ -290,6 +303,7 @@ function AddResult({ c, iv, first, sub, close, hidden, clientPerson, contactFirs
   const waiting = iv.state === "attended" && !iv.decision;
   return (
     <Panel kicker="Add the result" title={`Add the result for ${first}`} sub={sub} closeHref={close}>
+      <PanelMsg />
       <WhyNow lines={why} />
       <PanelSection title="Who and how">
         {clientPerson}
@@ -314,7 +328,7 @@ function AddResult({ c, iv, first, sub, close, hidden, clientPerson, contactFirs
       )}
       {waiting && (
         <form action={recordRoundDecision} className="contents">
-          {hidden}
+          {kept("result", close)}
           <PanelSection title="Log it here">
             <ChoiceGroup
               name="decision"
@@ -346,7 +360,7 @@ function AddResult({ c, iv, first, sub, close, hidden, clientPerson, contactFirs
   );
 }
 
-function Feedback({ c, iv, first, sub, close, hidden, candidatePerson, contactFirst }: P) {
+function Feedback({ c, iv, first, sub, close, kept, candidatePerson, contactFirst }: P) {
   const later = c.itsInterviews.find((x) => x.applicationTaId === iv.applicationTaId && x.round === iv.round + 1);
   const draft =
     c.db.messages
@@ -359,6 +373,7 @@ function Feedback({ c, iv, first, sub, close, hidden, candidatePerson, contactFi
   ];
   return (
     <Panel kicker="Candidate feedback" title={`Feedback from ${iv.candidateName}`} sub={sub} closeHref={close}>
+      <PanelMsg />
       <WhyNow lines={why} />
       <PanelSection title="Who and how">
         {candidatePerson}
@@ -382,7 +397,7 @@ function Feedback({ c, iv, first, sub, close, hidden, candidatePerson, contactFi
           </>
         ) : (
           <form action={recordCandidateFeedbackByHand} className="flex flex-col gap-3">
-            {hidden}
+            {kept("feedback", close)}
             <p className="t-small text-ink-3">The TA's own notes arrive here by themselves when the TA System sends them. Until then, type what {first} said.</p>
             <PanelField label="Feedback">
               <textarea name="feedback" rows={3} required minLength={10} className={panelInput} placeholder={`What ${first} said, in a sentence or two`} />
@@ -400,7 +415,7 @@ function Feedback({ c, iv, first, sub, close, hidden, candidatePerson, contactFi
   );
 }
 
-function Reference({ c, iv, first, sub, close, hidden, candidatePerson }: P) {
+function Reference({ c, iv, first, sub, close, hidden, kept, candidatePerson }: P) {
   const ref = referenceForApplication(c.db, iv.applicationTaId);
   const why = [
     ref ? `A reference was asked for on ${dayWords(ref.requestedAt)}` : "The client has not asked for a reference",
@@ -410,6 +425,7 @@ function Reference({ c, iv, first, sub, close, hidden, candidatePerson }: P) {
   const box = "t-body whitespace-pre-line rounded-[14px] border border-rule px-4 py-3.5 text-ink-2";
   return (
     <Panel kicker="Reference check" title={`Reference for ${iv.candidateName}`} sub={sub} closeHref={close}>
+      <PanelMsg />
       <WhyNow lines={why} />
       <PanelSection title="Who and how">
         {candidatePerson}
@@ -428,7 +444,7 @@ function Reference({ c, iv, first, sub, close, hidden, candidatePerson }: P) {
           </form>
         ) : ref.state === "requested" ? (
           <form action={recordReferenceReport} className="flex flex-col gap-3">
-            {hidden}
+            {kept("reference-report", close)}
             <input type="hidden" name="referenceId" value={ref.id} />
             <PanelField label="Report, as the referee said it">
               <textarea name="report" rows={4} required className={panelInput} />
@@ -451,7 +467,7 @@ function Reference({ c, iv, first, sub, close, hidden, candidatePerson }: P) {
             )}
             {(ref.state === "relayed" || ref.state === "reported") && (
               <form action={recordReferenceDecision} className="flex flex-col gap-3">
-                {hidden}
+                {kept("reference-decision", close)}
                 <input type="hidden" name="referenceId" value={ref.id} />
                 <PanelField label="Result">
                   <ChoiceGroup
@@ -483,11 +499,12 @@ function Reference({ c, iv, first, sub, close, hidden, candidatePerson }: P) {
   );
 }
 
-function ClientBooks({ c, iv, first, sub, close, hidden, clientPerson, contactFirst }: P) {
+function ClientBooks({ c, iv, first, sub, close, kept, clientPerson, contactFirst }: P) {
   // The candidate's number is held by the TA System, so the message names none.
   const text = clientBooksText({ client: c.clientName, contact: contactFirst, candidate: iv.candidateName, phone: "", opsPerson: c.me.name.split(" ")[0] });
   return (
     <Panel kicker="Client books directly" title={`${contactFirst} books ${first} directly`} sub={sub} closeHref={close}>
+      <PanelMsg />
       <WhyNow
         lines={[
           `${c.clientName} prefers to book ${first} themselves`,
@@ -500,7 +517,7 @@ function ClientBooks({ c, iv, first, sub, close, hidden, clientPerson, contactFi
         <MessageBox label={`Message to ${contactFirst}`} text={text} />
       </PanelSection>
       <form action={recordClientBooking} className="contents">
-        {hidden}
+        {kept("client-books", close)}
         <PanelSection title="Log it here">
           <PanelField label="Client reported the date">
             <input type="datetime-local" name="at" required defaultValue={iv.at ? localInput(iv.at) : undefined} className={panelInput} />

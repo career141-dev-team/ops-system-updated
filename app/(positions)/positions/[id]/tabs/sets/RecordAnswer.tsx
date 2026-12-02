@@ -1,4 +1,5 @@
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelMsg } from "@/app/ui/PanelBack";
 import { EmptyState, PanelField, panelInput, pillSecondary } from "@/app/ui/figma";
 import { recordSetReceived } from "@/app/actions";
 import { closeHref } from "@/lib/panel";
@@ -24,6 +25,7 @@ export default function RecordAnswer({ c, sp }: TabProps) {
   const whenLocal = (at: number) => new Date(at + 5.5 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
   return (
     <Panel kicker="Record the answer" title={`Record the answer on SET ${set.setNumber}`} sub={trail(c, set)} closeHref={close}>
+      <PanelMsg />
       <WhyNow
         items={[
           `SET ${set.setNumber} was sent${set.sentAt ? " on " + shortDay(set.sentAt) : ""}, ${set.candidates.length} ${set.candidates.length === 1 ? "person" : "people"}`,

@@ -7,6 +7,7 @@ import { quickAdd } from "@/app/actions";
 import Icon, { type IconName } from "@/app/Icon";
 import { panelInput } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import Popover from "@/app/ui/Popover";
 import { LEAD_SOURCES, SOURCE_MEANINGS } from "@/lib/leads";
 import { closeHref, panelHref } from "@/lib/panel";
@@ -114,13 +115,14 @@ export function AddPanel({ clients }: { clients: { id: string; name: string }[] 
 
   return (
     <Panel kicker="Add" closeHref={close} title={title} sub={sub} boxed>
+      <PanelMsg />
       <datalist id="quick-clients">
         {clients.map((c) => (
           <option key={c.id} value={c.name} />
         ))}
       </datalist>
       <form action={quickAdd} className="flex flex-col">
-        <input type="hidden" name="back" value={close} />
+        <PanelBack id={"quick-" + which} done={close} />
         {which === "add-note" && (
           <>
             <input type="hidden" name="kind" value="note" />

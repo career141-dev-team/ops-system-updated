@@ -3,6 +3,7 @@ import Link from "next/link";
 import { recordCall, recordClientDecision } from "@/app/actions";
 import Icon from "@/app/Icon";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { ChoiceGroup, PanelField, initialsFor, panelInput, pillPrimary } from "@/app/ui/figma";
 import type { OpsDatabase, OpsTask } from "@/data/types";
 import { clockOf, callContext, dayShort } from "@/lib/myWorkView";
@@ -27,6 +28,7 @@ export default function CallPanel({ db, task, mode, now, back, close }: { db: Op
       sub={c.sub || undefined}
       closeHref={close}
     >
+      <PanelMsg />
       <PanelSection title="Why now">
         <ul className="flex flex-col gap-2">
           {(writing ? ["Call made today, " + dayShort(now) + ", " + clockOf(now), ...c.why] : c.why).map((line) => (
@@ -97,7 +99,7 @@ export default function CallPanel({ db, task, mode, now, back, close }: { db: Op
                     <input type="hidden" name="setId" value={subject.id} />
                     <input type="hidden" name="applicationTaId" value={cand.applicationTaId} />
                     <input type="hidden" name="decision" value="rejected" />
-                    <input type="hidden" name="back" value={back} />
+                    <PanelBack id={"call-reject-" + cand.applicationTaId} done={back} />
                     <input name="reason" required placeholder="Reason if rejected" className="rounded-full border border-rule bg-surface px-3 py-1.5 text-[12px] text-ink outline-none focus:border-ink" />
                     <button type="submit" className={chip}>
                       Rejected
@@ -123,7 +125,7 @@ export default function CallPanel({ db, task, mode, now, back, close }: { db: Op
         {task.subjectId && <input type="hidden" name="subjectId" value={task.subjectId} />}
         <input type="hidden" name="purpose" value={c.purpose} />
         <input type="hidden" name="toName" value={name} />
-        <input type="hidden" name="back" value={back} />
+        <PanelBack id={"call-" + (task.id || task.subjectId)} done={close} />
 
         <PanelSection title="Log it here">
           <PanelField label="Number">

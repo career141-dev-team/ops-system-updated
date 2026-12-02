@@ -39,9 +39,7 @@ export function KeepFields({ id }: { id: string }) {
     };
     form.addEventListener("submit", remember);
 
-    // React resets a form after its action finishes, which would wipe the values again,
-    // so they go back a moment after that.
-    const later = setTimeout(() => {
+    const restore = () => {
       try {
         const raw = search.includes("msg=") ? sessionStorage.getItem(PREFIX + id) : null;
         if (raw) {
@@ -70,10 +68,21 @@ export function KeepFields({ id }: { id: string }) {
       } catch {
         // Nothing to restore: the form just starts as it always did.
       }
-    }, 60);
+    };
+
+    // React resets a form after its action finishes, which would wipe the values again, so they go
+    // back a moment after that. The reset is watched too: the same refusal twice leaves the address as it was.
+    let later: ReturnType<typeof setTimeout>;
+    const soon = () => {
+      clearTimeout(later);
+      later = setTimeout(restore, 60);
+    };
+    form.addEventListener("reset", soon);
+    soon();
     return () => {
       clearTimeout(later);
       form.removeEventListener("submit", remember);
+      form.removeEventListener("reset", soon);
     };
   }, [id, search]);
 

@@ -1,5 +1,6 @@
 import Icon from "@/app/Icon";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack } from "@/app/ui/PanelBack";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import { Avatar, ChoiceGroup, PanelField, panelInput, pillPrimary } from "@/app/ui/figma";
 import { clientIn, placementIn, positionIn } from "@/data/desk";
@@ -95,7 +96,7 @@ export default function WriteOffPanel({
       <PanelSection title="Log it here">
         <form action={writeOffWithReason} className="flex flex-col gap-4">
           <input type="hidden" name="invoiceId" value={inv.id} />
-          <input type="hidden" name="back" value={closeHref} />
+          <PanelBack id={"write-off-" + inv.id} done={closeHref} />
           <PanelField label="Reason">
             <ChoiceGroup
               name="kind"

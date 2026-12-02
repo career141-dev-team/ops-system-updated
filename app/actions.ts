@@ -1343,6 +1343,13 @@ function backTo(formData: FormData, fallback: string): string {
   return safeBack(formData.get("back"), fallback);
 }
 
+/** A panel's form also posts `done`, the page with the panel shut. Call this once nothing can refuse any more,
+ * so a refusal keeps the panel open (`back`) and a save that worked closes it. */
+function shutPanel(formData: FormData): void {
+  const done = formData.get("done");
+  if (done) formData.set("back", String(done));
+}
+
 /** The page an action answers on: where the form stood (`back`), else `fallback`, with the message joined on. */
 function landed(formData: FormData, fallback: string, msg: string): string {
   return withMsg(backTo(formData, fallback), msg);
@@ -1549,6 +1556,7 @@ export async function recordCall(formData: FormData): Promise<void> {
   if (taskId) await finishTaskWrite(taskId, member.id, "Called " + input.spokeTo + ": " + input.outcome);
   revalidatePath("/calls");
   revalidatePath("/");
+  shutPanel(formData);
   back("Written down." + (taskId ? " The call task is finished." : ""));
 }
 
@@ -2145,6 +2153,7 @@ export async function closeLead(formData: FormData): Promise<void> {
   );
   revalidatePath(here);
   revalidatePath("/leads");
+  shutPanel(formData);
   back("Closed, with the reason written down.");
 }
 
@@ -3089,6 +3098,7 @@ export async function recordChangesWanted(formData: FormData): Promise<void> {
     link: "/leads/" + row.leadId + "?step=agreement",
   });
   revalidatePath(here);
+  shutPanel(formData);
   back(
     stopped
       ? "Noted, and the chasing has stopped. Change the fields, then send the next version."
@@ -3375,6 +3385,7 @@ export async function declineAgreement(formData: FormData): Promise<void> {
   }
   revalidatePath(here);
   revalidatePath("/leads");
+  shutPanel(formData);
   back("Declined, and the team has been told the search is blocked.");
 }
 
@@ -3583,6 +3594,7 @@ export async function saveClientDetails(formData: FormData): Promise<void> {
     null,
   );
   revalidatePath(here);
+  shutPanel(formData);
   back("Saved.");
 }
 
@@ -4136,8 +4148,7 @@ export async function recordInternalInterview(formData: FormData): Promise<void>
   const setId = String(formData.get("setId") ?? "");
   const who = String(formData.get("applicationTaId") ?? "");
   // Back to the page the form was on (own paths only, see backTo).
-  const here = backTo(formData, "/sets/" + setId);
-  const back = (msg: string) => redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent(msg));
+  const back = (msg: string) => redirect(landed(formData, "/sets/" + setId, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
   const db = await desk();
   const set = clientSetIn(db, setId);
@@ -4167,6 +4178,7 @@ export async function recordInternalInterview(formData: FormData): Promise<void>
     (taken?.name ?? who) + ": " + notes,
   );
   revalidatePath("/sets/" + setId);
+  shutPanel(formData);
   back(
     outcome === "fail"
       ? (taken?.name ?? "They") + " failed our interview and is out of the set."
@@ -4314,6 +4326,7 @@ export async function recordClientDecision(formData: FormData): Promise<void> {
 
   revalidatePath(here);
   revalidatePath("/positions");
+  shutPanel(formData);
   back(
     "Recorded in their words, and the TA System will be told." +
       (depth?.ok ? " " + depth.what : "") +
@@ -5510,8 +5523,7 @@ export async function setPositionTeam(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
   const positionId = String(formData.get("positionId") ?? "");
-  const here = backTo(formData, "/positions/" + positionId);
-  const back = (msg: string) => redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent(msg));
+  const back = (msg: string) => redirect(landed(formData, "/positions/" + positionId, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
 
   const db = await desk();
@@ -5545,6 +5557,7 @@ export async function setPositionTeam(formData: FormData): Promise<void> {
   }
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
+  shutPanel(formData);
   back(
     row.openingTaId
       ? "Recorded, and the TA System will be told."
@@ -6345,6 +6358,7 @@ export async function recordClientBooking(formData: FormData): Promise<void> {
     );
   }
   revalidatePath(here);
+  shutPanel(formData);
   back("Noted. Now book it on our side so the reminders run. A task is set to confirm it with the client" + (taPerson ? ", and the TA is asked to confirm with the candidate." : "."));
 }
 
@@ -6511,8 +6525,7 @@ export async function recordCandidateFeedbackByHand(formData: FormData): Promise
   const member = await currentMember();
   if (!member) redirect("/sign-in");
   const interviewId = String(formData.get("interviewId") ?? "");
-  const here = backTo(formData, "/interviews/" + interviewId);
-  const back = (msg: string) => redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent(msg));
+  const back = (msg: string) => redirect(landed(formData, "/interviews/" + interviewId, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
   const db = await desk();
   const interview = interviewIn(db, interviewId);
@@ -6524,6 +6537,7 @@ export async function recordCandidateFeedbackByHand(formData: FormData): Promise
   if (said.length < 10) back("Write what the candidate said, in a sentence or two.");
   const done = await draftCandidateFeedback(interviewId, said);
   revalidatePath("/interviews/" + interviewId);
+  if (done.ok) shutPanel(formData);
   back(done.ok ? "Saved. The message to the client is drafted; read it and approve it." : done.what);
 }
 
@@ -6822,6 +6836,7 @@ export async function recordRoundDecision(formData: FormData): Promise<void> {
     });
   }
   revalidatePath(here);
+  shutPanel(formData);
   back("Recorded, and the TA System will be told." + depth);
 }
 
@@ -6896,6 +6911,7 @@ export async function recordReferenceReport(formData: FormData): Promise<void> {
 
   await patchReference(referenceId, { state: "reported", report, reportedAt: Date.now() }, member.id, "reference.reported", null);
   revalidatePath(here);
+  shutPanel(formData);
   back("Written down as it was said. Now pass it to the client.");
 }
 
@@ -6977,6 +6993,7 @@ export async function recordReferenceDecision(formData: FormData): Promise<void>
     if (counted.ok) depth = " " + counted.what;
   }
   revalidatePath(here);
+  shutPanel(formData);
   back(
     decision === "cleared"
       ? "Cleared. The offer is the TA System's work from here."
@@ -7104,6 +7121,7 @@ export async function recordNoShowChoice(formData: FormData): Promise<void> {
   // The close checklist opens, with its own task (18 Nov: it was only a task saying the checklist was to come).
   if (choice === "stop") await openCloseChecklist(row.openingTaId, "client_stopped", member.id);
   revalidatePath(here);
+  shutPanel(formData);
   back(
     choice === "replace"
       ? "Noted: a replacement. The TA System has been asked to reopen the search."
@@ -7154,6 +7172,7 @@ export async function changeJoinDate(formData: FormData): Promise<void> {
     { type: "placement", id: placementId },
   );
   revalidatePath(here);
+  shutPanel(formData);
   back(
     "Moved to " +
       colomboDateInWords(when) +
@@ -7264,6 +7283,7 @@ export async function confirmNationality(formData: FormData): Promise<void> {
   if (row.positionId) revalidatePath("/positions/" + row.positionId);
   revalidatePath("/invoices");
   if (invoice) revalidatePath("/invoices/" + invoice.id);
+  shutPanel(formData);
   back(
     "Confirmed as " +
       nationality +
@@ -7583,6 +7603,7 @@ export async function recordPaymentDetails(formData: FormData): Promise<void> {
   revalidatePath(here);
   revalidatePath("/invoices");
   if (row.positionId) revalidatePath("/positions/" + row.positionId);
+  shutPanel(formData);
   back("Payment details recorded (" + money(offeredSalary, row.currency) + ") and the invoice amount updated.");
 }
 
@@ -7611,6 +7632,7 @@ export async function cancelPlacement(formData: FormData): Promise<void> {
     { type: "placement", id: placementId },
   );
   revalidatePath(here);
+  shutPanel(formData);
   back("Cancelled, and the TA System has been told so it can reopen its own path. Nothing is invoiced.");
 }
 
@@ -7978,6 +8000,7 @@ export async function recordPayment(formData: FormData): Promise<void> {
   }
   revalidatePath(here);
   revalidatePath("/invoices");
+  shutPanel(formData);
   back(
     settled
       ? "Paid in full. Accounts and the ops owner have been told, and nothing chases it any more."
@@ -8073,6 +8096,7 @@ export async function writeOffInvoice(formData: FormData): Promise<void> {
     link: here,
   });
   revalidatePath(here);
+  shutPanel(formData);
   back("Written off, with your reason. The guarantee is void and the position closes.");
 }
 
@@ -8168,6 +8192,7 @@ export async function decideRefund(formData: FormData): Promise<void> {
     link: here,
   });
   revalidatePath(here);
+  shutPanel(formData);
   back(
     "Decided: " +
       pct +
@@ -9129,7 +9154,12 @@ export async function quickAdd(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
   const back = backTo(formData, "/");
-  const said = (line: string) => redirect(back + confirmed(line, back));
+  // A refusal rides on msg=, so the panel stays open with what was typed; a save closes it with the short line.
+  const said = (line: string) => redirect(withMsg(back, line));
+  const saved = (line: string) => {
+    const to = safeBack(formData.get("done"), back);
+    redirect(to + confirmed(line, to));
+  };
   const kind = String(formData.get("kind") ?? "") as QuickKind;
   if (!(QUICK_KINDS as readonly string[]).includes(kind)) said("Not saved: that is not a thing the desk keeps.");
 
@@ -9163,7 +9193,7 @@ export async function quickAdd(formData: FormData): Promise<void> {
       by: member.id,
     });
     revalidatePath("/calls");
-    said("Written down." + (client ? " Filed under " + client.name + "." : ""));
+    saved("Written down." + (client ? " Filed under " + client.name + "." : ""));
   }
 
   if (kind === "note") {
@@ -9172,7 +9202,7 @@ export async function quickAdd(formData: FormData): Promise<void> {
     if (problem) said("Not saved: " + problem);
     await createTask(noteToTask(text, member.id, Date.now(), about));
     revalidatePath("/");
-    said("Kept. It is on Your day tomorrow morning." + (client ? " Filed under " + client.name + "." : ""));
+    saved("Kept. It is on Your day tomorrow morning." + (client ? " Filed under " + client.name + "." : ""));
   }
 
   // An enquiry: the same lead as /leads, with its two checks waiting on its page.
@@ -9207,7 +9237,7 @@ export async function quickAdd(formData: FormData): Promise<void> {
   // A company we already know goes straight to the check that decides it (package D, 19 Nov).
   const known = duplicateMatch(input.company, db.clients.map((c) => ({ id: c.id, name: c.name, nameKey: c.nameKey, esaSignedAt: null })));
   if (known.exact || known.near.length) redirect("/leads?panel=duplicate-check&on=" + lead.id);
-  said("Saved. " + input.company + " is on the leads list with its two checks waiting.");
+  saved("Saved. " + input.company + " is on the leads list with its two checks waiting.");
 }
 
 /**
@@ -9686,6 +9716,7 @@ export async function recordCandidateReconfirm(formData: FormData): Promise<void
   if (!member) redirect("/sign-in");
   const interviewId = String(formData.get("interviewId") ?? "").trim();
   const dest = backTo(formData, "/calendar");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   const db = await desk();
   const iv = interviewIn(db, interviewId);
@@ -9694,7 +9725,7 @@ export async function recordCandidateReconfirm(formData: FormData): Promise<void
   await patchInterview(interviewId, { state: "reconfirmed" }, member.id, "interview.candidateReconfirmed", note);
   if (iv.positionId) revalidatePath("/positions/" + iv.positionId);
   revalidatePath("/calendar");
-  redirect(dest + confirmed("Candidate reconfirmation recorded.", dest));
+  redirect(shut + confirmed("Candidate reconfirmation recorded.", shut));
 }
 
 /** Log a manual chase sent by hand (WhatsApp / phone / email) on an ESA or CV set. */
@@ -9706,6 +9737,7 @@ export async function logManualChase(formData: FormData): Promise<void> {
   const channel = String(formData.get("channel") ?? "whatsapp").trim();
   const note = String(formData.get("note") ?? "").trim();
   const dest = backTo(formData, "/");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   const problem = problemWithManualChase(channel, note);
   if (problem) redirect(withMsg(dest, problem));
@@ -9716,7 +9748,7 @@ export async function logManualChase(formData: FormData): Promise<void> {
     if (!esa) redirect(withMsg(dest, "That agreement is gone."));
     await patchAgreement(esa.id, { chaseStep: esa.chaseStep + 1 }, member.id, "esa.manualChase", `[${channel}] ${note}`);
     revalidatePath("/clients/agreements");
-    redirect(dest + confirmed(`Logged manual chase ${esa.chaseStep + 1}.`, dest));
+    redirect(shut + confirmed(`Logged manual chase ${esa.chaseStep + 1}.`, shut));
   }
   if (subjectType === "clientSet") {
     const set = clientSetIn(db, subjectId);
@@ -9731,7 +9763,7 @@ export async function logManualChase(formData: FormData): Promise<void> {
     });
     const pos = positionForSet(db, set);
     if (pos) revalidatePath("/positions/" + pos.id);
-    redirect(dest + confirmed("Manual chase recorded.", dest));
+    redirect(shut + confirmed("Manual chase recorded.", shut));
   }
   redirect(withMsg(dest, "Unknown subject for manual chase."));
 }
@@ -9743,6 +9775,7 @@ export async function scheduleEsaInviteBack(formData: FormData): Promise<void> {
   const esaId = String(formData.get("esaId") ?? "").trim();
   const dateStr = String(formData.get("inviteBackOn") ?? "").trim();
   const dest = backTo(formData, "/clients/agreements");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   const checked = problemWithInviteBack(dateStr, Date.now());
   if (!checked.ok) redirect(withMsg(dest, checked.message));
@@ -9782,7 +9815,7 @@ export async function scheduleEsaInviteBack(formData: FormData): Promise<void> {
   });
   revalidatePath("/clients/agreements");
   revalidatePath("/");
-  redirect(dest + confirmed(`Invite-back reminder set for ${dateStr}.`, dest));
+  redirect(shut + confirmed(`Invite-back reminder set for ${dateStr}.`, shut));
 }
 
 /** Log client HR follow-up answer from P1 ChaseHrPanel. */
@@ -9793,6 +9826,7 @@ export async function logHrFollowUp(formData: FormData): Promise<void> {
   const answer = String(formData.get("answer") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
   const dest = backTo(formData, "/positions");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   if (!answer) redirect(withMsg(dest, "Pick what the client HR answered."));
   const db = await desk();
@@ -9808,7 +9842,7 @@ export async function logHrFollowUp(formData: FormData): Promise<void> {
   });
   revalidatePath("/positions");
   revalidatePath("/positions/" + pos.id);
-  redirect(dest + confirmed(`Saved: ${answer}.`, dest));
+  redirect(shut + confirmed(`Saved: ${answer}.`, shut));
 }
 
 /** Log TA CV chase + promised date from P1 AskTaPanel. */
@@ -9819,6 +9853,7 @@ export async function logTaCvChase(formData: FormData): Promise<void> {
   const promisedOn = String(formData.get("promisedOn") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
   const dest = backTo(formData, "/positions");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   const db = await desk();
   const pos = positionIn(db, positionId);
@@ -9844,7 +9879,7 @@ export async function logTaCvChase(formData: FormData): Promise<void> {
   });
   revalidatePath("/positions");
   revalidatePath("/");
-  redirect(dest + confirmed("Saved TA follow-up and reminder.", dest));
+  redirect(shut + confirmed("Saved TA follow-up and reminder.", shut));
 }
 
 /** Save candidate phone number on a placement (R4 Offer & Joining). */
@@ -9893,6 +9928,7 @@ export async function decideRefundCustom(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
   const dest = backTo(formData, "/invoices/payment");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "refund.decide")) redirect(withMsg(dest, refusal("refund.decide")));
   const guaranteeId = String(formData.get("guaranteeId") ?? "").trim();
   const answer = String(formData.get("answer") ?? "").trim();
@@ -9912,7 +9948,7 @@ export async function decideRefundCustom(formData: FormData): Promise<void> {
   if (answer === "no") {
     await patchGuarantee(g.id, { state: "refund_declined", decidedBy: member.id, decidedAt: Date.now(), refundAmount: 0 }, member.id, "guarantee.refundDeclined", reason);
     revalidatePath("/invoices/payment");
-    redirect(dest + confirmed("Refund declined and recorded.", dest));
+    redirect(shut + confirmed("Refund declined and recorded.", shut));
   }
   await patchGuarantee(
     g.id,
@@ -9922,7 +9958,7 @@ export async function decideRefundCustom(formData: FormData): Promise<void> {
     reason,
   );
   revalidatePath("/invoices/payment");
-  redirect(dest + confirmed(`Custom refund (${customAmount}) approved and recorded.`, dest));
+  redirect(shut + confirmed(`Custom refund (${customAmount}) approved and recorded.`, shut));
 }
 
 /** Post a team note in Inbox -> Team news (I3). */
@@ -10000,6 +10036,7 @@ export async function addHiringApplicant(formData: FormData): Promise<void> {
   if (!member) redirect("/sign-in");
   const vacancyId = String(formData.get("vacancyId") ?? "").trim();
   const dest = backTo(formData, vacancyId ? `/hiring/${vacancyId}` : "/hiring");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   const name = String(formData.get("name") ?? "").trim();
   const source = String(formData.get("source") ?? "LinkedIn").trim();
@@ -10021,8 +10058,8 @@ export async function addHiringApplicant(formData: FormData): Promise<void> {
   if (file && bytes) await keepApplicantCv(member.id, added.id, file, bytes);
   revalidatePath(`/hiring/${vacancyId}`);
   revalidatePath("/hiring");
-  if (twin) redirect(withMsg(dest, `${name} added. Check: this looks like ${twin.name}, already on ${twinWhere}.`));
-  redirect(dest + confirmed(`${name} added.`, dest));
+  if (twin) redirect(withMsg(shut, `${name} added. Check: this looks like ${twin.name}, already on ${twinWhere}.`));
+  redirect(shut + confirmed(`${name} added.`, shut));
 }
 
 /**
@@ -10058,6 +10095,7 @@ export async function saveApplicantDetails(formData: FormData): Promise<void> {
   const applicantId = String(formData.get("applicantId") ?? "").trim();
   const vacancyId = String(formData.get("vacancyId") ?? "").trim();
   const dest = backTo(formData, vacancyId ? `/hiring/${vacancyId}` : "/hiring");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   const db = await desk();
   const person = db.applicants.find((a) => a.id === applicantId);
@@ -10091,7 +10129,8 @@ export async function saveApplicantDetails(formData: FormData): Promise<void> {
   revalidatePath("/hiring");
   revalidatePath("/hiring/" + row.vacancyId);
   if (moveTo && moveTo !== row.vacancyId) revalidatePath("/hiring/" + moveTo);
-  redirect((moveTo && moveTo !== row.vacancyId ? "/hiring/" + moveTo : dest) + confirmed("Saved.", dest));
+  const to = moveTo && moveTo !== row.vacancyId ? "/hiring/" + moveTo : shut;
+  redirect(to + confirmed("Saved.", to));
 }
 
 /** Keeps an applicant's CV in the file store (as keepFile does) and points the applicant at it (22 Nov). */
@@ -10148,6 +10187,7 @@ export async function recordHiringCall(formData: FormData): Promise<void> {
   const applicantId = String(formData.get("applicantId") ?? "").trim();
   const vacancyId = String(formData.get("vacancyId") ?? "").trim();
   const dest = backTo(formData, vacancyId ? `/hiring/${vacancyId}` : "/hiring");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   const result = String(formData.get("result") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
@@ -10188,7 +10228,7 @@ export async function recordHiringCall(formData: FormData): Promise<void> {
   const dropped = closed ? await dropApplicantEvent(db, app, member) : "";
   revalidatePath(`/hiring/${vacancyId}`);
   revalidatePath("/hiring");
-  redirect(dest + confirmed("Call result saved." + dropped, dest));
+  redirect(shut + confirmed("Call result saved." + dropped, shut));
 }
 
 /** Scoops & vacancies: book an internal interview with leadership and draft the candidate email (26 Nov). */
@@ -10198,6 +10238,7 @@ export async function bookHiringInterview(formData: FormData): Promise<void> {
   const applicantId = String(formData.get("applicantId") ?? "").trim();
   const vacancyId = String(formData.get("vacancyId") ?? "").trim();
   const dest = backTo(formData, vacancyId ? `/hiring/${vacancyId}` : "/hiring");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   const db = await desk();
   const whenRaw = String(formData.get("interviewAt") ?? "").trim();
@@ -10288,7 +10329,7 @@ export async function bookHiringInterview(formData: FormData): Promise<void> {
   revalidatePath(`/hiring/${vacancyId}`);
   revalidatePath("/hiring");
   revalidatePath("/calendar");
-  redirect(dest + confirmed("Internal interview booked and added to Calendar." + (joinUrl ? " The Teams link is saved on it." : "") + teamsNote + emailNote, dest));
+  redirect(shut + confirmed("Internal interview booked and added to Calendar." + (joinUrl ? " The Teams link is saved on it." : "") + teamsNote + emailNote, shut));
 }
 
 /** Scoops & vacancies: record interview result — Pass moves to Shortlisted (26 Nov). */
@@ -10298,6 +10339,7 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
   const applicantId = String(formData.get("applicantId") ?? "").trim();
   const vacancyId = String(formData.get("vacancyId") ?? "").trim();
   const dest = backTo(formData, vacancyId ? `/hiring/${vacancyId}` : "/hiring");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   const result = String(formData.get("result") ?? "").trim().toLowerCase();
   const reason = String(formData.get("reason") ?? "").trim();
@@ -10322,7 +10364,7 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
     await voidInvites(db, applicantId, member.id, "Not sent: that interview round is over.");
     revalidatePath(`/hiring/${vacancyId}`);
     revalidatePath("/hiring");
-    redirect(dest + confirmed(`Moved to interview ${shown + 1}. Book it next.`, dest));
+    redirect(shut + confirmed(`Moved to interview ${shown + 1}. Book it next.`, shut));
   }
   if (!["pass", "hold", "fail"].includes(result)) redirect(withMsg(dest, "Pick Next round, Pass, Hold, or Fail."));
   if (result === "fail" && reason.length < 4) redirect(withMsg(dest, "Write the reason before marking Fail."));
@@ -10350,7 +10392,7 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
   if (result === "fail") await voidInvites(await desk(), applicantId, member.id, "Not sent: the applicant failed the interview.");
   revalidatePath(`/hiring/${vacancyId}`);
   revalidatePath("/hiring");
-  redirect(dest + confirmed("Interview result saved.", dest));
+  redirect(shut + confirmed("Interview result saved.", shut));
 }
 
 /** Scoops & vacancies: Shortlisted -> Offered -> Accepted (hired) / Declined / Rejected (26 Nov). */
@@ -10360,6 +10402,7 @@ export async function decideHiringApplicant(formData: FormData): Promise<void> {
   const applicantId = String(formData.get("applicantId") ?? "").trim();
   const vacancyId = String(formData.get("vacancyId") ?? "").trim();
   const dest = backTo(formData, vacancyId ? `/hiring/${vacancyId}` : "/hiring");
+  const shut = safeBack(formData.get("done"), dest);
   if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
   const decision = String(formData.get("decision") ?? "").trim().toLowerCase();
   const startDate = String(formData.get("start") ?? "").trim() || null;
@@ -10408,7 +10451,7 @@ export async function decideHiringApplicant(formData: FormData): Promise<void> {
   revalidatePath(`/hiring/${vacancyId}`);
   revalidatePath("/hiring");
   revalidatePath("/calendar");
-  redirect(dest + confirmed(msg + dropped, dest));
+  redirect(shut + confirmed(msg + dropped, shut));
 }
 
 /** Add an Ops person, Ops lead, or Admin to the team allow-list (20 Nov, Settings -> Templates and people). */

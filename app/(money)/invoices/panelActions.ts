@@ -45,7 +45,7 @@ export async function writeOffWithReason(formData: FormData): Promise<void> {
   const out = new FormData();
   out.set("invoiceId", invoiceId);
   out.set("reason", fullReason);
-  if (formData.get("back")) out.set("back", String(formData.get("back")));
+  for (const k of ["back", "done"]) if (formData.get(k)) out.set(k, String(formData.get(k)));
   await writeOffInvoice(out);
 }
 
@@ -59,7 +59,7 @@ export async function decideRefundWithAnswer(formData: FormData): Promise<void> 
   const out = new FormData();
   out.set("guaranteeId", String(formData.get("guaranteeId") ?? ""));
   out.set("reason", fullReason);
-  if (formData.get("back")) out.set("back", String(formData.get("back")));
+  for (const k of ["back", "done"]) if (formData.get(k)) out.set(k, String(formData.get(k)));
 
   if (answer === "other" || answer === "no") {
     out.set("answer", answer);

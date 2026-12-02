@@ -41,7 +41,8 @@ meant to work, so the designs fit the flow. Nothing here is a design.
      (`app/ui/Panel.tsx`, `src/lib/panel.ts`). It is a native `<dialog>`: focus stays inside,
      Escape and the X close it, the address says which one is open, and with no script the same
      links open and close it. Once something has been typed, closing a panel or popup (a click
-     outside, Escape, the X, Cancel, a link, a reload) asks first (2 Dec; `app/ui/PanelOpen.tsx`).
+     outside, Escape, the X, Cancel, a link, a reload) asks first (2 Dec; `app/ui/PanelOpen.tsx`). A refused save keeps the panel open with the text kept and says why
+     inside it; a save that works closes it (2 Dec; `app/ui/PanelBack.tsx`).
      Forms in a panel post to the existing server actions with a hidden
      `back`. The small cards from the + and the bell in the top bar are the same kind of thing.
   5. **AURA's round button in the bottom-right corner (23 Nov)**, on every page while the column is

@@ -19,6 +19,7 @@ import { AgreementVersions, DraftDocument } from "@/app/ui/AgreementVersions";
 import { KeepFields } from "@/app/ui/KeepFields";
 import { MeetingOutcome } from "@/app/ui/MeetingOutcome";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import type { OpsDatabase, OpsEsa, OpsLead, OpsMeeting, OpsMember } from "@/data/types";
 import { agreementVersions, coverEmail, missingFields, nextDraftVersion } from "@/lib/esa";
@@ -248,6 +249,7 @@ export function IntroCallPanel({
   ];
   return (
     <Panel step kicker="Intro call" title={"Intro call with " + lead.company} sub={["Enquiries", lead.company, "Intro call"].join(" > ")} closeHref={close}>
+      <PanelMsg />
       <Why lines={why} />
       <Who name={lead.contactName || lead.company} line={"Contact on the enquiry" + (lead.contactPhone ? " · " + lead.contactPhone : "")} phone={lead.contactPhone} email={lead.contactEmail} />
       {mayManage && (
@@ -317,7 +319,8 @@ export function IntroCallPanel({
       {mayManage && !held && (
         <PanelSection title="Drop it">
           <form action={closeLead} className="flex flex-col gap-3">
-            {hidden(lead.id, close)}
+            <input type="hidden" name="leadId" value={lead.id} />
+            <PanelBack id={"drop-" + lead.id} done={close} />
             <select name="state" defaultValue="closed_other" className={panelInput}>
               <option value="closed_silent">They stopped answering</option>
               <option value="closed_other">Something else</option>

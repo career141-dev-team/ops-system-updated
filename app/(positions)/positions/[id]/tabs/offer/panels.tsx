@@ -9,6 +9,7 @@ import {
   saveClientDetails,
 } from "@/app/actions";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import { ChoiceGroup, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { colomboDate, colomboDateInWords } from "@/lib/calendar";
@@ -240,6 +241,7 @@ export default function OfferPanels({ c, sp, path }: TabProps & { path: string }
         sub={`${where} > Joined ${placement.joinedAt ? shortDay(placement.joinedAt) : ""}`}
         closeHref={close}
       >
+        <PanelMsg />
         <PanelSection title="Where it stands">
           <div className="flex flex-col gap-2">
             <p className="t-body text-ink-2">
@@ -256,7 +258,7 @@ export default function OfferPanels({ c, sp, path }: TabProps & { path: string }
         <PanelSection title="Draft a request">
           <form action={draftTestimonialAsk} className="flex flex-col gap-3">
             <input type="hidden" name="placementId" value={placement.id} />
-            <input type="hidden" name="back" value={close} />
+            <PanelBack id={"testimonial-ask-" + placement.id} />
             <ChoiceGroup
               name="side"
               label="Who to ask"

@@ -1,6 +1,7 @@
 import { markRoleImpractical } from "@/app/actions";
 import { ChoiceGroup, PanelField, panelInput } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { meetingIn, templateFor } from "@/data/desk";
 import { closeHref } from "@/lib/panel";
 
@@ -29,6 +30,7 @@ export default function NotPracticalPanel({ c, sp }: TabProps) {
 
   return (
     <Panel kicker="Not practical" title={`${position.title} is not practical`} sub={[clientName, position.title, position.stage.replace(/_/g, " ")].join(" > ")} closeHref={closeHref(path, sp)}>
+      <PanelMsg />
       <PanelSection title="Why now">
         <WhyNow
           lines={[
@@ -55,7 +57,7 @@ export default function NotPracticalPanel({ c, sp }: TabProps) {
         {leadId ? (
           <form action={markRoleImpractical} className="flex flex-col gap-4">
             <input type="hidden" name="leadId" value={leadId} />
-            <input type="hidden" name="back" value={closeHref(path, sp)} />
+            <PanelBack id={"not-practical-" + leadId} />
             <PanelField label="Why it is not practical">
               <ChoiceGroup
                 name="reason"
