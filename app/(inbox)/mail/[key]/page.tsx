@@ -52,6 +52,8 @@ export default async function ThreadPage({
         aiOn={anyKeySet() && aiSwitches(db).on}
         aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)}
         full
+        standalone
+        mayDelete={can(member, "task.do")}
       />
     </div>
   );

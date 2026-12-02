@@ -262,15 +262,16 @@ export function buildThreads(inbound: InboundLike[], outbound: OutboundLike[], c
  * the drafts answering an email in that box. Nothing of anybody else's.
  */
 export function ownMail<
-  I extends { mailbox: string; providerId: string },
-  M extends { approvedBy: string | null; createdBy?: string | null; inReplyToProviderId?: string | null },
+  I extends { mailbox: string; providerId: string; removedAt?: number },
+  M extends { approvedBy: string | null; createdBy?: string | null; inReplyToProviderId?: string | null; removedAt?: number },
 >(db: { inbound: I[]; messages: M[] }, box: string, memberId: string): { inbound: I[]; messages: M[] } {
   const inbound = db.inbound.filter((i) => sameAddress(i.mailbox, box));
   const mine = new Set(inbound.map((i) => i.providerId));
   const messages = db.messages.filter((m) =>
     m.approvedBy ? m.approvedBy === memberId : m.createdBy === memberId || (!!m.inReplyToProviderId && mine.has(m.inReplyToProviderId)),
   );
-  return { inbound, messages };
+  // What its owner deleted is left out here, and only here: the records keep it (2 Dec).
+  return { inbound: inbound.filter((x) => !x.removedAt), messages: messages.filter((x) => !x.removedAt) };
 }
 
 /** Where a reply goes: whoever wrote last, or whoever we wrote to. */
@@ -347,4 +348,23 @@ export function splitAddresses(typed: string, have: string[]): { good: string[];
  */
 export function canDeleteDraft(message: { state: string; createdBy?: string | null }): boolean {
   return Boolean(message.createdBy) && ["draft", "blocked", "failed"].includes(message.state);
+}
+
+/** What "Forward" starts the new message with: the latest mail of the conversation, quoted. */
+export function forwardOf(thread: Thread, when: (at: number) => string): { subject: string; body: string } {
+  const last = thread.items[thread.items.length - 1];
+  return {
+    subject: "Fwd: " + (normalSubject(thread.subject) || "(no subject)"),
+    body: [
+      "",
+      "",
+      "---------- Forwarded message ----------",
+      "From: " + (last.direction === "in" ? [last.whoName, last.who && last.who !== last.whoName ? "<" + last.who + ">" : ""].filter(Boolean).join(" ") : "us, to " + last.who),
+      "Date: " + when(last.at),
+      "Subject: " + (last.subject || "(no subject)"),
+      ...(last.attachmentNames.length ? ["Attachments (not included): " + last.attachmentNames.join(", ")] : []),
+      "",
+      last.body.trim(),
+    ].join("\n"),
+  };
 }

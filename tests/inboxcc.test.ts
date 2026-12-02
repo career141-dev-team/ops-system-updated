@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildThreads, canDeleteDraft, ownMail, problemWithCompose, splitAddresses } from "@/lib/mailbox";
+import { buildThreads, canDeleteDraft, forwardOf, ownMail, problemWithCompose, splitAddresses } from "@/lib/mailbox";
 import { gate, messageInWords, sentToday, type SendContext } from "@/lib/messages";
 import { copiesFor, sendEmail } from "@/lib/senders";
 
@@ -75,4 +75,12 @@ test("only your own hand-written mail that never went can be thrown away", () =>
   for (const state of ["draft", "blocked", "failed"]) assert.equal(canDeleteDraft({ state, createdBy: "me" }), true, state);
   for (const state of ["sent", "approved", "queued"]) assert.equal(canDeleteDraft({ state, createdBy: "me" }), false, state);
   assert.equal(canDeleteDraft({ state: "draft", createdBy: null }), false, "a system draft belongs to its flow");
+});
+
+test("what its owner deleted leaves their mail lists, and Forward quotes the latest mail", () => {
+  const inbound = { id: "i1", channel: "email", mailbox: "me@example.test", providerId: "p1", from: "hr@example.test", fromName: "HR", receivedAt: 1, subject: "Re: Roles", body: "Please send CVs.", inReplyTo: null, subjectType: null, subjectId: null, clientId: null, attachments: ["jd.pdf"] };
+  assert.equal(ownMail({ inbound: [{ ...inbound, removedAt: 5 }], messages: [] }, "me@example.test", "me").inbound.length, 0);
+  const forwarded = forwardOf(buildThreads([inbound], [])[0], () => "today");
+  assert.equal(forwarded.subject, "Fwd: Roles");
+  assert.match(forwarded.body, /HR <hr@example\.test>[\s\S]*not included\): jd\.pdf[\s\S]*Please send CVs\./);
 });

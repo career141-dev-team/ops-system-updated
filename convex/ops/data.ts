@@ -2423,6 +2423,23 @@ export const markInboundActioned = internalMutation({
   },
 });
 
+/** Takes a conversation out of its owner's mail lists (2 Dec). Nothing is erased. */
+export const removeMail = internalMutation({
+  args: { inboundIds: v.array(v.string()), messageIds: v.array(v.string()), by: v.string() },
+  handler: async (ctx, args) => {
+    const removedAt = Date.now();
+    for (const [ids, kind] of [[args.inboundIds, "inbound"], [args.messageIds, "message"]] as const) {
+      for (const id of ids) {
+        const found = await ctx.db.get(id as never);
+        if (!found) continue;
+        await ctx.db.patch(id as never, kind === "inbound" ? { removedAt, readState: "actioned" } : { removedAt });
+        await writeAudit(ctx, { actorId: args.by, action: kind + ".removed", subjectType: kind, subjectId: id, before: null, after: (found as { subject: string }).subject });
+      }
+    }
+    return { ok: true };
+  },
+});
+
 /** The client answered: every chase for that subject stops at once. */
 export const cancelTimers = internalMutation({
   args: { timerIds: v.array(v.string()), by: v.string() },

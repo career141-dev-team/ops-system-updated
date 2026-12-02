@@ -11,6 +11,7 @@ import { SubmitButton } from "@/app/ui/SubmitButton";
 import type { OpsDatabase } from "@/data/types";
 import { replySubject, replyTo, threadInWords, canDeleteDraft, type Thread } from "@/lib/mailbox";
 import { bubbleWhen, firstName, initialsOf } from "@/lib/myWork";
+import MailMenu from "./MailMenu";
 
 const micro = "t-micro text-ink-3";
 
@@ -28,6 +29,8 @@ export default function ReadingPane({
   aiOn,
   aiOff,
   full = false,
+  standalone = false,
+  mayDelete = false,
 }: {
   db: OpsDatabase;
   thread: Thread;
@@ -38,6 +41,9 @@ export default function ReadingPane({
   aiOn: boolean;
   aiOff: string | null;
   full?: boolean;
+  /** On the conversation's own page, so "Full View" has nowhere to go. */
+  standalone?: boolean;
+  mayDelete?: boolean;
 }) {
   const who = thread.withName.replace(/@.*/, "") || thread.with[0] || "them";
   const lastIn = [...thread.items].reverse().find((i) => i.direction === "in");
@@ -80,11 +86,7 @@ export default function ReadingPane({
               <button className={pillSecondary}>Archive</button>
             </form>
           )}
-          {!full && (
-            <Link href={"/mail/" + encodeURIComponent(thread.key)} aria-label="Open the whole conversation" title="The whole conversation, its files and filing" className={pillSecondary + " !px-3"}>
-              <Icon name="more" size={16} />
-            </Link>
-          )}
+          <MailMenu key={thread.key} threadKey={thread.key} subject={thread.subject} fullView={!standalone} mayWrite={mayWrite} mayDelete={mayDelete} />
         </div>
         <h2 className="t-h2">{thread.subject || "(no subject)"}</h2>
         {shown.map((item) => (

@@ -102,6 +102,7 @@ import {
   deleteClient,
   patchClient,
   deleteMessage,
+  removeMail,
   draftMessage,
   patchAgreement,
   cancelMeetingClocks,
@@ -1072,6 +1073,24 @@ export async function deleteDraft(formData: FormData): Promise<void> {
   await deleteMessage(message.id, member.id);
   revalidatePath("/mail");
   redirect(withMsg(to, "Draft deleted."));
+}
+
+/** "Delete" on an open conversation (2 Dec): out of your own mail lists. The screen asks first. */
+export async function removeThread(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  needs(member, "task.do", "/mail");
+  const own = ownMail(await desk(), senderAddressFor(member.email), member.id);
+  const thread = buildThreads(own.inbound, own.messages).find((t) => t.key === String(formData.get("threadKey") ?? ""));
+  if (!thread) redirect(withMsg("/mail", "That conversation is gone."));
+  const ids = new Set(thread.items.map((i) => i.id));
+  await removeMail(
+    own.inbound.filter((i) => ids.has(i.id)).map((i) => i.id),
+    own.messages.filter((m) => ids.has(m.id)).map((m) => m.id),
+    member.id,
+  );
+  revalidatePath("/mail");
+  redirect(withMsg("/mail", "Conversation deleted."));
 }
 
 export async function markMailDone(formData: FormData): Promise<void> {

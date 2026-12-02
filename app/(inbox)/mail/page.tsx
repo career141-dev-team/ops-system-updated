@@ -11,8 +11,8 @@ import { teamNewsView, whatsappView } from "@/lib/inboxChannels";
 import { sampleNews } from "@/lib/inboxChannelsSample";
 import { inFolder } from "@/lib/inboxView";
 import { readerEnabled } from "@/lib/graphMail";
-import { buildThreads, ownMail, type Thread } from "@/lib/mailbox";
-import { firstName, shortWhen } from "@/lib/myWork";
+import { buildThreads, forwardOf, ownMail, type Thread } from "@/lib/mailbox";
+import { bubbleWhen, firstName, shortWhen } from "@/lib/myWork";
 import { can } from "@/lib/roles";
 import { senderMailbox } from "@/lib/senders";
 import { currentMember, devSignInAllowed } from "@/lib/session";
@@ -29,7 +29,7 @@ import ReadingPane from "./ReadingPane";
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; folder?: string; msg?: string; t?: string; compose?: string }>;
+  searchParams: Promise<{ view?: string; folder?: string; msg?: string; t?: string; compose?: string; forward?: string }>;
 }) {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
@@ -210,9 +210,16 @@ export default async function InboxPage({
             )}
           </div>
           {sp.compose && mayWrite ? (
-            <Compose db={all} from={box} back={hrefMail({ compose: "1" })} cancel={hrefMail()} />
+            <Compose
+              key={sp.forward ?? "new"}
+              db={all}
+              from={box}
+              forward={threads.find((t) => t.key === sp.forward) ?? null}
+              back={hrefMail({ compose: "1", forward: sp.forward })}
+              cancel={hrefMail()}
+            />
           ) : chosen ? (
-            <ReadingPane key={chosen.key} db={db} thread={chosen} company={companyOf(chosen)} now={now} here={here} mayWrite={mayWrite} aiOn={aiOn} aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)} full={folder !== "inbox"} />
+            <ReadingPane key={chosen.key} db={db} thread={chosen} company={companyOf(chosen)} now={now} here={here} mayWrite={mayWrite} aiOn={aiOn} aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)} full={folder !== "inbox"} mayDelete={can(member, "task.do")} />
           ) : (
             <section className="flex min-w-0 flex-1 rounded-[28px] inbox-item bg-surface px-9 py-8">
               <p className="t-body text-ink-3">A conversation opens here when somebody writes to us.</p>
@@ -225,7 +232,8 @@ export default async function InboxPage({
 }
 
 /** A plain email from your own address: a draft, like the rest. */
-function Compose({ db, from, back, cancel }: { db: Awaited<ReturnType<typeof desk>>; from: string; back: string; cancel: string }) {
+function Compose({ db, from, back, cancel, forward }: { db: Awaited<ReturnType<typeof desk>>; from: string; back: string; cancel: string; forward: Thread | null }) {
+  const quoted = forward ? forwardOf(forward, (at) => bubbleWhen(at, Date.now())) : null;
   const writeTo = [
     ...db.clients.filter((c) => c.stage !== "closed").map((c) => ({ value: "client|" + c.id, label: "Client · " + c.name })),
     ...db.positions.map((p) => ({ value: "position|" + p.id, label: "Position · " + p.title })),
@@ -234,7 +242,7 @@ function Compose({ db, from, back, cancel }: { db: Awaited<ReturnType<typeof des
     <form action={writeNewMessage} className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-[28px] inbox-item bg-surface px-9 py-8">
       <input type="hidden" name="back" value={back} />
       <div>
-        <h2 className="t-h2">New message</h2>
+        <h2 className="t-h2">{forward ? "Forward" : "New message"}</h2>
         <p className="t-small text-ink-3">From {from}. Send goes now; a draft waits until you approve it.</p>
       </div>
       <AddressTags name="to" label="To" placeholder="hr@example.test, then Enter" />
@@ -246,8 +254,8 @@ function Compose({ db, from, back, cancel }: { db: Awaited<ReturnType<typeof des
           {writeTo.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
         </select>
       </label>
-      <label className={figmaLabel}>Subject<input name="subject" className={figmaField} /></label>
-      <label className={figmaLabel}>Message<textarea name="body" rows={8} className={figmaField} /></label>
+      <label className={figmaLabel}>Subject<input name="subject" defaultValue={quoted?.subject} className={figmaField} /></label>
+      <label className={figmaLabel}>Message<textarea name="body" rows={quoted ? 14 : 8} defaultValue={quoted?.body} className={figmaField} /></label>
       <div className="flex items-center gap-3">
         <SubmitButton id="mail-new-send" name="sendNow" value="1" className={pillPrimary}>Send</SubmitButton>
         <SubmitButton id="mail-new-draft" name="openDraft" value="1" className={pillSecondary}>Save as draft</SubmitButton>

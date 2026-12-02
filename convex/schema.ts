@@ -748,6 +748,8 @@ export default defineSchema({
     /** Email copies and who wrote it by hand (2 Dec). Optional: older rows have neither. */
     cc: v.optional(v.array(v.string())),
     createdBy: v.optional(v.union(v.string(), v.null())),
+    /** Deleted from its owner's mail lists (2 Dec). */
+    removedAt: v.optional(v.number()),
     subject: v.string(),
     body: v.string(),
     templateKey: v.union(v.string(), v.null()),
@@ -780,6 +782,8 @@ export default defineSchema({
 
   /** One email that arrived. One way in, as opsMessages is the one way out. */
   opsInbound: defineTable({
+    /** Deleted from the mailbox owner's lists (2 Dec). */
+    removedAt: v.optional(v.number()),
     channel: v.union(v.literal("email"), v.literal("whatsapp")),
     mailbox: v.string(),
     from: v.string(),

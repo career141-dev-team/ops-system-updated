@@ -760,6 +760,14 @@ export async function markInboundActioned(inboundId: Id, by: Id): Promise<void> 
   repo.markInboundActioned(inboundId, by);
 }
 
+export async function removeMail(inboundIds: Id[], messageIds: Id[], by: Id): Promise<void> {
+  if (!usingConvex()) {
+    repo.removeMail(inboundIds, messageIds, by);
+    return;
+  }
+  await convexMutation("ops/data:removeMail", { inboundIds, messageIds, by });
+}
+
 export function inboundWaiting(db: OpsDatabase): OpsInbound[] {
   return db.inbound.filter((i) => i.readState === "new").sort((a, b) => b.receivedAt - a.receivedAt);
 }

@@ -1613,6 +1613,22 @@ export const repo = {
     save();
   },
 
+  /** Takes a conversation out of its owner's mail lists (2 Dec). Nothing is erased. */
+  removeMail(inboundIds: Id[], messageIds: Id[], by: Id): void {
+    const db = load();
+    const at = Date.now();
+    for (const row of db.inbound.filter((i) => inboundIds.includes(i.id))) {
+      row.removedAt = at;
+      row.readState = "actioned";
+      audit({ actorId: by, action: "inbound.removed", subjectType: "inbound", subjectId: row.id, before: null, after: row.subject, reason: null });
+    }
+    for (const row of db.messages.filter((m) => messageIds.includes(m.id))) {
+      row.removedAt = at;
+      audit({ actorId: by, action: "message.removed", subjectType: "message", subjectId: row.id, before: null, after: row.subject, reason: null });
+    }
+    save();
+  },
+
   snoozeTask(taskId: Id, dueAt: number, by: Id, reason: string | null): void {
     const db = load();
     const row = db.tasks.find((t) => t.id === taskId);

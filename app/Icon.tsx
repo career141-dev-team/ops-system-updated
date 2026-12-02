@@ -62,7 +62,9 @@ export type IconName =
   | "building"
   | "filter"
   | "pin"
-  | "trash";
+  | "trash"
+  | "reply"
+  | "forward";
 
 /** 24x24, stroked, never filled. The paths are the whole of each icon. */
 const PATHS: Record<IconName, React.ReactNode> = {
@@ -309,6 +311,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M16 16l4.5 4.5" />
     </>
   ),
+  reply: <path d="M10 7L5 12l5 5M5 12h9a6 6 0 016 6v1" />,
+  forward: <path d="M14 7l5 5-5 5M19 12h-9a6 6 0 00-6 6v1" />,
   trash: (
     <>
       <path d="M4 7h16" />
