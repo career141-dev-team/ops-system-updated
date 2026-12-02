@@ -164,6 +164,8 @@ import {
   colomboLocalToMs,
   defaultHiringInterviewAt,
   hiringInterviewersFrom,
+  hiringInterviewInvite,
+  problemWithTeamsInvitees,
   isHiringCaller,
   offerOutcomeTransition,
   problemWithApplicantDetails,
@@ -10256,7 +10258,20 @@ export async function bookHiringInterview(formData: FormData): Promise<void> {
   if (!applicant) redirect(withMsg(dest, "That applicant is gone."));
   const wrongStage = problemWithBookingStage(applicant.stage);
   if (wrongStage) redirect(withMsg(dest, wrongStage));
-  const earlier = applicant?.graphEventId;
+  // The people fields are on the form but hidden for an office interview, so they are read only for Teams.
+  const online = ["teams", "online"].includes(place.toLowerCase());
+  const text = (k: string) => String(formData.get(k) ?? "").trim();
+  const candidate = { name: (online && text("candidateName")) || applicant.name, email: online ? text("candidateEmail").toLowerCase() : (applicant.email ?? "") };
+  const others = online ? attendeesFrom(formData.getAll("attendeeName").map(String), formData.getAll("attendeeEmail").map(String)) : [];
+  const badPeople = online ? problemWithTeamsInvitees(candidate, others) : null;
+  if (badPeople) redirect(withMsg(dest, badPeople));
+  const everyone = everyoneOnce([candidate], others);
+  const round = applicant.stage === "interview" ? roundOf(applicant) : 1;
+  const vac = db.vacancies.find((v) => v.id === vacancyId);
+  const whenText = colomboDateInWords(interviewAt) + " at " + new Date(interviewAt + 5.5 * 3_600_000).toISOString().slice(11, 16) + " Colombo time";
+  const invite = { name: candidate.name, vacancyTitle: vac?.title ?? "our team", interviewer, whenText, place, round, organiser: member.name };
+  const words = hiringInterviewInvite(invite);
+  const earlier = applicant.graphEventId;
   if (earlier) {
     const gone = await cancelTeamsEvent(member.email, earlier, switchedOn(db, "switch.teamsEnabled"));
     if (gone && !gone.ok) {
@@ -10264,31 +10279,49 @@ export async function bookHiringInterview(formData: FormData): Promise<void> {
       teamsNote = " The earlier Outlook event could not be cancelled, so it was kept as it is: " + gone.reason;
     }
   }
-  if (place.toLowerCase() === "online" && !keepOld) {
+  // Booking is the approval (2 Dec, owner): the people on screen go on the Outlook event, which emails them, but
+  // only through the same checks as an intro call (`clientInvitees`).
+  let outlookSentTo: string[] = [];
+  let heldBack = "";
+  if (online && !keepOld) {
     if (!teamsFake() && !switchedOn(db, "switch.teamsEnabled")) {
       teamsNote = " Teams is switched off in Settings, so no link was made.";
     } else {
-      const who = applicant?.name ?? "candidate";
+      const emails = everyone.map((p) => p.email);
+      const invitees = clientInvitees({
+        client: everyone,
+        sendNow: true,
+        sending: sendingEnabled(),
+        fake: teamsFake(),
+        verdict: gate({ channel: "email", to: emails, state: "approved", ...words }, sendContext(db, db, emails)),
+        allowed: emailAllowed,
+      });
+      const inside = db.members.find((m) => m.active && m.name === interviewer && m.email !== member.email);
       const made = await createTeamsEvent(member.email, {
         company: "Career 141",
         kind: "interview",
-        subject: "Interview: " + who,
+        ...words,
         at: interviewAt,
         lengthMin: 60,
-        internalAttendees: [],
+        internalAttendees: inside ? [{ name: inside.name, email: inside.email }] : [],
+        clientAttendees: invitees.to,
       });
+      // An event made without a link keeps its id, so it can still be cancelled.
+      graphEventId = made.eventId ?? null;
       if (made.ok) {
         joinUrl = made.joinUrl;
-        graphEventId = made.eventId;
+        outlookSentTo = invitees.to.map((p) => p.email);
+        if (outlookSentTo.length) heldBack = invitees.note ? " " + invitees.note : "";
+        else heldBack = " Outlook invited nobody" + (invitees.note ? ": " + invitees.note : teamsFake() ? ": Teams is a stand-in here." : ": sending is off or locked for those addresses.");
       } else {
         teamsNote = " No Teams link was made: " + made.reason;
+        if (made.unsure && invitees.to.length) heldBack = " An Outlook invite may already have gone: check the calendar before approving.";
       }
     }
   }
-  const round = applicant?.stage === "interview" ? roundOf(applicant) : 1;
   await patchApplicant(
     applicantId,
-    { stage: "interview", interviewRound: round, interviewAt, place, interviewer, detail: `Interview ${round} · ${place} (${interviewer})`, ...(keepOld ? {} : { joinUrl, graphEventId }) },
+    { stage: "interview", interviewRound: round, interviewAt, place, interviewer, detail: `Interview ${round} · ${place} (${interviewer})`, ...(online ? { name: candidate.name, email: candidate.email } : {}), ...(keepOld ? {} : { joinUrl, graphEventId }) },
     member.id,
     "applicant.interviewBooked",
     `Booked with ${interviewer} (${place})`,
@@ -10296,30 +10329,24 @@ export async function bookHiringInterview(formData: FormData): Promise<void> {
 
   await voidInvites(db, applicantId, member.id, "Replaced: the interview was booked again.");
   let emailNote = "";
-  if (applicant?.email) {
-    const vac = db.vacancies.find((v) => v.id === vacancyId);
-    const whenText = colomboDateInWords(interviewAt) + " at " + new Date(interviewAt + 5.5 * 3_600_000).toISOString().slice(11, 16) + " Colombo time";
+  const to = outlookSentTo.length ? outlookSentTo : everyone.map((p) => p.email);
+  if (to.length) {
     const msg = await draftMessage({
       channel: "email",
-      to: [applicant.email],
-      subject: `Interview with Career 141 — ${vac?.title ?? "our team"}`,
-      body: [
-        `Hi ${applicant.name.split(/\s+/)[0]},`,
-        "",
-        `Thank you for speaking with us about the ${vac?.title ?? "role"} at Career 141. We would like to invite you for an interview with ${interviewer} on ${whenText} (${place}).`,
-        ...(joinUrl ? ["", `Meeting link: ${joinUrl}`] : []),
-        "",
-        "Please reply to confirm this time works for you.",
-        "",
-        "Kind regards,",
-        member.name,
-        "Career 141",
-      ].join("\n"),
+      to,
+      ...hiringInterviewInvite({ ...invite, joinUrl }),
       templateKey: "hiring.interview_invite",
       subjectType: "applicant",
       subjectId: applicantId,
     });
-    emailNote = " Interview email drafted for approval.";
+    if (outlookSentTo.length) {
+      // Kept as a sent message, so the history shows it and the daily cap counts it.
+      const said = "Outlook sent the meeting invite to " + to.join(", ") + "." + heldBack;
+      await settleMessage(msg.id, member.id, "sent", to, said);
+      emailNote = " " + said;
+    } else {
+      emailNote = heldBack + " Interview email drafted for approval.";
+    }
     revalidatePath("/messages");
     revalidatePath(`/messages/${msg.id}`);
   } else {

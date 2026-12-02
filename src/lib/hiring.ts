@@ -10,6 +10,7 @@
 import { COLOMBO_OFFSET_MS, DAY, isWorkingDay } from "@/lib/calendar";
 import { dayWord } from "@/lib/calendarBoard";
 import { extensionOf, problemWithUpload } from "@/lib/files";
+import { type Attendee, everyoneOnce, problemWithAttendees } from "@/lib/teams";
 
 export type ApplicantStage = "new" | "call" | "fits" | "interview" | "decision" | "hired" | "rejected"
   | "non_responsive" | "not_interested" | "shortlisted" | "offered" | "declined";
@@ -370,6 +371,43 @@ export function triesSoFar(stage: string, tries: number): number {
 /** Interview invite drafts for this applicant that must not be approved once the booking changes or they are closed. */
 export function staleInvites<M extends { state: string; templateKey?: string | null; subjectType: string | null; subjectId: string | null }>(messages: M[], applicantId: string): M[] {
   return messages.filter((m) => m.state === "draft" && m.templateKey === "hiring.interview_invite" && m.subjectType === "applicant" && m.subjectId === applicantId);
+}
+
+/**
+ * The words of an interview invite: the Outlook event and our own email. The subject says it is an internal hiring
+ * interview, because it is also the title in the booker's calendar (2 Dec, owner).
+ */
+export function hiringInterviewInvite(d: {
+  name: string;
+  vacancyTitle: string;
+  interviewer: string;
+  whenText: string;
+  place: string;
+  round: number;
+  organiser: string;
+  joinUrl?: string | null;
+}): { subject: string; body: string } {
+  return {
+    subject: `Internal hiring interview (round ${d.round}): ${d.name} - ${d.vacancyTitle}`,
+    body: [
+      `Hi ${first(d.name)},`,
+      "",
+      `Thank you for speaking with us about the ${d.vacancyTitle} role at Career 141. We would like to invite you for an interview with ${d.interviewer} on ${d.whenText} (${d.place}).`,
+      ...(d.joinUrl ? ["", `Meeting link: ${d.joinUrl}`] : []),
+      "",
+      "Please reply to confirm this time works for you.",
+      "",
+      "Kind regards,",
+      d.organiser,
+      "Career 141",
+    ].join("\n"),
+  };
+}
+
+/** Why a Teams interview cannot be sent to these people, or nothing when it can. */
+export function problemWithTeamsInvitees(candidate: Attendee, others: Attendee[]): string | null {
+  if (!candidate.email.trim()) return "Type the candidate's email: that is where the Teams link goes.";
+  return problemWithAttendees(everyoneOnce([candidate], others));
 }
 
 /** Pure stage transition for a screening call outcome (26 Nov). */
