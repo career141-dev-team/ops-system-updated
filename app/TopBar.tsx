@@ -105,7 +105,7 @@ export default function TopBar({
             <Image unoptimized src={brandAsset("career141-lockup.png")} alt="career141 · 20 years" width={178} height={56} priority className="h-[38px] w-[120px] object-contain" />
           </Link>
           <nav aria-label="Workspaces" className="ml-3 flex h-full items-stretch border-l border-rule">
-            {workspaces.pages.map((page) => {
+            {workspaces.pages.filter((page) => !page.needs || may[page.needs]).map((page) => {
                 const here = isHere(path, page.href);
                 return (
                   <Link
