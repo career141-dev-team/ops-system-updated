@@ -5,7 +5,7 @@ import Dictate from "@/app/Dictate";
 import Icon from "@/app/Icon";
 import { filedTo } from "@/lib/aboutWhom";
 import { fileThisMail, finishTask, markMailDone, readInbound, replyInThread } from "@/app/actions";
-import DeleteDraft from "@/app/ui/DeleteDraft";
+import { DeleteDraftBox, DeleteDraftButton } from "@/app/ui/DeleteDraft";
 import { pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import type { OpsDatabase } from "@/data/types";
@@ -60,6 +60,8 @@ export default function ReadingPane({
       )
     : undefined;
   const readAs = reading?.body.split("\n")[0]?.trim();
+  // The newest unsent mail of yours here: what "Delete Draft" beside Send throws away.
+  const doomed = [...thread.items].reverse().find((i) => i.direction === "out" && db.messages.some((m) => m.id === i.id && canDeleteDraft(m)));
   const line = <div className="h-px w-full bg-rule" />;
 
   return (
@@ -101,9 +103,6 @@ export default function ReadingPane({
                   <span key={name} className="rounded-full border border-rule bg-sunk px-3 py-1 t-small text-ink">{name}</span>
                 ))}
               </div>
-            )}
-            {item.direction === "out" && mayWrite && db.messages.some((m) => m.id === item.id && canDeleteDraft(m)) && (
-              <DeleteDraft messageId={item.id} subject={item.subject} />
             )}
             {item.direction === "out" && item.state !== "sent" && (
               <Link href={"/messages/" + item.id} className="t-small text-brand hover:underline">
@@ -188,13 +187,15 @@ export default function ReadingPane({
             <input type="hidden" name="back" value={here} />
             <p className={micro}>Reply</p>
             <textarea id="mail-reply" name="body" required rows={4} aria-label={"Reply to " + who} placeholder={"Reply to " + firstName(who)} className="w-full resize-y rounded-[10px] border border-rule bg-surface px-3.5 py-3 t-body text-ink outline-none placeholder:text-ink-3 focus:border-ink" />
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <SubmitButton id="mail-reply-send" name="sendNow" value="1" className={pillPrimary}>Send</SubmitButton>
               <SubmitButton id="mail-reply-draft" className={pillSecondary}>Save as draft</SubmitButton>
+              {doomed && <DeleteDraftButton messageId={doomed.id} />}
               <Dictate into="mail-reply" label="Speak the reply" round />
               <span className="t-small text-ink-3">Goes from your own address.</span>
             </div>
           </form>
+          {doomed && <DeleteDraftBox messageId={doomed.id} subject={doomed.subject} />}
         </>
       )}
 

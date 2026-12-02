@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { aiSwitches, desk, fileIn } from "@/data/desk";
 import { currentMember, devSignInAllowed } from "@/lib/session";
-import DeleteDraft from "@/app/ui/DeleteDraft";
+import { DeleteDraftBox, DeleteDraftButton } from "@/app/ui/DeleteDraft";
 import { canDeleteDraft, ownMail } from "@/lib/mailbox";
 import { can } from "@/lib/roles";
 import { senderMailbox } from "@/lib/senders";
@@ -37,6 +37,9 @@ export default async function MessagePage({
   const proposed: ImprovedDraft | null = proposedJson ? (JSON.parse(proposedJson) as ImprovedDraft) : null;
   const aiOn = anyKeySet() && aiSwitches(db).on;
   const whyAiOff = aiOffReason(anyKeySet(), aiSwitches(db).on);
+
+  const deletable =
+    can(member, "message.approve") && canDeleteDraft(message) && ownMail(db, senderMailbox(member.email, devSignInAllowed()), member.id).messages.some((m) => m.id === message.id);
 
   const input = figmaField;
   const card = "flex flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card";
@@ -82,6 +85,7 @@ export default async function MessagePage({
           </label>
           <div className="flex flex-wrap gap-2">
             <button className={pillSecondary}>Save changes</button>
+            {deletable && <DeleteDraftButton messageId={message.id} />}
           </div>
         </form>
       ) : (
@@ -89,6 +93,7 @@ export default async function MessagePage({
           <p className="text-[16px] font-medium leading-[26px] text-ink">{message.subject}</p>
           <p className="mt-2 whitespace-pre-wrap text-[16px] leading-[26px] text-ink-soft">{message.body}</p>
           {message.note && <p className="mt-3 text-[14px] text-warning">{message.note}</p>}
+          {deletable && <div className="mt-3"><DeleteDraftButton messageId={message.id} /></div>}
         </div>
       )}
 
@@ -168,9 +173,7 @@ export default async function MessagePage({
         </form>
       )}
 
-      {can(member, "message.approve") && canDeleteDraft(message) && ownMail(db, senderMailbox(member.email, devSignInAllowed()), member.id).messages.some((m) => m.id === message.id) && (
-        <DeleteDraft messageId={message.id} subject={message.subject} />
-      )}
+      {deletable && <DeleteDraftBox messageId={message.id} subject={message.subject} />}
 
       {message.state === "draft" && (
         <form action={approveAndSend} className={card}>
