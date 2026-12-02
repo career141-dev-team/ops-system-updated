@@ -18,6 +18,7 @@ import { senderMailbox } from "@/lib/senders";
 import { currentMember, devSignInAllowed } from "@/lib/session";
 import { pretendMailArrives, readMailNow, writeNewMessage } from "@/app/actions";
 import { NewsPanel, WhatsAppPanel } from "./ChannelViews";
+import AddressTags from "./AddressTags";
 import ReadingPane from "./ReadingPane";
 
 /**
@@ -28,12 +29,13 @@ import ReadingPane from "./ReadingPane";
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; msg?: string; t?: string; compose?: string }>;
+  searchParams: Promise<{ view?: string; folder?: string; msg?: string; t?: string; compose?: string }>;
 }) {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
   const sp = await searchParams;
   const view = sp.view === "whatsapp" || sp.view === "news" ? sp.view : "mail";
+  const folder = sp.folder === "sent" || sp.folder === "drafts" ? sp.folder : "inbox";
 
   const all = await desk();
   const now = Date.now();
@@ -50,15 +52,19 @@ export default async function InboxPage({
   const inbox = threads.filter((t) => inFolder(t, "inbox", readState));
   const needsYou = inbox.filter((t) => inFolder(t, "unread", readState) || t.waitingOnUs);
   const filed = inbox.filter((t) => !needsYou.includes(t));
+  const sent = threads.filter((t) => inFolder(t, "sent", readState));
+  // Draft is everything of yours that has not gone: waiting for approval, blocked or failed (2 Dec).
+  const drafts = threads.filter((t) => inFolder(t, "drafts", readState) || t.hasTrouble);
+  const listed = folder === "sent" ? sent : folder === "drafts" ? drafts : [...needsYou, ...filed];
   // WhatsApp and Team news are the desk's, not a mailbox: they keep the whole record.
   const wa = whatsappView(all);
   const waCount = wa.replies.length + wa.ready.length;
   const real = teamNewsView(all);
   const news = real.length === 0 && devSignInAllowed() ? sampleNews(now) : real;
 
-  const chosen = sp.compose ? null : (inbox.find((t) => t.key === sp.t) ?? threads.find((t) => t.key === sp.t) ?? needsYou[0] ?? filed[0] ?? null);
+  const chosen = sp.compose ? null : (threads.find((t) => t.key === sp.t) ?? listed[0] ?? null);
   const hrefMail = (over: Record<string, string | undefined> = {}) => {
-    const p = new URLSearchParams();
+    const p = new URLSearchParams(folder === "inbox" ? {} : { folder });
     for (const [k, v] of Object.entries(over)) if (v) p.set(k, v);
     return "/mail" + (p.toString() ? "?" + p.toString() : "");
   };
@@ -69,14 +75,21 @@ export default async function InboxPage({
     (t.clientId ? db.clients.find((c) => c.id === t.clientId)?.name : null) ?? (t.about ? aboutWhom(db, t.about.type, t.about.id) : null);
 
   const sub =
-    view === "mail"
+    view === "mail" && folder === "sent"
+      ? `${sent.length} sent`
+      : view === "mail" && folder === "drafts"
+      ? `${drafts.length} not sent yet`
+      : view === "mail"
       ? `${inbox.length} ${inbox.length === 1 ? "conversation" : "conversations"} · ${needsYou.length} need you`
       : view === "whatsapp"
         ? `${wa.replies.length} ${wa.replies.length === 1 ? "reply" : "replies"} on WhatsApp · ${wa.ready.length} ${wa.ready.length === 1 ? "message" : "messages"} ready to copy`
         : "What happened across the team";
 
   const card = (t: Thread) => {
-    const last = t.items[t.items.length - 1];
+    // In Sent and Draft the card speaks of the mail that put it there, not of whatever came after.
+    const mine = [...t.items].reverse().find((i) => i.direction === "out" && (folder === "sent" ? i.state === "sent" : i.state !== "sent"));
+    const last = folder !== "inbox" && mine ? mine : t.items[t.items.length - 1];
+    const why = folder === "drafts" && mine && mine.state !== "draft" ? (db.messages.find((m) => m.id === mine.id)?.note ?? mine.state) : null;
     const on = t.key === chosen?.key;
     return (
       <Link
@@ -93,6 +106,7 @@ export default async function InboxPage({
         </span>
         <span className="t-body-m truncate">{t.subject || "(no subject)"}</span>
         <span className="t-small line-clamp-2 text-ink-2">{(last?.body ?? "").split("\n").find((l) => l.trim())?.trim()}</span>
+        {why && <span className="t-small line-clamp-2 text-warn">Not sent: {why}</span>}
       </Link>
     );
   };
@@ -107,9 +121,28 @@ export default async function InboxPage({
   return (
     <div className="flex flex-col gap-[22px]">
       {/* The head of I1/I2/I3: the title on the left, the segmented Mail / WhatsApp / Team news on the right. */}
-      <div className="flex items-center gap-4 p-1">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h1 className="t-display">Inbox</h1>
+      <div className="flex flex-wrap items-center gap-4 p-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5 max-md:basis-full">
+          {view === "mail" ? (
+            <>
+              <h1 className="sr-only">Inbox</h1>
+              <nav aria-label="Mail folders" className="flex w-fit items-center gap-1 rounded-full bg-sunk p-1">
+                {(
+                  [
+                    { key: "inbox", label: "Inbox", href: "/mail" },
+                    { key: "sent", label: "Sent", href: "/mail?folder=sent" },
+                    { key: "drafts", label: "Draft", href: "/mail?folder=drafts" },
+                  ] as const
+                ).map((f) => (
+                  <Link key={f.key} href={f.href} aria-current={folder === f.key ? "page" : undefined} className={"t-h2 rounded-full px-4 py-1.5 " + (folder === f.key ? "bg-ink !text-ink-inverse" : "!text-ink-3 hover:!text-ink")}>
+                    {f.label}
+                  </Link>
+                ))}
+              </nav>
+            </>
+          ) : (
+            <h1 className="t-display">Inbox</h1>
+          )}
           <p className="t-small text-ink-3">{sub}</p>
         </div>
         {view === "mail" && mayWrite && (
@@ -118,7 +151,7 @@ export default async function InboxPage({
             New message
           </Link>
         )}
-        <nav aria-label="Inbox" className="flex shrink-0 items-start gap-1 rounded-full bg-sunk p-1">
+        <nav aria-label="Inbox" className="flex max-w-full items-start overflow-x-auto max-md:[&>a]:shrink-0 gap-1 rounded-full bg-sunk p-1">
           {(
             [
               { key: "mail", label: "Mail", href: "/mail", count: inbox.length },
@@ -157,16 +190,29 @@ export default async function InboxPage({
                 </form>
               )}
             </div>
-            {inbox.length === 0 && <EmptyState icon="mail" title="Nothing in the inbox">A conversation shows here when somebody writes to us.</EmptyState>}
-            {needsYou.length > 0 && section("warn", "Needs you", needsYou.length)}
-            {needsYou.map(card)}
-            {filed.length > 0 && section("ok", "Filed", filed.length)}
-            {filed.map(card)}
+            {folder === "inbox" ? (
+              <>
+                {inbox.length === 0 && <EmptyState icon="mail" title="Nothing in the inbox">A conversation shows here when somebody writes to us.</EmptyState>}
+                {needsYou.length > 0 && section("warn", "Needs you", needsYou.length)}
+                {needsYou.map(card)}
+                {filed.length > 0 && section("ok", "Filed", filed.length)}
+                {filed.map(card)}
+              </>
+            ) : (
+              <>
+                {listed.length === 0 && (
+                  <EmptyState icon="mail" title={folder === "sent" ? "Nothing sent yet" : "No drafts"}>
+                    {folder === "sent" ? "Mail you send from here shows in this list." : "Mail you write and have not sent shows here."}
+                  </EmptyState>
+                )}
+                {listed.map(card)}
+              </>
+            )}
           </div>
           {sp.compose && mayWrite ? (
             <Compose db={all} from={box} back={hrefMail({ compose: "1" })} cancel={hrefMail()} />
           ) : chosen ? (
-            <ReadingPane key={chosen.key} db={db} thread={chosen} company={companyOf(chosen)} now={now} here={here} mayWrite={mayWrite} aiOn={aiOn} aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)} />
+            <ReadingPane key={chosen.key} db={db} thread={chosen} company={companyOf(chosen)} now={now} here={here} mayWrite={mayWrite} aiOn={aiOn} aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)} full={folder !== "inbox"} />
           ) : (
             <section className="flex min-w-0 flex-1 rounded-[28px] inbox-item bg-surface px-9 py-8">
               <p className="t-body text-ink-3">A conversation opens here when somebody writes to us.</p>
@@ -191,7 +237,8 @@ function Compose({ db, from, back, cancel }: { db: Awaited<ReturnType<typeof des
         <h2 className="t-h2">New message</h2>
         <p className="t-small text-ink-3">From {from}. Send goes now; a draft waits until you approve it.</p>
       </div>
-      <label className={figmaLabel}>To<input name="to" placeholder="hr@example.test, md@example.test" className={figmaField} /></label>
+      <AddressTags name="to" label="To" placeholder="hr@example.test, then Enter" />
+      <AddressTags name="cc" label="CC" placeholder="Add a copy, then Enter" />
       <label className={figmaLabel}>
         About, so it is findable later
         <select name="about" defaultValue="" className={figmaField}>

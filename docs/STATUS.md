@@ -804,3 +804,10 @@ The decisions are in [09](09-DECISIONS-AND-QUESTIONS.md) (30 Nov). **Coming up**
 ## Built: internal hiring, plan 34 F25 to F28 (30 Nov)
 
 Stage checks on call, booking and result; drag forward on the vacancy board; this vacancy's coming interviews; CV upload on the vacancy and a duplicate warning (`tests/hiringStages.test.ts`).
+
+## Built: Inbox folders, CC and address tags (2 Dec, branch `rayan/inbox-fix`)
+
+- Mail view: Inbox / Sent / Draft toggle in place of the heading.
+- New message: CC field; To and CC are tag boxes (`app/(inbox)/mail/AddressTags.tsx`).
+- CC goes through the same gate as To (`src/lib/messages.ts`, `src/lib/senders.ts`). Tests: `tests/inboxcc.test.ts`.
+- Checked on invented data with sending off. Not run on the Convex store, and no real email sent.

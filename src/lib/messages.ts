@@ -24,7 +24,7 @@ export interface SendContext {
 }
 
 export type GateResult =
-  | { ok: true; to: string[]; note: string | null }
+  | { ok: true; to: string[]; cc?: string[]; note: string | null }
   | { ok: false; state: Extract<MessageState, "blocked" | "failed">; note: string };
 
 /** Nothing is sent that a person has not approved. */
@@ -62,7 +62,7 @@ export function doNotContactFrom(leads: { contactEmail: string; doNotInvite: boo
  * Counts what was really sent, not drafts or blocked ones.
  */
 export function sentToday(
-  messages: Pick<OpsMessage, "to" | "state" | "sentAt" | "channel">[],
+  messages: Pick<OpsMessage, "to" | "cc" | "state" | "sentAt" | "channel">[],
   recipients: string[],
   now = Date.now(),
 ): number {
@@ -74,15 +74,15 @@ export function sentToday(
       m.sentAt !== null &&
       colomboDate(m.sentAt) === today &&
       (m.channel === "email" || m.channel === "whatsapp") &&
-      m.to.some((t) => wanted.has(t.trim().toLowerCase())),
+      [...m.to, ...(m.cc ?? [])].some((t) => wanted.has(t.trim().toLowerCase())),
   ).length;
 }
 
 export function gate(
-  message: Pick<OpsMessage, "to" | "channel" | "state"> & { subject?: string; body?: string },
+  message: Pick<OpsMessage, "to" | "channel" | "state"> & { cc?: string[]; subject?: string; body?: string },
   ctx: SendContext,
 ): GateResult {
-  if (message.channel === "internal") return { ok: true, to: message.to, note: null };
+  if (message.channel === "internal") return { ok: true, to: message.to, cc: [], note: null };
 
   if (message.state !== "approved") {
     return { ok: false, state: "blocked", note: "Nobody has approved this message yet." };
@@ -109,6 +109,7 @@ export function gate(
     return {
       ok: true,
       to: recipients,
+      cc: [],
       note: recipients.length
         ? "Yours to post in " + recipients.join(", ") + "."
         : "Yours to post. The group's name is not written down yet.",
@@ -119,7 +120,9 @@ export function gate(
     return { ok: false, state: "failed", note: "There is nobody to send this to." };
   }
 
-  const stop = recipients.find((r) => ctx.doNotContact.some((d) => d.toLowerCase() === r.toLowerCase()));
+  // A copy reaches a person as surely as the To line, so every rule below reads both (2 Dec).
+  const copies = (message.cc ?? []).map((t) => t.trim()).filter(Boolean);
+  const stop = [...recipients, ...copies].find((r) => ctx.doNotContact.some((d) => d.toLowerCase() === r.toLowerCase()));
   if (stop) {
     return { ok: false, state: "blocked", note: stop + " is on the do-not-contact list." };
   }
@@ -139,11 +142,12 @@ export function gate(
     return {
       ok: true,
       to: [ctx.testRecipient],
-      note: "Test mode: sent to " + ctx.testRecipient + " instead of " + recipients.join(", ") + ".",
+      cc: [],
+      note: "Test mode: sent to " + ctx.testRecipient + " instead of " + recipients.join(", ") + (copies.length ? " (copy to " + copies.join(", ") + ")" : "") + ".",
     };
   }
 
-  return { ok: true, to: recipients, note: null };
+  return { ok: true, to: recipients, cc: copies, note: null };
 }
 
 /** Fills a template's holes. A hole left unfilled stops the send. */
@@ -167,9 +171,10 @@ export function fillTemplate(body: string, values: Record<string, string>): { te
  * WhatsApp group - so the lists were showing "group_post to " and nothing
  * else (found in the browser, 3 Nov). This says what it really is.
  */
-export function messageInWords(message: { channel: string; to: string[] }): string {
+export function messageInWords(message: { channel: string; to: string[]; cc?: string[] }): string {
   const who = message.to.filter((t) => t.trim()).join(", ");
-  if (message.channel === "email") return "Email to " + (who || "nobody yet");
+  const copy = (message.cc ?? []).join(", ");
+  if (message.channel === "email") return "Email to " + (who || "nobody yet") + (copy ? ", copy " + copy : "");
   if (message.channel === "whatsapp") return "WhatsApp to " + (who || "nobody yet");
   if (message.channel === "group_post") {
     return who

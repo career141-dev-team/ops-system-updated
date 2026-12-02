@@ -279,12 +279,14 @@ export async function settleMessage(
   note: string | null,
   /** What the mail server called it, once a sender knows. */
   providerMessageId?: string | null,
+  /** The copies that really went; left alone when not said. */
+  cc?: string[],
 ): Promise<void> {
   if (!usingConvex()) {
-    repo.settleMessage(messageId, by, state, to, note, providerMessageId);
+    repo.settleMessage(messageId, by, state, to, note, providerMessageId, cc);
     return;
   }
-  await convexMutation("ops/data:settleMessage", { messageId, by, state, to, note, providerMessageId });
+  await convexMutation("ops/data:settleMessage", { messageId, by, state, to, note, providerMessageId, cc });
 }
 
 export async function setSetting(key: string, value: string | number | boolean, by: Id, reason: string): Promise<void> {

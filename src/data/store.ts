@@ -394,6 +394,7 @@ export const repo = {
     to: string[],
     note: string | null,
     providerMessageId?: string | null,
+    cc?: string[],
   ): void {
     const db = load();
     const message = db.messages.find((m) => m.id === messageId);
@@ -404,6 +405,7 @@ export const repo = {
     message.state = state;
     message.note = note;
     message.to = to;
+    if (cc !== undefined) message.cc = cc;
     if (state === "sent") message.sentAt = Date.now();
     if (providerMessageId !== undefined) message.providerMessageId = providerMessageId;
     audit({ actorId: by, action: "message." + state, subjectType: "message", subjectId: messageId, before, after: state, reason: note });
@@ -1243,7 +1245,7 @@ export const repo = {
     };
     db.messages.push(row);
     audit({
-      actorId: null,
+      actorId: row.createdBy ?? null,
       action: "message.drafted",
       subjectType: "message",
       subjectId: row.id,

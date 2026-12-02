@@ -745,6 +745,9 @@ export default defineSchema({
   opsMessages: defineTable({
     channel: messageChannel,
     to: v.array(v.string()),
+    /** Email copies and who wrote it by hand (2 Dec). Optional: older rows have neither. */
+    cc: v.optional(v.array(v.string())),
+    createdBy: v.optional(v.union(v.string(), v.null())),
     subject: v.string(),
     body: v.string(),
     templateKey: v.union(v.string(), v.null()),

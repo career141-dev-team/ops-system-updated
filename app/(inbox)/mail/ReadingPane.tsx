@@ -92,6 +92,7 @@ export default function ReadingPane({
                 {item.direction === "out" && item.state && item.state !== "sent" ? " · " + item.state : ""}
               </p>
             )}
+            {item.cc?.length ? <p className="t-small break-words text-ink-3">CC {item.cc.join(", ")}</p> : null}
             <p className="t-body whitespace-pre-wrap break-words text-ink-2">{item.body.trim()}</p>
             {item.attachmentNames.length > 0 && (
               <div className="flex flex-wrap gap-2">

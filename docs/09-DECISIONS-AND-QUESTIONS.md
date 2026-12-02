@@ -415,3 +415,11 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Every write asks for a power.** Thirteen actions that asked only "signed in?" now ask for one (settings, task, message approval or client management); `tests/accessmatrix.test.ts` writes the role table down and fails when an action is added with no check.
 - **Buttons follow the role:** Add a client, New position and the quick-add + are not drawn for a role that cannot use them.
 - **Open:** a page opened by its address is still drawn for any role (only the bar hides Accounts and Settings); whether to refuse it outright is the owner's call.
+
+## 2 Dec: Inbox / Sent / Draft, CC and address tags (branch `rayan/inbox-fix`)
+
+- **The Inbox heading is a toggle** (Inbox, Sent, Draft; `?folder=`) on the Mail view. WhatsApp and Team news keep the heading.
+- **Draft is your own unsent mail only** (owner of the task, 2 Dec): written or replied by you, or answering mail in your box, including blocked and failed ones with the reason. System drafts stay under My work > To approve.
+- **New message has CC**, and To and CC turn an address into a tag on Enter, comma, semicolon or space. Enter never sends.
+- **A copy is treated as a recipient:** do-not-contact, the daily cap and the outbound lock read it, and test mode drops it.
+- **Schema (additive):** `opsMessages.cc`, `opsMessages.createdBy`. The backend must be deployed with the app. Older drafts have no writer and do not show under Draft. CC on incoming mail is still not stored.

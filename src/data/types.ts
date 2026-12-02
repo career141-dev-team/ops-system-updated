@@ -90,6 +90,10 @@ export interface OpsMessage {
   id: Id;
   channel: MessageChannel;
   to: string[];
+  /** Email copies (2 Dec). Missing on older rows and on every other channel. */
+  cc?: string[];
+  /** Who wrote it by hand (2 Dec): their unsent mail is theirs before anybody approves it. */
+  createdBy?: Id | null;
   subject: string;
   body: string;
   templateKey: string | null;
