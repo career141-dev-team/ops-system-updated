@@ -170,20 +170,14 @@ export function MeetingFields({
         </button>
       </fieldset>
 
-      {teamsOn ? (
-        <label className="flex items-center gap-2 text-[13px] text-ink">
-          <input type="checkbox" name="makeTeams" defaultChecked />
-          <span>Make the Teams meeting for me (it goes in that calendar, with the link)</span>
-        </label>
-      ) : (
-        <p className="text-[13px] text-ink-soft">
-          Teams is switched off, so paste a meeting link below. It goes in the invite.
-        </p>
-      )}
+      {/* No tick box (2 Dec): an empty link always means "make the Teams meeting", so a call never goes out without one. */}
+      <p className="text-[13px] text-ink-soft">
+        {teamsOn
+          ? "Leave the link empty and a Teams meeting is made in that calendar, with the link in the invite. Paste a link or an address to use that instead."
+          : "Teams is switched off in Settings, so paste a meeting link or address. Without one, the client's email waits in To approve."}
+      </p>
       <label className="flex flex-col gap-1">
-        <span className={figmaLabel}>
-          {teamsOn ? "Or paste a link instead" : "Meeting link or address"}
-        </span>
+        <span className={figmaLabel}>{teamsOn ? "Meeting link or address (optional)" : "Meeting link or address"}</span>
         <input name="link" placeholder="https://teams.microsoft.com/..." className={field} />
       </label>
 
