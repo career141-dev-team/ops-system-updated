@@ -101,6 +101,7 @@ import {
   clientsNewestFirst,
   deleteClient,
   patchClient,
+  deleteMessage,
   draftMessage,
   patchAgreement,
   cancelMeetingClocks,
@@ -197,7 +198,7 @@ import {
   problemWithCompose,
   problemWithReply,
   replySubject,
-  type Thread, sameAddress } from "@/lib/mailbox";
+  type Thread, sameAddress, canDeleteDraft } from "@/lib/mailbox";
 import { settingChange } from "@/lib/settingsRules";
 import { askWithTools, problemWithRunning } from "@/lib/ai";
 import { agentSystemPrompt, AGENT_TOOLS, runAgentTool, withTaNames } from "@/lib/agentTools";
@@ -1057,6 +1058,20 @@ export async function writeNewMessage(formData: FormData): Promise<void> {
     redirect(withMsg(dest, "Drafted. Nothing goes until you approve it."));
   }
   redirect("/messages/" + message.id + "?msg=" + encodeURIComponent("Drafted. Nothing goes until you approve it."));
+}
+
+/** Throws away your own unsent message (2 Dec). The screen asks first; this checks whose it is and that it never went. */
+export async function deleteDraft(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const to = "/mail?folder=drafts";
+  needs(member, "message.approve", to);
+  const own = ownMail(await desk(), senderAddressFor(member.email), member.id);
+  const message = own.messages.find((m) => m.id === String(formData.get("messageId") ?? ""));
+  if (!message || !canDeleteDraft(message)) redirect(withMsg(to, "That one cannot be deleted: only your own unsent mail can."));
+  await deleteMessage(message.id, member.id);
+  revalidatePath("/mail");
+  redirect(withMsg(to, "Draft deleted."));
 }
 
 export async function markMailDone(formData: FormData): Promise<void> {

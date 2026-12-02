@@ -11,6 +11,7 @@
  * they are tested; this only reads and writes.
  */
 
+import { canDeleteDraft } from "@/lib/mailbox";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -383,6 +384,16 @@ export const repo = {
     message.subject = patch.subject;
     message.body = patch.body;
     audit({ actorId: by, action: "message.edited", subjectType: "message", subjectId: messageId, before, after: patch.subject, reason: null });
+    save();
+  },
+
+  /** An unsent hand-written message thrown away (2 Dec). The audit row keeps who it was to and its subject. */
+  deleteMessage(messageId: Id, by: Id): void {
+    const db = load();
+    const message = db.messages.find((m) => m.id === messageId);
+    if (!message || !canDeleteDraft(message)) return;
+    db.messages = db.messages.filter((m) => m.id !== messageId);
+    audit({ actorId: by, action: "message.deleted", subjectType: "message", subjectId: messageId, before: message.to.join(", ") + " / " + message.subject, after: null, reason: null });
     save();
   },
 

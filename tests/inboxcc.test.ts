@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildThreads, ownMail, problemWithCompose, splitAddresses } from "@/lib/mailbox";
+import { buildThreads, canDeleteDraft, ownMail, problemWithCompose, splitAddresses } from "@/lib/mailbox";
 import { gate, messageInWords, sentToday, type SendContext } from "@/lib/messages";
 import { copiesFor, sendEmail } from "@/lib/senders";
 
@@ -69,4 +69,10 @@ test("a draft is its writer's, and keeps its copies in the thread", () => {
   const [thread] = buildThreads([], [draft]);
   assert.ok(thread.hasDraft);
   assert.deepEqual(thread.items[0].cc, ["md@example.test"]);
+});
+
+test("only your own hand-written mail that never went can be thrown away", () => {
+  for (const state of ["draft", "blocked", "failed"]) assert.equal(canDeleteDraft({ state, createdBy: "me" }), true, state);
+  for (const state of ["sent", "approved", "queued"]) assert.equal(canDeleteDraft({ state, createdBy: "me" }), false, state);
+  assert.equal(canDeleteDraft({ state: "draft", createdBy: null }), false, "a system draft belongs to its flow");
 });

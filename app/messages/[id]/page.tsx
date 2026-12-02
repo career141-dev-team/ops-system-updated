@@ -3,7 +3,11 @@ import { notFound } from "next/navigation";
 import { redirect } from "next/navigation";
 
 import { aiSwitches, desk, fileIn } from "@/data/desk";
-import { currentMember } from "@/lib/session";
+import { currentMember, devSignInAllowed } from "@/lib/session";
+import DeleteDraft from "@/app/ui/DeleteDraft";
+import { canDeleteDraft, ownMail } from "@/lib/mailbox";
+import { can } from "@/lib/roles";
+import { senderMailbox } from "@/lib/senders";
 import { messageInWords } from "@/lib/messages";
 import { approveAndSend, improveDraft, recordReply, saveDraft, useImprovedDraft } from "@/app/actions";
 import AiOffer from "@/app/AiOffer";
@@ -162,6 +166,10 @@ export default async function MessagePage({
           </p>
           <button className={small + " mt-3 bg-surface"}>They answered, stop chasing</button>
         </form>
+      )}
+
+      {can(member, "message.approve") && canDeleteDraft(message) && ownMail(db, senderMailbox(member.email, devSignInAllowed()), member.id).messages.some((m) => m.id === message.id) && (
+        <DeleteDraft messageId={message.id} subject={message.subject} />
       )}
 
       {message.state === "draft" && (

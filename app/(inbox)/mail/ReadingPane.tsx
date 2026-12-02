@@ -5,10 +5,11 @@ import Dictate from "@/app/Dictate";
 import Icon from "@/app/Icon";
 import { filedTo } from "@/lib/aboutWhom";
 import { fileThisMail, finishTask, markMailDone, readInbound, replyInThread } from "@/app/actions";
+import DeleteDraft from "@/app/ui/DeleteDraft";
 import { pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import type { OpsDatabase } from "@/data/types";
-import { replySubject, replyTo, threadInWords, type Thread } from "@/lib/mailbox";
+import { replySubject, replyTo, threadInWords, canDeleteDraft, type Thread } from "@/lib/mailbox";
 import { bubbleWhen, firstName, initialsOf } from "@/lib/myWork";
 
 const micro = "t-micro text-ink-3";
@@ -100,6 +101,9 @@ export default function ReadingPane({
                   <span key={name} className="rounded-full border border-rule bg-sunk px-3 py-1 t-small text-ink">{name}</span>
                 ))}
               </div>
+            )}
+            {item.direction === "out" && mayWrite && db.messages.some((m) => m.id === item.id && canDeleteDraft(m)) && (
+              <DeleteDraft messageId={item.id} subject={item.subject} />
             )}
             {item.direction === "out" && item.state !== "sent" && (
               <Link href={"/messages/" + item.id} className="t-small text-brand hover:underline">

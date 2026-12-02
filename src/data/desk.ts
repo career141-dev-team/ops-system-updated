@@ -269,6 +269,14 @@ export async function editMessage(messageId: Id, patch: Pick<OpsMessage, "subjec
   await convexMutation("ops/data:editMessage", { messageId, subject: patch.subject, body: patch.body, by });
 }
 
+export async function deleteMessage(messageId: Id, by: Id): Promise<void> {
+  if (!usingConvex()) {
+    repo.deleteMessage(messageId, by);
+    return;
+  }
+  await convexMutation("ops/data:deleteMessage", { messageId, by });
+}
+
 export async function settleMessage(
   messageId: Id,
   by: Id,

@@ -423,3 +423,4 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **New message has CC**, and To and CC turn an address into a tag on Enter, comma, semicolon or space. Enter never sends.
 - **A copy is treated as a recipient:** do-not-contact, the daily cap and the outbound lock read it, and test mode drops it.
 - **Schema (additive):** `opsMessages.cc`, `opsMessages.createdBy`. The backend must be deployed with the app. Older drafts have no writer and do not show under Draft. CC on incoming mail is still not stored.
+- **Delete draft:** your own hand-written mail that has not gone (draft, blocked or failed) can be deleted after a confirmation in red. Sent mail and system-made drafts cannot. The audit keeps who it was to and its subject.

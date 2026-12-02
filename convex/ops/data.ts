@@ -2163,6 +2163,27 @@ export const editMessage = internalMutation({
   },
 });
 
+/** An unsent hand-written message thrown away (2 Dec); the audit row keeps who it was to and its subject. */
+export const deleteMessage = internalMutation({
+  args: { messageId: v.string(), by: v.string() },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId as never);
+    if (!message) return { ok: false };
+    const row = message as unknown as Doc<"opsMessages">;
+    if (!row.createdBy || !["draft", "blocked", "failed"].includes(row.state)) return { ok: false };
+    await ctx.db.delete(args.messageId as never);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "message.deleted",
+      subjectType: "message",
+      subjectId: args.messageId,
+      before: row.to.join(", ") + " / " + row.subject,
+      after: null,
+    });
+    return { ok: true };
+  },
+});
+
 /** Approval and what the gate decided, in one write, so neither happens alone. */
 export const settleMessage = internalMutation({
   args: {

@@ -340,3 +340,11 @@ export function splitAddresses(typed: string, have: string[]): { good: string[];
   }
   return { good, rest: rest.join(" ") };
 }
+
+/**
+ * Whether a message may be thrown away (2 Dec): only one somebody wrote by hand that has not gone. What the
+ * system drafted belongs to a step of a flow, and what was sent is the record. Whose it is, `ownMail` says.
+ */
+export function canDeleteDraft(message: { state: string; createdBy?: string | null }): boolean {
+  return Boolean(message.createdBy) && ["draft", "blocked", "failed"].includes(message.state);
+}
