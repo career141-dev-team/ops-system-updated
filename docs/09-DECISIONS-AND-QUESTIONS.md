@@ -415,3 +415,8 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Every write asks for a power.** Thirteen actions that asked only "signed in?" now ask for one (settings, task, message approval or client management); `tests/accessmatrix.test.ts` writes the role table down and fails when an action is added with no check.
 - **Buttons follow the role:** Add a client, New position and the quick-add + are not drawn for a role that cannot use them.
 - **Open:** a page opened by its address is still drawn for any role (only the bar hides Accounts and Settings); whether to refuse it outright is the owner's call.
+
+## 2 Dec: a booked call always has its Teams link (Binath, branch `hdbinath/intro-teams-link`)
+
+- **No pasted link means the Teams meeting is made.** The intro call and requirement meeting forms lost the "Make the Teams meeting for me" tick box; a pasted link or address still wins. Found on live: Teams was switched off, the box was hidden, and a new client's welcome went out with the time but no link and no word why.
+- **A call never reaches a client without its link.** The "Add a client" welcome now follows the same rule as a lead page's invite (`canAutoSendInvite`): with no link it waits in To approve, and the banner says why (for example "Teams is switched off in Settings").
