@@ -328,7 +328,7 @@ export default function HiringPanel({
   if (kind === "book-interview") {
     const invite = inviteMessage(a, v.title);
     return (
-      <Panel kicker="Book an interview" title={`Book ${a.name}`} sub={`Internal Hiring > ${v.title} > Interview ${roundOf(a)} of ${LAST_ROUND}`} closeHref={closeHref}>
+      <Panel kicker="Book an interview" title={`Book ${a.name}`} sub={`Internal Hiring > ${v.title} > Interview ${a.stage === "interview" ? roundOf(a) : 1} of ${LAST_ROUND}`} closeHref={closeHref}>
         <PanelMsg />
         <Why v={v} a={a} now={now} />
         <Who a={a}>

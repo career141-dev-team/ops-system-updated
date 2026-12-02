@@ -388,7 +388,8 @@ export function hiringInterviewInvite(d: {
   joinUrl?: string | null;
 }): { subject: string; body: string } {
   return {
-    subject: `Internal hiring interview (round ${d.round}): ${d.name} - ${d.vacancyTitle}`,
+    // An office interview has no calendar event, so its email keeps the plain subject.
+    subject: d.place === "Office" ? `Interview with Career 141 — ${d.vacancyTitle}` : `Internal hiring interview (round ${d.round}): ${d.name} - ${d.vacancyTitle}`,
     body: [
       `Hi ${first(d.name)},`,
       "",

@@ -39,6 +39,7 @@ test("an interview invite is marked as internal hiring with its round, and carri
   const plain = hiringInterviewInvite(d);
   assert.equal(plain.subject, "Internal hiring interview (round 2): Test Person - Recruiter");
   assert.match(plain.body, /^Hi Test,/);
+  assert.equal(hiringInterviewInvite({ ...d, place: "Office" }).subject, "Interview with Career 141 — Recruiter");
   assert.doesNotMatch(plain.body, /Meeting link/);
   assert.match(hiringInterviewInvite({ ...d, joinUrl: "https://teams.example/x" }).body, /Meeting link: https:\/\/teams\.example\/x/);
 });
