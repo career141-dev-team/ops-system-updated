@@ -1846,11 +1846,20 @@ export async function createClient(formData: FormData): Promise<void> {
         call,
       );
     } catch (e) {
-      if (!(e instanceof Said)) throw e;
-      booking = e.message;
+      if (!(e instanceof Said)) {
+        // The client is saved already (2 Dec): say what failed and let the call be booked from their page.
+        console.error("createClient: the intro call failed", e);
+        booking = "The intro call could not be booked (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + "). Book it from their page.";
+      } else booking = e.message;
     }
   }
-  const welcome = await sendClientWelcome(member, client, { name: f("contactName"), email: contactEmail }, lead.id, call);
+  let welcome: string;
+  try {
+    welcome = await sendClientWelcome(member, client, { name: f("contactName"), email: contactEmail }, lead.id, call);
+  } catch (e) {
+    console.error("createClient: the welcome email failed", e);
+    welcome = "The welcome email could not be sent (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + ").";
+  }
   redirect(withMsg(page, "Saved. " + company + " is now a client. " + booking + " " + welcome));
 }
 
@@ -2243,6 +2252,18 @@ async function bookIntro(
     teamsProblem: teams.problem,
   });
 
+  const sendNow = formData.get("sendNow") === "on" && !teams.unsure;
+  if (onboarding) {
+    onboarding.invited = Boolean(teams.invite);
+    onboarding.send = sendNow;
+  }
+  // The call is saved by now (2 Dec): whatever fails below is said in the banner with its reason, never a blank
+  // error page, because the call and its Outlook event stand and the person must know what is left to do.
+  let inviteSentence = "";
+  let warning = "";
+  let clash = "";
+  let late = "";
+  try {
   for (const reminder of remindersFor(at, now)) {
     await startTimer({
       kind: reminder.kind,
@@ -2257,12 +2278,6 @@ async function bookIntro(
   }
 
   await patchLead(leadId, { state: "intro_call" }, member.id, "lead.introCallBooked", null);
-  const sendNow = formData.get("sendNow") === "on" && !teams.unsure;
-  if (onboarding) {
-    onboarding.invited = Boolean(teams.invite);
-    onboarding.send = sendNow;
-  }
-  let inviteSentence = "";
   if (teams.invite) {
     // Outlook sent it. Kept as a sent message, so the history shows it and the daily cap counts it.
     const kept = await draftMessage({
@@ -2293,8 +2308,12 @@ async function bookIntro(
   }
   if (teams.unsure && onboarding) inviteSentence = " An Outlook invite may already have gone: check the calendar before sending anything.";
   revalidatePath(here);
-  const warning = warningAboutBooking(at, db.holidays.map((h) => h.date));
-  const clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
+  warning = warningAboutBooking(at, db.holidays.map((h) => h.date)) ?? "";
+  clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
+  } catch (e) {
+    console.error("bookIntro: a step after saving the call failed", e);
+    late = " Something after saving failed (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + "). The call is saved; check its invite in To approve.";
+  }
   back(
     "Booked, with a reminder the day before and an hour before. It is on the Interviews calendar." +
       (teams.graphEventId ? " The Teams meeting is in the organiser's Outlook calendar." : "") +
@@ -2302,7 +2321,8 @@ async function bookIntro(
       inviteSentence +
       replaced +
       (warning ? " " + warning : "") +
-      clash,
+      clash +
+      late,
   );
 }
 
@@ -3406,11 +3426,8 @@ async function sendBookingInvite(
   });
   if (!check.ok) return " " + check.reason;
   const organiser = fresh.members.find((m) => m.id === organiserId) ?? member;
-  const outcome = await approveOne(member, fresh, msg, {
-    from: senderAddressFor(organiser.email),
-    notePrefix: "Sent automatically on booking.",
-  });
-  return " " + outcome;
+  const outcome = await approveOne(member, fresh, msg, { from: senderAddressFor(organiser.email) });
+  return " Invite email: " + outcome;
 }
 
 /* ── The client record (15, Phase 2 step 19) ─────────────────── */
@@ -4393,8 +4410,24 @@ export async function bookClientCall(formData: FormData): Promise<void> {
   const kind = callKindFor({ stage: row.stage, hasPosition: db.positions.some((p) => p.clientId === row.id), heldCall: row.leadId ? meetingsForLead(db, row.leadId).some((m) => m.heldAt !== null) : false });
   const lead = await workingLeadFor(row, member, kind === "intro" ? "new" : "requirement");
   formData.set("leadId", lead.id);
-  if (kind === "intro") await bookIntro(formData, member, lead.id, back);
-  else await bookRequirement(formData, member, lead.id, back);
+  // A step that throws is answered in the banner with its reason (2 Dec), not with a blank error page.
+  class Said extends Error {}
+  const said = (msg: string): never => {
+    throw new Said(msg);
+  };
+  let answer: string;
+  try {
+    if (kind === "intro") await bookIntro(formData, member, lead.id, said);
+    else await bookRequirement(formData, member, lead.id, said);
+    return;
+  } catch (e) {
+    if (e instanceof Said) answer = e.message;
+    else {
+      console.error("bookClientCall failed", e);
+      answer = "The call could not be booked (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + ").";
+    }
+  }
+  back(answer);
 }
 
 async function bookRequirement(formData: FormData, member: OpsMember, leadId: string, back: (msg: string) => never): Promise<void> {
