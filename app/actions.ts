@@ -4531,6 +4531,13 @@ async function bookRequirement(formData: FormData, member: OpsMember, leadId: st
     teamsProblem: teams.problem,
   });
 
+  // Saved by now, as in bookIntro (2 Dec): a later failure is added to "Booked", never reported as not booked,
+  // which made people book the same call again.
+  let inviteSentence = "";
+  let warning = "";
+  let clash = "";
+  let late = "";
+  try {
   for (const reminder of remindersFor(at, Date.now())) {
     await startTimer({
       kind: reminder.kind,
@@ -4562,7 +4569,7 @@ async function bookRequirement(formData: FormData, member: OpsMember, leadId: st
     teams.attendees,
     fileNotes,
   );
-  const inviteSentence =
+  inviteSentence =
     (await sendBookingInvite(
       member,
       db,
@@ -4571,16 +4578,21 @@ async function bookRequirement(formData: FormData, member: OpsMember, leadId: st
       teams.link,
       formData.get("sendNow") === "on",
     )) + fileNotes.join("");
-  const warning = warningAboutBooking(at, db.holidays.map((h) => h.date));
-  const clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
   revalidatePath(here);
+  warning = warningAboutBooking(at, db.holidays.map((h) => h.date)) ?? "";
+  clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
+  } catch (e) {
+    console.error("bookRequirement: a step after saving the call failed", e);
+    late = " Something after saving failed (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + "). The call is saved; the invite email may not have been made, so check To approve and the Calendar.";
+  }
   back(
     "Booked, with a reminder the day before and an hour before. It is on the Interviews calendar." +
       (teams.graphEventId ? " The Teams meeting is in the organiser's Outlook calendar." : "") +
       (teams.problem ? " No Teams link was made: " + teams.problem : "") +
       inviteSentence +
       (warning ? " " + warning : "") +
-      clash,
+      clash +
+      late,
   );
 }
 
