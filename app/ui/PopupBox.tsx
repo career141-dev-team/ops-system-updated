@@ -8,7 +8,8 @@ import PanelOpen from "@/app/ui/PanelOpen";
  * A pop-up box in the middle of the screen, with the page behind it blurred (25 Nov, the owner).
  *
  * The same native <dialog> as the send modals: open `?panel=<name>` in the address, so Back closes it and
- * a reload keeps it; with script, `PanelOpen` makes it modal (focus held, Escape and a click outside close it).
+ * a reload keeps it; with script, `PanelOpen` makes it modal (focus held, Escape and a click outside close it,
+ * asking first once something has been typed).
  * Forms inside post to their own server actions as ever.
  */
 export default function PopupBox({

@@ -282,6 +282,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
     panel = (
       <NewPositionPanel
         closeHref={here}
+        back={panelHref("/positions", sp, "new-position", sp.on)}
         msg={sp.msg}
         clients={db.clients.filter((c) => c.stage !== "closed").map((c) => ({ id: c.id, name: c.name, clientType: c.clientType }))}
         pickedId={picked?.id ?? ""}

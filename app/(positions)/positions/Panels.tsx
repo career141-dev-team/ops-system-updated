@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { buildWeeklyReportNow, createPosition, logHrFollowUp, logTaCvChase, setPositionTeam } from "@/app/actions";
 import Icon from "@/app/Icon";
+import { KeepFields } from "@/app/ui/KeepFields";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { Avatar, ChoiceGroup, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { PriorityChoice } from "@/app/ui/Priority";
@@ -272,6 +273,8 @@ export function WeeklyReportPanel(p: {
  */
 export function NewPositionPanel(p: {
   closeHref: string;
+  /** This panel's own address. */
+  back: string;
   clients: { id: string; name: string; clientType?: "local" | "international" }[];
   pickedId: string;
   /** The active TA list; empty when the TA System did not give one. */
@@ -287,7 +290,9 @@ export function NewPositionPanel(p: {
     <Panel kicker="New position" title="New position" sub="Pick the client, then name the position" closeHref={p.closeHref} boxed>
       {p.msg && <p className="t-small mb-3.5 rounded-[14px] bg-warn-soft px-4 py-3">{p.msg}</p>}
       <form action={createPosition} className="flex flex-col gap-5">
-        <input type="hidden" name="back" value={p.closeHref} />
+        {/* A refused save comes back to this panel, not to the closed page. */}
+        <input type="hidden" name="back" value={p.back} />
+        <KeepFields id="new-position" />
         {p.call && <input type="hidden" name="meetingId" value={p.call.id} />}
         <PanelSection title="The client">
           <PanelField label="Client" hint={p.call ? "Filled from the call held on " + p.call.when + "." : "A held call fills the brief and the package for you."}>

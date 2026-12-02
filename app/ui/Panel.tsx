@@ -10,7 +10,7 @@ import PanelOpen from "@/app/ui/PanelOpen";
  * A page renders one when `?panel=` names it, and passes `closeHref(path, params)` from
  * `src/lib/panel.ts`. It is a native <dialog>: with no script it is drawn open in place, and the
  * X is a plain link back to the page; with script, `PanelOpen` makes it modal, so focus is held
- * inside, Escape closes it and the page behind is dimmed - all by the browser, not by us.
+ * inside, Escape closes it and the page behind is dimmed. Once something is typed, closing asks first.
  *
  * Forms inside post to the same server actions as ever, with a hidden `back` input holding
  * the page's address. Use `PanelSection` for the blocks the frames separate with a hairline.

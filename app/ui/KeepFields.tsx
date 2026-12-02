@@ -54,10 +54,17 @@ export function KeepFields({ id }: { id: string }) {
             for (const el of Array.from(form.elements)) {
               const isField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
               if (!isField || !el.name) continue;
-              if (el instanceof HTMLInputElement && ["hidden", "checkbox", "radio", "file", "submit"].includes(el.type)) continue;
+              // A disabled field was never sent, so there is nothing to put back.
+              if (el.disabled || (el instanceof HTMLInputElement && ["hidden", "file", "submit"].includes(el.type))) continue;
+              if (el instanceof HTMLInputElement && ["checkbox", "radio"].includes(el.type)) {
+                el.checked = saved.pairs.some(([name, value]) => name === el.name && value === el.value);
+                continue;
+              }
               const next = queues.get(el.name)?.shift();
               if (next !== undefined) el.value = next;
             }
+            // So the panel around it knows the form is filled again, and asks before closing.
+            form.dispatchEvent(new Event("input", { bubbles: true }));
           }
         }
       } catch {

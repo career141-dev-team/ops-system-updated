@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { createClient } from "@/app/actions";
 import { MeetingFields } from "@/app/(clients)/leads/[id]/MeetingBookingForm";
+import { KeepFields } from "@/app/ui/KeepFields";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelField, panelInput, pillPrimary } from "@/app/ui/figma";
 
@@ -27,6 +28,7 @@ export default function NewClientPanel({ closeHref, msg, mayAdd, refusal, call, 
         <form action={createClient} className="flex flex-col gap-5">
           <input type="hidden" name="back" value={"/clients?panel=new-client" + (after ? "&after=" + encodeURIComponent(after) : "")} />
           {after && <input type="hidden" name="after" value={after} />}
+          <KeepFields id="new-client" />
           <PanelSection title="The company">
             <PanelField label="Company">
               <input name="company" required placeholder="Ceylon Cold Stores" className={panelInput} />
