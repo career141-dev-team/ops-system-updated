@@ -406,3 +406,10 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 
 - **One person, one inbox:** an ops person sees only the mailbox they sign in with, Admin included. Shared boxes are still read (a reply there stops a chase) but show in nobody's inbox.
 - **Pressing Send in the Inbox is the writer's approval.** The outbound lock, test mode and the daily cap still apply; Save as draft keeps the old way.
+
+## 2 Dec: View as removed, and the access audit (branch `rayan/access-fix`)
+
+- **View as is gone (owner of the task, 2 Dec).** It replaces the 16 Nov rule that a person may preview a lesser role. The profile popup says "Signed in as, <role>" and offers no other role; the `ops_view_as` cookie, `viewAs`, `canPreview` and the floating "Viewing as" bar are removed. Roles are tested by signing in as them; the sample desk has a member for each of the eight.
+- **Every write asks for a power.** Thirteen actions that asked only "signed in?" now ask for one (settings, task, message approval or client management); `tests/accessmatrix.test.ts` writes the role table down and fails when an action is added with no check.
+- **Buttons follow the role:** Add a client, New position and the quick-add + are not drawn for a role that cannot use them.
+- **Open:** a page opened by its address is still drawn for any role (only the bar hides Accounts and Settings); whether to refuse it outright is the owner's call.

@@ -33,8 +33,6 @@ export default function TopBar({
   who,
   bell,
   chatOpen,
-  viewing,
-  chips,
   dark,
   clerkEnabled = false,
 }: {
@@ -42,8 +40,6 @@ export default function TopBar({
   who: { name: string; role: string };
   bell: BellCount;
   chatOpen: boolean;
-  viewing: string | null;
-  chips: { role: string; label: string; active: boolean }[];
   dark: boolean;
   clerkEnabled?: boolean;
 }) {
@@ -129,11 +125,11 @@ export default function TopBar({
 
           <FindOrDo />
 
-          <QuickAdd />
+          {may["task.do"] && <QuickAdd />}
           <Bell initial={bell} round />
 
           {/* The profile: who you are, and what is behind it. */}
-          <ProfileMenu may={may} who={who} viewing={viewing} chips={chips} dark={dark} chatOpen={chatOpen} clerkEnabled={clerkEnabled} />
+          <ProfileMenu may={may} who={who} dark={dark} chatOpen={chatOpen} clerkEnabled={clerkEnabled} />
         </header>
       </div>
     </div>

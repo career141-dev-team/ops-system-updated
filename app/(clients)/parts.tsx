@@ -61,6 +61,7 @@ export function ClientsHead({
   q,
   filter,
   extra,
+  mayAdd = true,
 }: {
   tab: ClientsTab;
   line: string;
@@ -68,6 +69,8 @@ export function ClientsHead({
   q: string;
   filter?: string;
   extra?: ReactNode;
+  /** Whoever may not change client records (2 Dec) is not offered the button that opens the form. */
+  mayAdd?: boolean;
 }) {
   const tabs: { key: ClientsTab; label: string; href: string; n: number }[] = [
     { key: "clients", label: "Overview", href: "/clients", n: counts.clients },
@@ -83,10 +86,12 @@ export function ClientsHead({
         right={
           <div className="flex items-center gap-3">
             {extra}
-            <Link href="/clients?panel=new-client" scroll={false} className={pillPrimary}>
-              <Icon name="plus" size={16} />
-              Add a client
-            </Link>
+            {mayAdd && (
+              <Link href="/clients?panel=new-client" scroll={false} className={pillPrimary}>
+                <Icon name="plus" size={16} />
+                Add a client
+              </Link>
+            )}
           </div>
         }
       />

@@ -389,10 +389,12 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
             <Link href={panelHref("/positions", sp, "weekly-report")} scroll={false} className={pillSecondary}>
               Weekly report
             </Link>
-            <Link href={panelHref("/positions", sp, "new-position")} scroll={false} className={pillPrimary}>
-              <Icon name="plus" size={16} />
-              New position
-            </Link>
+            {can(me, "client.manage") && (
+              <Link href={panelHref("/positions", sp, "new-position")} scroll={false} className={pillPrimary}>
+                <Icon name="plus" size={16} />
+                New position
+              </Link>
+            )}
           </div>
         }
       />
