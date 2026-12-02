@@ -12,6 +12,7 @@ import { sampleNews } from "@/lib/inboxChannelsSample";
 import { inFolder } from "@/lib/inboxView";
 import { readerEnabled } from "@/lib/graphMail";
 import { buildThreads, ownMail, type Thread } from "@/lib/mailbox";
+import { mailText } from "@/lib/mailHtml";
 import { firstName, shortWhen } from "@/lib/myWork";
 import { can } from "@/lib/roles";
 import { senderMailbox } from "@/lib/senders";
@@ -92,7 +93,7 @@ export default async function InboxPage({
           <span className="t-small shrink-0 text-ink-3">{shortWhen(t.lastAt, now)}</span>
         </span>
         <span className="t-body-m truncate">{t.subject || "(no subject)"}</span>
-        <span className="t-small line-clamp-2 text-ink-2">{(last?.body ?? "").split("\n").find((l) => l.trim())?.trim()}</span>
+        <span className="t-small line-clamp-2 text-ink-2">{mailText(last?.body ?? "").split("\n").find((l) => l.trim())?.trim()}</span>
       </Link>
     );
   };
