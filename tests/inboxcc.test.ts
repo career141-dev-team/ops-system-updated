@@ -82,5 +82,6 @@ test("what its owner deleted leaves their mail lists, and Forward quotes the lat
   assert.equal(ownMail({ inbound: [{ ...inbound, removedAt: 5 }], messages: [] }, "me@example.test", "me").inbound.length, 0);
   const forwarded = forwardOf(buildThreads([inbound], [])[0], () => "today");
   assert.equal(forwarded.subject, "Fwd: Roles");
+  assert.doesNotMatch(forwardOf(buildThreads([{ ...inbound, body: "<html><body><p>Hello there</p></body></html>" }], [])[0], () => "today").body, /<p>/);
   assert.match(forwarded.body, /HR <hr@example\.test>[\s\S]*not included\): jd\.pdf[\s\S]*Please send CVs\./);
 });

@@ -17,6 +17,8 @@
  * (`messages.ts` and `senders.ts`), with the outbound lock underneath.
  */
 
+import { mailText } from "./mailHtml";
+
 /* ── What a thread is made of ───────────────────────────────────── */
 
 export interface ThreadItem {
@@ -364,7 +366,7 @@ export function forwardOf(thread: Thread, when: (at: number) => string): { subje
       "Subject: " + (last.subject || "(no subject)"),
       ...(last.attachmentNames.length ? ["Attachments (not included): " + last.attachmentNames.join(", ")] : []),
       "",
-      last.body.trim(),
+      mailText(last.body).trim(),
     ].join("\n"),
   };
 }

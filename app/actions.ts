@@ -266,6 +266,7 @@ import {
   sha256,
 } from "@/lib/files";
 import { referenceFor } from "@/lib/mailMatch";
+import { mailText } from "@/lib/mailHtml";
 import { problemWithCall, tidyPhone } from "@/lib/calls";
 import { decodeRoles, permissionSentence } from "@/lib/integrationHealth";
 import { MAX_PER_BATCH } from "@/lib/scoop";
@@ -1809,7 +1810,8 @@ export async function changeEmailRecipient(formData: FormData): Promise<void> {
  * Settings > Email recipients. Add client is the approval, so it goes at once, through the same gate as any other
  * send: test mode and the outbound lock apply. A failure is said, and never undoes the client.
  * The client gets one email (1 Dec): when Outlook already invited them, this goes to our side only; otherwise it
- * carries the call, with the calendar file. Unticked "send now", or an invite that may have gone, waits in To approve.
+ * carries the call, with the calendar file. Unticked "send now", no meeting link, or an invite that may have gone,
+ * waits in To approve.
  */
 async function sendClientWelcome(
   member: OpsMember,
@@ -1845,7 +1847,12 @@ async function sendClientWelcome(
     subjectType: "client",
     subjectId: client.id,
   });
-  if (booked && !call.invited && !call.send) return "The welcome email, with the invite, is waiting in To approve." + noFile;
+  // A call never reaches the client without its link (Binath, 2 Dec): the same rule as a lead page's invite.
+  if (booked && !call.invited) {
+    if (!call.send) return "The welcome email, with the invite, is waiting in To approve." + noFile;
+    const check = canAutoSendInvite({ hasLink: Boolean(link), linkIsStandIn: isStandInTeamsLink(link), recipients: contacts, sendNow: true, outreachLive: switchedOn(fresh, "switch.outreachLive") && outreachLiveInEnv() });
+    if (!check.ok) return "Welcome email: " + check.reason + noFile;
+  }
   const said = await approveOne(member, await desk(), message, { from: senderAddressFor(organiser.email) });
   return "Welcome email: " + said + noFile;
 }
@@ -2186,7 +2193,8 @@ async function teamsPartOf(
   const badLength = problemWithLength(lengthMin);
   const badPeople = attendees.length || !pasted ? problemWithAttendees(attendees) : null;
   if (badLength || badPeople) return { ...none, refusal: badLength ?? badPeople };
-  if (formData.get("makeTeams") !== "on" || pasted) return none; // a pasted link wins
+  // A pasted link or address wins; with none, the Teams meeting is made, so a call never goes out without a link (2 Dec).
+  if (pasted) return none;
 
   if (!teamsFake() && !switchedOn(db, "switch.teamsEnabled")) {
     return { ...none, problem: "Teams is switched off in Settings (switch.teamsEnabled), so paste a link." };
@@ -8956,7 +8964,7 @@ export async function readInbound(formData: FormData): Promise<void> {
 
   const answer = await runAi<InboundRead>(
     "inbound.read",
-    inboundReadPrompt(row.body, about, candidates),
+    inboundReadPrompt(mailText(row.body), about, candidates),
     member.id,
     { type: "inbound", id: inboundId },
     [about],

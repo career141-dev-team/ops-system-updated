@@ -426,3 +426,8 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Delete draft:** your own hand-written mail that has not gone (draft, blocked or failed) can be deleted after a confirmation in red. Sent mail and system-made drafts cannot. The audit keeps who it was to and its subject.
 - **The three dots on a conversation** open Full View, Reply, Forward and Delete. Forward starts a new message with the latest mail quoted; attachments are named, not carried. Delete takes the conversation out of your own mail lists only (`removedAt`): it stays in Outlook and the records, and a newer reply shows again.
 - **Delete beside Send:** in Inbox and Sent (and the full view) the reply row has Delete, the same deletion as the menu's. The Draft list keeps Delete Draft.
+
+## 2 Dec: a booked call always has its Teams link (Binath, branch `hdbinath/intro-teams-link`)
+
+- **No pasted link means the Teams meeting is made.** The intro call and requirement meeting forms lost the "Make the Teams meeting for me" tick box; a pasted link or address still wins. Found on live: Teams was switched off, the box was hidden, and a new client's welcome went out with the time but no link and no word why.
+- **A call never reaches a client without its link.** The "Add a client" welcome now follows the same rule as a lead page's invite (`canAutoSendInvite`): with no link it waits in To approve, and the banner says why (for example "Teams is switched off in Settings").

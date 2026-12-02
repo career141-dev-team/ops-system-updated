@@ -158,7 +158,9 @@ The **Teams meeting for the intro call and the requirement meeting** is built (1
 `switch.teamsEnabled`; until then a pasted link is used. For the intro call (1 Dec) the client
 contacts are invited on the Outlook event itself when our own email to them would have gone
 (`clientInvitees`); "Add a client" invites the typed contact and any added rows, and the Calendar
-card has the join link. Interviews use it too: `bookInterview` creates the event when "make a Teams event" is ticked (see the 21 Nov table below).
+card has the join link. Since 2 Dec there is no "make the Teams meeting" tick box: a booking with no pasted
+link or address always makes the meeting, and when it cannot (Teams off, Microsoft refusing) the banner says why
+and the client's email - the welcome too - waits in To approve (`canAutoSendInvite`). Interviews use it too: `bookInterview` creates the event when "make a Teams event" is ticked (see the 21 Nov table below).
 
 **Teams / Outlook on the Calendar (30 Nov):** the week shows each person's own events,
 yours under Mine and the ops team's under Team, with bookings made in Ops not shown twice
