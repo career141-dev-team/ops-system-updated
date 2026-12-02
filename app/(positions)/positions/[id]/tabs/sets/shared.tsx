@@ -1,5 +1,6 @@
 import Icon from "@/app/Icon";
 import { PanelSection } from "@/app/ui/Panel";
+import { PanelBack } from "@/app/ui/PanelBack";
 import { Avatar, ChoiceGroup, panelInput, pillPrimary } from "@/app/ui/figma";
 import { recordClientDecision } from "@/app/actions";
 import { contactsFor } from "@/lib/contacts";
@@ -96,7 +97,7 @@ export function AnswerForm({ set, who, back }: { set: SetRow; who: SetRow["candi
     <form action={recordClientDecision} className="flex flex-col gap-2.5 border-t border-rule pt-4 first:border-t-0 first:pt-0">
       <input type="hidden" name="setId" value={set.id} />
       <input type="hidden" name="applicationTaId" value={who.applicationTaId} />
-      <input type="hidden" name="back" value={back} />
+      <PanelBack id={"answer-" + set.id + "-" + who.applicationTaId} done={back} />
       <div className="flex items-center gap-3.5">
         <Avatar name={who.name} size="40" tone="neutral" />
         <div className="flex flex-col">

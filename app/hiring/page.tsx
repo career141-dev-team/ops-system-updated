@@ -5,6 +5,7 @@ import { addScoop, createVacancy } from "@/app/actions";
 import Icon from "@/app/Icon";
 import { Avatar, Card, DataTable, EmptyState, PageTitle, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import CvDropZone from "./CvDropZone";
 import { desk, scoopBatches } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
@@ -240,8 +241,9 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
 
       {sp.panel === "add-vacancy" && mayManage && (
         <Panel step kicker="Internal Hiring" title="Add a vacancy" sub="Open a new Career141 internal vacancy" closeHref={closeHref("/hiring", sp)} boxed>
+          <PanelMsg />
           <form action={createVacancy}>
-            <input type="hidden" name="back" value="/hiring" />
+            <PanelBack id="add-vacancy" />
             <PanelSection title="Vacancy details">
               <PanelField label="Role title">
                 <input name="title" required placeholder="e.g. Talent Acquisition Executive" className={panelInput} />

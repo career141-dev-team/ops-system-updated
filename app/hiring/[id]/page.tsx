@@ -5,6 +5,7 @@ import { addHiringApplicant, addScoop, claimApplicant } from "@/app/actions";
 import Icon from "@/app/Icon";
 import { Avatar, Card, EmptyState, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { desk, fileIn, textOf } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { clockOf, dayWord } from "@/lib/calendarBoard";
@@ -352,9 +353,10 @@ export default async function VacancyPage({
       )}
       {sp.panel === "add-applicant" && can(me, "client.manage") && (
         <Panel kicker="Internal Hiring" title="Add an applicant" sub={v.title} closeHref={closeHref(path, sp)}>
+          <PanelMsg />
           <form action={addHiringApplicant} encType="multipart/form-data">
             <input type="hidden" name="vacancyId" value={v.id} />
-            <input type="hidden" name="back" value={path} />
+            <PanelBack id={"add-applicant-" + v.id} done={path} />
             <PanelSection title="Applicant details">
               <PanelField label="Full name">
                 <input name="name" required placeholder="e.g. Nimali Perera" className={panelInput} />

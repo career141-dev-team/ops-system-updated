@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { logManualChase } from "@/app/actions";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { EmptyState, panelInput, pillSecondary } from "@/app/ui/figma";
 import { closeHref } from "@/lib/panel";
 import { awaiting, dayOfWindow, shortDay, unanswered } from "@/lib/setsBoard";
@@ -31,6 +32,7 @@ export default function ChaseClient({ c, sp }: TabProps) {
   const calls = c.db.timers.filter((t) => t.subjectId === set.id && t.kind === "feedback.call" && (t.state === "running" || t.state === "warned"));
   return (
     <Panel kicker="Chase the client" title={`Chase ${c.clientName} for answers on SET ${set.setNumber}`} sub={trail(c, set)} closeHref={close}>
+      <PanelMsg />
       <WhyNow
         items={[
           `SET ${set.setNumber} is on day ${dayOfWindow(set, c.now, holidays, windowDays)} of ${windowDays}`,
@@ -58,7 +60,7 @@ export default function ChaseClient({ c, sp }: TabProps) {
         <form action={logManualChase} className="flex flex-col gap-2.5 border-b border-rule pb-4">
           <input type="hidden" name="subjectType" value="clientSet" />
           <input type="hidden" name="subjectId" value={set.id} />
-          <input type="hidden" name="back" value={close} />
+          <PanelBack id={"set-chase-" + set.id} done={close} />
           <span className="t-small text-ink-3">Log a chase made by hand</span>
           <div className="flex flex-wrap gap-2">
             <select name="channel" defaultValue="whatsapp" className={panelInput + " !w-auto"}>

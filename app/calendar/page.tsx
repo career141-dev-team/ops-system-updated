@@ -5,6 +5,7 @@ import { startInterview } from "@/app/actions";
 import Icon from "@/app/Icon";
 import { Card, ChoiceGroup, DataTable, PageTitle, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import CopyButton from "@/app/(clients)/CopyButton";
 import { clientIn, desk, switchedOn } from "@/data/desk";
 import { listEvents, teamsFake } from "@/lib/graphCalendar";
@@ -337,8 +338,9 @@ export default async function CalendarPage({
           sub="Pick the opening and candidate, and say who agrees the time."
           closeHref={closeHref("/calendar", sp)}
         >
+          <PanelMsg />
           <form action={startInterview} className="flex flex-col">
-            <input type="hidden" name="back" value={closeHref("/calendar", sp)} />
+            <PanelBack id="start-interview" />
             <PanelSection title="Who and which role">
               <PanelField label="Opening">
                 <select name="openingTaId" required className={panelInput}>

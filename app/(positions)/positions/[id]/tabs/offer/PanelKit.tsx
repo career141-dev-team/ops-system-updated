@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { Avatar, pillPrimary, pillSecondary } from "@/app/ui/figma";
 
 export interface PanelPerson {
@@ -47,6 +48,7 @@ export default function ActionPanel({
 }) {
   return (
     <Panel kicker={kicker} title={title} sub={sub} closeHref={closeHref}>
+      <PanelMsg />
       <PanelSection title="Why now">
         <ul className="flex flex-col gap-2">
           {why.map((line) => (
@@ -92,7 +94,7 @@ export default function ActionPanel({
         {Object.entries(hidden).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
         ))}
-        <input type="hidden" name="back" value={closeHref} />
+        <PanelBack id={"offer-" + kicker + "-" + Object.values(hidden)[0]} done={closeHref} />
         <PanelSection title="Log it here">
           <div className="flex flex-col gap-4">{children}</div>
         </PanelSection>

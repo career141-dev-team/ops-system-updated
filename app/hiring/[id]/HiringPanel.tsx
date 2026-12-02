@@ -6,6 +6,7 @@ import Icon from "@/app/Icon";
 import CopyButton from "@/app/hiring/CopyButton";
 import { Avatar, ChoiceGroup, PanelField, panelInput, pillPrimary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { dayWord } from "@/lib/calendarBoard";
 import { CALL_NOT_FIT, LAST_ROUND, NOT_INTERESTED_REASONS, first, inviteMessage, offerLetter, rejectMessage, roundOf, triesSoFar, whyNow, type Applicant, type Vacancy } from "@/lib/hiring";
 
@@ -130,11 +131,12 @@ export default function HiringPanel({
   if (kind === "details") {
     return (
       <Panel kicker="Details" title={`${a.name}'s details`} sub={`${v.title} > Internal Hiring`} closeHref={closeHref}>
+        <PanelMsg />
         <Who a={a} cvHref={cvHref} />
         <form action={saveApplicantDetails}>
           <input type="hidden" name="vacancyId" value={v.id} />
           <input type="hidden" name="applicantId" value={a.id} />
-          <input type="hidden" name="back" value={closeHref} />
+          <PanelBack id={"hiring-details-" + a.id} done={closeHref} />
           <PanelSection title="From the CV">
             <PanelField label="Phone">
               <input name="phone" defaultValue={a.phone ?? ""} className={panelInput} />
@@ -189,6 +191,7 @@ export default function HiringPanel({
   if (kind === "cv") {
     return (
       <Panel kicker="CV" title={cvHref ? `Replace ${a.name}'s CV` : `Add ${a.name}'s CV`} sub={`${v.title} > Internal Hiring`} closeHref={closeHref}>
+        <PanelMsg />
         <Who a={a} cvHref={cvHref} />
         <form action={addApplicantCv} encType="multipart/form-data">
           <input type="hidden" name="vacancyId" value={v.id} />
@@ -211,6 +214,7 @@ export default function HiringPanel({
     const next = triesSoFar(a.stage, a.tries ?? 0) + 1;
     return (
       <Panel kicker="Call" title={`Call ${a.name}`} sub={`${v.title} > Internal Hiring > CV from ${a.source}, ${dayWord(a.since)}`} closeHref={closeHref}>
+        <PanelMsg />
         <Why v={v} a={a} now={now} />
         <Who a={a} cvHref={cvHref}>
           <div className="flex flex-col gap-1 pt-1">
@@ -234,7 +238,7 @@ export default function HiringPanel({
         <form action={recordHiringCall}>
           <input type="hidden" name="vacancyId" value={v.id} />
           <input type="hidden" name="applicantId" value={a.id} />
-          <input type="hidden" name="back" value={closeHref} />
+          <PanelBack id={"hiring-call-" + a.id} done={closeHref} />
           <PanelSection title="Log it here">
             <PanelField label="Call outcome">
               <ChoiceGroup
@@ -300,12 +304,13 @@ export default function HiringPanel({
   if (kind === "reject") {
     return (
       <Panel kicker="Not a fit" title={`Reject ${a.name}`} sub={`Internal Hiring > ${v.title} > Called · fits`} closeHref={closeHref}>
+        <PanelMsg />
         <Why v={v} a={a} now={now} />
         <Who a={a} cvHref={cvHref} />
         <form action={decideHiringApplicant}>
           <input type="hidden" name="vacancyId" value={v.id} />
           <input type="hidden" name="applicantId" value={a.id} />
-          <input type="hidden" name="back" value={closeHref} />
+          <PanelBack id={"hiring-decide-" + a.id} done={closeHref} />
           <input type="hidden" name="decision" value="reject" />
           <PanelSection title="Log it here">
             <PanelField label="The reason">
@@ -323,6 +328,7 @@ export default function HiringPanel({
     const invite = inviteMessage(a, v.title);
     return (
       <Panel kicker="Book an interview" title={`Book ${a.name}`} sub={`Internal Hiring > ${v.title} > Called · fits`} closeHref={closeHref}>
+        <PanelMsg />
         <Why v={v} a={a} now={now} />
         <Who a={a}>
           <div className="pt-1">
@@ -335,7 +341,7 @@ export default function HiringPanel({
         <form action={bookHiringInterview}>
           <input type="hidden" name="vacancyId" value={v.id} />
           <input type="hidden" name="applicantId" value={a.id} />
-          <input type="hidden" name="back" value={closeHref} />
+          <PanelBack id={"hiring-book-" + a.id} done={closeHref} />
           <PanelSection title="Log it here">
             <PanelField label="Date and time (Colombo — defaults to next working day 16:00)">
               <input type="datetime-local" name="interviewAt" defaultValue={defaultInterviewAt} required className={panelInput} />
@@ -366,6 +372,7 @@ export default function HiringPanel({
   if (kind === "add-result") {
     return (
       <Panel kicker="Add the result" title={`Result for ${a.name}`} sub={`Internal Hiring > ${v.title} > Interview ${roundOf(a)}`} closeHref={closeHref}>
+        <PanelMsg />
         <Why v={v} a={a} now={now} />
         <Who a={a}>
           <div className="flex flex-col gap-1 pt-1">
@@ -376,7 +383,7 @@ export default function HiringPanel({
         <form action={recordHiringResult}>
           <input type="hidden" name="vacancyId" value={v.id} />
           <input type="hidden" name="applicantId" value={a.id} />
-          <input type="hidden" name="back" value={closeHref} />
+          <PanelBack id={"hiring-result-" + a.id} done={closeHref} />
           <PanelSection title="Log it here">
             <PanelField label="Result">
               <ChoiceGroup name="result" label="Result" required options={roundOf(a) < LAST_ROUND ? ["Next round", "Pass", "Hold", "Fail"] : ["Pass", "Hold", "Fail"]} />
@@ -403,6 +410,7 @@ export default function HiringPanel({
   const isOffered = a.stage === "offered";
   return (
     <Panel kicker="Shortlisted & offered" title={isOffered ? `Offer outcome for ${name}` : `Decide on ${name}`} sub={`Internal Hiring > ${v.title}`} closeHref={closeHref}>
+      <PanelMsg />
       <Why v={v} a={a} now={now} />
       <Who a={a}>
         <div className="flex flex-col gap-1 pt-1">
@@ -413,7 +421,7 @@ export default function HiringPanel({
       <form action={decideHiringApplicant}>
         <input type="hidden" name="vacancyId" value={v.id} />
         <input type="hidden" name="applicantId" value={a.id} />
-        <input type="hidden" name="back" value={closeHref} />
+        <PanelBack id={"hiring-decide-" + a.id} done={closeHref} />
         <PanelSection title="Log it here">
           <PanelField label="Your decision">
             <ChoiceGroup

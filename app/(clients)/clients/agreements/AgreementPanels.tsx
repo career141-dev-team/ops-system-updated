@@ -4,6 +4,7 @@ import { declineAgreement, draftNextChase, logManualChase, recordChangesWanted, 
 import Icon from "@/app/Icon";
 import { Avatar, pillPrimary, pillSecondary, panelInput } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { OpsDatabase, OpsEsa } from "@/data/types";
 import { type AgreementCard, chaseCopy, contactOf, dayWords, repliedSince } from "@/lib/clientsView";
 import { chaseDueAt, dueWords } from "@/lib/clientsBoard";
@@ -58,6 +59,7 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
   const title = next ? "Chase " + next.step + " for " + card.company : "Chase " + card.company;
   return (
     <Panel step centred kicker="Chase the agreement" title={title} sub={[card.company, "Agreement v" + esa.version, next ? "Chase " + next.step + " of " + CHASE_PLAN.length : ""].filter(Boolean).join(" > ")} closeHref={close}>
+      <PanelMsg />
       <Bullets title="Why now" lines={why} />
       <PanelSection title="Who and how">
         <div className="flex items-center gap-3">
@@ -111,7 +113,7 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
           )}
           <form action={recordChangesWanted} className="flex flex-col gap-2.5 border-t border-rule pt-4">
             <input type="hidden" name="esaId" value={esa.id} />
-            <input type="hidden" name="back" value={close} />
+            <PanelBack id={"chase-changes-" + esa.id} done={close} />
             <span className="t-small text-ink-3">If they answered: they want changes</span>
             <input name="what" required placeholder="What they want changed" className={panelInput} />
             <button type="submit" className={pillSecondary + small + " self-start"}>
@@ -124,7 +126,7 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
           <form action={logManualChase} className="flex flex-col gap-2.5 border-t border-rule pt-4">
             <input type="hidden" name="subjectType" value="esa" />
             <input type="hidden" name="subjectId" value={esa.id} />
-            <input type="hidden" name="back" value={close} />
+            <PanelBack id={"chase-log-" + esa.id} done={close} />
             <span className="t-small text-ink-3">Log a chase you sent by hand</span>
             <div className="flex flex-wrap gap-2">
               <select name="channel" defaultValue="whatsapp" className={panelInput + " !w-auto"}>
@@ -177,6 +179,7 @@ export function AgreementDeclinedPanel({ db, esa, card, close, mayManage, open }
   const sent = esa.sentAt ? "Sent on " + dayWords(esa.sentAt) + ", day " + Math.max(1, Math.round((Date.now() - esa.sentAt) / 86_400_000)) + " today" : "Not sent yet";
   return (
     <Panel step kicker="Agreement declined or expired" title={"Agreement not signed by " + card.company} sub={[card.company, "Agreement v" + esa.version].join(" > ")} closeHref={close}>
+      <PanelMsg />
       <Bullets title="Why now" lines={[sent, esa.chaseStep ? "Chase 1" + (esa.chaseStep > 1 ? " to " + esa.chaseStep : "") + " went out, no answer" : "No chase has gone out", "Or the client said no"]} />
       <PanelSection title="Who and how">
         <div className="flex items-center gap-3">
@@ -210,7 +213,7 @@ export function AgreementDeclinedPanel({ db, esa, card, close, mayManage, open }
       {mayManage ? (
         <form action={declineAgreement}>
           <input type="hidden" name="esaId" value={esa.id} />
-          <input type="hidden" name="back" value={close} />
+          <PanelBack id={"declined-" + esa.id} done={close} />
           <PanelSection title="Log it here">
             <ReasonPicker
               target="reason"
@@ -237,7 +240,7 @@ export function AgreementDeclinedPanel({ db, esa, card, close, mayManage, open }
       {mayManage && (
         <form action={scheduleEsaInviteBack}>
           <input type="hidden" name="esaId" value={esa.id} />
-          <input type="hidden" name="back" value={close} />
+          <PanelBack id={"invite-back-" + esa.id} done={close} />
           <PanelSection title="Invite back later">
             <label className="flex flex-col gap-1.5">
               <span className="t-small text-ink-3">Invite back on</span>

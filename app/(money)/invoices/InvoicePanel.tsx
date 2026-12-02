@@ -9,6 +9,7 @@ import {
 } from "@/app/actions";
 import Icon from "@/app/Icon";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack } from "@/app/ui/PanelBack";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import { Avatar, ChoiceGroup, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { clientIn, placementIn, positionIn } from "@/data/desk";
@@ -194,7 +195,7 @@ export default function InvoicePanel({
           {placement && canMoney && (
             <form action={recordPaymentDetails} className="flex flex-col gap-3 rounded-[14px] border border-rule p-3.5">
               <input type="hidden" name="invoiceId" value={inv.id} />
-              <input type="hidden" name="back" value={closeHref} />
+              <PanelBack id={"payment-details-" + inv.id} done={closeHref} />
               <p className="t-label text-ink">
                 {placement.paymentDetails ? `Payment details recorded (${money(placement.paymentDetails.offeredSalary, inv.currency)})` : "Record client's payment details"}
               </p>
@@ -254,7 +255,7 @@ export default function InvoicePanel({
           {canPay ? (
             <form action={recordPayment} className="flex flex-col gap-3.5">
               <input type="hidden" name="invoiceId" value={inv.id} />
-              <input type="hidden" name="back" value={closeHref} />
+              <PanelBack id={"payment-" + inv.id} done={closeHref} />
               <PanelField label={`Amount received (${inv.currency})`}>
                 <input name="amount" type="number" step="0.01" defaultValue={bal} required className={panelInput} />
               </PanelField>

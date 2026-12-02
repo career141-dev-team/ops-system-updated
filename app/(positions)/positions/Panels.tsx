@@ -5,6 +5,7 @@ import { buildWeeklyReportNow, createPosition, logHrFollowUp, logTaCvChase, setP
 import Icon from "@/app/Icon";
 import { KeepFields } from "@/app/ui/KeepFields";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { Avatar, ChoiceGroup, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { PriorityChoice } from "@/app/ui/Priority";
 import CopyMessage from "./CopyMessage";
@@ -64,7 +65,7 @@ function ContactButtons({ phone }: { phone?: string }) {
   );
 }
 
-/** Save, and Save and next. `back` rides on the button's own value, so each goes where it says with no script. */
+/** Save, and Save and next. `done` rides on the button's own value, so each goes where it says with no script. */
 function SaveRow({ closeHref, nextHref, disabled }: { closeHref: string; nextHref: string | null; disabled?: string }) {
   if (disabled) {
     return (
@@ -78,8 +79,8 @@ function SaveRow({ closeHref, nextHref, disabled }: { closeHref: string; nextHre
   }
   return (
     <div className="flex gap-2.5">
-      <button type="submit" name="back" value={closeHref} className={pillPrimary}>Save</button>
-      {nextHref && <button type="submit" name="back" value={nextHref} className={pillSecondary}>Save and next</button>}
+      <button type="submit" name="done" value={closeHref} className={pillPrimary}>Save</button>
+      {nextHref && <button type="submit" name="done" value={nextHref} className={pillSecondary}>Save and next</button>}
     </div>
   );
 }
@@ -113,6 +114,7 @@ export function ChooseTaPanel(p: {
       </PanelSection>
       <form action={setPositionTeam}>
         <input type="hidden" name="positionId" value={p.positionId} />
+        <PanelBack id={"choose-ta-" + p.positionId} />
         <PanelSection title="Log it here">
           <PanelField label="Primary TA">
             <ChoiceGroup name="primaryTaId" label="Primary TA" required value={suggested} options={p.tas.map((t) => ({ value: t.id, label: t.name }))} />
@@ -146,6 +148,7 @@ export function ChaseHrPanel(p: {
 }) {
   return (
     <Panel step kicker="Chase the client HR" title={p.title} sub={p.sub} closeHref={p.closeHref}>
+      <PanelMsg />
       <Why lines={p.why} />
       <PanelSection title="Who and how">
         {p.contact ? <PersonRow p={p.contact} actions={<ContactButtons phone={p.contact.phone} />} /> : <p className="t-body text-ink-2">No contact is on file for this client yet.</p>}
@@ -163,7 +166,7 @@ export function ChaseHrPanel(p: {
       </PanelSection>
       <form action={logHrFollowUp}>
         <input type="hidden" name="positionId" value={p.positionId} />
-        <input type="hidden" name="back" value={p.closeHref} />
+        <PanelBack id={"chase-hr-" + p.positionId} />
         <PanelSection title="Log it here">
           <PanelField label="The answer">
             <ChoiceGroup label="The answer" name="answer" options={["Accepted", "Declined", "Wants changes", "No answer yet"]} value="No answer yet" />
@@ -193,6 +196,7 @@ export function AskTaPanel(p: {
 }) {
   return (
     <Panel kicker="Ask the TA for CVs" title={p.title} sub={p.sub} closeHref={p.closeHref}>
+      <PanelMsg />
       <Why lines={p.why} />
       <PanelSection title="Who and how">
         {p.ta ? <PersonRow p={p.ta} actions={<ContactButtons phone={p.ta.phone} />} /> : <p className="t-body text-ink-2">No TA is chosen for this role yet.</p>}
@@ -213,7 +217,7 @@ export function AskTaPanel(p: {
       </PanelSection>
       <form action={logTaCvChase}>
         <input type="hidden" name="positionId" value={p.positionId} />
-        <input type="hidden" name="back" value={p.closeHref} />
+        <PanelBack id={"ask-ta-" + p.positionId} />
         <PanelSection title="Log it here">
           <PanelField label="CVs promised by">
             <input type="date" name="promisedOn" className={panelInput} />
