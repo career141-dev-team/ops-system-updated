@@ -4,6 +4,8 @@ import AuraMark from "@/app/AuraMark";
 import Dictate from "@/app/Dictate";
 import Icon from "@/app/Icon";
 import { filedTo } from "@/lib/aboutWhom";
+import { isHtmlMail, mailDocument, mailText } from "@/lib/mailHtml";
+import MailFrame from "./MailFrame";
 import { fileThisMail, finishTask, markMailDone, readInbound, replyInThread } from "@/app/actions";
 import { pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { SubmitButton } from "@/app/ui/SubmitButton";
@@ -92,7 +94,11 @@ export default function ReadingPane({
                 {item.direction === "out" && item.state && item.state !== "sent" ? " · " + item.state : ""}
               </p>
             )}
-            <p className="t-body whitespace-pre-wrap break-words text-ink-2">{item.body.trim()}</p>
+            {isHtmlMail(item.body) ? (
+              <MailFrame doc={mailDocument(item.body)} title={thread.subject || "The email"} />
+            ) : (
+              <p className="t-body whitespace-pre-wrap break-words text-ink-2">{item.body.trim()}</p>
+            )}
             {item.attachmentNames.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {item.attachmentNames.map((name) => (
@@ -117,7 +123,7 @@ export default function ReadingPane({
             {earlier.map((item) => (
               <p key={item.direction + item.id} className="t-small text-ink-2">
                 <span className="text-ink-3">{item.direction === "out" ? "We wrote" : item.whoName || item.who} · {bubbleWhen(item.at, now)}: </span>
-                <span className="line-clamp-2">{item.body.trim()}</span>
+                <span className="line-clamp-2">{mailText(item.body).trim()}</span>
               </p>
             ))}
           </div>

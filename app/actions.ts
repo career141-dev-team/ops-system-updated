@@ -264,6 +264,7 @@ import {
   sha256,
 } from "@/lib/files";
 import { referenceFor } from "@/lib/mailMatch";
+import { mailText } from "@/lib/mailHtml";
 import { problemWithCall, tidyPhone } from "@/lib/calls";
 import { decodeRoles, permissionSentence } from "@/lib/integrationHealth";
 import { MAX_PER_BATCH } from "@/lib/scoop";
@@ -8788,7 +8789,7 @@ export async function readInbound(formData: FormData): Promise<void> {
 
   const answer = await runAi<InboundRead>(
     "inbound.read",
-    inboundReadPrompt(row.body, about, candidates),
+    inboundReadPrompt(mailText(row.body), about, candidates),
     member.id,
     { type: "inbound", id: inboundId },
     [about],
