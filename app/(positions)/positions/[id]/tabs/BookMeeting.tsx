@@ -1,17 +1,21 @@
 import Link from "next/link";
 
 import { MeetingBookingForm } from "@/app/(clients)/leads/[id]/MeetingBookingForm";
-import { bookClientCall, recordCall, startCandidateMeeting } from "@/app/actions";
+import { bookClientCall, editCallLog, recordCall, startCandidateMeeting } from "@/app/actions";
 import { PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { KeepFields } from "@/app/ui/KeepFields";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { switchedOn } from "@/data/desk";
+import { canChangeCall } from "@/lib/calls";
 import { contactsFor } from "@/lib/contacts";
 import { teamsFake } from "@/lib/graphCalendar";
 import { requirementOrganiser } from "@/lib/meetings";
 import { closeHref, panelHref } from "@/lib/panel";
+import { can } from "@/lib/roles";
 import { slotWords } from "@/lib/roleInterviews";
 
 import type { TabProps } from "./ctx";
+import DeleteCall from "./DeleteCall";
 import { BookItForm } from "./interviews/panels";
 import { Person } from "./interviews/parts";
 import { positionPeople, type PositionPerson } from "./people";
@@ -261,11 +265,37 @@ export default function BookMeeting({ c, sp }: TabProps) {
         <PanelSection title="Calls logged on this position">
           <ul className="flex flex-col divide-y divide-rule">
             {calls.map((x) => (
-              <li key={x.id} className="flex flex-col py-2">
+              <li key={x.id} className="flex flex-col gap-1 py-2">
                 <span className="t-body-m">{x.spokeTo}</span>
                 <span className="t-small text-ink-3">
                   {when(x.at)} · {x.to} · {x.outcome}
                 </span>
+                {canChangeCall(x, c.me.id, can(c.me, "task.reassign")) && (
+                  <div className="flex flex-wrap items-start gap-3">
+                    {/* The key shuts the form once the call has changed. */}
+                    <details key={x.to + x.spokeTo + x.outcome} className="min-w-0 open:w-full">
+                      <summary className="t-small cursor-pointer text-brand hover:underline">Edit</summary>
+                      <form action={editCallLog} className="flex flex-col gap-3 pt-2">
+                        <input type="hidden" name="callId" value={x.id} />
+                        <input type="hidden" name="back" value={step({ meet: who, by: "phone" })} />
+                        <KeepFields id={"call-edit-" + x.id} />
+                        <PanelField label="Number rung">
+                          <input name="to" required defaultValue={x.to} className={panelInput} />
+                        </PanelField>
+                        <PanelField label="Who you spoke to">
+                          <input name="spokeTo" required defaultValue={x.spokeTo} className={panelInput} />
+                        </PanelField>
+                        <PanelField label="What was said">
+                          <textarea name="outcome" required minLength={4} rows={3} defaultValue={x.outcome} className={panelInput} />
+                        </PanelField>
+                        <div>
+                          <button className={pillSecondary}>Save changes</button>
+                        </div>
+                      </form>
+                    </details>
+                    <DeleteCall callId={x.id} who={x.spokeTo} when={when(x.at)} back={step({ meet: who, by: "phone" })} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

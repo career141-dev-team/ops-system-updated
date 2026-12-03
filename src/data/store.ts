@@ -1351,6 +1351,26 @@ export const repo = {
     return row;
   },
 
+  updateCall(callId: Id, patch: { to: string; spokeTo: string; outcome: string }, by: Id): void {
+    const db = load();
+    const row = db.calls.find((c) => c.id === callId);
+    if (!row) return;
+    const before = row.to + " · " + row.spokeTo + " · " + row.outcome;
+    Object.assign(row, patch);
+    audit({ actorId: by, action: "call.edited", subjectType: "call", subjectId: callId, before, after: patch.to + " · " + patch.spokeTo + " · " + patch.outcome, reason: null });
+    save();
+  },
+
+  /** The audit keeps what the deleted call said. */
+  removeCall(callId: Id, by: Id): void {
+    const db = load();
+    const row = db.calls.find((c) => c.id === callId);
+    if (!row) return;
+    db.calls = db.calls.filter((c) => c.id !== callId);
+    audit({ actorId: by, action: "call.deleted", subjectType: "call", subjectId: callId, before: row.to + " · " + row.spokeTo + " · " + row.outcome, after: null, reason: null });
+    save();
+  },
+
   /* ── Holidays: the days the office is shut ───────────────────────────── */
 
   holidayList(): { date: string; name: string }[] {

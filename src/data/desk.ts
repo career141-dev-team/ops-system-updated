@@ -4035,6 +4035,22 @@ export async function logCall(input: Omit<OpsCallLog, "id" | "at">): Promise<voi
   await convexMutation("ops/data:logCall", input);
 }
 
+export async function updateCall(callId: Id, patch: { to: string; spokeTo: string; outcome: string }, by: Id): Promise<void> {
+  if (!usingConvex()) {
+    repo.updateCall(callId, patch, by);
+    return;
+  }
+  await convexMutation("ops/data:updateCall", { callId, ...patch, by });
+}
+
+export async function removeCall(callId: Id, by: Id): Promise<void> {
+  if (!usingConvex()) {
+    repo.removeCall(callId, by);
+    return;
+  }
+  await convexMutation("ops/data:removeCall", { callId, by });
+}
+
 export async function addMember(input: Omit<OpsMember, "id">, by: Id): Promise<OpsMember> {
   if (!usingConvex()) return repo.addMember(input, by);
   return (await convexMutation<OpsMember>("ops/data:addMember", { ...input, by })) as OpsMember;
