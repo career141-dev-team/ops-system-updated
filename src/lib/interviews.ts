@@ -170,6 +170,19 @@ export function problemWithInterviewBooking(wanted: BookingWanted, now = Date.no
   return null;
 }
 
+/**
+ * "Start an interview" with the time already agreed (3 Dec). Checked before the interview is saved, so a
+ * refusal leaves nothing half made. A Teams meeting still to be made counts as the online link.
+ */
+export function problemWithStartAndBook(
+  wanted: BookingWanted & { makeTeams: boolean; teamsAvailable: boolean },
+  now = Date.now(),
+): string | null {
+  const teamsMakesIt = wanted.format === "online" && wanted.makeTeams && !wanted.whereOrLink.trim();
+  if (teamsMakesIt && !wanted.teamsAvailable) return "Teams is switched off in Settings. Switch it on, or paste the meeting link.";
+  return problemWithInterviewBooking(teamsMakesIt ? { ...wanted, whereOrLink: "Teams" } : wanted, now);
+}
+
 /** The interviewers, one a line, as addresses. */
 export function interviewersFrom(text: string): string[] {
   return text

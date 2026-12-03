@@ -344,6 +344,7 @@ import {
   parseSlots,
   problemWithAttendance,
   problemWithInterviewBooking,
+  problemWithStartAndBook,
   problemWithNewSlots,
   problemWithAnswers,
   problemWithPick,
@@ -6018,6 +6019,25 @@ export async function startInterview(formData: FormData): Promise<void> {
   if (liveInterviewFor(db, applicationTaId)) {
     back("That candidate already has an interview on the go. Finish or cancel it first.");
   }
+  const round = Math.max(1, Number(formData.get("round") ?? 1));
+  // With a time given (and us scheduling), it is booked in the same press (3 Dec).
+  const when = scheduler === "us" ? String(formData.get("at") ?? "").trim() : "";
+  const at = when ? colomboLocalToMs(when) : null;
+  const format = String(formData.get("format") ?? "online");
+  const interviewers = String(formData.get("interviewers") ?? "");
+  const whereOrLink = String(formData.get("whereOrLink") ?? "").trim();
+  if (at !== null) {
+    const problem = problemWithStartAndBook({
+      at,
+      round,
+      format,
+      interviewers,
+      whereOrLink,
+      makeTeams: formData.get("makeTeams") === "on",
+      teamsAvailable: teamsFake() || switchedOn(db, "switch.teamsEnabled"),
+    });
+    if (problem) back(problem);
+  }
   const position = positionForOpening(db, openingTaId);
   const now = Date.now();
   const interview = await addInterview({
@@ -6027,14 +6047,14 @@ export async function startInterview(formData: FormData): Promise<void> {
     clientId: position?.clientId ?? null,
     candidateName,
     scheduler,
-    state: "slots",
-    round: Math.max(1, Number(formData.get("round") ?? 1)),
-    slots: [],
+    state: at === null ? "slots" : "agreed",
+    round,
+    slots: at === null ? [] : [at],
     slotLoops: 0,
-    at: null,
-    format: "online",
-    interviewers: [],
-    whereOrLink: "",
+    at,
+    format: at === null ? "online" : format,
+    interviewers: at === null ? [] : interviewersFrom(interviewers),
+    whereOrLink: at === null ? "" : whereOrLink,
     interviewTaId: null,
     inviteMessageId: null,
     attendedAt: null,
@@ -6061,6 +6081,13 @@ export async function startInterview(formData: FormData): Promise<void> {
     });
   }
   revalidatePath("/interviews");
+  if (at !== null) {
+    // The booking itself, Teams meeting and all, is the one Find a time uses. Anything it refuses now is
+    // said on the interview, which is saved with its agreed time.
+    formData.set("interviewId", interview.id);
+    formData.delete("back");
+    await bookInterview(formData);
+  }
   redirect(
     "/interviews/" +
       interview.id +
@@ -6439,7 +6466,7 @@ export async function bookInterview(formData: FormData): Promise<void> {
     whereOrLink,
   };
   const problem = problemWithInterviewBooking(wanted);
-  if (problem) back(problem);
+  if (problem) back(problem + calendarNote);
   if (!canMoveInterviewTo(row.state as InterviewState, "booked")) back("Agree a time first.");
 
   const interviewers = interviewersFrom(wanted.interviewers);
