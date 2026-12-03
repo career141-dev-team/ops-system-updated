@@ -368,6 +368,7 @@ export default async function CalendarPage({
 
       {panel === "start-interview" && mayManage && (
         <Panel
+          boxed
           kicker="Calendar"
           title="Start an interview"
           sub="Say whose hiring it is, who it is for, and when."

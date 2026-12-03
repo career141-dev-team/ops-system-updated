@@ -6,7 +6,7 @@ import { PageTitle, pillPrimary, type Tone } from "@/app/ui/figma";
 import CopyButton from "./CopyButton";
 
 /**
- * The pieces C1, C2 and C3 share (v6 frames 177:122, 134:2, 136:2): the heading with "Add a client", the
+ * The pieces C1, C2 and C3 share (v6 frames 177:122, 134:2, 136:2): the heading with "Add a client" ("Add Enquiries" on C2), the
  * three tabs with the find box, the dark "Where it stands" card and the white rail card.
  */
 
@@ -87,9 +87,10 @@ export function ClientsHead({
           <div className="flex items-center gap-3">
             {extra}
             {mayAdd && (
-              <Link href="/clients?panel=new-client" scroll={false} className={pillPrimary}>
+              /* On Enquiries it adds an enquiry (3 Dec): the same panel the top bar's + opens, drawn by the layout. */
+              <Link href={tab === "enquiries" ? "/leads?panel=add-enquiry" : "/clients?panel=new-client"} scroll={false} className={pillPrimary}>
                 <Icon name="plus" size={16} />
-                Add a client
+                {tab === "enquiries" ? "Add Enquiries" : "Add a client"}
               </Link>
             )}
           </div>

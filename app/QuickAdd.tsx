@@ -175,7 +175,8 @@ export function AddPanel({ clients }: { clients: { id: string; name: string }[] 
             <PanelSection title="The company">
               <label className="flex flex-col gap-1.5">
                 <span className={label}>The company</span>
-                <input name="company" required className={field} />
+                {/* Our clients, narrowed as you type; a company we do not have yet is simply typed. */}
+                <input name="company" required list="quick-clients" autoComplete="off" className={field} />
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className={label}>Who rang</span>
