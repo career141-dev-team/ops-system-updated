@@ -119,7 +119,7 @@ export default function InvoicePanel({
       : null;
 
   return (
-    <Panel kicker="Invoice" title={`Invoice ${inv.number}`} sub={sub} closeHref={closeHref}>
+    <Panel step openTop kicker="Invoice" title={`Invoice ${inv.number}`} sub={sub} closeHref={closeHref}>
       {msg && <p role="status" className="t-body mb-4 rounded-[14px] bg-brand-tint px-4 py-3">{msg}</p>}
 
       <PanelSection title="Why now">

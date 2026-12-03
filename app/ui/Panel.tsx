@@ -24,6 +24,7 @@ export default function Panel({
   boxed = false,
   step = false,
   centred = false,
+  openTop = false,
   children,
 }: {
   title: string;
@@ -38,6 +39,8 @@ export default function Panel({
   step?: boolean;
   /** Drawn as a centred popup instead of a drawer on the right (the chase form, 30 Nov). */
   centred?: boolean;
+  /** A long panel that opens at its top, with Close focused, instead of scrolling to its first field (3 Dec). */
+  openTop?: boolean;
   children: ReactNode;
 }) {
   const close = (extra: string) => (
@@ -63,7 +66,7 @@ export default function Panel({
     </>
   );
   return (
-    <dialog open aria-labelledby="panel-title" data-open-top={centred || undefined} className={centred ? "send-modal popup-box" : "panel" + (boxed ? " panel-boxed" : "") + (step ? " panel-blur" : "")}>
+    <dialog open aria-labelledby="panel-title" data-open-top={centred || openTop || undefined} className={centred ? "send-modal popup-box" : "panel" + (boxed ? " panel-boxed" : "") + (step ? " panel-blur" : "")}>
       <PanelOpen closeHref={closeHref} />
       {centred ? <div className="max-h-[calc(100dvh-48px)] overflow-y-auto p-7">{body}</div> : body}
     </dialog>
