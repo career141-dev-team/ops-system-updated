@@ -125,8 +125,19 @@ export default async function CalendarPage({
       <PageTitle
         title="Calendar"
         sub="Your week and the team's"
+        tabs={[
+          { key: "week", label: "Week view", href: here({}) },
+          { key: "table", label: "Table view", href: "/calendar?view=table" },
+        ]}
+        active={table ? "table" : "week"}
         right={
           <div className="flex flex-wrap items-center gap-3">
+            {mayManage && (
+              <Link href={panelHref("/calendar", sp, "start-interview")} scroll={false} className={pillPrimary}>
+                <Icon name="plus" size={16} />
+                Start an interview
+              </Link>
+            )}
             {!table && (
               <>
                 <Link href={here({ weekOffset: offset - 1 })} aria-label="Earlier week" className="flex size-10 items-center justify-center rounded-full border border-rule bg-surface hover:bg-sunk">
@@ -465,7 +476,7 @@ function InterviewTable({ db, now, sp }: { db: Awaited<ReturnType<typeof desk>>;
             r.status,
           ],
         }))}
-        empty={<p className="t-body text-ink-3">No interviews match. Clear the filters, or start one with Start interview.</p>}
+        empty={<p className="t-body text-ink-3">No interviews match. Clear the filters, or start one with Start an interview.</p>}
       />
     </Card>
   );
