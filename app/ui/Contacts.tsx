@@ -1,5 +1,6 @@
-import { editContact, removeContact, saveContact } from "@/app/actions";
+import { editContact, saveContact } from "@/app/actions";
 import { figmaField, figmaLabel, pillSecondary } from "@/app/ui/figma";
+import RemoveContact from "@/app/ui/RemoveContact";
 import type { ContactRow } from "@/lib/contacts";
 
 /**
@@ -59,17 +60,7 @@ export function Contacts({
                   </form>
                 </details>
               )}
-              {mayManage && (
-                <form action={removeContact}>
-                  {backField}
-                  <input type="hidden" name="scope" value={scope} />
-                  <input type="hidden" name="id" value={id} />
-                  <input type="hidden" name="email" value={c.email} />
-                  <button type="submit" className="text-[13px] text-ink-faint hover:text-danger">
-                    Remove
-                  </button>
-                </form>
-              )}
+              {mayManage && <RemoveContact scope={scope} id={id} email={c.email} name={c.name} back={back} />}
             </li>
           ))}
         </ul>
