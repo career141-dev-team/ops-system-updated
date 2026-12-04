@@ -1821,6 +1821,43 @@ export const logCall = internalMutation({
   },
 });
 
+/** A logged call corrected (3 Dec). */
+export const updateCall = internalMutation({
+  args: { callId: v.string(), to: v.string(), spokeTo: v.string(), outcome: v.string(), by: v.string() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.callId as Id<"opsCalls">);
+    if (!row) return { ok: false };
+    await ctx.db.patch(row._id, { to: args.to, spokeTo: args.spokeTo, outcome: args.outcome });
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "call.edited",
+      subjectType: "call",
+      subjectId: args.callId,
+      before: row.to + " · " + row.spokeTo + " · " + row.outcome,
+      after: args.to + " · " + args.spokeTo + " · " + args.outcome,
+    });
+    return { ok: true };
+  },
+});
+
+/** A logged call deleted (3 Dec). The audit keeps what it said. */
+export const removeCall = internalMutation({
+  args: { callId: v.string(), by: v.string() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.callId as Id<"opsCalls">);
+    if (!row) return { ok: false };
+    await ctx.db.delete(row._id);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "call.deleted",
+      subjectType: "call",
+      subjectId: args.callId,
+      before: row.to + " · " + row.spokeTo + " · " + row.outcome,
+    });
+    return { ok: true };
+  },
+});
+
 /** Days the office is shut. Skips any already on the list; returns how many were new. */
 export const addHolidays = internalMutation({
   args: { days: v.array(v.object({ date: v.string(), name: v.string() })), by: v.string() },

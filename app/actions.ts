@@ -118,6 +118,8 @@ import {
   editMessage,
   fileIn,
   logCall,
+  removeCall,
+  updateCall,
   pushOutbox,
   takeOpeningUpdate,
   queueTaWrite,
@@ -269,7 +271,7 @@ import {
 } from "@/lib/files";
 import { referenceFor } from "@/lib/mailMatch";
 import { mailText } from "@/lib/mailHtml";
-import { problemWithCall, tidyPhone } from "@/lib/calls";
+import { canChangeCall, problemWithCall, tidyPhone } from "@/lib/calls";
 import { decodeRoles, permissionSentence } from "@/lib/integrationHealth";
 import { MAX_PER_BATCH } from "@/lib/scoop";
 import { problemWithNewBackup, problemWithNewHandler } from "@/lib/clientPositionTable";
@@ -344,6 +346,7 @@ import {
   parseSlots,
   problemWithAttendance,
   problemWithInterviewBooking,
+  problemWithStartAndBook,
   problemWithNewSlots,
   problemWithAnswers,
   problemWithPick,
@@ -1560,6 +1563,40 @@ export async function recordCall(formData: FormData): Promise<void> {
   revalidatePath("/");
   shutPanel(formData);
   back("Written down." + (taskId ? " The call task is finished." : ""));
+}
+
+/** The person's own call (or anyone's, with task.reassign), or the page says why not. */
+async function changeableCall(formData: FormData) {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const back = (msg: string) => redirect(landed(formData, "/positions", msg));
+  if (!can(member, "task.do")) back(refusal("task.do"));
+  const call = (await desk()).calls.find((c) => c.id === String(formData.get("callId") ?? ""));
+  if (!call) back("That call is gone.");
+  const row = call as NonNullable<typeof call>;
+  if (!canChangeCall(row, member.id, can(member, "task.reassign"))) back("Only the person who logged a call, or the ops lead, can change it.");
+  return { member, row, back };
+}
+
+export async function editCallLog(formData: FormData): Promise<void> {
+  const { member, row, back } = await changeableCall(formData);
+  const input = {
+    to: String(formData.get("to") ?? "").trim(),
+    spokeTo: String(formData.get("spokeTo") ?? "").trim(),
+    outcome: String(formData.get("outcome") ?? "").trim(),
+  };
+  const problem = problemWithCall(input);
+  if (problem) back(problem);
+  await updateCall(row.id, { ...input, to: tidyPhone(input.to) ?? input.to }, member.id);
+  revalidatePath("/");
+  back("Call updated.");
+}
+
+export async function deleteCallLog(formData: FormData): Promise<void> {
+  const { member, row, back } = await changeableCall(formData);
+  await removeCall(row.id, member.id);
+  revalidatePath("/");
+  back("Call deleted.");
 }
 
 /** Adds the holidays somebody pasted in (15, Phase 1 step 10). */
@@ -6018,6 +6055,25 @@ export async function startInterview(formData: FormData): Promise<void> {
   if (liveInterviewFor(db, applicationTaId)) {
     back("That candidate already has an interview on the go. Finish or cancel it first.");
   }
+  const round = Math.max(1, Number(formData.get("round") ?? 1));
+  // With a time given (and us scheduling), it is booked in the same press (3 Dec).
+  const when = scheduler === "us" ? String(formData.get("at") ?? "").trim() : "";
+  const at = when ? colomboLocalToMs(when) : null;
+  const format = String(formData.get("format") ?? "online");
+  const interviewers = String(formData.get("interviewers") ?? "");
+  const whereOrLink = String(formData.get("whereOrLink") ?? "").trim();
+  if (at !== null) {
+    const problem = problemWithStartAndBook({
+      at,
+      round,
+      format,
+      interviewers,
+      whereOrLink,
+      makeTeams: formData.get("makeTeams") === "on",
+      teamsAvailable: teamsFake() || switchedOn(db, "switch.teamsEnabled"),
+    });
+    if (problem) back(problem);
+  }
   const position = positionForOpening(db, openingTaId);
   const now = Date.now();
   const interview = await addInterview({
@@ -6027,14 +6083,14 @@ export async function startInterview(formData: FormData): Promise<void> {
     clientId: position?.clientId ?? null,
     candidateName,
     scheduler,
-    state: "slots",
-    round: Math.max(1, Number(formData.get("round") ?? 1)),
-    slots: [],
+    state: at === null ? "slots" : "agreed",
+    round,
+    slots: at === null ? [] : [at],
     slotLoops: 0,
-    at: null,
-    format: "online",
-    interviewers: [],
-    whereOrLink: "",
+    at,
+    format: at === null ? "online" : format,
+    interviewers: at === null ? [] : interviewersFrom(interviewers),
+    whereOrLink: at === null ? "" : whereOrLink,
     interviewTaId: null,
     inviteMessageId: null,
     attendedAt: null,
@@ -6061,6 +6117,13 @@ export async function startInterview(formData: FormData): Promise<void> {
     });
   }
   revalidatePath("/interviews");
+  if (at !== null) {
+    // The booking itself, Teams meeting and all, is the one Find a time uses. Anything it refuses now is
+    // said on the interview, which is saved with its agreed time.
+    formData.set("interviewId", interview.id);
+    formData.delete("back");
+    await bookInterview(formData);
+  }
   redirect(
     "/interviews/" +
       interview.id +
@@ -6439,7 +6502,7 @@ export async function bookInterview(formData: FormData): Promise<void> {
     whereOrLink,
   };
   const problem = problemWithInterviewBooking(wanted);
-  if (problem) back(problem);
+  if (problem) back(problem + calendarNote);
   if (!canMoveInterviewTo(row.state as InterviewState, "booked")) back("Agree a time first.");
 
   const interviewers = interviewersFrom(wanted.interviewers);

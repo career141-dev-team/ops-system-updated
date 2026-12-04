@@ -49,6 +49,11 @@ export function purposeInWords(purpose: string): string {
   return CALL_PURPOSES[purpose] ?? purpose;
 }
 
+/** A logged call is changed or deleted by whoever wrote it down, or by somebody who may reassign work (3 Dec). */
+export function canChangeCall(call: { by: string }, memberId: string, canReassign: boolean): boolean {
+  return call.by === memberId || canReassign;
+}
+
 /**
  * Why this call cannot be written down yet, or nothing if it can.
  *

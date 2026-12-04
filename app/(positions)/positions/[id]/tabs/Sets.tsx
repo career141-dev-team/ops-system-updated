@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { addManualCandidate, removeManualCandidate } from "@/app/actions";
+import { addManualCandidate } from "@/app/actions";
 import Icon from "@/app/Icon";
 import { Avatar, Card, EmptyState, PillTabs, panelInput, pillSecondary } from "@/app/ui/figma";
 import { numberOf } from "@/data/desk";
@@ -15,6 +15,7 @@ import BuildSet from "./sets/BuildSet";
 import ChaseClient from "./sets/ChaseClient";
 import ClientHadCv from "./sets/ClientHadCv";
 import ExportPanel from "./sets/ExportPanel";
+import RemoveCandidate from "./RemoveCandidate";
 import RecordAnswer from "./sets/RecordAnswer";
 import UnreportedHire from "./sets/UnreportedHire";
 import SetTabs from "./sets/SetTabs";
@@ -106,13 +107,7 @@ export default function Sets({ c, sp }: TabProps) {
                         <span>
                           {m.name} <span className="text-ink-3">· added by hand, not in TA</span>
                         </span>
-                        <form action={removeManualCandidate}>
-                          <input type="hidden" name="positionId" value={position.id} />
-                          <input type="hidden" name="candidateId" value={m.id} />
-                          <button type="submit" className="t-small text-ink-3 hover:text-danger">
-                            Remove
-                          </button>
-                        </form>
+                        <RemoveCandidate positionId={position.id} candidateId={m.id} name={m.name} />
                       </li>
                     ))}
                   </ul>

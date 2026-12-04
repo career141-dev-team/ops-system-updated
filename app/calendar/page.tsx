@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { startInterview } from "@/app/actions";
 import Icon from "@/app/Icon";
-import { Card, ChoiceGroup, DataTable, PageTitle, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
-import Panel, { PanelSection } from "@/app/ui/Panel";
-import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
+import { Card, DataTable, PageTitle, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import Panel from "@/app/ui/Panel";
+import { PanelMsg } from "@/app/ui/PanelBack";
 import CopyButton from "@/app/(clients)/CopyButton";
-import { clientIn, desk, switchedOn } from "@/data/desk";
+import { ExternalInterviewForm, InternalInterviewForm } from "./StartInterviewForms";
+import { desk, switchedOn, textOf } from "@/data/desk";
 import { listEvents, teamsFake } from "@/lib/graphCalendar";
 import {
   CALENDAR_CATEGORY_FILTERS,
@@ -26,6 +26,8 @@ import {
   type CalendarKindFilter,
   type CalendarWho,
 } from "@/lib/calendarBoard";
+import { contactsFor } from "@/lib/contacts";
+import { colomboDateTimeInput, defaultHiringInterviewAt, hiringInterviewersFrom, problemWithBookingStage } from "@/lib/hiring";
 import { FORMAT_MEANINGS, weekDays, type InterviewFormat } from "@/lib/interviews";
 import { SUMMARY_MODES, SUMMARY_STATUSES, filterSummary, summaryRows } from "@/lib/interviewSummary";
 import { closeHref, panelHref } from "@/lib/panel";
@@ -55,7 +57,7 @@ type CalendarEvent = CalendarEventItem;
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ weekOffset?: string; msg?: string; show?: string; who?: string; kind?: string; on?: string; panel?: string; view?: string; client?: string; mode?: string; status?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ weekOffset?: string; msg?: string; show?: string; who?: string; kind?: string; on?: string; panel?: string; view?: string; hiring?: string; client?: string; mode?: string; status?: string; from?: string; to?: string }>;
 }) {
   const me = await currentMember();
   if (!me) redirect("/sign-in");
@@ -119,14 +121,47 @@ export default async function CalendarPage({
   const roundWord = (c: CalendarEvent) => (c.iv && c.iv.round > 1 ? "Round " + c.iv.round : "First round");
 
   const openPositions = db.positions.filter((p) => p.stage !== "closed" && Boolean(p.openingTaId));
+  const clientChoices = db.clients
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      emails: contactsFor({ client: c.contacts }).map((x) => x.email).join(", "),
+      roles: openPositions.filter((p) => p.clientId === c.id).map((p) => ({ openingTaId: p.openingTaId as string, title: p.title })),
+    }))
+    .filter((c) => c.roles.length > 0);
+  const vacancyChoices = (db.vacancies ?? [])
+    .map((v) => ({
+      id: v.id,
+      title: v.title,
+      applicants: (db.applicants ?? []).filter((a) => a.vacancyId === v.id && !problemWithBookingStage(a.stage)).map((a) => ({ id: a.id, name: a.name, email: a.email ?? "" })),
+    }))
+    .filter((v) => v.applicants.length > 0);
+  const internal = sp.hiring === "internal";
+  const hiringHref = (hiring: string) => {
+    const q = new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => Boolean(e[1])));
+    q.delete("msg");
+    q.set("hiring", hiring);
+    return "/calendar?" + q.toString();
+  };
 
   return (
     <div className="flex flex-col gap-[22px]">
       <PageTitle
         title="Calendar"
         sub="Your week and the team's"
+        tabs={[
+          { key: "week", label: "Week view", href: here({}) },
+          { key: "table", label: "Table view", href: "/calendar?view=table" },
+        ]}
+        active={table ? "table" : "week"}
         right={
           <div className="flex flex-wrap items-center gap-3">
+            {mayManage && (
+              <Link href={panelHref("/calendar", sp, "start-interview")} scroll={false} className={pillPrimary}>
+                <Icon name="plus" size={16} />
+                Start an interview
+              </Link>
+            )}
             {!table && (
               <>
                 <Link href={here({ weekOffset: offset - 1 })} aria-label="Earlier week" className="flex size-10 items-center justify-center rounded-full border border-rule bg-surface hover:bg-sunk">
@@ -333,63 +368,42 @@ export default async function CalendarPage({
 
       {panel === "start-interview" && mayManage && (
         <Panel
+          boxed
           kicker="Calendar"
           title="Start an interview"
-          sub="Pick the opening and candidate, and say who agrees the time."
+          sub="Say whose hiring it is, who it is for, and when."
           closeHref={closeHref("/calendar", sp)}
         >
           <PanelMsg />
-          <form action={startInterview} className="flex flex-col">
-            <PanelBack id="start-interview" />
-            <PanelSection title="Who and which role">
-              <PanelField label="Opening">
-                <select name="openingTaId" required className={panelInput}>
-                  <option value="">Choose an open role…</option>
-                  {openPositions.map((p) => {
-                    const cl = p.clientId ? clientIn(db, p.clientId)?.name : null;
-                    return (
-                      <option key={p.id} value={p.openingTaId ?? ""}>
-                        {cl ? `${cl} — ${p.title}` : p.title}
-                      </option>
-                    );
-                  })}
-                </select>
-              </PanelField>
-              <PanelField label="Candidate name">
-                <input name="candidateName" required placeholder="Full name as TA has it" className={panelInput} />
-              </PanelField>
-              <PanelField label="TA Application ID">
-                <input name="applicationTaId" required placeholder="e.g. app_104" className={panelInput} />
-              </PanelField>
-              <PanelField label="Round">
-                <input name="round" type="number" min={1} defaultValue={1} className={panelInput + " w-[120px]"} />
-              </PanelField>
-            </PanelSection>
-            <PanelSection title="Who agrees the time?">
-              <ChoiceGroup
-                name="scheduler"
-                label="Who agrees the time"
-                value="us"
-                options={[
-                  { value: "us", label: "We schedule it" },
-                  { value: "client", label: "Client books directly" },
-                ]}
-              />
-            </PanelSection>
-            <PanelSection title="What happens next">
-              <p className="t-body text-ink-2">
-                The interview opens on the role&apos;s Interviews tab so you can collect offered times or record the client&apos;s booking.
-              </p>
-              <div className="flex gap-2.5">
-                <button type="submit" className={pillPrimary}>
-                  Start interview
-                </button>
-                <Link href={closeHref("/calendar", sp)} scroll={false} className={pillSecondary}>
-                  Cancel
+          {/* Chips, not PillTabs: a page has one sliding tab bar, and it is Week / Table. */}
+          <nav className="flex flex-wrap gap-1.5 pb-4" aria-label="Whose hiring">
+            {(["external", "internal"] as const).map((k) => {
+              const on = (k === "internal") === internal;
+              return (
+                <Link
+                  key={k}
+                  href={hiringHref(k)}
+                  replace
+                  scroll={false}
+                  aria-current={on ? "true" : undefined}
+                  className={"t-label rounded-full px-3.5 py-[7px] " + (on ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
+                >
+                  {k === "external" ? "External (client)" : "Internal (Career141)"}
                 </Link>
-              </div>
-            </PanelSection>
-          </form>
+              );
+            })}
+          </nav>
+          {internal ? (
+            <InternalInterviewForm
+              key="internal"
+              vacancies={vacancyChoices}
+              interviewers={hiringInterviewersFrom(textOf(db, "hiring.interviewers", ""), db.members)}
+              defaultAt={colomboDateTimeInput(defaultHiringInterviewAt(now, db.holidays.map((h) => h.date)))}
+              close={closeHref("/calendar", sp)}
+            />
+          ) : (
+            <ExternalInterviewForm key="external" clients={clientChoices} close={closeHref("/calendar", sp)} />
+          )}
         </Panel>
       )}
     </div>
@@ -465,7 +479,7 @@ function InterviewTable({ db, now, sp }: { db: Awaited<ReturnType<typeof desk>>;
             r.status,
           ],
         }))}
-        empty={<p className="t-body text-ink-3">No interviews match. Clear the filters, or start one with Start interview.</p>}
+        empty={<p className="t-body text-ink-3">No interviews match. Clear the filters, or start one with Start an interview.</p>}
       />
     </Card>
   );

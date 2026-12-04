@@ -25,6 +25,7 @@ import {
   problemWithAnswers,
   problemWithAttendance,
   problemWithInterviewBooking,
+  problemWithStartAndBook,
   problemWithNewSlots,
   problemWithPick,
   problemWithReference,
@@ -460,4 +461,14 @@ test("a candidate pulling out cancels the Teams meeting too, so no join link is 
   const saved = repo.interviewIn(interview.id);
   assert.equal(saved?.state, "withdrew");
   assert.equal(saved?.calendarEventId, null, "the event is cancelled and its id cleared");
+});
+
+test("starting an interview with a time: a Teams meeting still to be made counts as the link", () => {
+  const at = Date.now() + 86_400_000;
+  const wanted = { at, round: 1, format: "online", interviewers: "hr@example.test", whereOrLink: "", makeTeams: true, teamsAvailable: true };
+  assert.equal(problemWithStartAndBook(wanted), null);
+  assert.match(problemWithStartAndBook({ ...wanted, teamsAvailable: false }) ?? "", /switched off/i);
+  assert.match(problemWithStartAndBook({ ...wanted, makeTeams: false }) ?? "", /meeting link/i);
+  assert.equal(problemWithStartAndBook({ ...wanted, teamsAvailable: false, whereOrLink: "https://x.test/m" }), null);
+  assert.match(problemWithStartAndBook({ ...wanted, interviewers: "" }) ?? "", /Who is interviewing/i);
 });

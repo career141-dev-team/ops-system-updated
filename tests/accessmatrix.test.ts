@@ -50,6 +50,8 @@ const OPEN_OR_BY_HELPER = new Set([
   // the helper holds the check: setFromForm and groupDoor ask for client.manage and settings.manage
   "uploadSetCvs", "renameSetCandidate", "addToSet", "attachSetCv", "recordSetNationality",
   "createCvGroup", "chooseCvGroup", "refreshCvGroupLink", "answerCvJoinRequest",
+  // changeableCall asks for task.do, and lets only the writer or task.reassign through
+  "editCallLog", "deleteCallLog",
   // they call bookIntro / the refund actions, which ask for client.manage / refund.decide
   "bookIntroCall", "bookRequirementMeeting", "decideRefundWithAnswer",
   // hiring: isHiringCaller keeps leadership out; development tools refuse unless the machine is a development one
