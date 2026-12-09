@@ -619,6 +619,13 @@ export interface OpsPosition {
   stage: string;
   /** The TA who owns the search, and the day it is the 100% position. */
   primaryTaId: string | null;
+  /** Parallel TAs synced from Capacity Planner. */
+  parallelTaIds?: string[];
+  /** Operational status, flags, confidence, and headcount synced from Capacity Planner. */
+  plannerStatus?: string | null;
+  plannerFlags?: string[];
+  confident?: "yes" | "no" | "not_set";
+  headcount?: number;
   hundredPercentDay: string | null;
   /** What TA has told us about it, in words, for the client view. */
   taStatus: string | null;
@@ -1179,6 +1186,50 @@ export interface OpsApplicant {
   updatedAt: number;
 }
 
+export interface OpsOffer {
+  id: Id;
+  openingTaId: string;
+  applicationTaId: string;
+  clientId: Id | null;
+  candidateName: string;
+  offeredSalary: number;
+  currency: string;
+  salaryBasis: "monthly" | "annual";
+  packageText: string;
+  offeredAt: number;
+  dueAt: number | null;
+  status: "pending" | "accepted" | "declined" | "withdrawn";
+  declineReason: string | null;
+  ownerId: Id;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface OpsPlannerEvent {
+  id: Id;
+  type: string;
+  at: number;
+  data: Record<string, unknown>;
+}
+
+export interface OpsPlannerMessage {
+  id: Id;
+  direction: "from_planner" | "to_planner";
+  fromName: string;
+  toOpsUserId: Id | null;
+  openingTaId: string | null;
+  text: string;
+  inReplyTo: string | null;
+  createdAt: number;
+}
+
+export interface OpsPlannerApiWrite {
+  idempotencyKey: string;
+  path: string;
+  answer: string;
+  createdAt: number;
+}
+
 export interface OpsDatabase {
   members: OpsMember[];
   settings: OpsSetting[];
@@ -1199,6 +1250,7 @@ export interface OpsDatabase {
   reports: OpsReport[];
   interviews: OpsInterview[];
   references: OpsReferenceRequest[];
+  offers?: OpsOffer[];
   placements: OpsPlacement[];
   invoices: OpsInvoice[];
   guarantees: OpsGuarantee[];
@@ -1214,6 +1266,9 @@ export interface OpsDatabase {
   taCalls: OpsTaCall[];
   outbox: OpsOutboxItem[];
   events: OpsEvent[];
+  plannerEvents?: OpsPlannerEvent[];
+  plannerMessages?: OpsPlannerMessage[];
+  plannerApiWrites?: OpsPlannerApiWrite[];
   teamNotes: OpsTeamNote[];
   vacancies: OpsVacancy[];
   applicants: OpsApplicant[];

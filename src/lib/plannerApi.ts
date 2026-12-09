@@ -302,7 +302,8 @@ export function projectOpsOffersAndPlacements(db: OpsDatabase, updatedAfter = 0)
       };
     });
 
-  return { offers: [] as unknown[], placements };
+  const offers = (db.offers ?? []).filter((o) => o.updatedAt >= updatedAfter);
+  return { offers, placements };
 }
 
 /** OPS-R9: Incremental Ops events feed derived from opsAudit after cursor ms. */
@@ -331,10 +332,8 @@ const AUDIT_TO_PLANNER_EVENT: Record<string, string> = {
 
 export function projectOpsEvents(db: OpsDatabase, afterMs = 0, limit = 200) {
   const capped = Math.min(Math.max(1, limit), 500);
-  const events = db.audit
+  const auditEvents = db.audit
     .filter((a) => a.at > afterMs && AUDIT_TO_PLANNER_EVENT[a.action])
-    .sort((a, b) => a.at - b.at)
-    .slice(0, capped)
     .map((a) => ({
       eventId: a.id,
       type: AUDIT_TO_PLANNER_EVENT[a.action],
@@ -351,6 +350,19 @@ export function projectOpsEvents(db: OpsDatabase, afterMs = 0, limit = 200) {
       },
     }));
 
+  const directEvents = (db.plannerEvents ?? [])
+    .filter((e) => e.at > afterMs)
+    .map((e) => ({
+      eventId: e.id,
+      type: e.type,
+      origin: "ops" as const,
+      at: e.at,
+      openingId: typeof e.data.openingTaId === "string" ? e.data.openingTaId : null,
+      opsClientId: typeof e.data.clientId === "string" ? e.data.clientId : null,
+      data: e.data,
+    }));
+
+  const events = [...auditEvents, ...directEvents].sort((a, b) => a.at - b.at).slice(0, capped);
   const nextCursor = events.length > 0 ? String(events[events.length - 1].at) : String(afterMs);
   return { events, nextCursor };
 }
