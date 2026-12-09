@@ -314,7 +314,14 @@ export default defineSchema({
     backupOwnerId: v.optional(v.string()),
     // 1 Dec: a position may have several backups; the field above stays the first of them.
     backupOwnerIds: v.optional(v.array(v.string())),
-    priority: v.optional(v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"), v.literal("P4"), v.literal("P5"))),
+    priority: v.optional(
+      v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"), v.literal("P4"), v.literal("P5"), v.literal("P6")),
+    ),
+    plannerStatus: v.optional(v.union(v.string(), v.null())),
+    plannerFlags: v.optional(v.array(v.string())),
+    confident: v.optional(v.union(v.literal("yes"), v.literal("no"), v.literal("not_set"))),
+    parallelTaIds: v.optional(v.array(v.string())),
+    headcount: v.optional(v.number()),
     salaryMonthly: v.optional(v.number()),
     salaryCurrency: v.optional(v.string()),
     // 30 Nov: rows carried over from the old capacity planner (Mongo): where each came from, so a second run adds nothing, and its remarks.
@@ -882,6 +889,49 @@ export default defineSchema({
   })
     .index("by_vacancy", ["vacancyId"])
     .index("by_created", ["createdAt"]),
+
+  opsOffers: defineTable({
+    openingTaId: v.string(),
+    applicationTaId: v.string(),
+    clientId: v.union(v.string(), v.null()),
+    candidateName: v.string(),
+    offeredSalary: v.number(),
+    currency: v.string(),
+    salaryBasis: v.union(v.literal("monthly"), v.literal("annual")),
+    packageText: v.string(),
+    offeredAt: v.number(),
+    dueAt: v.union(v.number(), v.null()),
+    status: v.union(v.literal("pending"), v.literal("accepted"), v.literal("declined"), v.literal("withdrawn")),
+    declineReason: v.union(v.string(), v.null()),
+    ownerId: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_opening", ["openingTaId"])
+    .index("by_application", ["applicationTaId"]),
+
+  opsPlannerEvents: defineTable({
+    type: v.string(),
+    at: v.number(),
+    data: v.any(),
+  }).index("by_at", ["at"]),
+
+  opsPlannerMessages: defineTable({
+    direction: v.union(v.literal("from_planner"), v.literal("to_planner")),
+    fromName: v.string(),
+    toOpsUserId: v.union(v.string(), v.null()),
+    openingTaId: v.union(v.string(), v.null()),
+    text: v.string(),
+    inReplyTo: v.union(v.string(), v.null()),
+    createdAt: v.number(),
+  }).index("by_created", ["createdAt"]),
+
+  opsPlannerApiWrites: defineTable({
+    idempotencyKey: v.string(),
+    path: v.string(),
+    answer: v.string(),
+    createdAt: v.number(),
+  }).index("by_key", ["idempotencyKey"]),
 
   opsAudit: defineTable({
     actorId: v.union(v.string(), v.null()),

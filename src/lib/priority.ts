@@ -1,5 +1,5 @@
-/** Priority of a position, 1 the highest (30 Nov, owner: five levels, was three). The Convex schema lists the same. */
-export const PRIORITIES = ["P1", "P2", "P3", "P4", "P5"] as const;
+/** Priority of a position, 1 the highest (aligned with Capacity Planner P1..P6). The Convex schema lists the same. */
+export const PRIORITIES = ["P1", "P2", "P3", "P4", "P5", "P6"] as const;
 
 export type Priority = (typeof PRIORITIES)[number];
 
