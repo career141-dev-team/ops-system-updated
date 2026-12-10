@@ -40,6 +40,8 @@ const P = "smp_";
 const OWNER_LEAD = "m_lead";
 const ACCOUNTS = "m_accounts";
 const DIRECTOR = "m_dirops";
+const ADMIN = "m_admin";
+const MARKETING = "m_marketing";
 
 /* ── the invented people ─────────────────────────────────────────── */
 
@@ -527,6 +529,20 @@ export function sampleDesk(now: number, ownerId: string, holidays: string[] = []
     task("dismissed", "remind", "dismissed", "Remind: send flowers to Sample Closed Printers", "Not needed any more.", ownerId, -4, null, null),
     task("snoozed", "call", "snoozed", "Call Sample Hikkaduwa Dive (chasing 1) after the weekend", "They asked for a call on Monday.", ownerId, 3, ["esa", P + "esa_chase1"], "/leads/" + P + "ld_chase1"),
     task("snoozed2", "decide", "snoozed", "Decide whether to write off Janaka Mudalige's invoice", "More than ninety days overdue. Decide after the call.", ACCOUNTS, 4, ["invoice", P + "inv_26"], "/invoices/" + P + "inv_26"),
+    // The demo (10 Dec): every role has a day of its own to show, not only the ops owners.
+    task("acc_send", "approve", "open", "Send the draft invoice for the placement in invoice 12", "The candidate joined. The invoice is drafted; check the billing address and send it.", ACCOUNTS, 0, ["invoice", P + "inv_12"], "/invoices/" + P + "inv_12"),
+    task("acc_chase", "call", "open", "Chase the overdue invoice 14", "Thirty days past due and no reply to the reminder. Call the client's accounts team.", ACCOUNTS, -1, ["invoice", P + "inv_14"], "/invoices/" + P + "inv_14"),
+    task("acc_check", "check", "open", "Check the bank for invoice 16", "The client says they paid on Friday. Find it on the statement and mark it.", ACCOUNTS, 1, ["invoice", P + "inv_16"], "/invoices/" + P + "inv_16"),
+    task("acc_sur", "approve", "open", "Approve the unreported-hire surcharge invoice", "The client hired a candidate we sent without telling us. The 50% surcharge is drafted.", ACCOUNTS, 2, ["invoice", P + "sur_1"], "/invoices/" + P + "sur_1"),
+    task("dir_warn", "decide", "open", "Tharushi Abeyratne's guarantee: day 75 warning", "The client is unhappy with her attendance. Decide whether to step in before day 90.", DIRECTOR, 0, ["guarantee", P + "g_17"], "/guarantees/" + P + "g_17"),
+    task("dir_replace", "check", "open", "Pubudu Wickramasinghe's replacement is behind", "The replacement search has 18 working days left and no shortlist yet.", DIRECTOR, -1, ["guarantee", P + "g_19"], "/guarantees/" + P + "g_19"),
+    task("dir_report", "approve", "open", "Read this week's active positions report", "The TA lead has read it. It goes to the Director once you approve.", DIRECTOR, 1, ["report", P + "rep_review"], "/reports/" + P + "rep_review"),
+    task("adm_holidays", "check", "open", "Add next year's public holidays", "The working-day clocks need the 2027 Colombo holidays before January.", ADMIN, 2, null, "/settings/holidays"),
+    task("adm_templates", "approve", "open", "Approve the new interview invite wording", "Marketing changed the email invite. Read it and approve it for the desk.", ADMIN, 0, null, "/settings/templates"),
+    task("adm_import", "record", "open", "Import the last two clients from the old sheet", "Two clients are still only in the spreadsheet. Paste them into the import.", ADMIN, -1, null, "/settings/import"),
+    task("mkt_tp", "approve", "open", "Post this week's Talent Pulse", "Six roles are ready. Check the wording and post it on Tuesday.", MARKETING, 0, ["talentPulse", P + "tp_ready"], "/reports"),
+    task("mkt_flyer", "record", "open", "Make the flyer for the Production Engineer advert", "TopJobs needs the flyer as an image before the advert goes live.", MARKETING, -1, ["ad", P + "ad_6"], "/adverts/" + P + "ad_6"),
+    task("mkt_order", "call", "open", "Confirm the TopJobs order for the Merchandiser advert", "The ops owner asked for it yesterday. Order it and send the receipt to accounts.", MARKETING, 1, ["ad", P + "ad_4"], "/adverts/" + P + "ad_4"),
   );
 
   /* calls */
