@@ -1,0 +1,39 @@
+# The Ops demo site (10 Dec, owner: "separate demo site"): https://ops-preview.career141.com
+#
+# Invented data only. One container, the JSON store on its own volume, no Convex, no Postgres.
+# It shares nothing with Ops production (/opt/ops-system) or the TA System except the machine.
+# Pick-your-name sign-in; nothing can be sent (OPS_SEND off, outbound lock on, no mail or WhatsApp keys).
+# On an empty volume the app loads the staged desk by itself (instrumentation.ts, OPS_DEMO_DESK).
+# Start again from fresh data: docker compose down -v, then run the Deploy demo workflow.
+
+name: ops-demo
+
+services:
+  app:
+    image: ${OPS_IMAGE:?set by the deploy}
+    container_name: ops-demo-app
+    restart: unless-stopped
+    # The volume is created by root; the store must be able to write it.
+    user: "0"
+    environment:
+      PORT: 3300
+      HOSTNAME: 0.0.0.0
+      OPS_STORE: json
+      OPS_DATA_DIR: /data
+      OPS_SAMPLE_DESK: "on"
+      OPS_DEMO_DESK: "on"
+      OPS_DEV_SIGNIN: "on"
+      OPS_TA_FAKE: "on"
+      OPS_TEAMS_FAKE: "on"
+      OPS_SEND: "off"
+      OPS_OUTBOUND_LOCK: "on"
+      OPS_SESSION_SECRET: ${OPS_DEMO_SESSION_SECRET:?set by the deploy}
+      OPS_APP_URL: https://ops-preview.career141.com
+    volumes:
+      - ops-demo-data:/data
+    ports:
+      - "127.0.0.1:3342:3300"
+    mem_limit: 768m
+
+volumes:
+  ops-demo-data:
