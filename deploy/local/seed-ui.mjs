@@ -24,6 +24,8 @@ if (!process.env.OPS_SEED_CHILD) {
         OPS_TEST_RUN: "1",
         OPS_DATA_DIR: path.resolve(root, process.env.OPS_DATA_DIR || ".data-ui"),
         OPS_TA_FAKE: "on",
+        // A fresh store gets the sample people too (as start-ui.sh does), so there is someone to own the desk.
+        OPS_SAMPLE_DESK: "on",
       },
     },
   );
@@ -46,6 +48,6 @@ if (!done.ok) {
   console.log(done.why);
   process.exit(1);
 }
-console.log("Loaded the staged dummy data, owned by " + owner.name + ". Your data before it is copied to " + done.backup);
+console.log("Loaded the staged dummy data, spread across every ops owner and lead. Your data before it is copied to " + done.backup);
 for (const [key, n] of Object.entries(done.counts).sort()) if (n > 0) console.log("  " + key.padEnd(18) + n);
 console.log("Timers started: " + repo.all().timers.filter((t) => String(t.subjectId).startsWith("smp_")).length);

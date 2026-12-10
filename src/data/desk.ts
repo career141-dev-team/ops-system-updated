@@ -4,6 +4,7 @@ import { convexMutation, convexQuery, usingConvex } from "./convexClient";
 import { samplePlacements } from "@/data/samplePlacements";
 import { SAMPLE_PREFIX, sampleOpenings } from "./sampleOpenings";
 import { sampleDesk } from "./sampleDesk";
+import { spreadSampleOwners } from "@/lib/sampleOwners";
 import { repo } from "./store";
 import { seed } from "./seed";
 import { OPS_ROUND, isOpsSet, placeTaRound } from "@/lib/setMembers";
@@ -2228,61 +2229,67 @@ export async function loadOpeningsSample(ownerId: Id, now = Date.now()): Promise
     guarantees: money.guarantees,
   };
   for (const [key, list] of Object.entries(stagedRows)) merged[key] = [...(merged[key] ?? []), ...list];
-  const backup = repo.addSample(merged as Partial<Record<keyof OpsDatabase, unknown[]>>);
-  const counts = Object.fromEntries(Object.entries(merged).map(([key, list]) => [key, list.length]));
+  // The demo (10 Dec): every ops owner and lead gets clients of their own, not only the person who pressed Load.
+  const spread = spreadSampleOwners(merged as Record<string, Record<string, unknown>[]>, ownerId, repo.all().members) as unknown as {
+    agreements: typeof staged.agreements; clientSets: typeof staged.clientSets; inbound: typeof staged.inbound;
+    placements: typeof money.placements; invoices: typeof money.invoices; guarantees: typeof money.guarantees; ads: typeof rows.ads;
+  } & Record<string, unknown[]>;
+  const backup = repo.addSample(spread as Partial<Record<keyof OpsDatabase, unknown[]>>);
+  const counts = Object.fromEntries(Object.entries(spread).map(([key, list]) => [key, list.length]));
   const db = repo.all();
   // Agreements that were sent and are being chased have their next chase clock, as chasing one by hand would start.
-  for (const esa of staged.agreements) {
+  for (const esa of spread.agreements) {
     if ((esa.state !== "sent" && esa.state !== "chasing") || !esa.sentAt) continue;
     // A client who replied is not chased (the staged "client replied" example).
-    if (staged.inbound.some((m) => m.subjectId === esa.id)) continue;
+    if (spread.inbound.some((m) => m.subjectId === esa.id)) continue;
     const next = nextChaseAt(esa.chaseStep, esa.chaseStep ? esa.updatedAt : esa.sentAt);
-    if (next) await startTimer({ kind: "esa.chase", subjectType: "esa", subjectId: esa.id, startsAt: esa.sentAt, dueAt: next.dueAt, warnAt: null, ownerId, payload: { label: String(esa.fields.companyName ?? ""), step: String(next.step) } });
+    if (next) await startTimer({ kind: "esa.chase", subjectType: "esa", subjectId: esa.id, startsAt: esa.sentAt, dueAt: next.dueAt, warnAt: null, ownerId: esa.ownerId, payload: { label: String(esa.fields.companyName ?? ""), step: String(next.step) } });
   }
-  for (const set of staged.clientSets) {
+  const stagedSetIds = new Set(staged.clientSets.map((s) => s.id));
+  for (const set of spread.clientSets.filter((s) => stagedSetIds.has(s.id))) {
     if (clockSetIds.includes(set.id) && set.receivedAt) await startReceiptClocks(db, set, set.receivedAt);
     if (set.state === "reviewing" && set.dueAt) {
-      await startTimer({ kind: "set.due", subjectType: "clientSet", subjectId: set.id, startsAt: now, dueAt: set.dueAt, warnAt: set.dueAt - 86_400_000, ownerId, payload: { label: set.name } });
+      await startTimer({ kind: "set.due", subjectType: "clientSet", subjectId: set.id, startsAt: now, dueAt: set.dueAt, warnAt: set.dueAt - 86_400_000, ownerId: set.ownerId, payload: { label: set.name } });
     }
   }
-  for (const set of rows.clientSets) {
+  for (const set of spread.clientSets.filter((s) => !stagedSetIds.has(s.id))) {
     if (set.state === "sent" && set.receivedAt) await startReceiptClocks(db, set, set.receivedAt);
     if (set.state === "ready" && set.dueAt) {
-      await startTimer({ kind: "set.due", subjectType: "clientSet", subjectId: set.id, startsAt: now, dueAt: set.dueAt, warnAt: set.dueAt - 86_400_000, ownerId, payload: { label: set.name } });
+      await startTimer({ kind: "set.due", subjectType: "clientSet", subjectId: set.id, startsAt: now, dueAt: set.dueAt, warnAt: set.dueAt - 86_400_000, ownerId: set.ownerId, payload: { label: set.name } });
     }
   }
   // The clocks those states would have running, so "move a clock to now" has them (only ones still ahead).
-  for (const placement of money.placements) {
+  for (const placement of spread.placements) {
     if (placement.state === "placed" && placement.joinDate && placement.joinDate > now) await startJoinClocks(placement, now);
   }
-  for (const inv of money.invoices) {
+  for (const inv of spread.invoices) {
     if (!["sent", "partly_paid"].includes(inv.state) || inv.kind === "credit_note" || !inv.dueAt) continue;
     // Not due yet: the due clock. Overdue: the next monthly chase.
     const dueAt = inv.dueAt > now ? inv.dueAt : now + 30 * 86_400_000 - ((now - inv.dueAt) % (30 * 86_400_000));
-    await startTimer({ kind: inv.dueAt > now ? "invoice.due" : "invoice.chase", subjectType: "invoice", subjectId: inv.id, startsAt: inv.sentAt ?? now, dueAt, warnAt: null, ownerId, payload: { label: inv.number } });
+    await startTimer({ kind: inv.dueAt > now ? "invoice.due" : "invoice.chase", subjectType: "invoice", subjectId: inv.id, startsAt: inv.sentAt ?? now, dueAt, warnAt: null, ownerId: inv.ownerId, payload: { label: inv.number } });
   }
-  for (const inv of money.invoices) {
+  for (const inv of spread.invoices) {
     if (!["sent", "partly_paid"].includes(inv.state) || inv.kind === "credit_note" || !inv.sentAt) continue;
     // 26 Nov (PR 3 review): the weekly reminders still ahead, as sendInvoice would have set them.
     for (const rem of invoiceReminderClocks(inv.sentAt, inv.dueAt ?? null)) {
       if (rem.dueAt <= now) continue;
-      await startTimer({ kind: rem.kind, subjectType: "invoice", subjectId: inv.id, startsAt: inv.sentAt, dueAt: rem.dueAt, warnAt: null, ownerId, payload: { label: inv.number, week: String(rem.week) } });
+      await startTimer({ kind: rem.kind, subjectType: "invoice", subjectId: inv.id, startsAt: inv.sentAt, dueAt: rem.dueAt, warnAt: null, ownerId: inv.ownerId, payload: { label: inv.number, week: String(rem.week) } });
     }
   }
-  for (const g of money.guarantees) {
+  for (const g of spread.guarantees) {
     if (g.state === "running") {
-      await startTimer({ kind: "guarantee.warn", subjectType: "guarantee", subjectId: g.id, startsAt: g.startsAt, dueAt: warnOn(g.startsAt, numberOf(db, "guarantee.warnDay", WARN_DAY)), warnAt: null, ownerId, payload: { label: g.candidateName } });
+      await startTimer({ kind: "guarantee.warn", subjectType: "guarantee", subjectId: g.id, startsAt: g.startsAt, dueAt: warnOn(g.startsAt, numberOf(db, "guarantee.warnDay", WARN_DAY)), warnAt: null, ownerId: g.ownerId, payload: { label: g.candidateName } });
     }
     if (g.state === "running" || g.state === "warned") {
-      await startTimer({ kind: "guarantee.end", subjectType: "guarantee", subjectId: g.id, startsAt: g.startsAt, dueAt: g.endsAt, warnAt: null, ownerId, payload: { label: g.candidateName } });
+      await startTimer({ kind: "guarantee.end", subjectType: "guarantee", subjectId: g.id, startsAt: g.startsAt, dueAt: g.endsAt, warnAt: null, ownerId: g.ownerId, payload: { label: g.candidateName } });
     }
     if (g.state === "replacing" && g.deadlineAt) {
-      await startTimer({ kind: "replacement.deadline", subjectType: "guarantee", subjectId: g.id, startsAt: g.leftAt ?? now, dueAt: g.deadlineAt, warnAt: null, ownerId, payload: { label: g.candidateName } });
+      await startTimer({ kind: "replacement.deadline", subjectType: "guarantee", subjectId: g.id, startsAt: g.leftAt ?? now, dueAt: g.deadlineAt, warnAt: null, ownerId: g.ownerId, payload: { label: g.candidateName } });
     }
   }
-  for (const ad of rows.ads) {
+  for (const ad of spread.ads) {
     if (ad.state === "live" && ad.closesAt) {
-      await startTimer({ kind: "ad.close", subjectType: "ad", subjectId: ad.id, startsAt: ad.liveAt ?? now, dueAt: ad.closesAt, warnAt: null, ownerId, payload: { label: ad.title } });
+      await startTimer({ kind: "ad.close", subjectType: "ad", subjectId: ad.id, startsAt: ad.liveAt ?? now, dueAt: ad.closesAt, warnAt: null, ownerId: ad.ownerId, payload: { label: ad.title } });
     }
   }
   return { ok: true, backup, counts };
