@@ -1,0 +1,93 @@
+name: Deploy demo
+
+# The Ops demo site, https://ops-preview.career141.com (10 Dec, owner: "separate demo site").
+# Invented data only, its own container and volume in /opt/ops-demo on the VPS (deploy/demo).
+# Never touches Ops production (/opt/ops-system) or the TA System. Manual only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ops-demo
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: Tests and types
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: ops-demo
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # No Clerk key: the demo signs in by picking a name.
+      - name: Build and push the demo image
+        uses: docker/build-push-action@v6
+        env:
+          DOCKER_BUILD_SUMMARY: false
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          provenance: false
+          push: true
+          tags: ghcr.io/${{ github.repository }}:demo-${{ github.sha }}
+          build-args: |
+            APP_VERSION=${{ github.sha }}
+            NEXT_PUBLIC_ASSETS_URL=${{ vars.NEXT_PUBLIC_ASSETS_URL }}
+
+      - name: SSH access
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          USER_NAME: ${{ secrets.VPS_USERNAME }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          else
+            ssh-keyscan -t ed25519 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          cat >> ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName $HOST
+            User $USER_NAME
+            IdentityFile ~/.ssh/deploy_key
+            StrictHostKeyChecking yes
+          EOF
+
+      - name: Copy the demo files to the VPS
+        run: |
+          ssh deploy-target "mkdir -p /opt/ops-demo"
+          scp deploy/demo/docker-compose.yml deploy/demo/Caddyfile deploy/demo/remote-up.sh deploy-target:/opt/ops-demo/
+
+      - name: Bring the demo up
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | ssh deploy-target "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+          ssh deploy-target "bash /opt/ops-demo/remote-up.sh 'ghcr.io/${{ github.repository }}:demo-${{ github.sha }}'"
+
+      - name: The demo answers from outside
+        run: |
+          for _ in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://ops-preview.career141.com/sign-in || true)
+            [ "$code" = 200 ] && { echo "https://ops-preview.career141.com is up"; exit 0; }
+            sleep 6
+          done
+          echo "::error::https://ops-preview.career141.com/sign-in answered $code"; exit 1
