@@ -5,7 +5,7 @@ import { samplePlacements } from "@/data/samplePlacements";
 import { SAMPLE_PREFIX, sampleOpenings } from "./sampleOpenings";
 import { sampleDesk } from "./sampleDesk";
 import { spreadSampleOwners } from "@/lib/sampleOwners";
-import { fillSampleInterviews } from "@/lib/sampleFill";
+import { fillSamplePositions } from "@/lib/sampleFill";
 import { repo } from "./store";
 import { seed } from "./seed";
 import { OPS_ROUND, isOpsSet, placeTaRound } from "@/lib/setMembers";
@@ -2230,8 +2230,9 @@ export async function loadOpeningsSample(ownerId: Id, now = Date.now()): Promise
     guarantees: money.guarantees,
   };
   for (const [key, list] of Object.entries(stagedRows)) merged[key] = [...(merged[key] ?? []), ...list];
-  // The demo (11 Dec): every position page has interviews, not only the few the staged desk set up.
-  merged.interviews = [...(merged.interviews ?? []), ...fillSampleInterviews(merged.positions as Record<string, unknown>[], (merged.interviews ?? []) as Record<string, unknown>[], merged.placements as Record<string, unknown>[], now)];
+  // The demo (11 Dec): every position page has interviews, an offer, a joining and a guarantee.
+  const fill = fillSamplePositions(merged.positions as Record<string, unknown>[], (merged.interviews ?? []) as Record<string, unknown>[], merged.placements as Record<string, unknown>[], now);
+  for (const key of ["interviews", "placements", "guarantees"] as const) merged[key] = [...(merged[key] ?? []), ...fill[key]];
   // The demo (10 Dec): every ops owner and lead gets clients of their own, not only the person who pressed Load.
   const spread = spreadSampleOwners(merged as Record<string, Record<string, unknown>[]>, ownerId, repo.all().members) as unknown as {
     agreements: typeof staged.agreements; clientSets: typeof staged.clientSets; inbound: typeof staged.inbound;
