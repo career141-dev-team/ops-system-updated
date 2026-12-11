@@ -6,7 +6,7 @@ import type { OpsMember } from "@/data/types";
 import { sampleDesk } from "@/data/sampleDesk";
 import { sampleOpenings } from "@/data/sampleOpenings";
 import { spreadSampleOwners } from "@/lib/sampleOwners";
-import { fillSampleInterviews } from "@/lib/sampleFill";
+import { fillSamplePositions } from "@/lib/sampleFill";
 
 const person = (id: string, role: OpsMember["role"]): OpsMember => ({ id, name: id, email: id + "@example.test", role, active: true, taUserId: null });
 const members = [person("me", "ops_owner"), person("o2", "ops_owner"), person("o3", "ops_owner"), person("lead", "ops_lead"), person("acc", "accounts"), person("dir", "director_ops"), person("adm", "admin"), person("mkt", "marketing"), person("ro", "director_ro")];
@@ -32,13 +32,14 @@ test("every ops owner and lead gets clients, a client's work stays with one owne
   assert.equal(tables.clients[0].ownerId, "me", "input untouched");
 });
 
-test("every position gets interviews (11 Dec)", () => {
-  const positions = [{ id: "p1", clientId: "c", openingTaId: "o1", ownerId: "me" }, { id: "p2", clientId: "c", openingTaId: "o2", ownerId: "me" }, { id: "p3", clientId: "c", ownerId: "me" }];
-  const added = fillSampleInterviews(positions, [{ positionId: "p3" }], [{ positionId: "p2", candidateName: "Hire", applicationTaId: "a" }], 1e12);
-  assert.equal(added.filter((r) => r.positionId === "p1").length, 1);
-  const hire = added.filter((r) => r.positionId === "p2");
-  assert.equal(hire.length, 2);
-  assert.equal(hire[1].decision, "selected");
+test("every position gets interviews, a placement and a guarantee (11 Dec)", () => {
+  const positions = [{ id: "p1", clientId: "c", openingTaId: "o1", ownerId: "me" }, { id: "p2", clientId: "c", openingTaId: "o2", ownerId: "me" }];
+  const fill = fillSamplePositions(positions, [], [{ positionId: "p2", candidateName: "Hire", applicationTaId: "a" }], 1e12);
+  assert.equal(fill.placements.length, 1);
+  assert.equal(fill.placements[0].positionId, "p1");
+  assert.equal(fill.guarantees[0].placementId, fill.placements[0].id);
+  assert.ok(fill.interviews.some((r) => r.positionId === "p1" && r.state === "booked" && (r.at as number) > 1e12));
+  const hire = fill.interviews.filter((r) => r.positionId === "p2");
+  assert.deepEqual(hire.map((r) => r.decision), ["next", "selected"]);
   assert.equal(hire[0].candidateName, "Hire");
-  assert.ok(!added.some((r) => r.positionId === "p3"));
 });
