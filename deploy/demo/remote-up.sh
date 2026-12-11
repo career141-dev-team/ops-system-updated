@@ -13,6 +13,8 @@ cd "$DIR"
 chmod 600 .env
 
 docker pull "$IMAGE" >/dev/null
+# A demo starts fresh on every deploy, so a newer sample always loads (the demo desk loads only into an empty store).
+OPS_IMAGE="$IMAGE" docker compose --env-file .env down -v || true
 OPS_IMAGE="$IMAGE" docker compose --env-file .env up -d --force-recreate app
 
 ok=""

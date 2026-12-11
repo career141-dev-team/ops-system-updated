@@ -6,6 +6,7 @@ import type { OpsMember } from "@/data/types";
 import { sampleDesk } from "@/data/sampleDesk";
 import { sampleOpenings } from "@/data/sampleOpenings";
 import { spreadSampleOwners } from "@/lib/sampleOwners";
+import { fillSampleInterviews } from "@/lib/sampleFill";
 
 const person = (id: string, role: OpsMember["role"]): OpsMember => ({ id, name: id, email: id + "@example.test", role, active: true, taUserId: null });
 const members = [person("me", "ops_owner"), person("o2", "ops_owner"), person("o3", "ops_owner"), person("lead", "ops_lead"), person("acc", "accounts"), person("dir", "director_ops"), person("adm", "admin"), person("mkt", "marketing"), person("ro", "director_ro")];
@@ -29,4 +30,15 @@ test("every ops owner and lead gets clients, a client's work stays with one owne
   for (const t of out.tasks) assert.ok(ids.has(String(t.assigneeId)), "task assigned to a real person: " + t.assigneeId);
   for (const id of ["acc", "dir", "adm", "mkt"]) assert.ok(out.tasks.filter((t) => t.assigneeId === id && t.state === "open").length >= 3, id + " has work of their own");
   assert.equal(tables.clients[0].ownerId, "me", "input untouched");
+});
+
+test("every position gets interviews (11 Dec)", () => {
+  const positions = [{ id: "p1", clientId: "c", openingTaId: "o1", ownerId: "me" }, { id: "p2", clientId: "c", openingTaId: "o2", ownerId: "me" }, { id: "p3", clientId: "c", ownerId: "me" }];
+  const added = fillSampleInterviews(positions, [{ positionId: "p3" }], [{ positionId: "p2", candidateName: "Hire", applicationTaId: "a" }], 1e12);
+  assert.equal(added.filter((r) => r.positionId === "p1").length, 1);
+  const hire = added.filter((r) => r.positionId === "p2");
+  assert.equal(hire.length, 2);
+  assert.equal(hire[1].decision, "selected");
+  assert.equal(hire[0].candidateName, "Hire");
+  assert.ok(!added.some((r) => r.positionId === "p3"));
 });
