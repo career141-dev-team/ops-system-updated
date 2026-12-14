@@ -156,3 +156,7 @@ test("escalation only goes up: the Director keeps a money task, and a lead is ne
   assert.equal(escalationFor(late("m_lead", "invoice", 100), members, rules, now)?.toMemberId, "m_dir");
   assert.equal(escalationFor(late("m_lead", "invoice", 30), members, rules, now), null);
 });
+
+test("a private note never escalates, however late", () => {
+  assert.equal(escalationFor(task({ scope: "personal", dueAt: NOW - 200 * HOUR }), members, rules, NOW), null);
+});

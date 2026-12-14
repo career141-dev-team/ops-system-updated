@@ -19,6 +19,7 @@ import { testToolsShown } from "@/lib/clockPass";
 import { nextPlanDateKey, planDateKey } from "@/lib/dailyPlans";
 import { draftKind, DRAFT_KINDS } from "@/lib/messages";
 import { firstName, greetingFor } from "@/lib/myWork";
+import { canViewTask } from "@/lib/taskAccess";
 import { actionCategoriesFor, buildLeadView, clockOf, dayBounds, dayShort, draftCounts, draftLine, standsLine, workView } from "@/lib/myWorkView";
 import { hrefForSubject } from "@/lib/notificationLink";
 import { closeHref, panelHref } from "@/lib/panel";
@@ -491,7 +492,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   // drawer is made for the role and writes the call down with no task to finish (recordCall allows that).
   const asRole = sp.panel === "call-client" && db.positions.some((p) => p.id === sp.on);
   const onTask: OpsTask | undefined =
-    db.tasks.find((t) => t.id === sp.on && t.state === "open") ??
+    db.tasks.find((t) => t.id === sp.on && t.state === "open" && canViewTask(member, t)) ??
     (asRole
       ? { id: "", kind: "call", title: "Call the client", body: "", assigneeId: member.id, dueAt: now, state: "open", subjectType: "position", subjectId: sp.on!, link: null, outcome: null, doneBy: null, doneAt: null, createdAt: now }
       : undefined);

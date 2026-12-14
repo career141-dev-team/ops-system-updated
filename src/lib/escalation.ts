@@ -28,12 +28,14 @@ export interface Escalation {
 }
 
 export function escalationFor(
-  task: Pick<OpsTask, "state" | "dueAt" | "assigneeId" | "subjectType" | "title">,
+  task: Pick<OpsTask, "state" | "dueAt" | "assigneeId" | "subjectType" | "title" | "scope">,
   members: Pick<OpsMember, "id" | "role" | "active">[],
   rules: EscalationRules,
   now: number,
 ): Escalation | null {
   if (task.state !== "open") return null;
+  // Escalating hands the task over, and a private note must never change hands.
+  if (task.scope === "personal") return null;
   const lateHours = (now - task.dueAt) / HOUR;
   if (lateHours < rules.leadAfterHours) return null;
 
