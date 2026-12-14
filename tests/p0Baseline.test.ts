@@ -112,15 +112,14 @@ test("F6 FIXED: bucketOf uses explicit workState='waiting' and waitsCount exclud
   assert.equal(view.waitsCount, 0);
 });
 
-test("F7 baseline: joinClocks schedules at -7 and -1 days (target: -14 and -1 days)", () => {
+test("F7 FIXED: joinClocks schedules at -14 and -1 days plus joining-day check", () => {
   const now = Date.UTC(2026, 11, 1, 0, 0);
   const joinDate = Date.UTC(2026, 11, 20, 0, 0);
   const clocks = joinClocks(joinDate, now);
   const kinds = clocks.map((c) => c.kind);
-  assert.deepEqual(kinds, ["doj.remind.week", "doj.remind.day", "doj.join"]);
+  assert.deepEqual(kinds, ["doj.remind.fortnight", "doj.remind.day", "doj.join"]);
   const dayGap = Math.round((clocks[2].dueAt - clocks[0].dueAt) / 86_400_000);
-  // Current defect (to fix in P7): 7 days before joining instead of 14 days.
-  assert.equal(dayGap, 7);
+  assert.equal(dayGap, 14);
 });
 
 test("T1 baseline: Convex snapshot currently hard-caps opsFiles at 200 and opsAudit at 50", () => {
@@ -139,10 +138,12 @@ test("T3 FIXED: download route uses targeted getFileById + canAccessFile + audit
   assert.match(fileStore, /export async function deleteBytes/);
 });
 
-test("T5 baseline: Graph sender is plain-text only with 3 MB inline attachment cap", () => {
+test("T5 FIXED: Graph sender supports HTML body, payload preflight, and createUploadSession for >3 MB attachments", () => {
   assert.equal(MAX_ATTACHMENT_BYTES, 3 * 1024 * 1024);
   const src = fs.readFileSync(path.join(ROOT, "src/lib/senders.ts"), "utf8");
-  assert.match(src, /contentType:\s*"Text"/);
+  assert.match(src, /contentType:\s*"HTML"/);
+  assert.match(src, /createUploadSession/);
+  assert.match(src, /problemWithEmailPayload/);
 });
 
 test("T6 FIXED: ASSIGNABLE_ROLES includes accounts and director_ops", () => {

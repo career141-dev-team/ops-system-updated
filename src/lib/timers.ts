@@ -95,6 +95,7 @@ export function clockInWords(kind: string): string {
     "invoice.chase": "an unpaid invoice",
     "invoice.remind": "an invoice payment reminder",
     "invoice.due": "an invoice due",
+    "doj.remind.fortnight": "somebody joining in 14 days",
     "doj.remind.week": "somebody joining in a week",
     "doj.remind.day": "somebody joining tomorrow",
     "doj.join": "a joining day",

@@ -303,6 +303,8 @@ export interface OpsMessage {
   removedAt?: number;
   subject: string;
   body: string;
+  /** Optional HTML body for consolidated CV tables (14 Dec, Phase 5 — T5). */
+  htmlBody?: string;
   templateKey: string | null;
   state: MessageState;
   subjectType: string | null;
@@ -1438,4 +1440,37 @@ export interface OpsDatabase {
   dispatches?: OpsDispatch[];
   jobs?: OpsJob[];
   whatsappImports?: OpsWhatsAppImport[];
+  submissionRevisions?: OpsSubmissionRevision[];
+}
+
+/** Immutable snapshot of a consolidated or client CV submission (14 Dec, Phase 5 — P5). */
+export interface OpsSubmissionRevisionRow {
+  applicationTaId: string;
+  name: string;
+  noticePeriod: string;
+  clientSafeNotes: string;
+  currentCompany: string;
+  currentDesignation: string;
+  currentRemuneration: string;
+  expectedRemuneration: string;
+  cvFileId: Id | null;
+  cvSha256: string | null;
+  sourceSetNumber: number;
+}
+
+export interface OpsSubmissionRevision {
+  id: Id;
+  positionId: Id;
+  clientId: Id | null;
+  revisionNumber: number;
+  setIds: Id[];
+  subject: string;
+  to: string[];
+  cc: string[];
+  htmlSnapshot: string;
+  textSnapshot: string;
+  rows: OpsSubmissionRevisionRow[];
+  messageId: Id | null;
+  createdBy: Id;
+  createdAt: number;
 }

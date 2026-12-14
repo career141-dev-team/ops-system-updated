@@ -158,7 +158,7 @@ import {
 import { CHAT_COOKIE, CHAT_COOKIE_LIFE, addChatThread, chatLines, chatName, chatOpen, chatsOf, deleteChatThread, renameChatThread } from "@/data/chats";
 import { DAY, HOUR, colomboDate, colomboDateInWords, nextNineAm } from "@/lib/calendar";
 import { moveTarget, problemWithMove, problemWithMover } from "@/lib/taskMove";
-import { can, refusal, type Capability } from "@/lib/roles";
+import { can, isLeadRole, refusal, type Capability } from "@/lib/roles";
 import { claimDispatch, dispatchEventKey, getDispatchByMessage, updateDispatch } from "@/data/domains/dispatches";
 import { createManagedTask } from "@/data/domains/tasks";
 import { problemCompletingTask } from "@/lib/taskAccess";
@@ -449,7 +449,7 @@ import {
   problemWithInvoiceBilling,
   problemWithStageMove,
 } from "@/lib/clients";
-import { interviewInviteEmail, reportEmail, setCoverEmail, setGroupPost, setHoles, typedOver } from "@/lib/sendDrafts";
+import { interviewInviteEmail, reportEmail, setCoverEmail, setGroupPost, setHoles, reworded, typedOver } from "@/lib/sendDrafts";
 import { hrName } from "@/lib/contacts";
 import { invoiceCoverEmail } from "@/app/(money)/invoices/coverEmail";
 import { invoiceHoles, problemWithInvoiceFill } from "@/lib/invoiceDoc";
@@ -1235,6 +1235,7 @@ export async function healthSendTestEmail(): Promise<void> {
     to: [member.email],
     subject: "Ops test email",
     body: "This is a test from the Ops Health page. Nothing needs doing.",
+    testMode: true,
   });
   redirect(withMsg("/health", outcome.ok ? "Test email sent to " + member.email + "." : (outcome.reason ?? "The test email did not go.")));
 }
@@ -1280,6 +1281,10 @@ async function approveOne(
     const stale = problemWithSendingCover(invoiceIn(fresh, invoiceId), message.id);
     if (stale) return stale;
   }
+  // Phase 6 (M5): Non-selection notices require explicit Ops Lead approval per exact version — never non-lead or batch.
+  if (message.templateKey === "candidate.non_selection" && !isLeadRole(member)) {
+    return "Blocked: M5 non-selection emails require explicit Ops Lead approval.";
+  }
   // F2 fix (14 Dec): re-verify signed agreement at dispatch time so a stale CV-set draft cannot bypass the guard.
   const setId = message.channel === "email" && message.subjectType === "clientSet" ? (message.subjectId ?? null) : null;
   if (setId) {
@@ -1316,6 +1321,8 @@ async function approveOne(
             cc: verdict.cc,
             subject,
             body: message.body,
+            testMode: !(switchedOn(db, "switch.outreachLive") && outreachLiveInEnv()),
+            ...(message.htmlBody ? { htmlBody: message.htmlBody } : {}),
             // The agreement, the invoice and the offer letter travel with
             // their message. A file whose bytes are gone stops the send
             // rather than sending the covering note alone.
@@ -1421,7 +1428,8 @@ export async function approveAndSend(formData: FormData): Promise<void> {
 
   const words = typedOver(formData, { subject: message.subject, body: message.body });
   if (words.subject !== message.subject || words.body !== message.body) await editMessage(messageId, words, member.id);
-  const said = await approveOne(member, db, { ...message, ...words });
+  // The formatted copy was made from the old words: after an edit, send what the approver saw.
+  const said = await approveOne(member, db, { ...message, ...words, ...(reworded(message.body, words.body) ? { htmlBody: undefined } : {}) });
   revalidatePath("/");
   // `did` is the three-second confirmation; `msg` stays the banner that
   // waits to be read. Approving sends, so there is no Undo on this one.
@@ -1446,7 +1454,10 @@ export async function approveAllRoutine(formData: FormData): Promise<void> {
   }
 
   const db = await desk();
-  const routine = draftsWaiting(db).filter((m) => isRoutine(m, m.templateKey ? templateFor(db, m.templateKey) : null));
+  // Phase 6 (M5): never batch-approve non-selection notices even if a template toggle was flipped.
+  const routine = draftsWaiting(db).filter(
+    (m) => m.templateKey !== "candidate.non_selection" && isRoutine(m, m.templateKey ? templateFor(db, m.templateKey) : null),
+  );
   if (routine.length === 0) {
     redirect(here + confirmed("Nothing routine is waiting: every draft here needs a person to read it.", here));
   }
@@ -6727,6 +6738,44 @@ export async function recordCandidateOut(formData: FormData): Promise<void> {
 
   const reason = String(formData.get("reason") ?? "").trim();
   if (reason.length < 4) back("Write why they are out of it.");
+  // Fix F7 (part 1, 14 Dec): non-lead withdrawal requests pause outreach and route to Ops Lead approval first.
+  if (!isLeadRole(member)) {
+    const db = await desk();
+    const iv = interviewIn(db, interviewId);
+    if (!iv) back("That interview is gone.");
+    await cancelClocksFor(db, "interview", interviewId, member.id, "Withdrawal approval requested: " + reason);
+    const { createApprovalRequest } = await import("@/data/domains/approvals");
+    const { notifyMember } = await import("@/data/domains/notifications");
+    await createApprovalRequest(
+      {
+        kind: "withdrawal",
+        subjectType: "interview",
+        subjectId: interviewId,
+        version: 1,
+        requesterId: member.id,
+        reviewerId: null,
+        state: "pending",
+        reason,
+        note: `Candidate withdrawal requested for ${iv!.candidateName}. Outreach paused pending Ops Lead approval.`,
+        decidedAt: null,
+      },
+      member.id,
+    );
+    for (const lead of db.members.filter((m) => m.active && isLeadRole(m))) {
+      await notifyMember({
+        recipientId: lead.id,
+        type: "withdrawal_requested",
+        title: `Withdrawal approval needed: ${iv!.candidateName}`,
+        body: `${member.name} requested withdrawal for ${iv!.candidateName}. Reason: ${reason}`,
+        subjectType: "interview",
+        subjectId: interviewId,
+        link: here,
+        priority: "urgent",
+      });
+    }
+    revalidatePath(here);
+    back("Outreach paused. Withdrawal request sent to Ops Lead for approval.");
+  }
   const answer = await noticeCandidateOut(interviewId, reason, member.id);
   if (!answer.ok) back(answer.what);
   revalidatePath(here);

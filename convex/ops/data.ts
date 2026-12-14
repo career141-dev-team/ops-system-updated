@@ -1698,6 +1698,7 @@ export const draftMessage = internalMutation({
     createdBy: v.optional(v.union(v.string(), v.null())),
     subject: v.string(),
     body: v.string(),
+    htmlBody: v.optional(v.string()),
     templateKey: v.union(v.string(), v.null()),
     subjectType: v.union(v.string(), v.null()),
     subjectId: v.union(v.string(), v.null()),
@@ -2188,7 +2189,9 @@ export const editMessage = internalMutation({
     const row = message as unknown as Doc<"opsMessages">;
     // A message that has already gone is a record of what was sent, not a draft.
     if (row.state !== "draft") return { ok: false };
-    await ctx.db.patch(args.messageId as never, { subject: args.subject, body: args.body });
+    // The formatted copy was made from the old words; once they change, send the words the approver saw.
+    const reworded = args.body.replace(/\r\n/g, "\n") !== row.body.replace(/\r\n/g, "\n");
+    await ctx.db.patch(args.messageId as never, { subject: args.subject, body: args.body, ...(reworded ? { htmlBody: undefined } : {}) });
     await writeAudit(ctx, {
       actorId: args.by,
       action: "message.edited",
@@ -3159,5 +3162,36 @@ export const patchWhatsappImport = internalMutation({
     });
     const updated = (await ctx.db.get(doc._id)) as Doc<"opsWhatsappImports">;
     return row(updated);
+  },
+});
+
+/* ── Immutable CV submission revisions (14 Dec, Phase 5 — P5) ───────────────── */
+
+export const submissionRevisionsByPosition = internalQuery({
+  args: { positionId: v.string(), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const docs = await ctx.db
+      .query("opsSubmissionRevisions")
+      .withIndex("by_position_created", (q) => q.eq("positionId", args.positionId))
+      .order("desc")
+      .take(args.limit ?? 30);
+    return docs.map(row);
+  },
+});
+
+export const createSubmissionRevision = internalMutation({
+  args: { item: v.any(), by: v.string() },
+  handler: async (ctx, args) => {
+    const doc = args.item as Record<string, unknown>;
+    const full = { ...doc, createdAt: Date.now() };
+    const id = await ctx.db.insert("opsSubmissionRevisions", full as never);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "submissionRevision.created",
+      subjectType: "position",
+      subjectId: String(doc.positionId ?? ""),
+      after: `Revision ${String(doc.revisionNumber ?? "")}: ${String(doc.subject ?? "")}`,
+    });
+    return { id: id as string, ...full };
   },
 });

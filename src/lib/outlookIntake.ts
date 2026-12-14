@@ -4,6 +4,8 @@
  * Classifies incoming mail BEFORE blanket exclusions so delivery bounces, calendar replies,
  * and authorised internal Director/TA shortlists are routed cleanly instead of silently dropped.
  */
+import type { OpsMember } from "@/data/types";
+import { can } from "@/lib/roles";
 import { isOurs, stripReplyPrefixes } from "./mailMatch";
 
 export type MailboxPurpose =
@@ -84,12 +86,17 @@ export function availableMailboxesFor(
   return out;
 }
 
+/** Another mailbox is somebody's private mail: only a person who manages settings may track one. */
+export function extraMailboxesOf(member: Pick<OpsMember, "role" | "active" | "trackedMailboxes">): string[] {
+  return can(member, "settings.manage") ? (member.trackedMailboxes ?? []) : [];
+}
+
 /**
  * Every mailbox the Outlook reader should poll: all active members' own emails,
  * all shared functional Ops mailboxes, and every active member's tracked mailboxes.
  */
 export function allTrackedMailboxes(
-  members: { active: boolean; email: string; trackedMailboxes?: string[] }[],
+  members: (Pick<OpsMember, "role" | "active" | "email" | "trackedMailboxes">)[],
 ): string[] {
   const seen = new Set<string>();
   const push = (raw: string) => {
@@ -100,7 +107,7 @@ export function allTrackedMailboxes(
   for (const m of members) {
     if (!m.active) continue;
     push(m.email);
-    for (const extra of m.trackedMailboxes ?? []) push(extra);
+    for (const extra of extraMailboxesOf(m)) push(extra);
   }
   return [...seen];
 }

@@ -14,7 +14,7 @@ import { sampleNews } from "@/lib/inboxChannelsSample";
 import { inFolder } from "@/lib/inboxView";
 import { mailboxes, readerEnabled } from "@/lib/graphMail";
 import { buildThreads, forwardOf, mailForBoxes, sameAddress, type Thread } from "@/lib/mailbox";
-import { availableMailboxesFor } from "@/lib/outlookIntake";
+import { availableMailboxesFor, extraMailboxesOf } from "@/lib/outlookIntake";
 import { mailText } from "@/lib/mailHtml";
 import { bubbleWhen, firstName, shortWhen } from "@/lib/myWork";
 import { can, isLeadRole } from "@/lib/roles";
@@ -48,7 +48,7 @@ export default async function InboxPage({
   // Own mailbox + shared functional mailboxes + any extra tracked mailboxes for this Ops person (14 Dec, Phase 3).
   const ownBox = senderMailbox(member.email, devSignInAllowed());
   const memberRecord = all.members.find((m) => m.id === member.id);
-  const selectableBoxes = availableMailboxesFor(ownBox, memberRecord?.trackedMailboxes ?? [], mailboxes());
+  const selectableBoxes = availableMailboxesFor(ownBox, memberRecord ? extraMailboxesOf(memberRecord) : [], mailboxes());
   const requestedBox = (sp.box ?? "").trim().toLowerCase();
   const activeBoxKey =
     requestedBox === "all"
@@ -260,7 +260,7 @@ export default async function InboxPage({
                 </form>
               )}
             </div>
-            <form action={updateTrackedMailboxesAction} className="flex items-center gap-1.5">
+            {memberRecord && can(memberRecord, "settings.manage") && ( <form action={updateTrackedMailboxesAction} className="flex items-center gap-1.5">
               <input type="hidden" name="mode" value="add" />
               <input type="hidden" name="back" value={here} />
               <input
@@ -273,7 +273,7 @@ export default async function InboxPage({
               <button type="submit" className="rounded-full bg-sunk px-3.5 py-1.5 t-small text-ink hover:bg-ink hover:text-ink-inverse">
                 + Track
               </button>
-            </form>
+            </form>)}
           </div>
         <div className="flex items-start gap-[22px] max-pg-lg:flex-col">
           <div className="flex w-[620px] max-w-[45%] shrink-0 flex-col gap-3 max-pg-lg:w-full max-pg-lg:max-w-none">

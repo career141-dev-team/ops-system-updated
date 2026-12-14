@@ -102,3 +102,19 @@ test("a write by another copy of the store is seen, not overwritten (8 Nov)", ()
   const after = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.ok(after.tasks.some((t: { id: string }) => t.id === "k_from_elsewhere"), "still there after our save");
 });
+
+test("an edited draft loses the formatted copy made from the old words", () => {
+  const draft = repo.draftMessage({ channel: "email", to: ["a@example.test"], subject: "s", body: "one\ntwo", htmlBody: "<p>one two</p>", templateKey: null, subjectType: null, subjectId: null, attachmentFileIds: [], createdBy: "m_owner" });
+  const read = () => repo.all().messages.find((m) => m.id === draft.id)!;
+  // The browser sends CRLF; that is not an edit.
+  repo.editMessage(draft.id, { subject: "s2", body: "one\r\ntwo" }, "m_owner");
+  assert.equal(read().htmlBody, "<p>one two</p>");
+  repo.editMessage(draft.id, { subject: "s2", body: "one" }, "m_owner");
+  assert.equal(read().htmlBody, undefined);
+});
+
+test("only a real edit counts as reworded", async () => {
+  const { reworded } = await import("@/lib/sendDrafts");
+  assert.equal(reworded("one\ntwo", "one\r\ntwo"), false);
+  assert.equal(reworded("one\ntwo", "one"), true);
+});

@@ -54,13 +54,14 @@ const smallInk = "inline-flex cursor-pointer items-center rounded-full bg-ink px
 export default async function InvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ msg?: string; panel?: string; send?: string; on?: string; more?: string; show?: string }>;
+  searchParams: Promise<{ msg?: string; panel?: string; send?: string; on?: string; more?: string; show?: string; view?: string }>;
 }) {
   const me = await currentMember();
   if (!me) redirect("/sign-in");
   if (!can(me, "money.manage")) redirect("/?msg=" + encodeURIComponent("Accounts is restricted to accounts, ops lead and directors."));
 
   const sp = await searchParams;
+  const view = sp.view === "tracker" ? "tracker" : "invoices";
   const show: InvoiceFilter =
     sp.show === "paid" || sp.show === "unpaid" || sp.show === "late" ? sp.show : "all";
   const canMoney = can(me, "money.manage");
@@ -113,10 +114,22 @@ export default async function InvoicesPage({
   return (
     <div className="flex flex-col gap-[22px]">
       <PageTitle
-        title="Invoices"
-        sub={`${invoiceCount} invoice${invoiceCount === 1 ? "" : "s"} · ${longDay(now)}`}
+        title={view === "tracker" ? "Post-Placement Tracker" : "Invoices"}
+        sub={
+          view === "tracker"
+            ? `${db.placements.length} placement${db.placements.length === 1 ? "" : "s"} · ${db.guarantees.length} guarantee${db.guarantees.length === 1 ? "" : "s"} · ${longDay(now)}`
+            : `${invoiceCount} invoice${invoiceCount === 1 ? "" : "s"} · ${longDay(now)}`
+        }
         right={
           <div className="flex flex-wrap items-center gap-2">
+            <nav aria-label="Accounts views" className="flex items-center gap-1 rounded-full bg-sunk p-1">
+              <Link href="/invoices" className={"rounded-full px-3.5 py-1.5 t-label " + (view === "invoices" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}>
+                Invoices
+              </Link>
+              <Link href="/invoices?view=tracker" className={"rounded-full px-3.5 py-1.5 t-label " + (view === "tracker" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}>
+                Post-Placement Tracker
+              </Link>
+            </nav>
             {canMoney && (
               <Link href="/invoices/payment" className={pillSecondary}>
                 Payments and refunds
@@ -129,6 +142,72 @@ export default async function InvoicesPage({
       />
 
       {sp.msg && !open && <p role="status" className="t-body rounded-[18px] bg-brand-tint px-4 py-3">{sp.msg}</p>}
+
+      {view === "tracker" ? (
+        <Card
+          title="Post-Placement Follow-up & Guarantee Tracker"
+          sub="Owned by Accounts (Phase 7): tracks pre-joining 14-day/1-day checks, joining status, guarantee countdown, and fee invoicing."
+        >
+          {db.placements.length === 0 ? (
+            <p className="t-small text-ink-3">No placements recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-rule t-micro text-ink-3">
+                    <th className="py-2.5 pr-4">Candidate</th>
+                    <th className="py-2.5 pr-4">Client &amp; Role</th>
+                    <th className="py-2.5 pr-4">Status</th>
+                    <th className="py-2.5 pr-4">Join Date</th>
+                    <th className="py-2.5 pr-4">Guarantee</th>
+                    <th className="py-2.5">Invoice</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-rule t-small">
+                  {[...db.placements].sort((a, b) => (b.joinDate ?? b.createdAt) - (a.joinDate ?? a.createdAt)).map((pl) => {
+                    const cl = pl.clientId ? clientIn(db, pl.clientId) : null;
+                    const g = db.guarantees.find((x) => x.placementId === pl.id) ?? null;
+                    const inv = db.invoices.find((x) => x.placementId === pl.id) ?? null;
+                    const gDays = g ? Math.max(0, Math.round((g.endsAt - now) / 86_400_000)) : null;
+                    return (
+                      <tr key={pl.id}>
+                        <td className="py-3 pr-4 t-body-m text-ink">
+                          {pl.candidateName}
+                          {pl.isReplacementOf && <span className="ml-1.5 rounded-full bg-sunk px-2 py-0.5 text-[11px] text-ink-3">Replacement</span>}
+                        </td>
+                        <td className="py-3 pr-4 text-ink-2">
+                          {cl?.name ?? "Client"} · {(pl.positionId ? positionIn(db, pl.positionId)?.title : null) ?? pl.openingTaId}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span className="rounded-full bg-sunk px-2.5 py-0.5 text-[12px] font-medium text-ink">{pl.state}</span>
+                        </td>
+                        <td className="py-3 pr-4 text-ink">
+                          {pl.joinDate ? short(pl.joinDate) : "TBC"}
+                        </td>
+                        <td className="py-3 pr-4 text-ink-2">
+                          {g ? `${g.state} (${gDays}d left)` : "—"}
+                        </td>
+                        <td className="py-3">
+                          {inv ? (
+                            <Link href={`/invoices?panel=invoice&on=${inv.id}`} className="text-brand hover:underline">
+                              {inv.state} · {moneyWhole(inv.amount, inv.currency)}
+                            </Link>
+                          ) : pl.isReplacementOf ? (
+                            <span className="text-ink-3">Free replacement</span>
+                          ) : (
+                            <span className="text-warn">Not drafted</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      ) : (
+      <>
 
       <section className="grid grid-cols-2 gap-6 rounded-[28px] bg-surface px-7 py-[22px] shadow-card md:grid-cols-5 md:gap-0">
         {numbers.map((n, i) => (
@@ -301,6 +380,8 @@ export default async function InvoicesPage({
           </section>
         </aside>
       </div>
+      </>
+      )}
 
       {open && sp.panel === "invoice" && (
         <InvoicePanel db={db} inv={open} now={now} canMoney={canMoney} closeHref={close} msg={sp.msg} latePct={numberOf(db, "invoice.latePctPerMonth", 5)} />

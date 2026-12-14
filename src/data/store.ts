@@ -60,10 +60,12 @@ import type {
   OpsDispatch,
   OpsJob,
   OpsWhatsAppImport,
+  OpsSubmissionRevision,
 } from "./types";
 import { seed } from "./seed";
 import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
 import { tick } from "@/lib/tick";
+import { reworded } from "@/lib/sendDrafts";
 import { escalationFor } from "@/lib/escalation";
 import { cancelledByReply } from "@/lib/timers";
 import { clientDeletionTargets } from "@/lib/clients";
@@ -387,6 +389,8 @@ export const repo = {
     const message = db.messages.find((m) => m.id === messageId);
     if (!message || message.state !== "draft") return;
     const before = message.subject + " / " + message.body.slice(0, 80);
+    // The formatted copy was made from the old words; once they change, send the words the approver saw.
+    if (reworded(message.body, patch.body)) delete message.htmlBody;
     message.subject = patch.subject;
     message.body = patch.body;
     audit({ actorId: by, action: "message.edited", subjectType: "message", subjectId: messageId, before, after: patch.subject, reason: null });
@@ -2087,5 +2091,38 @@ export const repo = {
     audit({ actorId: by, action, subjectType: "whatsappImport", subjectId: importId, before, after: row.status, reason: null });
     save();
     return row;
+  },
+
+  submissionRevisionsByPosition(positionId: Id, limit = 30): OpsSubmissionRevision[] {
+    return (load().submissionRevisions ?? [])
+      .filter((r) => r.positionId === positionId)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+  },
+
+  createSubmissionRevision(
+    input: Omit<OpsSubmissionRevision, "id" | "createdAt">,
+    by: Id,
+  ): OpsSubmissionRevision {
+    const db = load();
+    if (!db.submissionRevisions) db.submissionRevisions = [];
+    const now = Date.now();
+    const created: OpsSubmissionRevision = {
+      ...input,
+      id: "sub_" + Math.random().toString(36).slice(2, 10) + "_" + now.toString(36),
+      createdAt: now,
+    };
+    db.submissionRevisions.push(created);
+    audit({
+      actorId: by,
+      action: "submissionRevision.created",
+      subjectType: "position",
+      subjectId: created.positionId,
+      before: null,
+      after: `Revision ${created.revisionNumber}: ${created.subject}`,
+      reason: null,
+    });
+    save();
+    return created;
   },
 };
