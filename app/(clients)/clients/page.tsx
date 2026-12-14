@@ -195,7 +195,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
               latest.map((e) => (
                 <div key={e.id} className="flex items-start gap-3">
                   <span className="flex pt-1.5">
-                    <span aria-hidden="true" className={"size-1.5 rounded-[3px] " + (/chase|draft|negotiat|changes|hold/i.test(e.action) ? "bg-warn" : "bg-info")} />
+                    <span aria-hidden="true" className={"size-1.5 rounded-[3px] " + (/chase|follow-up|draft|negotiat|changes|hold/i.test(e.action) ? "bg-warn" : "bg-info")} />
                   </span>
                   <span className="t-small w-[70px] shrink-0 text-ink-3">{agoShort(e.at, now)}</span>
                   <span className="t-small min-w-0 flex-1">{entryInWords(e)}</span>

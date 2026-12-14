@@ -85,7 +85,7 @@ export function safeName(name: string): string {
 }
 
 /** Why this upload cannot be kept, in a sentence, or nothing if it can. */
-export function problemWithUpload(file: { name: string; size: number }): string | null {
+export function problemWithUpload(file: { name: string; size: number }, alsoAllow: string[] = []): string | null {
   if (!file.name.trim()) return "The file has no name.";
   if (file.size === 0) return "The file is empty.";
   if (file.size > MAX_FILE_BYTES) {
@@ -93,7 +93,7 @@ export function problemWithUpload(file: { name: string; size: number }): string 
   }
   const ext = extensionOf(file.name);
   if (!ext) return "The file name does not say what kind of file it is.";
-  if (!ALLOWED.includes(ext)) {
+  if (!ALLOWED.includes(ext) && !alsoAllow.includes(ext)) {
     return "We do not keep " + ext + " files. Documents, spreadsheets and pictures only.";
   }
   return null;
@@ -176,6 +176,12 @@ export function mimeFor(name: string): string {
       return "image/jpeg";
     case ".webp":
       return "image/webp";
+    case ".eml":
+      return "message/rfc822";
+    case ".msg":
+      return "application/vnd.ms-outlook";
+    case ".txt":
+      return "text/plain";
     default:
       return "application/octet-stream";
   }

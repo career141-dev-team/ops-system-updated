@@ -1,21 +1,19 @@
 import { desk } from "@/data/desk";
+import { listNotificationsFor } from "@/data/domains/notifications";
 import { bellOf } from "@/lib/bell";
 import { currentMember } from "@/lib/session";
 
 /**
- * The bell's number, asked for every half minute by the sidebar (7 Nov).
- *
- * It answers only for the person signed in - the count is theirs, read from
- * their own cookie, and a request with no session gets nothing rather than
- * somebody else's day. `no-store` because a cached "nothing waiting" is
- * exactly the lie the bell exists to stop telling.
+ * The bell's number, asked for every half minute by the sidebar (7 Nov; P1C persistent unread).
  */
 export async function GET(): Promise<Response> {
   const member = await currentMember();
   if (!member) return Response.json({ ok: false }, { status: 401 });
-  const db = await desk();
+  const [db, alerts] = await Promise.all([desk(), listNotificationsFor(member.id, 50)]);
+  const unread = alerts.filter((a) => !a.readAt).length;
+  const base = bellOf(db, member.id, Date.now());
   return Response.json(
-    { ok: true, ...bellOf(db, member.id, Date.now()) },
+    { ok: true, ...base, unread, waiting: base.waiting + unread },
     { headers: { "cache-control": "no-store" } },
   );
 }

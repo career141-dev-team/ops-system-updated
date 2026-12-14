@@ -34,7 +34,7 @@ export default function OpeningAdmin({ c, open = false }: { c: RoleCtx; /** Open
 
         {waitingOn.length > 0 && (
           <div className="flex flex-col gap-1.5 rounded-[18px] bg-sunk px-5 py-4">
-            <span className="t-micro text-ink-3">WAITING ON · REMINDERS, CHASES AND TASKS</span>
+            <span className="t-micro text-ink-3">WAITING ON · REMINDERS, FOLLOW-UPS AND TASKS</span>
             {waitingOn.slice(0, 8).map((w) => (
               <p key={w.key} className="t-small text-ink-2">
                 <span className="text-ink">{w.text}</span> · {w.when}

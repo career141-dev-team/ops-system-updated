@@ -125,7 +125,7 @@ test("a drop-out notice says how late it is, and never refuses to go", () => {
   assert.match(tight.what, /phone them/);
 
   const awful = noticeStanding(MONDAY_TEN, MONDAY_TEN - HOUR);
-  assert.equal(awful.ok, true, "it still goes - a late notice is better than none");
+  assert.equal(awful.ok, true, "it still goes - a pending notice is better than none");
   assert.match(awful.what, /phone them first/);
 
   const gone = noticeStanding(MONDAY_TEN, MONDAY_TEN + HOUR);
@@ -401,7 +401,7 @@ test("the clock pill is a short word, and red only when somebody is waiting", ()
   assert.equal(interviewClock({ ...base, state: "attended", attendedAt: MONDAY_TEN }, MONDAY_TEN + 2 * DAY)?.tone, "danger");
   assert.equal(interviewClock({ ...base, state: "attended", decision: "next" }, MONDAY_TEN + 9 * DAY), null);
   assert.deepEqual(interviewClock({ ...base, state: "booked", at: MONDAY_TEN + DAY }, MONDAY_TEN), { label: "Tomorrow", tone: "quiet" });
-  assert.deepEqual(interviewClock({ ...base, state: "booked", at: MONDAY_TEN - 2 * DAY }, MONDAY_TEN), { label: "2 days late", tone: "danger" });
+  assert.deepEqual(interviewClock({ ...base, state: "booked", at: MONDAY_TEN - 2 * DAY }, MONDAY_TEN), { label: "2 days pending", tone: "danger" });
   assert.equal(interviewClock({ ...base, state: "cancelled" }, MONDAY_TEN), null);
 });
 

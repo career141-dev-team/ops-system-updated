@@ -110,10 +110,10 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
                   Record the answer
                 </Link>
                 <Link href={open("chase-client", set.id)} scroll={false} className={chipBtn}>
-                  Chase the client
+                  Follow up with the client
                 </Link>
                 <Link href={sendHref(path, { view: "sets", set: String(set.setNumber) }, "chase-set", set.id)} scroll={false} className={chipBtn}>
-                  Preview chase
+                  Preview follow-up
                 </Link>
               </>
             )}

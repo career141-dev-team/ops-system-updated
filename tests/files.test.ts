@@ -112,3 +112,8 @@ test("Open: a PDF shows as it is, a Word file is read as a page, the rest downlo
   assert.equal(viewHref({ id: "f2", name: "a.docx", mime: mimeFor("a.docx") }), "/api/files/f2/view");
   assert.equal(viewHref({ id: "f3", name: "a.xlsx", mime: mimeFor("a.xlsx") }), "/api/files/f3");
 });
+
+test("a saved email is kept only where the caller allows it", () => {
+  assert.notEqual(problemWithUpload({ name: "client.eml", size: 10 }), null);
+  assert.equal(problemWithUpload({ name: "client.eml", size: 10 }, [".eml", ".msg"]), null);
+});

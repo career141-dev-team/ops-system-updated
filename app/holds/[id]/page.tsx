@@ -216,7 +216,7 @@ export default async function HoldPage({
         >
           <div className="flex flex-col gap-3">
             <p className="text-[14px] text-ink-soft">
-              Any word from the client is enough. The TA System is told the opening is open again, and the feedback chase starts again from today.
+              Any word from the client is enough. The TA System is told the opening is open again, and the feedback follow-up starts again from today.
             </p>
             {hold.state !== "lifted" && mayManage && (
               <form action={liftTheHold} className="flex flex-wrap items-center gap-2.5">

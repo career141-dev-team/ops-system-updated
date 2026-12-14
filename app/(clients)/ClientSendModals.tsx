@@ -201,7 +201,7 @@ export function ChaseAgreementSendModal({
 
   return (
     <PreviewAndSend
-      title={`Chase ${step} · agreement`}
+      title={`Follow-up ${step} · agreement`}
       sub={[card.company, esa.fields.signatoryTitle].filter(Boolean).join(" · ")}
       extra={esa.sentAt ? `Agreement sent ${dayWords(esa.sentAt)}, not signed. No TA until it is.` : undefined}
       closeHref={closeHref}
@@ -211,15 +211,15 @@ export function ChaseAgreementSendModal({
           ? { messageId: draft.id, back: closeHref }
           : { esaId: esa.id, back: closeHref }
       }
-      sendLabel={draft ? `Send chase ${step}` : `Draft chase ${step}`}
+      sendLabel={draft ? `Send follow-up ${step}` : `Draft follow-up ${step}`}
       disabledReason={to ? null : "Add a contact email address on this enquiry first."}
-      note={waDraft ? "A WhatsApp chase is drafted. Copy it here, or approve it under To approve." : draft ? "Approves and sends the drafted chase through the outbound gate." : "Creates the chase draft for approval; edit it on the draft."}
+      note={waDraft ? "A WhatsApp follow-up is drafted. Copy it here, or approve it under Drafts." : draft ? "Approves and sends the drafted follow-up through the outbound gate." : "Creates the follow-up draft for approval; edit it on the draft."}
       left={
-        <SendLeftSection title="Chase history">
+        <SendLeftSection title="Follow-up history">
           <div className="flex flex-col gap-2">
             {rows.length === 0 && (
               <div className="rounded-[14px] bg-surface px-4 py-3">
-                <p className="t-body-m text-ink">Chase {step} of 6 is next</p>
+                <p className="t-body-m text-ink">Follow-up {step} of 6 is next</p>
                 <p className="t-small text-ink-3">{brand}</p>
               </div>
             )}

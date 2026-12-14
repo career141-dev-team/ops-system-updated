@@ -1,0 +1,542 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { addFile, desk } from "@/data/desk";
+import { createApprovalRequest, decideApprovalRequest, listPendingApprovals } from "@/data/domains/approvals";
+import { notifyMember } from "@/data/domains/notifications";
+import { getDayPlan, saveDayPlan } from "@/data/domains/dailyPlans";
+import { createManagedTask, updateManagedTask } from "@/data/domains/tasks";
+import { putBytes } from "@/data/fileStore";
+import type { TaskPriority, TaskScope, TaskWorkState } from "@/data/types";
+import { COLOMBO_OFFSET_MS, nextNineAm } from "@/lib/calendar";
+import { mergePlanItems } from "@/lib/dailyPlans";
+import { keyFor, mimeFor, problemWithUpload, safeName, sha256 } from "@/lib/files";
+import { can, isLeadRole, refusal } from "@/lib/roles";
+import { currentMember } from "@/lib/session";
+import { canEditTask, canViewTask } from "@/lib/taskAccess";
+
+const uploadsIn = (formData: FormData) => formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+
+function problemWithFiles(files: File[]): string | null {
+  // The server takes 26 MB a submit (next.config), so say it in words before it fails.
+  if (files.reduce((sum, f) => sum + f.size, 0) > 25 * 1024 * 1024) return "Those files are over 25 MB together. Attach fewer at a time.";
+  return files.map((f) => problemWithUpload({ name: f.name, size: f.size }, [".eml", ".msg"])).find(Boolean) ?? null;
+}
+
+async function saveTaskFiles(taskId: string, files: File[], by: string): Promise<void> {
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const key = keyFor("other", "task", taskId, file.name);
+    const mime = mimeFor(file.name);
+    await putBytes(key, bytes, mime);
+    await addFile({ kind: "other", key, name: safeName(file.name), size: bytes.length, mime, sha256: sha256(bytes), subjectType: "task", subjectId: taskId, madeFrom: null, uploadedBy: by });
+  }
+}
+
+function withMsg(href: string, msg: string): string {
+  const safe = href.startsWith("/") && !href.startsWith("//") ? href : "/";
+  const sep = safe.includes("?") ? "&" : "?";
+  return safe + sep + "msg=" + encodeURIComponent(msg);
+}
+
+function parseDueAt(raw: string, fallback: number): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  // Treat YYYY-MM-DD or YYYY-MM-DDTHH:mm as Asia/Colombo local time.
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(trimmed);
+  if (m) {
+    const [, y, mo, d, hh = "17", mm = "00"] = m;
+    return Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mm)) - COLOMBO_OFFSET_MS;
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function validPriority(raw: string): TaskPriority {
+  return raw === "P1" || raw === "P2" || raw === "P3" || raw === "P4" || raw === "P5" ? raw : "P3";
+}
+
+/**
+ * Create a task:
+ * - Ops Lead / Admin (`task.assign`) can assign a team task to any active member, with optional lead sign-off.
+ * - Ops Person (`task.do`) creates their own personal task or self-reminder only.
+ */
+export async function createTaskAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const back = String(formData.get("back") ?? "/");
+  if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
+
+  const title = String(formData.get("title") ?? "").trim();
+  const body = String(formData.get("body") ?? "").trim();
+  const instructions = String(formData.get("instructions") ?? "").trim() || null;
+  const requestedAssignee = String(formData.get("assigneeId") ?? "").trim();
+  const scopeRaw = String(formData.get("scope") ?? "").trim();
+  const requiresApproval = String(formData.get("requiresApproval") ?? "") === "on";
+  const priority = validPriority(String(formData.get("priority") ?? "P3"));
+  const estRaw = Number(formData.get("estimatedMinutes") ?? "");
+  const estimatedMinutes = Number.isFinite(estRaw) && estRaw > 0 ? Math.min(480, Math.round(estRaw)) : null;
+  const subjectType = String(formData.get("subjectType") ?? "").trim() || null;
+  const subjectId = String(formData.get("subjectId") ?? "").trim() || null;
+  const dueAt = parseDueAt(String(formData.get("dueAt") ?? ""), nextNineAm(Date.now()));
+
+  if (title.length < 2) redirect(withMsg(back, "Write a short title for the task."));
+  const files = uploadsIn(formData);
+  // Checked before the task is made, so a bad file never leaves half a task behind.
+  const fileProblem = problemWithFiles(files);
+  if (fileProblem) redirect(withMsg(back, fileProblem));
+
+  const assigningToOther = Boolean(requestedAssignee && requestedAssignee !== member.id);
+  if (assigningToOther && !can(member, "task.assign")) {
+    redirect(withMsg(back, refusal("task.assign")));
+  }
+
+  const db = await desk();
+  let assigneeId = member.id;
+  if (requestedAssignee) {
+    const target = db.members.find((m) => m.id === requestedAssignee && m.active);
+    if (!target) redirect(withMsg(back, "Pick an active team member."));
+    assigneeId = target.id;
+  }
+
+  const scope: TaskScope = assigningToOther ? "team" : scopeRaw === "personal" ? "personal" : "team";
+  const link =
+    subjectType === "position" && subjectId
+      ? "/positions/" + subjectId
+      : subjectType === "client" && subjectId
+        ? "/clients/" + subjectId
+        : null;
+
+  const created = await createManagedTask(
+    {
+      kind: requiresApproval ? "approve" : "remind",
+      title,
+      body: body || instructions || title,
+      assigneeId,
+      dueAt,
+      state: "open",
+      subjectType,
+      subjectId,
+      link,
+      outcome: null,
+      doneBy: null,
+      doneAt: null,
+      createdBy: member.id,
+      scope,
+      priority,
+      estimatedMinutes,
+      expectedFinishAt: null,
+      workState: "open",
+      waitingOn: null,
+      nextCheckAt: null,
+      requiresApproval: assigningToOther ? requiresApproval : false,
+      approvalState: "none",
+      approvedBy: null,
+      approvedAt: null,
+      approvalNote: null,
+      instructions,
+      blockerNote: null,
+      extensionRequestedDueAt: null,
+      extensionReason: null,
+      carriedFromDate: null,
+    },
+    member.id,
+  );
+
+  await saveTaskFiles(created.id, files, member.id);
+
+  const planDate = String(formData.get("planDate") ?? "").trim();
+  const intoPlan = /^\d{4}-\d{2}-\d{2}$/.test(planDate) && assigneeId === member.id && scope === "team";
+  if (intoPlan) {
+    const plan = await getDayPlan(member.id, planDate);
+    const ids = [...(plan?.items ?? []).map((i) => i.taskId), created.id];
+    const items = mergePlanItems(plan, ids, { [created.id]: { estimatedMinutes } });
+    await saveDayPlan(member.id, planDate, { items }, member.id, "dayPlan.saved", null);
+  }
+
+  if (assigningToOther) {
+    await notifyMember({
+      recipientId: assigneeId,
+      type: "task.assigned",
+      title: "New task assigned: " + title,
+      body: `${member.name} assigned you a ${priority} task${requiresApproval ? " (requires lead approval)" : ""}.`,
+      subjectType: "task",
+      subjectId: created.id,
+      link: "/tasks/" + created.id,
+      priority: priority === "P1" ? "urgent" : "high",
+    });
+  }
+
+  revalidatePath("/");
+  revalidatePath("/notifications");
+  redirect(withMsg(back, assigningToOther ? "Task assigned." : intoPlan ? "Task added to your plan." : "Task added."));
+}
+
+/** Attach files (screenshots, saved emails, messages) to a task that already exists. */
+export async function attachTaskFilesAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/tasks/" + taskId);
+  if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task || !canEditTask(member, task)) redirect(withMsg(back, "You cannot add files to that task."));
+  const files = uploadsIn(formData);
+  const problem = files.length ? problemWithFiles(files) : "No file was chosen.";
+  if (problem) redirect(withMsg(back, problem));
+  await saveTaskFiles(taskId, files, member.id);
+  revalidatePath("/");
+  redirect(withMsg(back, files.length === 1 ? "File attached." : files.length + " files attached."));
+}
+
+/** Update progress state (open / in_progress / waiting), waiting dependency, or estimate. */
+export async function updateTaskProgressAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/tasks/" + taskId);
+  if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
+
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task || !canEditTask(member, task)) redirect(withMsg(back, "You cannot update this task."));
+
+  const rawState = String(formData.get("workState") ?? "open");
+  const workState: TaskWorkState =
+    rawState === "in_progress" || rawState === "waiting" || rawState === "open" ? rawState : "open";
+  const waitingOn = workState === "waiting" ? String(formData.get("waitingOn") ?? "").trim() || "Client / external reply" : null;
+  const nextCheckRaw = String(formData.get("nextCheckAt") ?? "").trim();
+  const nextCheckAt = workState === "waiting" && nextCheckRaw ? parseDueAt(nextCheckRaw, task.dueAt) : null;
+
+  await updateManagedTask(
+    taskId,
+    { workState, waitingOn, nextCheckAt },
+    member.id,
+    "task.progress",
+    waitingOn ? "Waiting on: " + waitingOn : null,
+  );
+
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, "Progress updated."));
+}
+
+/** Member submits a gated (or voluntary) task for Ops Lead approval. */
+export async function requestTaskApprovalAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/tasks/" + taskId);
+  if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
+
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task || !canViewTask(member, task) || task.assigneeId !== member.id) {
+    redirect(withMsg(back, "You can only request approval for your own task."));
+  }
+  if (task.scope === "personal") redirect(withMsg(back, "Private personal notes do not go to lead approval."));
+
+  const note = String(formData.get("note") ?? "").trim() || null;
+  await updateManagedTask(
+    taskId,
+    { requiresApproval: true, approvalState: "pending", workState: "waiting", waitingOn: "Ops Lead approval", approvalNote: note },
+    member.id,
+    "task.approval_requested",
+    note,
+  );
+
+  const reviewerId = task.createdBy && task.createdBy !== member.id ? task.createdBy : null;
+  await createApprovalRequest(
+    {
+      kind: "task_execution",
+      subjectType: "task",
+      subjectId: taskId,
+      version: 1,
+      requesterId: member.id,
+      reviewerId,
+      state: "pending",
+      reason: note,
+      note: null,
+      decidedAt: null,
+    },
+    member.id,
+  );
+
+  const leads = reviewerId
+    ? [reviewerId]
+    : db.members.filter((m) => m.active && isLeadRole(m) && m.id !== member.id).map((m) => m.id);
+  for (const leadId of leads) {
+    await notifyMember({
+      recipientId: leadId,
+      type: "task.approval_requested",
+      title: "Approval requested: " + task.title,
+      body: `${member.name} requested your approval${note ? " — " + note : "."}`,
+      subjectType: "task",
+      subjectId: taskId,
+      link: "/tasks/" + taskId,
+      priority: "high",
+    });
+  }
+
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, "Sent to Ops Lead for approval."));
+}
+
+/** Ops Lead approves or returns a task requiring sign-off. */
+export async function decideTaskApprovalAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/tasks/" + taskId);
+  if (!can(member, "plan.review")) redirect(withMsg(back, refusal("plan.review")));
+
+  const decision = String(formData.get("decision") ?? "");
+  const note = String(formData.get("note") ?? "").trim();
+  if (decision !== "approved" && decision !== "revision_required") {
+    redirect(withMsg(back, "Choose Approve or Request changes."));
+  }
+  if (decision === "revision_required" && note.length < 3) {
+    redirect(withMsg(back, "Write a short comment explaining what needs to change."));
+  }
+
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task || task.scope === "personal") redirect(withMsg(back, "That task cannot be reviewed."));
+
+  await updateManagedTask(
+    taskId,
+    {
+      approvalState: decision,
+      approvedBy: member.id,
+      approvedAt: Date.now(),
+      approvalNote: note || null,
+      workState: "open",
+      waitingOn: null,
+    },
+    member.id,
+    "task.approval_" + decision,
+    note || null,
+  );
+
+  const pending = await listPendingApprovals(null);
+  for (const apr of pending.filter((a) => a.kind === "task_execution" && a.subjectId === taskId)) {
+    await decideApprovalRequest(apr.id, decision, member.id, note || null);
+  }
+
+  await notifyMember({
+    recipientId: task.assigneeId,
+    type: "task.approval_" + decision,
+    title: (decision === "approved" ? "Task approved: " : "Changes requested: ") + task.title,
+    body: `${member.name} ${decision === "approved" ? "approved this task." : "requested changes: " + note}`,
+    subjectType: "task",
+    subjectId: taskId,
+    link: "/tasks/" + taskId,
+    priority: "high",
+  });
+
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, decision === "approved" ? "Task approved." : "Returned for changes."));
+}
+
+/** Member reports a blocker on a task and alerts the Ops Lead. */
+export async function reportTaskBlockerAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/tasks/" + taskId);
+  if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
+
+  const blockerNote = String(formData.get("blockerNote") ?? "").trim();
+  if (blockerNote.length < 3) redirect(withMsg(back, "Describe what is blocking this task."));
+
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task || !canEditTask(member, task)) redirect(withMsg(back, "You cannot update this task."));
+
+  await updateManagedTask(
+    taskId,
+    { blockerNote, workState: "waiting", waitingOn: "Blocker: " + blockerNote.slice(0, 60) },
+    member.id,
+    "task.blocker",
+    blockerNote,
+  );
+
+  const leads = db.members.filter((m) => m.active && isLeadRole(m) && m.id !== member.id).map((m) => m.id);
+  for (const leadId of leads) {
+    await notifyMember({
+      recipientId: leadId,
+      type: "task.blocker",
+      title: "Blocker reported: " + task.title,
+      body: `${member.name}: ${blockerNote}`,
+      subjectType: "task",
+      subjectId: taskId,
+      link: "/tasks/" + taskId,
+      priority: "urgent",
+    });
+  }
+
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, "Blocker reported to Ops Lead."));
+}
+
+/** Member requests a deadline extension; Ops Lead approves or declines. */
+export async function requestDeadlineExtensionAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/tasks/" + taskId);
+  if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
+
+  const newDueRaw = String(formData.get("newDueAt") ?? "").trim();
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!newDueRaw || reason.length < 3) redirect(withMsg(back, "Provide a new due date and a short reason."));
+
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task || !canEditTask(member, task)) redirect(withMsg(back, "You cannot update this task."));
+
+  const requestedDueAt = parseDueAt(newDueRaw, task.dueAt);
+  await updateManagedTask(
+    taskId,
+    { extensionRequestedDueAt: requestedDueAt, extensionReason: reason },
+    member.id,
+    "task.extension_requested",
+    reason,
+  );
+
+  await createApprovalRequest(
+    {
+      kind: "deadline_extension",
+      subjectType: "task",
+      subjectId: taskId,
+      version: 1,
+      requesterId: member.id,
+      reviewerId: task.createdBy ?? null,
+      state: "pending",
+      reason,
+      note: null,
+      decidedAt: null,
+    },
+    member.id,
+  );
+
+  const leads = db.members.filter((m) => m.active && isLeadRole(m) && m.id !== member.id).map((m) => m.id);
+  for (const leadId of leads) {
+    await notifyMember({
+      recipientId: leadId,
+      type: "task.extension_requested",
+      title: "Deadline extension requested: " + task.title,
+      body: `${member.name} asked to move the deadline (${reason}).`,
+      subjectType: "task",
+      subjectId: taskId,
+      link: "/tasks/" + taskId,
+      priority: "high",
+    });
+  }
+
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, "Extension requested."));
+}
+
+export async function decideDeadlineExtensionAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/");
+  if (!can(member, "task.reassign")) redirect(withMsg(back, refusal("task.reassign")));
+
+  const decision = String(formData.get("decision") ?? "");
+  const note = String(formData.get("note") ?? "").trim() || null;
+  if (decision !== "approved" && decision !== "rejected") redirect(withMsg(back, "Choose Approve or Decline."));
+
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task || !task.extensionRequestedDueAt) redirect(withMsg(back, "No pending extension on that task."));
+
+  await updateManagedTask(
+    taskId,
+    {
+      dueAt: decision === "approved" ? task.extensionRequestedDueAt : task.dueAt,
+      extensionRequestedDueAt: null,
+      extensionReason: null,
+    },
+    member.id,
+    "task.extension_" + decision,
+    note ?? task.extensionReason ?? null,
+  );
+
+  const pending = await listPendingApprovals(null);
+  for (const apr of pending.filter((a) => a.kind === "deadline_extension" && a.subjectId === taskId)) {
+    await decideApprovalRequest(apr.id, decision, member.id, note);
+  }
+
+  await notifyMember({
+    recipientId: task.assigneeId,
+    type: "task.extension_" + decision,
+    title: (decision === "approved" ? "Extension approved: " : "Extension declined: ") + task.title,
+    body: `${member.name} ${decision === "approved" ? "approved your new deadline." : "kept the original deadline."}`,
+    subjectType: "task",
+    subjectId: taskId,
+    link: "/tasks/" + taskId,
+    priority: "normal",
+  });
+
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, decision === "approved" ? "Deadline updated." : "Extension declined."));
+}
+
+/** Ops Lead reassigns a task to another active team member. */
+export async function reassignTaskAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const newAssigneeId = String(formData.get("assigneeId") ?? "").trim();
+  const back = String(formData.get("back") ?? "/");
+  if (!can(member, "task.reassign")) redirect(withMsg(back, refusal("task.reassign")));
+
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  const target = db.members.find((m) => m.id === newAssigneeId && m.active);
+  if (!task || task.scope === "personal") redirect(withMsg(back, "That task cannot be reassigned."));
+  if (!target) redirect(withMsg(back, "Pick an active team member."));
+
+  const prevAssignee = task.assigneeId;
+  await updateManagedTask(taskId, { assigneeId: target.id }, member.id, "task.reassigned", "Reassigned to " + target.name);
+
+  if (target.id !== member.id) {
+    await notifyMember({
+      recipientId: target.id,
+      type: "task.reassigned",
+      title: "Task reassigned to you: " + task.title,
+      body: `${member.name} reassigned this task to you.`,
+      subjectType: "task",
+      subjectId: taskId,
+      link: "/tasks/" + taskId,
+      priority: "high",
+    });
+  }
+  if (prevAssignee !== target.id && prevAssignee !== member.id) {
+    await notifyMember({
+      recipientId: prevAssignee,
+      type: "task.reassigned",
+      title: "Task moved to " + target.name + ": " + task.title,
+      body: `${member.name} reassigned this task to ${target.name}.`,
+      subjectType: "task",
+      subjectId: taskId,
+      link: "/tasks/" + taskId,
+      priority: "normal",
+    });
+  }
+
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, "Task reassigned to " + target.name + "."));
+}

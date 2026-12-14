@@ -370,7 +370,7 @@ export function RoleSendModal({
 
     return (
       <PreviewAndSend
-        title={`Chase · SET ${set.setNumber}`}
+        title={`Follow-up · SET ${set.setNumber}`}
         sub={`${clientName} > ${position.title}`}
         closeHref={closeHref}
         action={hrEmail ? writeNewMessage : undefined}
@@ -380,8 +380,8 @@ export function RoleSendModal({
           back: closeHref,
           sendNow: "1",
         }}
-        sendLabel="Send chase"
-        disabledReason={waiting.length === 0 ? "The client has answered about everyone, so there is nothing to chase." : hrEmail ? null : "Add a client HR email (or copy the WhatsApp chase)."}
+        sendLabel="Send follow-up"
+        disabledReason={waiting.length === 0 ? "The client has answered about everyone, so there is nothing to follow up." : hrEmail ? null : "Add a client HR email (or copy the WhatsApp follow-up)."}
         note="Goes through the outbound gate."
         left={
           <SendLeftSection title={`Without an answer (${waiting.length})`}>

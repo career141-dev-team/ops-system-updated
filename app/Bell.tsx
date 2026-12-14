@@ -71,7 +71,7 @@ export default function Bell({ initial, round = false }: { initial: BellCount; r
     const drafts = Math.max(0, bell.waiting - bell.late - bell.inbox);
     const line = "flex gap-3 rounded-[12px] py-1 hover:bg-sunk";
     const lines: { dot: string; text: string; href: string }[] = [];
-    if (later > 0) lines.push({ dot: "bg-danger", text: later === 1 ? "1 thing of yours is late" : later + " things of yours are late", href: "/" });
+    if (later > 0) lines.push({ dot: "bg-danger", text: later === 1 ? "1 thing of yours is pending" : later + " things of yours are pending", href: "/" });
     if (drafts > 0) lines.push({ dot: "bg-warn", text: drafts === 1 ? "1 thing needs you today" : drafts + " things need you today", href: "/" });
     if (bell.inbox > 0) lines.push({ dot: "bg-info", text: bell.inbox === 1 ? "1 email nobody has filed" : bell.inbox + " emails nobody has filed", href: "/mail" });
     return (
@@ -94,7 +94,7 @@ export default function Bell({ initial, round = false }: { initial: BellCount; r
             <p className="t-small text-ink-faint">What is waiting on you now</p>
           </div>
           <div className="h-px bg-rule" />
-          {lines.length === 0 && <p className="t-body text-ink-2">Nothing is waiting. A client's reply or a late task shows here.</p>}
+          {lines.length === 0 && <p className="t-body text-ink-2">Nothing is waiting. A client's reply or a pending task shows here.</p>}
           {lines.map((one) => (
             <Link key={one.text} href={one.href} className={line}>
               <span className="flex pt-[6px]">

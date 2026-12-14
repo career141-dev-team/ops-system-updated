@@ -130,7 +130,7 @@ test("the agreement's own steps, each with whose move it is", () => {
     { ...held, esa: esa({ state: "chasing", chaseStep: 3, sentAt: NOW - 9 * DAY }) },
     NOW,
   );
-  assert.match(chased.waiting, /Chased 3 times/);
+  assert.match(chased.waiting, /Followed up 3 times/);
 
   assert.match(
     leadNextStep(lead({ clientTaId: "ta_c1" }), { ...held, esa: esa({ state: "negotiating", version: 2 }) }, NOW).waiting,
@@ -325,8 +325,8 @@ test("work counts on the entry a person would look under", () => {
   // Nothing is ever lost: a task with nowhere to go lands on My Work.
   assert.deepEqual(counts["/"], { waiting: 2, late: 0 });
 
-  assert.equal(workInWords(counts["/invoices"]), "1 thing waiting, 1 late");
-  assert.equal(workInWords(counts["/positions"]), "2 things waiting, 1 late");
+  assert.equal(workInWords(counts["/invoices"]), "1 thing waiting, 1 pending");
+  assert.equal(workInWords(counts["/positions"]), "2 things waiting, 1 pending");
   assert.equal(workInWords(undefined), "Nothing waiting");
 });
 
@@ -425,7 +425,7 @@ test("once a set is received the card picks one clock, in this order", () => {
   assert.match(chase.waiting, /Ask once, in writing: 5 of 5/);
   assert.match(chase.clock ?? "", /nothing goes out on its own/);
 
-  const call = received({}, { feedback: { what: "call", because: "Chased already." } });
+  const call = received({}, { feedback: { what: "call", because: "Followed up already." } });
   assert.match(call.waiting, /Ring them today/);
 
   const stop = received({}, { feedback: { what: "stop", because: "Silent for 4 days." } });
@@ -641,7 +641,7 @@ test("an invoice card leads with the rule that costs money", () => {
   assert.equal(disputed.at, "disputed");
   assert.match(disputed.clock ?? "", /Nothing is charged on a disputed invoice/);
 
-  assert.match(invoiceNextStep(invoice({ state: "paid", paidAt: NOW - DAY }), iParts, NOW).waiting, /every chase stopped/);
+  assert.match(invoiceNextStep(invoice({ state: "paid", paidAt: NOW - DAY }), iParts, NOW).waiting, /every follow-up stopped/);
 });
 
 test("a guarantee is ninety days, and only on a fee fully paid", () => {

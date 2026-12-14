@@ -17,7 +17,7 @@ const STATIC_ACTIONS: (FindItem & { keywords: string; needs?: "money.manage" | "
   { id: "act-weekly", title: "Weekly report", sub: "preview and send to Mr Azeem", href: "/positions?panel=weekly-report", keywords: "weekly report azeem director" },
   { id: "act-invoice", title: "Send an invoice", sub: "accounts · invoices to send", href: "/invoices", keywords: "invoice send billing money", needs: "money.manage" },
   { id: "act-payment", title: "Record a payment", sub: "match bank transfer or refund", href: "/invoices/payment", keywords: "payment refund match bank", needs: "money.manage" },
-  { id: "act-settings", title: "Change a rule or template", sub: "settings · rules & wording", href: "/settings", keywords: "settings rule template chase cover", needs: "settings.manage" },
+  { id: "act-settings", title: "Change a rule or template", sub: "settings · rules & wording", href: "/settings", keywords: "settings rule template chase follow-up cover", needs: "settings.manage" },
 ];
 
 /** What the Find or do popover and the /find page both show: actions, people, roles, recent. */

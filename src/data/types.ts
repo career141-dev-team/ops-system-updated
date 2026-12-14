@@ -62,6 +62,10 @@ export interface OpsTimer {
 
 export type TaskKind = "approve" | "call" | "record" | "decide" | "remind" | "escalation" | "check";
 export type TaskState = "open" | "done" | "dismissed" | "snoozed";
+export type TaskScope = "personal" | "team";
+export type TaskPriority = "P1" | "P2" | "P3" | "P4" | "P5";
+export type TaskWorkState = "open" | "in_progress" | "waiting" | "done" | "cancelled";
+export type TaskApprovalState = "none" | "pending" | "approved" | "revision_required";
 
 export interface OpsTask {
   id: Id;
@@ -80,6 +84,109 @@ export interface OpsTask {
   doneBy: Id | null;
   doneAt: number | null;
   createdAt: number;
+  /** Two-level task assignment & supervision fields (14 Dec, P1A/P3). Optional: older rows have none. */
+  createdBy?: Id | null;
+  scope?: TaskScope;
+  priority?: TaskPriority;
+  estimatedMinutes?: number | null;
+  expectedFinishAt?: number | null;
+  workState?: TaskWorkState;
+  waitingOn?: string | null;
+  nextCheckAt?: number | null;
+  requiresApproval?: boolean;
+  approvalState?: TaskApprovalState;
+  approvedBy?: Id | null;
+  approvedAt?: number | null;
+  approvalNote?: string | null;
+  instructions?: string | null;
+  blockerNote?: string | null;
+  extensionRequestedDueAt?: number | null;
+  extensionReason?: string | null;
+  carriedFromDate?: string | null;
+}
+
+export type DayPlanState = "draft" | "submitted" | "approved" | "revision_required";
+
+export interface OpsDayPlanItem {
+  taskId: Id;
+  /** True when included in the submitted/approved plan; false when added mid-day after approval. */
+  planned: boolean;
+  order: number;
+  estimatedMinutes: number | null;
+  expectedFinishAt: number | null;
+  remarks: string;
+}
+
+export interface OpsDayPlanEod {
+  submittedAt: number;
+  completedIds: Id[];
+  pendingIds: Id[];
+  carriedForwardIds: Id[];
+  followUpsCompleted: number;
+  blockers: string;
+  remarks: string;
+}
+
+/** One Ops member's daily work plan for a Colombo business date (14 Dec, P1A/P3). */
+export interface OpsDayPlan {
+  id: Id;
+  memberId: Id;
+  /** YYYY-MM-DD in Asia/Colombo. */
+  date: string;
+  revision: number;
+  state: DayPlanState;
+  items: OpsDayPlanItem[];
+  submittedAt: number | null;
+  reviewedBy: Id | null;
+  reviewedAt: number | null;
+  reviewComment: string | null;
+  eod: OpsDayPlanEod | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type ApprovalKind =
+  | "day_plan"
+  | "task_execution"
+  | "deadline_extension"
+  | "withdrawal"
+  | "rejection_email"
+  | "submission";
+
+export type ApprovalState = "pending" | "approved" | "revision_required" | "rejected";
+
+/** Versioned decision record for plans, tasks, extensions, withdrawals, rejections and submissions (14 Dec, P1C). */
+export interface OpsApproval {
+  id: Id;
+  kind: ApprovalKind;
+  subjectType: string;
+  subjectId: Id;
+  version: number;
+  requesterId: Id;
+  reviewerId: Id | null;
+  state: ApprovalState;
+  reason: string | null;
+  note: string | null;
+  createdAt: number;
+  decidedAt: number | null;
+}
+
+export type NotificationPriority = "normal" | "high" | "urgent";
+
+/** Persistent per-user in-app notification (14 Dec, P1C/T4). */
+export interface OpsNotification {
+  id: Id;
+  recipientId: Id;
+  type: string;
+  title: string;
+  body: string;
+  subjectType: string | null;
+  subjectId: Id | null;
+  link: string | null;
+  priority: NotificationPriority;
+  createdAt: number;
+  readAt: number | null;
+  dismissedAt: number | null;
 }
 
 export type MessageChannel = "email" | "whatsapp" | "group_post" | "internal";
@@ -1218,4 +1325,8 @@ export interface OpsDatabase {
   vacancies: OpsVacancy[];
   applicants: OpsApplicant[];
   audit: OpsAuditEntry[];
+  /** Stored outside Convex snapshot() via targeted domain queries; persisted in JSON store (14 Dec, P1A). */
+  dayPlans?: OpsDayPlan[];
+  approvals?: OpsApproval[];
+  notifications?: OpsNotification[];
 }

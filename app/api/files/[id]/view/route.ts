@@ -1,23 +1,28 @@
-import { desk, fileIn } from "@/data/desk";
+import { desk } from "@/data/desk";
+import { getFileById } from "@/data/domains/files";
 import { readBytes } from "@/data/fileStore";
 import { docxToHtmlPage } from "@/lib/docxHtml";
 import { readingPdf } from "@/lib/docxPdf";
 import { docxToPdf } from "@/lib/docxToPdf";
 import { viewHref } from "@/lib/files";
 import { currentMember } from "@/lib/session";
+import { canAccessFile } from "@/lib/taskAccess";
 
 /**
  * A Word file read as a PDF (or, failing that, a page), so the filled agreement can be
- * looked at in a new tab before it is sent (17 Nov). Signed-in people only, like the download.
- * Anything that is not a .docx goes to the ordinary file route.
+ * looked at in a new tab before it is sent (17 Nov). Enforces targeted lookup (T1) and
+ * record-level file authorization (T3).
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const member = await currentMember();
   if (!member) return new Response("Sign in first.", { status: 401 });
 
   const { id } = await params;
-  const row = fileIn(await desk(), id);
+  const row = await getFileById(id);
   if (!row) return new Response("There is no such file.", { status: 404 });
+  if (!canAccessFile(member, row, await desk())) {
+    return new Response("Your role does not permit viewing this file.", { status: 403 });
+  }
 
   const href = viewHref(row);
   if (!href.endsWith("/view")) return Response.redirect(new URL(href, request.url), 302);

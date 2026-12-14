@@ -442,7 +442,7 @@ export function interviewClock(
   if (iv.state === "slots" || iv.state === "agreed") return waiting(iv.updatedAt, 3);
   if ((iv.state === "booked" || iv.state === "reconfirmed") && iv.at !== null) {
     const days = calendarDaysBetween(now, iv.at);
-    if (days < 0) return { label: days === -1 ? "A day late" : -days + " days late", tone: "danger" };
+    if (days < 0) return { label: days === -1 ? "A day pending" : -days + " days pending", tone: "danger" };
     return { label: days === 0 ? "Today" : days === 1 ? "Tomorrow" : "In " + days + " days", tone: days === 0 ? "warn" : "quiet" };
   }
   return null;

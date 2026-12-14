@@ -32,6 +32,9 @@ export CONVEX_SELF_HOSTED_ADMIN_KEY="$LOCAL_ADMIN_KEY"
 export OPS_SESSION_SECRET="$LOCAL_SESSION_SECRET"
 export OPS_STORE=convex
 export OPS_DEV_SIGNIN=on
+# Override any Clerk keys in .env.local so local dev uses pick-your-name sign-in instead of production Clerk.
+export NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=""
+export CLERK_SECRET_KEY=""
 # Invented sample desk on an empty store (22 Nov). Never set on a live server.
 export OPS_SAMPLE_DESK=on
 # The TA System and Teams are stand-ins on a laptop (17 Nov): the pretend-TA panel at
@@ -48,4 +51,7 @@ echo "Pushing the Ops functions to the local backend..."
 npx convex deploy -y
 echo "Backend:   http://127.0.0.1:3310"
 echo "Dashboard: http://127.0.0.1:6891"
-exec npx next dev -p "${PORT:-3300}" --webpack
+if [ "${OPS_WEBPACK:-off}" = "on" ]; then
+  exec npx next dev -p "${PORT:-3300}" --webpack
+fi
+exec npx next dev -p "${PORT:-3300}" --turbopack

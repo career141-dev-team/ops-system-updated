@@ -4,12 +4,12 @@ import { Suspense } from "react";
 import Keys from "@/app/Keys";
 import Toast from "@/app/Toast";
 import type { Metadata } from "next";
-import { Poppins } from "next/font/google";
 
 import { AddPanel } from "@/app/QuickAdd";
 import PhoneNav from "@/app/PhoneNav";
 import TopBar from "@/app/TopBar";
 import MotionStage from "@/app/ui/MotionStage";
+import { Caveat, JetBrains_Mono, Poppins } from "next/font/google";
 import { cookies } from "next/headers";
 
 import Chat from "@/app/Chat";
@@ -25,15 +25,10 @@ import PageNotch from "@/app/PageNotch";
 import AuraLauncher from "@/app/AuraLauncher";
 import "./globals.css";
 
-// The face: Poppins, the approved Figma design's type (13 Nov; Inter before).
-// Light for the greeting, Regular and Medium for everything else. Next serves
-// it from this app, so nothing is fetched from Google by the person's browser.
-const sans = Poppins({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
-  variable: "--font-poppins",
-  display: "swap",
-});
+// Next serves these from this app, so nothing is fetched from Google by the person's browser.
+const sans = Poppins({ subsets: ["latin"], weight: ["300", "400", "500", "600"], variable: "--font-poppins", display: "swap" });
+const hand = Caveat({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-caveat", display: "swap", preload: false });
+const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400"], variable: "--font-jetbrains", display: "swap", preload: false });
 
 export const metadata: Metadata = {
   title: "Career 141 Ops",
@@ -97,7 +92,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <Welcome />
       {member ? (
         <>
-          <Suspense fallback={<div className="hidden h-[96px] md:block" aria-hidden="true" />}>
+          <Suspense fallback={<div className="hidden h-(--topbar) md:block" aria-hidden="true" />}>
             <TopBar
               may={may}
               bell={bell}
@@ -114,8 +109,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               chatOpen={chatOpen}
               clerkEnabled={clerkEnabled}
             />
-            {/* The three Add panels: ?panel=add-note, add-call, add-enquiry, from any page. */}
-            <AddPanel clients={clients} />
+            {/* The Add panels: ?panel=add-note, add-call, add-task, add-enquiry, from any page. */}
+            <AddPanel
+              clients={clients}
+              canAssign={can(member, "task.assign")}
+              members={
+                db
+                  ? db.members
+                      .filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead"))
+                      .map((m) => ({ id: m.id, name: m.name, role: ROLE_LABEL[m.role] }))
+                  : []
+              }
+            />
           </Suspense>
           <div className="flex flex-col md:flex-row md:items-start">
             {/* Padding at the foot on a phone, so the bottom bar never covers the last row. On the desk the
@@ -138,7 +143,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {chatOpen && db && (
               // The same white as the top bar, rounded like the page, and level with it: its top is the page's top and
               // its foot is the page's foot, with the page's own 24px of air to the window's edge (17 Nov, the owner).
-              <aside className="sticky top-[118px] z-[1] mr-10 hidden h-[calc(100dvh-142px)] w-[480px] shrink-0 self-start lg:flex">
+              <aside className="sticky top-[calc(var(--topbar)+22px)] z-[1] mr-10 hidden h-[calc(100dvh-var(--topbar)-46px)] w-[480px] shrink-0 self-start lg:flex">
                 <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-sheet bg-surface shadow-card">
                   <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-3">
                     <p className="text-[14px] font-semibold tracking-[-0.01em]">AURA</p>
@@ -162,7 +167,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // suppressHydrationWarning: a browser extension writes its own style onto
     // <html> before React loads, and React then reports a mismatch that is not
     // ours (10 Nov, seen on the lead's review link). One level only.
-    <html lang="en" className={sans.variable} data-theme={dark ? "dark" : "light"} suppressHydrationWarning>
+    <html lang="en" className={sans.variable + " " + hand.variable + " " + mono.variable} data-theme={dark ? "dark" : "light"} suppressHydrationWarning>
       <body className="min-h-screen" suppressHydrationWarning>
         {clerkEnabled ? <ClerkProvider>{shell}</ClerkProvider> : shell}
       </body>

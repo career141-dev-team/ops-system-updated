@@ -200,7 +200,7 @@ export function messageTitle(message: { subject: string; body: string }): string
  */
 export type DraftKind = "chases" | "candidates" | "agreements" | "invoices";
 export const DRAFT_KINDS: { key: DraftKind; what: string; tag: string; caption: string }[] = [
-  { key: "chases", what: "Chases", tag: "Chase", caption: "to clients" },
+  { key: "chases", what: "Follow-ups", tag: "Follow-up", caption: "to clients" },
   { key: "candidates", what: "Messages to candidates", tag: "Message", caption: "WhatsApp and email" },
   { key: "agreements", what: "Agreements", tag: "Agreement", caption: "to send" },
   { key: "invoices", what: "Invoices", tag: "Invoice", caption: "to send" },

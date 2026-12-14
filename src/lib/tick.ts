@@ -22,7 +22,7 @@ const WHEN_FIRED: Record<string, { kind: OpsTask["kind"]; title: string; body: s
   "esa.chase": {
     kind: "approve",
     title: "The agreement has not come back",
-    body: "The next chase is drafted. Read it, change anything you want, then approve it.",
+    body: "The next follow-up is drafted. Read it, change anything you want, then approve it.",
   },
   "esa.countersign": {
     kind: "remind",
@@ -37,7 +37,7 @@ const WHEN_FIRED: Record<string, { kind: OpsTask["kind"]; title: string; body: s
   "set.due": {
     kind: "approve",
     title: "A set is due at the client today",
-    body: "The agreement promised it by now. Send it, or say on the set why it is late.",
+    body: "The agreement promised it by now. Send it, or say on the set why it is pending.",
   },
   "set.ownership": {
     kind: "check",
@@ -57,12 +57,12 @@ const WHEN_FIRED: Record<string, { kind: OpsTask["kind"]; title: string; body: s
   "interview.report": {
     kind: "check",
     title: "The client booked an interview and has not told us the date",
-    body: "They said they would book it themselves. The chase is drafted - read it, then approve it. Without the date nothing after it can be tracked.",
+    body: "They said they would book it themselves. The follow-up is drafted - read it, then approve it. Without the date nothing after it can be tracked.",
   },
   "slots.chase": {
     kind: "approve",
     title: "The client has not sent interview times",
-    body: "The chase is drafted. Read it, then approve it. If they stay quiet, ring them.",
+    body: "The follow-up is drafted. Read it, then approve it. If they stay quiet, ring them.",
   },
   "ad.close": {
     kind: "check",
@@ -122,7 +122,7 @@ const WHEN_FIRED: Record<string, { kind: OpsTask["kind"]; title: string; body: s
   "invoice.due": {
     kind: "approve",
     title: "An invoice is due today",
-    body: "The agreement's payment days from their first working day are up. If nothing has come in, the chase is drafted for you.",
+    body: "The agreement's payment days from their first working day are up. If nothing has come in, the follow-up is drafted for you.",
   },
   // 26 Nov (PR 3 review): without this each weekly reminder also left a junk "This clock has run out." task.
   "invoice.remind": {
@@ -133,7 +133,7 @@ const WHEN_FIRED: Record<string, { kind: OpsTask["kind"]; title: string; body: s
   "invoice.chase": {
     kind: "approve",
     title: "The invoice is past its due date",
-    body: "The late charge is added up. A chase is drafted unless they have replied since the last one: read it and approve it.",
+    body: "The late charge is added up. A follow-up is drafted unless they have replied since the last one: read it and approve it.",
   },
   "replacement.deadline": {
     kind: "decide",

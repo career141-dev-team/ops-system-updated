@@ -8,7 +8,7 @@
 
 export function problemWithManualChase(channel: string, note: string): string | null {
   const c = channel.trim();
-  if (!["email", "whatsapp", "phone"].includes(c)) return "Pick how you chased them (email, WhatsApp, or phone).";
+  if (!["email", "whatsapp", "phone"].includes(c)) return "Pick how you followed up (email, WhatsApp, or phone).";
   if (note.trim().length < 3) return "Write a short note of what you sent or heard.";
   return null;
 }

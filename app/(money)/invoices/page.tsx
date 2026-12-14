@@ -58,6 +58,7 @@ export default async function InvoicesPage({
 }) {
   const me = await currentMember();
   if (!me) redirect("/sign-in");
+  if (!can(me, "money.manage")) redirect("/?msg=" + encodeURIComponent("Accounts is restricted to accounts, ops lead and directors."));
 
   const sp = await searchParams;
   const show: InvoiceFilter =

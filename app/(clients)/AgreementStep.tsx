@@ -89,7 +89,7 @@ export default function AgreementStep({
           title="Start the Employment Services Agreement"
           clock={{ label: "Within 2h of intro call", tone: "warn", icon: "clock" }}
           body="The agreement is filled from the standard terms in Settings and the company details on this lead. Once started, review the fields and send the PDF to the client."
-          byItself="Starts the 5-step chase and the 14-day close timer when sent."
+          byItself="Starts the 5-step follow-up and the 14-day close timer when sent."
         >
           {mayManage && (
             <form action={startAgreement} className="pt-1">
@@ -105,7 +105,7 @@ export default function AgreementStep({
           title="Upload the countersigned copy"
           clock={{ label: "Due today", tone: "warn", icon: "clock" }}
           body={`${esa.fields.signatoryName || lead.contactName || "The client"} signed and returned the agreement${esa.signedAt ? " on " + whenDate(esa.signedAt) : ""}, with the company seal. Once the Director countersigns, upload it here — the client gets their copy. The opening is made when the requirement is complete too.`}
-          byItself="Stopped automatically when their signed copy arrived: the 5-step chase and the 14-day close timer."
+          byItself="Stopped automatically when their signed copy arrived: the 5-step follow-up and the 14-day close timer."
         >
           {mayManage && (
             <form
@@ -156,8 +156,8 @@ export default function AgreementStep({
         <NextStepCard
           title={
             isSentDraft(esa)
-              ? `Draft ESA sent (v${esa.version}) — ${nextChase ? nextChase.what : "chase due"}`
-              : `Follow up on the agreement — ${nextChase ? nextChase.what : "chase due"}`
+              ? `Draft ESA sent (v${esa.version}) — ${nextChase ? nextChase.what : "follow-up due"}`
+              : `Follow up on the agreement — ${nextChase ? nextChase.what : "follow-up due"}`
           }
           clock={{
             label: esa.sentAt
@@ -190,7 +190,7 @@ export default function AgreementStep({
               )}
               {sendHref ? (
                 <Link href={sendHref} scroll={false} className={isSentDraft(esa) ? pillSecondary : pillPrimary}>
-                  Chase the agreement
+                  Follow up on the agreement
                 </Link>
               ) : (
                 <form action={draftNextChase}>
@@ -217,7 +217,7 @@ export default function AgreementStep({
                 ? `Final mode: still blank — ${esaMissing.map((f) => f.label.toLowerCase()).join(", ")}. ${sendHref ? "Press Edit above to fill them in" : "Fill in the details below"} before sending.`
                 : "Final mode: every required detail is filled. " + (sendHref ? "Press Edit above to" : "Save to") + " generate the Finalized ESA document, check the cover email, and send to the client."
           }
-          byItself="Sending starts the 5-step chase and the 14-day close timer."
+          byItself="Sending starts the 5-step follow-up and the 14-day close timer."
         >
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             {mayManage && sendHref && (
@@ -250,7 +250,7 @@ export default function AgreementStep({
               ? `Still blank: ${esaMissing.map((f) => f.label.toLowerCase()).join(", ")}. ${sendHref ? "Press Edit above to fill them in" : "Fill the terms below before sending"} — a draft never goes out with placeholders.`
               : (sendHref ? "Press Edit above to update" : "Update") + " the Draft / Final choice and fields, review the new version and cover email, then send the next version."
           }
-          byItself="Sending starts the 5-step chase and the 14-day close timer again."
+          byItself="Sending starts the 5-step follow-up and the 14-day close timer again."
         >
           {mayManage && sendHref && (
             <Link href={sendHref} scroll={false} className={pillPrimary + " self-start"}>

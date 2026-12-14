@@ -133,7 +133,7 @@ function renderInviteOutcome(inv: { state: string; to: string[]; note: string | 
   if (inv.state === "draft") {
     return (
       <p className="text-[13px] text-ink-soft">
-        Invite waiting in To approve (for {inv.to.join(", ")}).
+        Invite waiting in Drafts (for {inv.to.join(", ")}).
       </p>
     );
   }
@@ -520,7 +520,7 @@ export default async function LeadPage({
         {position && !agreementDone && !closed && (
           <p className="text-[13px] text-warn">
             Working without a signed agreement since {whenDate(position.handedOverAt ?? now)}
-            {esa ? ": it is out and being chased." : ": the agreement has not been started yet."}
+            {esa ? ": it is out and being followed up." : ": the agreement has not been started yet."}
           </p>
         )}
       </div>
@@ -864,7 +864,7 @@ export default async function LeadPage({
           <NextStepCard
             title={
               esa && (esa.state === "sent" || esa.state === "chasing")
-                ? `Follow up on the agreement — ${nextChase ? nextChase.what.toLowerCase() : "chase due"}`
+                ? `Follow up on the agreement — ${nextChase ? nextChase.what.toLowerCase() : "follow-up due"}`
                 : step.where
             }
             clock={
@@ -909,7 +909,7 @@ export default async function LeadPage({
                       href={`/leads/${lead.id}?view=agreement#versions-card`}
                       className="px-3 py-2 text-[14px] font-medium text-brand hover:underline"
                     >
-                      They replied — pause chase
+                      They replied — pause follow-up
                     </Link>
                   </>
                 ) : esa && esa.state === "signed" ? (
@@ -1215,7 +1215,7 @@ export default async function LeadPage({
                     <input type="hidden" name="esaId" value={esa.id} />
                     <input type="hidden" name="returnTo" value="intro" />
                     <p className="text-[14px] text-ink-soft">
-                      Makes the final PDF from these details and drafts the email above with it attached, for you to approve. The chase and the two weeks start when it goes.
+                      Makes the final PDF from these details and drafts the email above with it attached, for you to approve. The follow-up and the two weeks start when it goes.
                     </p>
                     <SubmitButton id="send-esa" className={pillPrimary + " self-start"}>
                       Send the ESA

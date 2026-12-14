@@ -65,7 +65,7 @@ export default function AgreementEdit({
           <span className={figmaLabel}>AGREEMENT DETAILS · LOCKED</span>
           <p className="t-body text-ink-2">
             {withThem
-              ? "This version is with the client, so it is not edited in place. Write what has to change: the chase stops, the details open here, and the next version is sent."
+              ? "This version is with the client, so it is not edited in place. Write what has to change: the follow-up stops, the details open here, and the next version is sent."
               : "This agreement is closed to editing, so what was signed or ended stays as it was. The client's details below can still be changed."}
           </p>
           {withThem && (

@@ -198,10 +198,10 @@ export interface AutoSendCheck {
  */
 export function canAutoSendInvite(input: AutoSendCheck): { ok: true } | { ok: false; reason: string } {
   if (!input.sendNow) {
-    return { ok: false, reason: "You unticked sending now, so the invite is waiting in To approve." };
+    return { ok: false, reason: "You unticked sending now, so the invite is waiting in Drafts." };
   }
   if (!input.hasLink) {
-    return { ok: false, reason: "There is no meeting link yet, so the invite is waiting in To approve." };
+    return { ok: false, reason: "There is no meeting link yet, so the invite is waiting in Drafts." };
   }
   if (input.recipients.length === 0) {
     return { ok: false, reason: "There is no client email to send the invite to." };

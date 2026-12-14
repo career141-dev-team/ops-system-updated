@@ -43,7 +43,7 @@ export function whatFirst(items: DayItem[]): { first: DayItem; others: DayItem[]
 export function firstBecause(first: DayItem, others: DayItem[]): string {
   const more = others.length ? ` ${others.length} more ${others.length === 1 ? "waits" : "wait"} behind it.` : " Nothing else is waiting.";
   switch (first.kind) {
-    case "late": return "It is already late, and nothing else is." + more;
+    case "late": return "It is already pending, and nothing else is." + more;
     case "draft": return "A client is waiting on this and only a person can send it." + more;
     case "due": return "It is the soonest thing due today." + more;
     case "clock": return "This clock runs out first." + more;

@@ -6,11 +6,14 @@
  */
 
 import { backupsOf } from "./positionPeople";
-import type { OpsCallLog, OpsClient, OpsClientSet, OpsDatabase, OpsInterview, OpsMessage, OpsPosition, OpsTask } from "../data/types";
+import type { OpsApproval, OpsCallLog, OpsClient, OpsClientSet, OpsDatabase, OpsDayPlan, OpsInterview, OpsMember, OpsMessage, OpsPosition, OpsTask } from "../data/types";
 import { telLink, tidyPhone } from "./calls";
+import { computePlanPerformance } from "./dailyPlans";
 import { DRAFT_KINDS, draftKind, isRoutine, messageInWords, messageTitle } from "./messages";
 import { positionValue } from "./clients";
+import { isLeadRole } from "./roles";
 import { unanswered } from "./setsBoard";
+import { canViewDraft, canViewTask } from "./taskAccess";
 import { lateInWords } from "./myWork";
 
 const DAY_MS = 86_400_000;
@@ -106,9 +109,14 @@ export function contextOf(db: OpsDatabase, t: { subjectType: string | null; subj
   return none;
 }
 
-/** The board column a task sits in. "Waits for" is a task about waiting on somebody else's answer. */
-export function bucketOf(t: Pick<OpsTask, "title" | "dueAt">, now: number): "late" | "today" | "waits" | "later" {
-  if (/^(waits?|waiting) for\b/i.test(t.title.trim())) return "waits";
+/**
+ * The board column a task sits in (14 Dec, F6 fix).
+ * Waiting is determined from explicit `workState === "waiting"` (with legacy title fallback
+ * only when `workState` is absent). Overdue tasks land in "late" (displayed as Pending).
+ */
+export function bucketOf(t: Pick<OpsTask, "title" | "dueAt" | "workState">, now: number): "late" | "today" | "waits" | "later" {
+  if (t.workState === "waiting") return "waits";
+  if (t.workState === undefined && /^(waits?|waiting) for\b/i.test(t.title.trim())) return "waits";
   if (t.dueAt < now) return "late";
   return t.dueAt < dayBounds(now).end ? "today" : "later";
 }
@@ -130,7 +138,7 @@ export function buttonFor(t: OpsTask, ctx: Context, panel: (name: string, id: st
     if (needsTime) return { label: "Find a time", href: base + "?view=interviews&panel=find-a-time&on=" + t.subjectId };
   }
   if (t.subjectType === "clientSet" && base) {
-    if (/chase/i.test(t.title)) return { label: "Approve chase", href: base + "?view=sets&panel=chase-client&on=" + t.subjectId };
+    if (/chase|follow[- ]?up/i.test(t.title)) return { label: "Approve follow-up", href: base + "?view=sets&panel=chase-client&on=" + t.subjectId };
     return { label: "Open the set", href: base + "?view=sets" };
   }
   // Flow list (W1): a joining's own states open on the role's Offer and joining tab.
@@ -140,9 +148,9 @@ export function buttonFor(t: OpsTask, ctx: Context, panel: (name: string, id: st
     if (/missing/i.test(t.title)) return { label: "Record the address", href: base + "?view=offer&panel=record-address" + on };
   }
   // A chase of an unsigned agreement opens the chase drawer on Agreements (C3); the old link had no `on`, so nothing opened.
-  if (t.subjectType === "esa" && t.subjectId) return { label: "Chase the agreement", href: "/clients/agreements?panel=chase-agreement&on=" + t.subjectId };
-  if (t.subjectType === "lead" && /agreement/i.test(t.title)) return { label: "Chase the agreement", href: t.link ?? "/clients/agreements" };
-  return { label: t.kind === "approve" ? "Approve" : "Open", href: t.link ?? "/tasks/" + t.id };
+  if (t.subjectType === "esa" && t.subjectId) return { label: "Follow up on the agreement", href: "/clients/agreements?panel=chase-agreement&on=" + t.subjectId };
+  if (t.subjectType === "lead" && /agreement/i.test(t.title)) return { label: "Follow up on the agreement", href: t.link ?? "/clients/agreements" };
+  return { label: t.kind === "approve" ? "Review" : "Open", href: t.link ?? "/tasks/" + t.id };
 }
 
 /** The system made it for a deadline (it is about a record): the one definition the card flag and the move rule share. */
@@ -183,8 +191,8 @@ export function taskSource(t: Pick<OpsTask, "subjectType" | "link">, who: string
   return t.link ? "From the system" : "Free task";
 }
 
-const days = (at: number, now: number) => lateInWords(at, now).replace(/ late$/, "").replace(/^A day$/, "1 day");
-const lateTag = (at: number, now: number) => "Late · " + days(at, now);
+const days = (at: number, now: number) => lateInWords(at, now).replace(/ pending$/, "").replace(/^A day$/, "1 day");
+const lateTag = (at: number, now: number) => "Pending · " + days(at, now);
 
 export interface WorkView {
   counts: { today: number; approve: number; calls: number; tasks: number };
@@ -219,8 +227,13 @@ export function workView(
   mail: { said: string; at: number } | null = null,
 ): WorkView {
   const { start, end } = dayBounds(now);
+  const viewer: Pick<OpsMember, "id" | "role" | "active"> =
+    (db.members ?? []).find((m) => m.id === memberId) ?? { id: memberId, role: "ops_owner", active: true };
   const mine = db.tasks.filter((t) => t.state === "open" && t.assigneeId === memberId).sort((a, b) => a.dueAt - b.dueAt);
-  const drafts = db.messages.filter((m) => m.state === "draft").sort((a, b) => a.createdAt - b.createdAt);
+  // F5 fix: scope drafts to the signed-in member's role and owned records instead of every draft on the desk.
+  const drafts = db.messages
+    .filter((m) => m.state === "draft" && canViewDraft(viewer, m, db))
+    .sort((a, b) => a.createdAt - b.createdAt);
   const routine = drafts.filter((m) => isRoutine(m, m.templateKey ? (db.templates.find((x) => x.key === m.templateKey) ?? null) : null));
   const ctxs = new Map(mine.map((t) => [t.id, contextOf(db, t)]));
   const who = (t: OpsTask) => [ctxs.get(t.id)?.client, ctxs.get(t.id)?.role].filter(Boolean).join(" · ");
@@ -250,7 +263,7 @@ export function workView(
       tag: "Needs you",
       title: drafts.length + (drafts.length === 1 ? " draft waits" : " drafts wait") + " for you",
       line: "Nothing reaches a client until you say so.",
-      button: { label: "Approve", href: "/?view=approve" },
+      button: { label: "Review", href: "/?view=approve" },
       taskId: null,
       at: drafts[0].createdAt,
     });
@@ -340,7 +353,8 @@ export function workView(
     late: buckets.late.length,
     oldestLate: oldest ? days(oldest.dueAt, now) : null,
     doFirst,
-    waitsCount: buckets.waits.length + buckets.later.length,
+    // F6 fix: only explicit Waiting items count here; future Later tasks stay separate.
+    waitsCount: buckets.waits.length,
     calls,
     doneCalls,
     board,
@@ -355,9 +369,203 @@ export function workView(
 
 /** The headline of the dark "Where it stands" card. */
 export function standsLine(late: number, needs: number): string {
-  if (late > 0) return late + " late" + (needs > 0 ? ", then " + needs + " need you." : ".");
+  if (late > 0) return late + " pending" + (needs > 0 ? ", then " + needs + " need you." : ".");
   if (needs > 0) return needs + (needs === 1 ? " needs you today." : " need you today.");
   return "Nothing is waiting on you.";
+}
+
+/* ── Two-Level My Work: Clickable Categories & Lead View (14 Dec, P3) ──────── */
+
+export interface ActionCategory {
+  key: string;
+  label: string;
+  group: "reminders" | "pending";
+  items: {
+    id: string;
+    title: string;
+    context: string;
+    dueAt: number;
+    overdue: boolean;
+    ownerName: string;
+    waitingOn: string | null;
+    href: string;
+    priority: string;
+    approvalState: string;
+  }[];
+}
+
+/**
+ * Groups open tasks for a member (or authorised team scope for a lead) into clickable
+ * Reminders & Follow-ups and Pending Actions rows. Counts and drill-downs share the exact same list.
+ */
+export function actionCategoriesFor(
+  db: OpsDatabase,
+  viewer: Pick<OpsMember, "id" | "role" | "active">,
+  now: number,
+  teamScope = false,
+): ActionCategory[] {
+  const memberName = (id: string) => db.members.find((m) => m.id === id)?.name ?? "Unassigned";
+  const openTasks = db.tasks
+    .filter((t) => {
+      if (t.state !== "open") return false;
+      if (!canViewTask(viewer, t)) return false;
+      return teamScope ? t.scope !== "personal" : t.assigneeId === viewer.id;
+    })
+    .sort((a, b) => a.dueAt - b.dueAt);
+
+  const defs: { key: string; label: string; group: "reminders" | "pending"; match: (t: OpsTask) => boolean }[] = [
+    { key: "follow_ups", label: "Client & candidate follow-ups", group: "reminders", match: (t) => t.kind === "call" || /follow[- ]?up|chase/i.test(t.title) },
+    { key: "interview_confirm", label: "Interview confirmations & feedback", group: "reminders", match: (t) => t.subjectType === "interview" },
+    { key: "joining_followups", label: "Offer & joining follow-ups", group: "reminders", match: (t) => t.subjectType === "placement" || t.subjectType === "guarantee" },
+    { key: "manual_reminders", label: "Personal & manual reminders", group: "reminders", match: (t) => t.kind === "remind" && !t.subjectType },
+    { key: "cv_submissions", label: "CV sets to review or submit", group: "pending", match: (t) => t.subjectType === "clientSet" },
+    { key: "agreements_docs", label: "Agreements & documents", group: "pending", match: (t) => t.subjectType === "esa" || t.subjectType === "lead" },
+    { key: "awaiting_approval", label: "Waiting for lead approval", group: "pending", match: (t) => t.approvalState === "pending" || t.kind === "approve" },
+    { key: "approaching_deadlines", label: "Overdue & approaching deadlines", group: "pending", match: (t) => t.dueAt < dayBounds(now).end },
+  ];
+
+  return defs
+    .map((d) => ({
+      key: d.key,
+      label: d.label,
+      group: d.group,
+      items: openTasks.filter(d.match).map((t) => {
+        const ctx = contextOf(db, t);
+        return {
+          id: t.id,
+          title: t.title,
+          context: [ctx.client, ctx.role].filter(Boolean).join(" · ") || taskSource(t, ""),
+          dueAt: t.dueAt,
+          overdue: t.dueAt < now,
+          ownerName: memberName(t.assigneeId),
+          waitingOn: t.waitingOn ?? null,
+          href: "/tasks/" + t.id,
+          priority: t.priority ?? "P3",
+          approvalState: t.approvalState ?? "none",
+        };
+      }),
+    }))
+    .filter((c) => c.items.length > 0);
+}
+
+export interface LeadTeamPlanRow {
+  member: OpsMember;
+  plan: OpsDayPlan | null;
+  plannedCount: number;
+  addedCount: number;
+  completedCount: number;
+  overdueCount: number;
+  planCompletionPct: number | null;
+  eodSubmitted: boolean;
+}
+
+export interface LeadView {
+  counts: {
+    plansAwaitingApproval: number;
+    taskApprovalsPending: number;
+    extensionRequestsPending: number;
+    draftsPending: number;
+    teamOpenTasks: number;
+    teamOverdueTasks: number;
+    teamBlockedTasks: number;
+    upcomingInterviewsToday: number;
+  };
+  teamPlans: LeadTeamPlanRow[];
+  assignedByMe: OpsTask[];
+  teamTasks: OpsTask[];
+  pendingTaskApprovals: OpsTask[];
+  pendingExtensions: OpsTask[];
+  pendingApprovals: OpsApproval[];
+  teamPerformance: {
+    assignedTotal: number;
+    completedToday: number;
+    overdueTotal: number;
+    carriedForwardTotal: number;
+    plannedTotal: number;
+    plannedCompleted: number;
+    planCompletionPct: number | null;
+  };
+}
+
+/** Builds the Ops Lead supervision view from shared tasks, day plans, and approvals (14 Dec, P3). */
+export function buildLeadView(
+  db: OpsDatabase,
+  lead: OpsMember,
+  todayPlans: OpsDayPlan[],
+  pendingApprovals: OpsApproval[],
+  now: number,
+): LeadView {
+  const { start, end } = dayBounds(now);
+  const opsTeam = db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead"));
+  const planByMember = new Map(todayPlans.map((p) => [p.memberId, p]));
+
+  // Never include another user's private personal notes in lead supervision views.
+  const teamTasks = db.tasks
+    .filter((t) => t.scope !== "personal" && canViewTask(lead, t))
+    .sort((a, b) => a.dueAt - b.dueAt);
+  const openTeam = teamTasks.filter((t) => t.state === "open");
+  const overdueTeam = openTeam.filter((t) => t.dueAt < now);
+  const blockedTeam = openTeam.filter((t) => Boolean(t.blockerNote));
+  const assignedByMe = teamTasks.filter((t) => t.createdBy === lead.id);
+  const pendingTaskApprovals = openTeam.filter((t) => t.approvalState === "pending");
+  const pendingExtensions = openTeam.filter((t) => Boolean(t.extensionRequestedDueAt));
+
+  let plannedTotal = 0;
+  let plannedCompleted = 0;
+  let carriedForwardTotal = 0;
+
+  const teamPlans: LeadTeamPlanRow[] = opsTeam.map((m) => {
+    const plan = planByMember.get(m.id) ?? null;
+    const memberTasks = teamTasks.filter((t) => t.assigneeId === m.id);
+    const perf = computePlanPerformance(plan, memberTasks);
+    plannedTotal += perf.plannedTotal;
+    plannedCompleted += perf.plannedCompleted;
+    carriedForwardTotal += memberTasks.filter((t) => t.state === "open" && Boolean(t.carriedFromDate)).length;
+    return {
+      member: m,
+      plan,
+      plannedCount: perf.plannedTotal,
+      addedCount: perf.addedTotal,
+      completedCount: memberTasks.filter((t) => t.state === "done" && t.doneAt !== null && t.doneAt >= start && t.doneAt < end).length,
+      overdueCount: memberTasks.filter((t) => t.state === "open" && t.dueAt < now).length,
+      planCompletionPct: perf.planCompletionPct,
+      eodSubmitted: Boolean(plan?.eod),
+    };
+  });
+
+  const draftsPending = db.messages.filter((m) => m.state === "draft" && canViewDraft(lead, m, db)).length;
+  const upcomingInterviewsToday = db.interviews.filter(
+    (i) => i.at !== null && i.at >= start && i.at < end && (i.state === "booked" || i.state === "reconfirmed"),
+  ).length;
+  const completedToday = teamTasks.filter((t) => t.state === "done" && t.doneAt !== null && t.doneAt >= start && t.doneAt < end).length;
+
+  return {
+    counts: {
+      plansAwaitingApproval: todayPlans.filter((p) => p.state === "submitted").length,
+      taskApprovalsPending: pendingTaskApprovals.length,
+      extensionRequestsPending: pendingExtensions.length,
+      draftsPending,
+      teamOpenTasks: openTeam.length,
+      teamOverdueTasks: overdueTeam.length,
+      teamBlockedTasks: blockedTeam.length,
+      upcomingInterviewsToday,
+    },
+    teamPlans,
+    assignedByMe,
+    teamTasks,
+    pendingTaskApprovals,
+    pendingExtensions,
+    pendingApprovals: isLeadRole(lead) ? pendingApprovals : [],
+    teamPerformance: {
+      assignedTotal: openTeam.length + completedToday,
+      completedToday,
+      overdueTotal: overdueTeam.length,
+      carriedForwardTotal,
+      plannedTotal,
+      plannedCompleted,
+      planCompletionPct: plannedTotal > 0 ? Math.round((plannedCompleted / plannedTotal) * 100) : null,
+    },
+  };
 }
 
 /** Draft kinds as the To approve tiles count them. */

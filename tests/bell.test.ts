@@ -46,13 +46,13 @@ test("nothing waiting says so, rather than showing a zero", () => {
   assert.equal(bellInWords(quiet), "Nothing is waiting on you.");
 });
 
-test("the words name what is late and what is new, and nothing that is zero", () => {
-  assert.equal(bellInWords({ waiting: 5, late: 1, inbox: 1 }), "5 things waiting on you, 1 late, 1 new in the inbox.");
+test("the words name what is pending and what is new, and nothing that is zero", () => {
+  assert.equal(bellInWords({ waiting: 5, late: 1, inbox: 1 }), "5 things waiting on you, 1 pending, 1 new in the inbox.");
   assert.equal(bellInWords({ waiting: 1, late: 0, inbox: 0 }), "1 thing waiting on you.");
   assert.equal(bellInWords({ waiting: 3, late: 0, inbox: 2 }), "3 things waiting on you, 2 new in the inbox.");
 });
 
-test("a task due this second is not late, and one a second ago is", () => {
+test("a task due this second is not pending, and one a second ago is", () => {
   const edge = {
     messages: [],
     inbound: [],

@@ -35,13 +35,15 @@ export function noteToTask(
   by: string,
   now: number,
   about: { subjectType: string; subjectId: string; link: string } | null,
-): { kind: "remind"; title: string; body: string; assigneeId: string; dueAt: number; subjectType: string | null; subjectId: string | null; link: string | null } {
+): { kind: "remind"; title: string; body: string; assigneeId: string; dueAt: number; subjectType: string | null; subjectId: string | null; link: string | null; scope: "personal" } {
   const lines = text.trim().split(/\r?\n/);
   const first = lines[0].trim();
   const title = first.length > 80 ? first.slice(0, 77).trimEnd() + "..." : first;
   const body = lines.slice(1).join("\n").trim();
   return {
     kind: "remind",
+    // The writer's own note: a lead does not read it (meeting, 11 Dec).
+    scope: "personal",
     title,
     body,
     assigneeId: by,

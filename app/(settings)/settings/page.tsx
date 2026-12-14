@@ -48,11 +48,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   // Six v6 S1 rule groups, mapped to live settings keys.
   const groups = [
     {
-      title: "Agreement chase",
+      title: "Agreement follow-up",
       keys: ["esa.chase1Days", "esa.chase2Days", "esa.callDay", "esa.expiryDays"],
       lines: [
-        `Chase 1 goes after ${numberOf(db, "esa.chase1Days", 3)} days with no reply`,
-        `Chase 2 goes after ${numberOf(db, "esa.chase2Days", 5)} days`,
+        `Follow-up 1 goes after ${numberOf(db, "esa.chase1Days", 3)} days with no reply`,
+        `Follow-up 2 goes after ${numberOf(db, "esa.chase2Days", 5)} days`,
         `Then call the client on day ${numberOf(db, "esa.callDay", 7)}`,
       ],
     },
@@ -72,7 +72,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       keys: ["interview.reconfirmHours", "interview.slotsChaseDays", "interview.feedbackDueHours", "hiring.interviewers"],
       lines: [
         `Reconfirm the day before (${numberOf(db, "interview.reconfirmHours", 24)} hours before)`,
-        `Offered times are chased after ${numberOf(db, "interview.slotsChaseDays", 2)} days`,
+        `Offered times are followed up after ${numberOf(db, "interview.slotsChaseDays", 2)} days`,
         "Candidate feedback goes to the client the next morning",
         `Our own hiring interviews are with ${hiringInterviewersFrom(textOf(db, "hiring.interviewers", ""), db.members).join(", ") || "nobody yet"}`,
       ],

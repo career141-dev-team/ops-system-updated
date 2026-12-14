@@ -52,7 +52,7 @@ export default function Overview({ c, sp }: TabProps) {
       label: "No answer",
       who: `SET ${waitingSet.setNumber} · day ${day}`,
       text: `${silent} ${silent === 1 ? "person has" : "people have"} no answer from the client.`,
-      cta: "Copy a chase",
+      cta: "Copy a follow-up",
       href: open("sets", "chase-client", waitingSet.id),
     });
   }
@@ -235,7 +235,7 @@ export default function Overview({ c, sp }: TabProps) {
               </Link>
               {waitingSet && (
                 <Link scroll={false} href={open("sets", "chase-client", waitingSet.id)} className="inline-flex rounded-full border border-ink-faint px-3.5 py-2 text-[13px] font-medium leading-5 text-ink-inverse">
-                  Copy a chase
+                  Copy a follow-up
                 </Link>
               )}
             </div>

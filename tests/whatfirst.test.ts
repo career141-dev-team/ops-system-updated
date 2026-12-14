@@ -12,7 +12,7 @@ const HOUR = 3_600_000;
 
 const day: DayItem[] = [
   { said: "Routine notice to a client", href: "/messages/m_r", kind: "routine", at: NOW - 2 * HOUR },
-  { said: "Chase the agreement", href: "/tasks/k_due", kind: "due", at: NOW + 3 * HOUR },
+  { said: "Follow up on the agreement", href: "/tasks/k_due", kind: "due", at: NOW + 3 * HOUR },
   { said: "A clock: the set is due", href: "/sets/cs_1", kind: "clock", at: NOW + HOUR },
   { said: "Draft to Nippon", href: "/messages/m_d", kind: "draft", at: NOW - 5 * HOUR },
   { said: "Ring the client back", href: "/tasks/k_late2", kind: "late", at: NOW - HOUR },
@@ -20,7 +20,7 @@ const day: DayItem[] = [
   { said: "Call about feedback", href: "/tasks/k_due2", kind: "due", at: NOW + HOUR },
 ];
 
-test("late first and the most late of those, then a draft a person must read, then due, clocks, routine", () => {
+test("pending first and the most pending of those, then a draft a person must read, then due, clocks, routine", () => {
   assert.deepEqual(
     orderTheDay(day).map((i) => i.href),
     ["/tasks/k_late1", "/tasks/k_late2", "/messages/m_d", "/tasks/k_due2", "/tasks/k_due", "/sets/cs_1", "/messages/m_r"],
@@ -36,7 +36,7 @@ test("the first thing and the rest; a clear day is null, not a sentence about no
 
 test("the rules can say why without a model, and the words fit the kind", () => {
   const got = whatFirst(day)!;
-  assert.equal(firstBecause(got.first, got.others), "It is already late, and nothing else is. 6 more wait behind it.");
+  assert.equal(firstBecause(got.first, got.others), "It is already pending, and nothing else is. 6 more wait behind it.");
   const only = { said: "x", href: "/x", kind: "routine" as const, at: NOW };
   assert.equal(firstBecause(only, []), "Only routine notices are left; one button sends them all. Nothing else is waiting.");
   const one = { said: "x", href: "/x", kind: "draft" as const, at: NOW };

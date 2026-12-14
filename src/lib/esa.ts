@@ -29,7 +29,7 @@ export type EsaState =
 export const STATE_MEANINGS: Record<EsaState, string> = {
   draft: "Being written",
   sent: "Sent to the client",
-  chasing: "Sent, and being chased",
+  chasing: "Sent, and being followed up",
   negotiating: "They want changes",
   signed: "Signed by the client",
   countersigned: "Countersigned by the Director — done",
@@ -79,10 +79,10 @@ export const ESA_FIELDS: EsaField[] = [
   { key: "registrationNo", label: "Company registration no.", required: false, why: "Not in the document; kept for the record." },
   { key: "companyAddress", label: "Registered address", required: true, why: "The document needs one." },
   { key: "clientBusiness", label: "What their business is", required: true, why: "“involved in the business of …”, in their words." },
-  { key: "signatoryName", label: "Who signs for them", required: true, why: "The person we chase." },
-  { key: "signatoryEmail", label: "Their email", required: true, why: "Where the agreement is sent and chased; not printed in it." },
+  { key: "signatoryName", label: "Who signs for them", required: true, why: "The person we follow up with." },
+  { key: "signatoryEmail", label: "Their email", required: true, why: "Where the agreement is sent and followed up; not printed in it." },
   { key: "signatoryTitle", label: "Their title", required: true, why: "A hole in the agreement: it signs under their designation." },
-  { key: "signatoryPhone", label: "Their number", required: true, why: "The WhatsApp chase needs it; the agreement does not print it." },
+  { key: "signatoryPhone", label: "Their number", required: true, why: "The WhatsApp follow-up needs it; the agreement does not print it." },
   { key: "taxNo", label: "Tax number (VAT/TIN)", required: false, why: "Not in the document; kept for the invoice." },
   { key: "clientType", label: "Local or international client", required: true, why: "Copied to the client record when the agreement is signed." },
   { key: "feeMonths", label: "Fee: months of salary", required: true, why: "One month is standard." },
@@ -309,8 +309,8 @@ export function whereItStands(esa: {
   const next = chaseStep(done + 1);
   return (
     "Sent" +
-    (done ? ", chased " + done + (done === 1 ? " time" : " times") : "") +
-    (next ? ". Next: " + next.what.toLowerCase() : ". The chase has run out; somebody must call them") +
+    (done ? ", followed up " + done + (done === 1 ? " time" : " times") : "") +
+    (next ? ". Next: " + next.what.toLowerCase() : ". The follow-up has run out; somebody must call them") +
     (left !== null ? " · " + (left >= 0 ? left + " days left of the two weeks" : "the two weeks are up") : "")
   );
 }

@@ -49,7 +49,7 @@ export default function WriteOffPanel({
   const why = [
     inv.dueAt ? `The invoice was due on ${day(inv.dueAt)} and is ${Math.max(0, days)} day${days === 1 ? "" : "s"} late` : null,
     `Late charge so far: ${money(inv.lateCharge, inv.currency)}${inv.lateMonths > 0 ? `, ${inv.lateMonths} month${inv.lateMonths === 1 ? "" : "s"}` : ""}. Still owed: ${money(balanceOf(inv), inv.currency)}`,
-    history.length > 0 ? "Recorded: " + history.map((e) => `${e.action} ${day(e.at)}`).join(", ") : "No chasing is recorded on this invoice",
+    history.length > 0 ? "Recorded: " + history.map((e) => `${e.action} ${day(e.at)}`).join(", ") : "No following up is recorded on this invoice",
   ].filter(Boolean) as string[];
 
   return (

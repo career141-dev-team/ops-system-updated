@@ -52,13 +52,13 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
   const wa = waLink(person.phone);
   const daysAgo = esa.sentAt ? Math.max(0, Math.round((now - esa.sentAt) / 86_400_000)) : 0;
   const why = [
-    next ? "Chase " + next.step + " of " + CHASE_PLAN.length + " is " + (due?.text ?? "next") + ": " + next.what.toLowerCase() : "The chase has run out: somebody has to call them",
+    next ? "Follow-up " + next.step + " of " + CHASE_PLAN.length + " is " + (due?.text ?? "next") + ": " + next.what.toLowerCase() : "The follow-up has run out: somebody has to call them",
     esa.sentAt ? "Agreement v" + esa.version + " was sent " + dayWords(esa.sentAt) + ", " + daysAgo + (daysAgo === 1 ? " day" : " days") + " ago" : "The agreement has not been sent",
-    replied ? "The client has written since it was sent, so the chase stops" : esa.chaseStep ? "No reply to chase " + (esa.chaseStep === 1 ? "1" : "1 to " + esa.chaseStep) : "No reply yet",
+    replied ? "The client has written since it was sent, so the follow-up stops" : esa.chaseStep ? "No reply to follow-up " + (esa.chaseStep === 1 ? "1" : "1 to " + esa.chaseStep) : "No reply yet",
   ];
-  const title = next ? "Chase " + next.step + " for " + card.company : "Chase " + card.company;
+  const title = next ? "Follow-up " + next.step + " for " + card.company : "Follow up " + card.company;
   return (
-    <Panel step centred kicker="Chase the agreement" title={title} sub={[card.company, "Agreement v" + esa.version, next ? "Chase " + next.step + " of " + CHASE_PLAN.length : ""].filter(Boolean).join(" > ")} closeHref={close}>
+    <Panel step centred kicker="Follow up on the agreement" title={title} sub={[card.company, "Agreement v" + esa.version, next ? "Follow-up " + next.step + " of " + CHASE_PLAN.length : ""].filter(Boolean).join(" > ")} closeHref={close}>
       <PanelMsg />
       <Bullets title="Why now" lines={why} />
       <PanelSection title="Who and how">
@@ -86,7 +86,7 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
         </div>
         {copy && (
           <div className="flex flex-col gap-1.5">
-            <span className="t-small text-ink-3">Chase {copy.step} message</span>
+            <span className="t-small text-ink-3">Follow-up {copy.step} message</span>
             <p className="t-body whitespace-pre-wrap rounded-[14px] border border-rule px-4 py-3.5 text-ink-2">{copy.text}</p>
             <div className="flex flex-wrap items-center gap-2">
               <CopyButton text={copy.text} label={copy.label} tone="pill" />
@@ -105,9 +105,9 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
             <form action={draftNextChase} className="flex flex-col gap-3">
               <input type="hidden" name="esaId" value={esa.id} />
               <input type="hidden" name="back" value={close} />
-              <p className="t-body text-ink-2">Drafts chase {next.step} in To approve, and moves the chase on. A person approves it before it goes.</p>
+              <p className="t-body text-ink-2">Drafts follow-up {next.step} in Drafts, and moves the follow-up on. A person approves it before it goes.</p>
               <button type="submit" className={pillPrimary + " self-start"}>
-                Draft chase {next.step} for approval
+                Draft follow-up {next.step} for approval
               </button>
             </form>
           )}
@@ -127,7 +127,7 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
             <input type="hidden" name="subjectType" value="esa" />
             <input type="hidden" name="subjectId" value={esa.id} />
             <PanelBack id={"chase-log-" + esa.id} done={close} />
-            <span className="t-small text-ink-3">Log a chase you sent by hand</span>
+            <span className="t-small text-ink-3">Log a follow-up you sent by hand</span>
             <div className="flex flex-wrap gap-2">
               <select name="channel" defaultValue="whatsapp" className={panelInput + " !w-auto"}>
                 <option value="whatsapp">WhatsApp</option>
@@ -137,7 +137,7 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
               <input name="note" required placeholder="What you sent or what they said" className={panelInput + " flex-1 min-w-[180px]"} />
             </div>
             <button type="submit" className={pillSecondary + small + " self-start"}>
-              Log manual chase
+              Log manual follow-up
             </button>
           </form>
         </PanelSection>
@@ -145,10 +145,10 @@ export function ChaseAgreementPanel({ db, esa, card, now, close, mayManage }: { 
       <PanelSection title="What happens next">
         <p className="t-body text-ink-2">
           {replied
-            ? "Read their reply and answer by hand. The remaining chases do not go out."
+            ? "Read their reply and answer by hand. The remaining follow-ups do not go out."
             : next && CHASE_PLAN[next.step]
-              ? "Chase " + (next.step + 1) + " follows after " + CHASE_PLAN[next.step].afterDays + " days. If it is signed back, the agreement moves to Signed and the chases stop."
-              : "If it is signed back, the agreement moves to Signed and the chases stop. Otherwise it is declined or expires after two weeks."}
+              ? "Follow-up " + (next.step + 1) + " follows after " + CHASE_PLAN[next.step].afterDays + " days. If it is signed back, the agreement moves to Signed and the follow-ups stop."
+              : "If it is signed back, the agreement moves to Signed and the follow-ups stop. Otherwise it is declined or expires after two weeks."}
         </p>
       </PanelSection>
     </Panel>
@@ -180,7 +180,7 @@ export function AgreementDeclinedPanel({ db, esa, card, close, mayManage, open }
   return (
     <Panel step kicker="Agreement declined or expired" title={"Agreement not signed by " + card.company} sub={[card.company, "Agreement v" + esa.version].join(" > ")} closeHref={close}>
       <PanelMsg />
-      <Bullets title="Why now" lines={[sent, esa.chaseStep ? "Chase 1" + (esa.chaseStep > 1 ? " to " + esa.chaseStep : "") + " went out, no answer" : "No chase has gone out", "Or the client said no"]} />
+      <Bullets title="Why now" lines={[sent, esa.chaseStep ? "Follow-up 1" + (esa.chaseStep > 1 ? " to " + esa.chaseStep : "") + " went out, no answer" : "No follow-up has gone out", "Or the client said no"]} />
       <PanelSection title="Who and how">
         <div className="flex items-center gap-3">
           <Avatar name={person.name || card.company} size="40" tone="neutral" />

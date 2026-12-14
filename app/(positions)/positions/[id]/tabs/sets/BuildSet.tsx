@@ -136,7 +136,7 @@ export default function BuildSet({ c, sp }: TabProps) {
         <p className="t-small text-ink-3">
           The email and the group post are drafted, not sent. You read them on the{" "}
           <Link href="/?view=approve" className="underline">
-            To approve
+            Drafts
           </Link>{" "}
           list on My work and approve them there.
         </p>
@@ -153,7 +153,7 @@ export default function BuildSet({ c, sp }: TabProps) {
           ) : undefined
         }
       >
-        {hole ? `Not ready: ${hole}` : "Nothing is missing. The 7-day clock starts when the client gets the set. If there is no answer after a day, a chase is drafted for you."}
+        {hole ? `Not ready: ${hole}` : "Nothing is missing. The 7-day clock starts when the client gets the set. If there is no answer after a day, a follow-up is drafted for you."}
       </WhatNext>
     </Panel>
   );

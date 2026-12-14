@@ -58,7 +58,7 @@ export function timeLeft(dueAt: number, now: number): { text: string; tone: "cal
   const hours = Math.round(Math.abs(ms) / 3_600_000);
   const days = Math.round(Math.abs(ms) / 86_400_000);
   const amount = days >= 2 ? days + " days" : hours >= 2 ? hours + " hours" : mins + " minutes";
-  if (ms < 0) return { text: amount + " late", tone: "late" };
+  if (ms < 0) return { text: amount + " pending", tone: "late" };
   if (ms <= 24 * 3_600_000) return { text: amount + " left", tone: "soon" };
   return { text: amount + " left", tone: "calm" };
 }
@@ -72,7 +72,7 @@ export function timeLeft(dueAt: number, now: number): { text: string; tone: "cal
 export function clockInWords(kind: string): string {
   const words: Record<string, string> = {
     "esa.send": "the agreement has to go out",
-    "esa.chase": "chasing the agreement",
+    "esa.chase": "following up the agreement",
     "esa.decline": "two weeks with no signed agreement",
     "esa.countersign": "the Director has to countersign",
     "meeting.reminder.day": "a client meeting tomorrow",

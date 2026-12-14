@@ -20,15 +20,15 @@ test("the contact is the HR person, else the lead's", () => {
   assert.equal(contactOf({ contacts: [] }, null), null);
 });
 
-test("a chase that falls due is a card with a copy button; a client who replied is not chased", () => {
+test("a follow-up that falls due is a card with a copy button; a client who replied is not followed up", () => {
   const base = { leads: [lead({ id: "l2", company: "Hill Country Tea" })], clients: [client({})], agreements: [esa({})], templates: [{ key: "esa.chase.email.2", subject: "S", body: "Hello {{contact}}, please sign." }] };
   const [card] = clientCards(make(base), NOW);
-  assert.equal(card.status.text, "Chase 3 due today");
-  assert.equal(card.copy?.label, "Copy chase 3");
+  assert.equal(card.status.text, "Follow-up 3 due today");
+  assert.equal(card.copy?.label, "Copy follow-up 3");
   assert.match(card.copy!.text, /Hello Nimal Herath/);
   assert.equal(card.needsYou, true);
   const replied = clientCards(make({ ...base, inbound: [{ clientId: "c1", direction: "in", receivedAt: NOW - DAY }] }), NOW)[0];
-  assert.equal(replied.copy, null, "a reply stops the chase");
+  assert.equal(replied.copy, null, "a reply stops the follow-up");
   assert.equal(replied.needsYou, false);
 });
 
@@ -57,12 +57,12 @@ test("enquiries land in their column; a name like a client gets a badge, not a t
   assert.deepEqual(flags.b, ["Possible duplicate"]);
 });
 
-test("agreements land in their column with a due chase", () => {
+test("agreements land in their column with a due follow-up", () => {
   const db = make({ leads: [lead({ id: "l2" })], agreements: [esa({}), esa({ id: "e2", state: "declined" })] });
   const cards = agreementCards(db, NOW);
   assert.equal(cards.length, 1);
   assert.equal(cards[0].column, "chasing");
-  assert.equal(cards[0].extra, "chase 3 of 6");
+  assert.equal(cards[0].extra, "follow-up 3 of 6");
   assert.equal(cards[0].due?.tone, "warn");
   const withContact = agreementCards(make({ leads: [lead({ id: "l2", contactName: "Nimal Perera" })], agreements: [esa({ leadId: "l2" })] }), NOW);
   assert.ok(withContact[0].find.includes("nimal"), "the search finds an agreement by its contact");
@@ -82,7 +82,7 @@ test("the words around the boards", () => {
 });
 
 test("the dark card names each client who needs you, five at most, with why", () => {
-  const card = (id: string, needsYou: boolean, extra: object = {}) => ({ id, name: "Client " + id, needsYou, quietDays: null, status: { text: "Chase 3 due today", tone: "warn" }, esa: null, ...extra }) as never;
+  const card = (id: string, needsYou: boolean, extra: object = {}) => ({ id, name: "Client " + id, needsYou, quietDays: null, status: { text: "Follow-up 3 due today", tone: "warn" }, esa: null, ...extra }) as never;
   const none = standsClients([card("a", false)]);
   assert.equal(none.head, "Nothing needs you today.");
   assert.deepEqual(none.people, []);
@@ -90,7 +90,7 @@ test("the dark card names each client who needs you, five at most, with why", ()
   assert.equal(some.head, "6 clients need you today.");
   assert.equal(some.people.length, 5);
   assert.equal(some.more, 1);
-  assert.equal(some.people[0].why, "Chase 3 due today");
+  assert.equal(some.people[0].why, "Follow-up 3 due today");
   assert.equal(some.people[1].why, "Changes wanted");
   assert.equal(standsClients([card("a", true)]).head, "1 client needs you today.");
 });

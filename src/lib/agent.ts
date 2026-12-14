@@ -192,7 +192,7 @@ export const AGENT_ACTIONS: AgentAction[] = [
     needs: "task.do",
     money: false,
     fields: [
-      { name: "taskId", from: "task", required: true, asks: "Which task? Say a word from it, or 'the late one'." },
+      { name: "taskId", from: "task", required: true, asks: "Which task? Say a word from it, or 'the pending one'." },
       { name: "outcome", from: "text", required: true, asks: "What happened? One line." },
     ],
   },
@@ -277,7 +277,7 @@ export const AGENT_ACTIONS: AgentAction[] = [
   },
   {
     name: "chase_agreement",
-    says: "Draft the next chase for an agreement that has not come back",
+    says: "Draft the next follow-up for an agreement that has not come back",
     action: "draftNextChase",
     needs: "client.manage",
     money: false,
@@ -1009,7 +1009,7 @@ export function resolveIntent(got: AgentIntent, db: OpsDatabase, member: OpsMemb
       case "task": {
         const mine = db.tasks.filter((t) => t.state === "open" && t.assigneeId === member.id).sort((a, b) => a.dueAt - b.dueAt);
         if (!mine.length) return { kind: "refuse", said: "You have no open tasks." };
-        const pick = /\blate\b/i.test(raw) ? mine.find((t) => t.dueAt < now) : !raw || LAST.test(raw) ? mine[0] : mine.find((t) => hasAllWords(t.title + " " + t.body, raw));
+        const pick = /\b(late|pending)\b/i.test(raw) ? mine.find((t) => t.dueAt < now) : !raw || LAST.test(raw) ? mine[0] : mine.find((t) => hasAllWords(t.title + " " + t.body, raw));
         if (!pick) return ask(field, `None of your tasks matches "${raw}". ` + field.asks);
         out[field.name] = pick.id;
         names.push(pick.title);
@@ -1353,7 +1353,7 @@ export function withEdit(intent: AgentIntent, edit: { field: string; value: stri
 export function nextSteps(db: OpsDatabase, member: OpsMember, now: number): { label: string; say: string }[] {
   const out: { label: string; say: string }[] = [];
   const late = db.tasks.filter((t) => t.state === "open" && t.assigneeId === member.id && t.dueAt < now);
-  if (late.length && can(member, "task.do")) out.push({ label: "Late task" + (late.length > 1 ? " · " + late.length : ""), say: "finish my late task" });
+  if (late.length && can(member, "task.do")) out.push({ label: "Pending task" + (late.length > 1 ? " · " + late.length : ""), say: "finish my pending task" });
   const drafts = db.messages.filter((m) => m.state === "draft").length;
   if (drafts && can(member, "message.approve")) out.push({ label: "Approve email · " + drafts, say: "approve the last email" });
   // Your own box (9 Nov): the shared boxes are everybody's and nobody's next step.

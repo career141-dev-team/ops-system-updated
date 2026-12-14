@@ -259,7 +259,7 @@ Career 141`,
       {
         key: "esa.chase.email.1",
         channel: "email",
-        name: "Agreement chase 1, email",
+        name: "Agreement follow-up 1, email",
         subject: "{{client}} \u00b7 our agreement",
         body: `Dear {{contact}},
 
@@ -276,7 +276,7 @@ Career 141`,
       {
         key: "esa.chase.wa.1",
         channel: "whatsapp",
-        name: "Agreement chase 2, WhatsApp",
+        name: "Agreement follow-up 2, WhatsApp",
         subject: "",
         body: "Hello {{contact}}, this is Career 141. Could you let us know where our agreement stands? Happy to answer anything on it.",
         approvedForAuto: false,
@@ -286,7 +286,7 @@ Career 141`,
       {
         key: "esa.chase.email.2",
         channel: "email",
-        name: "Agreement chase 3, email",
+        name: "Agreement follow-up 3, email",
         subject: "{{client}} \u00b7 our agreement",
         body: `Dear {{contact}},
 
@@ -301,7 +301,7 @@ Career 141`,
       {
         key: "esa.chase.wa.2",
         channel: "whatsapp",
-        name: "Agreement chase 4, WhatsApp",
+        name: "Agreement follow-up 4, WhatsApp",
         subject: "",
         body: "Hello {{contact}}, following up on our agreement for {{client}}. Shall I send it again, or is there something to discuss?",
         approvedForAuto: false,
@@ -311,7 +311,7 @@ Career 141`,
       {
         key: "esa.chase.email.3",
         channel: "email",
-        name: "Agreement chase 5, email",
+        name: "Agreement follow-up 5, email",
         subject: "{{client}} \u00b7 our agreement",
         body: `Dear {{contact}},
 
@@ -326,7 +326,7 @@ Career 141`,
       {
         key: "esa.chase.1",
         channel: "email",
-        name: "Agreement chase 1",
+        name: "Agreement follow-up 1",
         subject: "{{client}} · {{position}} — our agreement",
         body: `Dear {{contact}},
 
@@ -520,7 +520,7 @@ Career 141`,
       {
         key: "invoice.chase",
         channel: "email",
-        name: "Chasing an unpaid invoice",
+        name: "Following up an unpaid invoice",
         subject: "Invoice {{invoiceNumber}} - still outstanding",
         body: `Dear all,
 
@@ -827,5 +827,8 @@ Career 141`,
     vacancies: [],
     applicants: [],
     audit: [],
+    dayPlans: [],
+    approvals: [],
+    notifications: [],
   };
 }

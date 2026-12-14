@@ -51,7 +51,7 @@ test("firing wins over warning when both are true", () => {
   assert.equal(nextState(timer({ warnAt: NOW + HOUR / 2 }), NOW), null);
 });
 
-test("a client's reply stops the chasing and nothing else", () => {
+test("a client's reply stops the following up and nothing else", () => {
   assert.equal(isChase("esa.chase"), true);
   assert.equal(isChase("feedback.chase"), true);
   assert.equal(isChase("invoice.remind"), true);
@@ -72,8 +72,8 @@ test("a client's reply stops the chasing and nothing else", () => {
   assert.deepEqual(stopped, ["chase"]);
 });
 
-test("time left is said in words, and turns late", () => {
+test("time left is said in words, and turns pending", () => {
   assert.deepEqual(timeLeft(NOW + 3 * 86_400_000, NOW), { text: "3 days left", tone: "calm" });
   assert.deepEqual(timeLeft(NOW + 2 * HOUR, NOW), { text: "2 hours left", tone: "soon" });
-  assert.deepEqual(timeLeft(NOW - 2 * 86_400_000, NOW), { text: "2 days late", tone: "late" });
+  assert.deepEqual(timeLeft(NOW - 2 * 86_400_000, NOW), { text: "2 days pending", tone: "late" });
 });

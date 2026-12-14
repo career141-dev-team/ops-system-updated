@@ -492,17 +492,17 @@ export async function chaseTheAgreement(
       subjectId: esaId,
       link: "/leads/" + esa.leadId + "?step=agreement",
     });
-    return { ok: true, what: "A draft is not chased for a signature. A task to get the signatory's details is on your list.", messageId: null };
+    return { ok: true, what: "A draft is not followed up for a signature. A task to get the signatory's details is on your list.", messageId: null };
   }
 
   const plan = chaseStep(esa.chaseStep + 1);
-  if (!plan) return { ok: false, what: "The chase has run out. Somebody has to call them.", messageId: null };
+  if (!plan) return { ok: false, what: "The follow-up has run out. Somebody has to call them.", messageId: null };
 
   if (plan.channel === "call") {
     await createTask({
       kind: "call",
       title: "Call about the agreement: " + (esa.fields.companyName ?? "a client"),
-      body: "Five written chases and no signature. The owner's plan says a call now.",
+      body: "Five written follow-ups and no signature. The owner's plan says a call now.",
       assigneeId: esa.ownerId,
       dueAt: now,
       subjectType: "esa",
@@ -880,7 +880,7 @@ export async function chaseTheFeedback(
   if (step.what === "stop") {
     await createTask({
       kind: "check",
-      title: "Stopped chasing: " + set.name,
+      title: "Stopped following up: " + set.name,
       body: step.because + " The hold clock is still running and will propose a notice.",
       assigneeId: set.ownerId,
       dueAt: now,
@@ -942,7 +942,7 @@ export async function chaseTheFeedback(
   });
   await createTask({
     kind: "approve",
-    title: "Approve the feedback chase: " + set.name,
+    title: "Approve the feedback follow-up: " + set.name,
     body: step.because,
     assigneeId: set.ownerId,
     dueAt: now,
@@ -1613,10 +1613,10 @@ export function pinsOf(db: OpsDatabase, memberId: Id, now: number): { label: str
   const mine = db.tasks.filter((t) => t.state === "open" && t.assigneeId === memberId);
   const late = mine.filter((t) => t.dueAt < now).length;
   return [
-    { label: "To approve", value: String(drafts) },
+    { label: "Drafts waiting", value: String(drafts) },
     { label: "Your new email", value: String(fresh) },
     { label: "Your tasks", value: String(mine.length) },
-    { label: "Late", value: String(late), late: late > 0 },
+    { label: "Pending", value: String(late), late: late > 0 },
   ];
 }
 
@@ -2806,7 +2806,7 @@ export async function remindAboutInvoice(
     return { ok: false, what: "That invoice is not waiting for payment." };
   }
   if (invoice.dueAt && now >= invoice.dueAt) {
-    return { ok: false, what: "Past due date; the late chase takes over." };
+    return { ok: false, what: "Past due date; the late follow-up takes over." };
   }
 
   const nextCount = (invoice.remindersSent ?? 0) + 1;
@@ -2929,13 +2929,13 @@ export async function chaseThePayment(
 
     await createTask({
       kind: "approve",
-      title: "Chase invoice " + invoice.number,
+      title: "Follow up on invoice " + invoice.number,
       body:
         (invoice.disputed
           ? "The client disputes this one, so no late charge is added. "
           : months
             ? "Late by " + months + (months === 1 ? " month" : " months") + ", so the charge is now " + money(charge, invoice.currency) + ". "
-            : "") + "The chase is drafted - read it before it goes.",
+            : "") + "The follow-up is drafted - read it before it goes.",
       assigneeId: invoice.ownerId,
       dueAt: now,
       subjectType: "invoice",
@@ -2975,7 +2975,7 @@ export async function chaseThePayment(
       link: "/invoices/" + invoiceId,
     });
   }
-  const said = replied ? "They replied, so no chase this time. " : "The chase is drafted. ";
+  const said = replied ? "They replied, so no follow-up this time. " : "The follow-up is drafted. ";
   return { ok: true, what: said + money(balanceOf(fresh), invoice.currency) + " outstanding." };
 }
 
@@ -3177,7 +3177,7 @@ async function draftInterviewChase(
       : interview.at === null && (interview.state === "slots" || interview.state === "agreed");
   if (!waiting) return { ok: false, what: "The client has already answered.", messageId: null };
   if (!interview.interviewers.length) {
-    return { ok: false, what: "Nobody is named to chase. The task says who to ask.", messageId: null };
+    return { ok: false, what: "Nobody is named to follow up with. The task says who to ask.", messageId: null };
   }
   const owner = member(db, interview.ownerId)?.name ?? "Career 141";
   const message = await draftMessage({
@@ -3198,7 +3198,7 @@ async function draftInterviewChase(
     subjectType: "interview",
     subjectId: interviewId,
   });
-  return { ok: true, what: "The chase is drafted. Message " + message.id, messageId: message.id };
+  return { ok: true, what: "The follow-up is drafted. Message " + message.id, messageId: message.id };
 }
 
 export function chaseForSlots(interviewId: Id, now = Date.now()) {

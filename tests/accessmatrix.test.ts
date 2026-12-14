@@ -12,7 +12,7 @@ import { NAV } from "@/lib/nav";
 import { can, ROLES, type Capability } from "@/lib/roles";
 import type { OpsRole } from "@/data/types";
 
-const CAPS: Capability[] = ["inbox.read", "task.do", "task.reassign", "message.approve", "client.manage", "money.manage", "refund.decide", "settings.manage", "template.edit", "file.keep", "advert.manage", "report.read"];
+const CAPS: Capability[] = ["inbox.read", "task.do", "task.assign", "task.reassign", "plan.review", "message.approve", "client.manage", "money.manage", "refund.decide", "settings.manage", "template.edit", "file.keep", "advert.manage", "report.read"];
 
 // Each role: the capabilities it has. Anything not listed is refused.
 const TABLE: Record<OpsRole, Capability[]> = {
@@ -60,7 +60,13 @@ const OPEN_OR_BY_HELPER = new Set([
 ]);
 
 test("every server action asks for a power before it writes", () => {
-  const source = ["app/actions.ts", "app/(money)/invoices/panelActions.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
+  const source = [
+    "app/actions.ts",
+    "app/(money)/invoices/panelActions.ts",
+    "app/actions/tasks.ts",
+    "app/actions/dailyPlans.ts",
+    "app/actions/notifications.ts",
+  ].map((f) => readFileSync(f, "utf8")).join("\n");
   const bare: string[] = [];
   for (const chunk of source.split(/\n(?=export async function )/).slice(1)) {
     const name = /^export async function (\w+)/.exec(chunk)![1];

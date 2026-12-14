@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { quickAdd } from "@/app/actions";
+import { createTaskAction } from "@/app/actions/tasks";
 import Icon, { type IconName } from "@/app/Icon";
 import { panelInput } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
@@ -32,7 +33,7 @@ export default function QuickAdd({ phone = false }: { phone?: boolean }) {
   const items: ({ icon: IconName; what: string; href: string } | "line")[] = [
     { icon: "pen", what: "Note", href: open("add-note") },
     { icon: "phone", what: "Call note", href: open("add-call") },
-    { icon: "check", what: "Task", href: "/?view=tasks" },
+    { icon: "check", what: "Task", href: open("add-task") },
     { icon: "calendar", what: "Meeting", href: "/calendar" },
     { icon: "file", what: "File", href: "/files" },
     { icon: "inbox", what: "Enquiry", href: open("add-enquiry") },
@@ -90,13 +91,105 @@ const save = "t-body-m inline-flex w-fit cursor-pointer items-center rounded-ful
  * The three Add panels, for the layout to draw: it reads `?panel=` and shows one of `add-note`,
  * `add-call`, `add-enquiry`, or nothing. Pages never use these names, so they keep their own.
  */
-export function AddPanel({ clients }: { clients: { id: string; name: string }[] }) {
+export function AddPanel({
+  clients,
+  members = [],
+  canAssign = false,
+}: {
+  clients: { id: string; name: string }[];
+  members?: { id: string; name: string; role: string }[];
+  canAssign?: boolean;
+}) {
   const path = usePathname() ?? "/";
   const params = useSearchParams();
   const which = params.get("panel");
-  if (which !== "add-note" && which !== "add-call" && which !== "add-enquiry") return null;
+  if (which !== "add-note" && which !== "add-call" && which !== "add-enquiry" && which !== "add-task") return null;
   const close = closeHref(path, params);
   const contextClient = which === "add-call" ? clients.find((client) => client.id === params.get("on")) ?? null : null;
+
+  if (which === "add-task") {
+    return (
+      <Panel
+        kicker="Add"
+        closeHref={close}
+        title={canAssign ? "Assign or create a task" : "Add a personal task"}
+        sub={
+          canAssign
+            ? "Delegate a task to an Ops team member with priority, deadline and optional lead approval."
+            : "Add a personal task or self-reminder to your own workload."
+        }
+        boxed
+      >
+        <PanelMsg />
+        <form action={createTaskAction} className="flex flex-col">
+          <input type="hidden" name="back" value={close} />
+          <PanelSection title="Task">
+            <label className="flex flex-col gap-1.5">
+              <span className={label}>Title *</span>
+              <input name="title" required placeholder="Follow up on client shortlist feedback" className={field} />
+            </label>
+            <div className="grid gap-3 md:grid-cols-2">
+              {canAssign && members.length > 0 && (
+                <label className="flex flex-col gap-1.5">
+                  <span className={label}>Assign to</span>
+                  <select name="assigneeId" className={field}>
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.role})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="flex flex-col gap-1.5">
+                <span className={label}>Priority</span>
+                <select name="priority" defaultValue="P3" className={field}>
+                  <option value="P1">P1 · Urgent</option>
+                  <option value="P2">P2 · High</option>
+                  <option value="P3">P3 · Normal</option>
+                  <option value="P4">P4 · Low</option>
+                  <option value="P5">P5 · Later</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className={label}>Due date & time (Colombo)</span>
+                <input type="datetime-local" name="dueAt" className={field} />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className={label}>Estimated minutes</span>
+                <input type="number" name="estimatedMinutes" min={5} max={480} placeholder="30" className={field} />
+              </label>
+            </div>
+            <label className="flex flex-col gap-1.5">
+              <span className={label}>{canAssign ? "Instructions / notes" : "Notes"}</span>
+              <textarea name="instructions" rows={3} placeholder="Details, context or next step..." className={field} />
+            </label>
+            {canAssign ? (
+              <label className="flex cursor-pointer items-center gap-2.5 pt-1">
+                <input type="checkbox" name="requiresApproval" className="size-4 accent-ink" />
+                <span className="t-body text-ink">Requires my approval before completion</span>
+              </label>
+            ) : (
+              <label className="flex flex-col gap-1.5">
+                <span className={label}>Visibility</span>
+                <select name="scope" defaultValue="team" className={field}>
+                  <option value="team">Shared work task (can be added to Daily Plan)</option>
+                  <option value="personal">Private personal note (visible only to me)</option>
+                </select>
+              </label>
+            )}
+            <label className="flex flex-col gap-1.5">
+              <span className={label}>Screenshots, saved emails (.eml, .msg) or documents. 25 MB at most.</span>
+              <input type="file" name="files" multiple accept=".pdf,.doc,.docx,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.eml,.msg" className="t-small" />
+            </label>
+            <button type="submit" className={save}>
+              {canAssign ? "Create / assign task" : "Add task"}
+            </button>
+          </PanelSection>
+        </form>
+      </Panel>
+    );
+  }
 
   const about = (
     <label className="flex flex-col gap-1.5">
@@ -135,6 +228,11 @@ export function AddPanel({ clients }: { clients: { id: string; name: string }[] 
             <PanelSection title="What it is about">
               {about}
               <button type="submit" className={save}>Keep it</button>
+              {canAssign && (
+                <Link href={panelHref(path, params, "add-task")} scroll={false} className="t-small self-start text-ink-2 underline">
+                  Assign this as a task instead
+                </Link>
+              )}
             </PanelSection>
           </>
         )}

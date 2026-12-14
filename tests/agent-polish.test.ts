@@ -68,7 +68,7 @@ test("the plan keeps its intent, and one line of it changes by typing - by label
 test("what comes next is read off the desk, most pressing first, at most three, inside the person's permissions", () => {
   const forOwner = nextSteps(desk(), owner, NOW);
   assert.equal(forOwner.length, 3);
-  assert.deepEqual(forOwner.map((n) => n.say), ["finish my late task", "approve the last email", "mark the newest email done"]);
+  assert.deepEqual(forOwner.map((n) => n.say), ["finish my pending task", "approve the last email", "mark the newest email done"]);
   assert.match(forOwner[1].label, /· 2$/);
   // Accounts has no task late and may approve, but may not review sets.
   const forAccounts = nextSteps(desk(), accounts, NOW);
