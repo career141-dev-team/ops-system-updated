@@ -7,7 +7,8 @@ import { desk } from "@/data/desk";
 import { createApprovalRequest, decideApprovalRequest, listPendingApprovals } from "@/data/domains/approvals";
 import { getDayPlan, saveDayPlan } from "@/data/domains/dailyPlans";
 import { notifyMember } from "@/data/domains/notifications";
-import { updateManagedTask } from "@/data/domains/tasks";
+import { createManagedTask, updateManagedTask } from "@/data/domains/tasks";
+import { COLOMBO_OFFSET_MS, nextNineAm } from "@/lib/calendar";
 import {
   buildCarryForwardItems,
   computeEodSummary,
@@ -26,6 +27,35 @@ function withMsg(href: string, msg: string): string {
   return safe + sep + "msg=" + encodeURIComponent(msg);
 }
 
+function parseColomboTimeOnDate(date: string, hhmm: string): number | null {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
+  if (!m || !d) return null;
+  return Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(m[1]), Number(m[2])) - COLOMBO_OFFSET_MS;
+}
+
+function readPlanSelection(formData: FormData, date: string) {
+  const rawIds = formData.getAll("taskIds").map((v) => String(v).trim()).filter(Boolean);
+  const withOrder = rawIds.map((id, idx) => {
+    const ord = Number(formData.get("ord_" + id) ?? "");
+    return { id, ord: Number.isFinite(ord) && ord > 0 ? ord : idx + 1, idx };
+  });
+  withOrder.sort((a, b) => a.ord - b.ord || a.idx - b.idx);
+  const taskIds = withOrder.map((x) => x.id);
+  const meta: Record<string, { estimatedMinutes?: number | null; expectedFinishAt?: number | null; remarks?: string }> = {};
+  for (const id of taskIds) {
+    const estRaw = Number(formData.get("est_" + id) ?? "");
+    const finRaw = String(formData.get("fin_" + id) ?? "").trim();
+    const remarks = String(formData.get("rem_" + id) ?? "").trim();
+    meta[id] = {
+      estimatedMinutes: Number.isFinite(estRaw) && estRaw > 0 ? Math.min(480, Math.round(estRaw)) : null,
+      expectedFinishAt: finRaw ? parseColomboTimeOnDate(date, finRaw) : null,
+      remarks,
+    };
+  }
+  return { taskIds, meta };
+}
+
 /** Save or update the signed-in member's Daily Plan draft (or add mid-day tasks after approval). */
 export async function saveDayPlanAction(formData: FormData): Promise<void> {
   const member = await currentMember();
@@ -34,18 +64,8 @@ export async function saveDayPlanAction(formData: FormData): Promise<void> {
   if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
 
   const date = String(formData.get("date") ?? "").trim() || planDateKey();
-  const taskIds = formData.getAll("taskIds").map((v) => String(v).trim()).filter(Boolean);
+  const { taskIds, meta } = readPlanSelection(formData, date);
   const existing = await getDayPlan(member.id, date);
-
-  const meta: Record<string, { estimatedMinutes?: number | null; remarks?: string }> = {};
-  for (const id of taskIds) {
-    const estRaw = Number(formData.get("est_" + id) ?? "");
-    const remarks = String(formData.get("rem_" + id) ?? "").trim();
-    meta[id] = {
-      estimatedMinutes: Number.isFinite(estRaw) && estRaw > 0 ? Math.min(480, Math.round(estRaw)) : null,
-      remarks,
-    };
-  }
 
   const items = mergePlanItems(existing, taskIds, meta);
   await saveDayPlan(member.id, date, { items }, member.id, "dayPlan.saved", null);
@@ -62,19 +82,9 @@ export async function submitDayPlanAction(formData: FormData): Promise<void> {
   if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
 
   const date = String(formData.get("date") ?? "").trim() || planDateKey();
-  const taskIds = formData.getAll("taskIds").map((v) => String(v).trim()).filter(Boolean);
+  const { taskIds, meta } = readPlanSelection(formData, date);
   const db = await desk();
   const existing = await getDayPlan(member.id, date);
-
-  const meta: Record<string, { estimatedMinutes?: number | null; remarks?: string }> = {};
-  for (const id of taskIds) {
-    const estRaw = Number(formData.get("est_" + id) ?? "");
-    const remarks = String(formData.get("rem_" + id) ?? "").trim();
-    meta[id] = {
-      estimatedMinutes: Number.isFinite(estRaw) && estRaw > 0 ? Math.min(480, Math.round(estRaw)) : null,
-      remarks,
-    };
-  }
 
   const items = taskIds.length > 0 ? mergePlanItems(existing, taskIds, meta) : (existing?.items ?? []);
   const problem = problemWithPlanSubmit(member.id, items, db.tasks);
@@ -183,6 +193,87 @@ export async function reviewDayPlanAction(formData: FormData): Promise<void> {
   revalidatePath("/");
   revalidatePath("/notifications");
   redirect(withMsg(back, state === "approved" ? "Daily plan approved." : "Revision requested."));
+}
+
+/** Ops Lead adds a task directly into a team member's Daily Plan with audit & notification. */
+export async function leadAddTaskToPlanAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const back = String(formData.get("back") ?? "/?view=plans");
+  if (!can(member, "plan.review") || !can(member, "task.assign")) {
+    redirect(withMsg(back, refusal("plan.review")));
+  }
+
+  const targetMemberId = String(formData.get("memberId") ?? "").trim();
+  const date = String(formData.get("date") ?? "").trim() || planDateKey();
+  const title = String(formData.get("title") ?? "").trim();
+  const instructions = String(formData.get("instructions") ?? "").trim() || null;
+  if (!targetMemberId || title.length < 2) redirect(withMsg(back, "Write a task title to add to the plan."));
+
+  const created = await createManagedTask(
+    {
+      kind: "remind",
+      title,
+      body: instructions || title,
+      assigneeId: targetMemberId,
+      dueAt: nextNineAm(Date.now()),
+      state: "open",
+      subjectType: null,
+      subjectId: null,
+      link: null,
+      outcome: null,
+      doneBy: null,
+      doneAt: null,
+      createdBy: member.id,
+      scope: "team",
+      priority: "P2",
+      estimatedMinutes: 30,
+      expectedFinishAt: null,
+      workState: "open",
+      waitingOn: null,
+      nextCheckAt: null,
+      requiresApproval: false,
+      approvalState: "none",
+      approvedBy: null,
+      approvedAt: null,
+      approvalNote: null,
+      instructions,
+      blockerNote: null,
+      extensionRequestedDueAt: null,
+      extensionReason: null,
+      carriedFromDate: null,
+    },
+    member.id,
+  );
+
+  const existing = await getDayPlan(targetMemberId, date);
+  const currentIds = (existing?.items ?? []).map((i) => i.taskId);
+  const nextItems = mergePlanItems(existing, [...currentIds, created.id], {
+    [created.id]: { estimatedMinutes: 30, remarks: instructions ? "Lead instruction: " + instructions : "Added by Ops Lead" },
+  });
+  await saveDayPlan(
+    targetMemberId,
+    date,
+    { items: nextItems },
+    member.id,
+    "dayPlan.lead_added_task",
+    `Lead added "${title}"`,
+  );
+
+  await notifyMember({
+    recipientId: targetMemberId,
+    type: "dayPlan.lead_added_task",
+    title: `Ops Lead added a task to your ${date} plan`,
+    body: `${member.name} added "${title}"${instructions ? " — " + instructions : "."}`,
+    subjectType: "task",
+    subjectId: created.id,
+    link: "/tasks/" + created.id,
+    priority: "high",
+  });
+
+  revalidatePath("/");
+  revalidatePath("/notifications");
+  redirect(withMsg(back, "Task added to member's plan."));
 }
 
 /**

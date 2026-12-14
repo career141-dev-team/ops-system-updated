@@ -57,6 +57,8 @@ import type {
   OpsDayPlan,
   OpsApproval,
   OpsNotification,
+  OpsDispatch,
+  OpsJob,
 } from "./types";
 import { seed } from "./seed";
 import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
@@ -1962,5 +1964,85 @@ export const repo = {
     }
     if (count > 0) save();
     return count;
+  },
+
+  dispatchByEventKey(eventKey: string): OpsDispatch | null {
+    return (load().dispatches ?? []).find((d) => d.eventKey === eventKey) ?? null;
+  },
+
+  dispatchByMessage(messageId: Id): OpsDispatch | null {
+    return (load().dispatches ?? []).find((d) => d.messageId === messageId) ?? null;
+  },
+
+  claimDispatch(
+    input: Omit<OpsDispatch, "id" | "createdAt" | "updatedAt">,
+    by: Id,
+  ): { claimed: boolean; dispatch: OpsDispatch } {
+    const db = load();
+    if (!db.dispatches) db.dispatches = [];
+    const existing = db.dispatches.find((d) => d.eventKey === input.eventKey);
+    if (existing) return { claimed: false, dispatch: existing };
+    const now = Date.now();
+    const created: OpsDispatch = {
+      ...input,
+      id: "dsp_" + Math.random().toString(36).slice(2, 10) + "_" + now.toString(36),
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.dispatches.push(created);
+    audit({ actorId: by, action: "dispatch.claimed", subjectType: input.subjectType, subjectId: input.subjectId, before: null, after: input.state, reason: null });
+    save();
+    return { claimed: true, dispatch: created };
+  },
+
+  patchDispatch(dispatchId: Id, patch: Partial<OpsDispatch>, by: Id, action: string): OpsDispatch | null {
+    const db = load();
+    const row = (db.dispatches ?? []).find((d) => d.id === dispatchId);
+    if (!row) return null;
+    const before = row.state;
+    Object.assign(row, patch, { updatedAt: Date.now() });
+    audit({ actorId: by, action, subjectType: row.subjectType, subjectId: row.subjectId, before, after: row.state, reason: row.error });
+    save();
+    return row;
+  },
+
+  jobById(jobId: Id): OpsJob | null {
+    return (load().jobs ?? []).find((j) => j.id === jobId) ?? null;
+  },
+
+  jobsByCreator(createdBy: Id, limit = 50): OpsJob[] {
+    return (load().jobs ?? [])
+      .filter((j) => j.createdBy === createdBy)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+  },
+
+  createJob(input: Omit<OpsJob, "id" | "createdAt" | "updatedAt">): OpsJob {
+    const db = load();
+    if (!db.jobs) db.jobs = [];
+    const now = Date.now();
+    const created: OpsJob = {
+      ...input,
+      id: "job_" + Math.random().toString(36).slice(2, 10) + "_" + now.toString(36),
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.jobs.push(created);
+    save();
+    return created;
+  },
+
+  patchJob(jobId: Id, patch: Partial<OpsJob>): OpsJob | null {
+    const db = load();
+    const row = (db.jobs ?? []).find((j) => j.id === jobId);
+    if (!row) return null;
+    Object.assign(row, patch, { updatedAt: Date.now() });
+    save();
+    return row;
+  },
+
+  logFileAccess(fileId: Id, actorId: Id, kind: string): void {
+    audit({ actorId, action: "file.accessed", subjectType: "file", subjectId: fileId, before: null, after: kind, reason: null });
+    save();
   },
 };

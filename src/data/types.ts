@@ -189,6 +189,45 @@ export interface OpsNotification {
   dismissedAt: number | null;
 }
 
+export type DispatchState = "draft" | "pending_review" | "approved" | "dispatching" | "sent" | "failed" | "uncertain";
+
+/** Durable idempotent send record keyed by event/record/version/audience (14 Dec, P1C — F1 fix). */
+export interface OpsDispatch {
+  id: Id;
+  eventKey: string;
+  subjectType: string;
+  subjectId: Id;
+  version: number;
+  audience: string;
+  messageId: Id | null;
+  state: DispatchState;
+  providerMessageId: string | null;
+  sentAt: number | null;
+  receivedAt: number | null;
+  actorId: Id | null;
+  error: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type JobStatus = "uploaded" | "processing" | "analysing" | "reconciling" | "completed" | "failed" | "cancelled";
+
+/** Persistent background job record for WhatsApp AI analysis and heavy async workloads (14 Dec, P1C — T2). */
+export interface OpsJob {
+  id: Id;
+  kind: string;
+  status: JobStatus;
+  progressDone: number;
+  progressTotal: number;
+  cancelRequested: boolean;
+  payload: string;
+  result: string | null;
+  error: string | null;
+  createdBy: Id;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export type MessageChannel = "email" | "whatsapp" | "group_post" | "internal";
 export type MessageState = "draft" | "approved" | "queued" | "sent" | "failed" | "blocked";
 
@@ -691,6 +730,8 @@ export interface OpsRequirement {
   inviteBackAt: number | null;
   /** When it was handed to TA. */
   openedAt: number | null;
+  /** Actual date the client gave Ops this job order (14 Dec, P2 — A4). Optional: older rows have none. */
+  receivedAt?: number | null;
   ownerId: Id;
   createdAt: number;
   updatedAt: number;
@@ -717,6 +758,12 @@ export interface OpsPosition {
   sourceRef?: string;
   /** The old system's remarks and this-week focus, kept as they were. */
   importNote?: string;
+  /** Order intake receipt date & per-order outcome (14 Dec, P2 — A4/A7). Optional: older rows have none. */
+  receivedAt?: number | null;
+  orderOutcome?: "open" | "impractical" | "paused" | "activated";
+  impracticalReason?: string | null;
+  impracticalAt?: number | null;
+  revisitAt?: number | null;
   requirementId: Id | null;
   clientId: Id | null;
   clientTaId: string;
@@ -1329,4 +1376,6 @@ export interface OpsDatabase {
   dayPlans?: OpsDayPlan[];
   approvals?: OpsApproval[];
   notifications?: OpsNotification[];
+  dispatches?: OpsDispatch[];
+  jobs?: OpsJob[];
 }

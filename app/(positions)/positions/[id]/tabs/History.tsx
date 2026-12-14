@@ -43,6 +43,12 @@ export default function History({ c, sp }: TabProps) {
   const show = KINDS.find((k) => k.key === sp.show) ?? KINDS[0];
   const who = (id: string) => first(db.members.find((m) => m.id === id)?.name);
 
+  const q = (sp.q ?? "").trim().toLowerCase();
+  const fromDate = (sp.from ?? "").trim();
+  const toDate = (sp.to ?? "").trim();
+  const fromMs = /^\d{4}-\d{2}-\d{2}$/.test(fromDate) ? Date.parse(fromDate + "T00:00:00+05:30") : null;
+  const toMs = /^\d{4}-\d{2}-\d{2}$/.test(toDate) ? Date.parse(toDate + "T23:59:59+05:30") : null;
+
   const rows = [
     ...history.flatMap((g) => g.entries).map((e) => ({ id: e.id, at: e.at, kind: kindOf(e.about), said: e.said, by: e.by ? first(e.by) : "System" })),
     ...db.calls
@@ -50,8 +56,16 @@ export default function History({ c, sp }: TabProps) {
       .map((x) => ({ id: "call" + x.id, at: x.at, kind: "call" as Kind, said: `Called ${x.toName}${x.outcome ? ". " + x.outcome : ""}`, by: who(x.by) })),
   ]
     .filter((r) => !show.kind || r.kind === show.kind)
+    .filter((r) => !q || (r.said + " " + r.by + " " + r.kind).toLowerCase().includes(q))
+    .filter((r) => (fromMs === null || r.at >= fromMs) && (toMs === null || r.at <= toMs))
     .sort((a, b) => b.at - a.at);
   const shown = sp.older ? rows : rows.slice(0, PAGE);
+  const exportParams = new URLSearchParams();
+  if (sp.show) exportParams.set("show", sp.show);
+  if (sp.q) exportParams.set("q", sp.q);
+  if (fromDate) exportParams.set("from", fromDate);
+  if (toDate) exportParams.set("to", toDate);
+  const exportHref = `/api/positions/${position.id}/history${exportParams.toString() ? "?" + exportParams.toString() : ""}`;
 
   const files = db.files.filter((f) => f.subjectId && subjects.has(f.subjectId)).sort((a, b) => b.uploadedAt - a.uploadedAt);
 
@@ -66,7 +80,33 @@ export default function History({ c, sp }: TabProps) {
     <div className="flex flex-col gap-[22px]">
       <PipelineHistory rows={pipelineHistory(db, { positionId: position.id })} showPosition={false} />
       <div className="flex flex-col gap-[22px] pg-xl:flex-row pg-xl:items-start">
-      <Card title="History" sub="Everything that happened on this role" className="min-w-0 flex-1">
+      <Card
+        title="History"
+        sub={`${rows.length} matching ${rows.length === 1 ? "entry" : "entries"} on this role`}
+        right={
+          <a href={exportHref} className={pillSecondary}>
+            Export CSV
+          </a>
+        }
+        className="min-w-0 flex-1"
+      >
+        <form action={path} method="get" className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="view" value="history" />
+          {sp.show && <input type="hidden" name="show" value={sp.show} />}
+          <input
+            type="search"
+            name="q"
+            defaultValue={sp.q ?? ""}
+            placeholder="Search activity, user or details..."
+            className={panelInput + " !w-[220px] !py-1.5 !text-[13px]"}
+          />
+          <input type="date" name="from" defaultValue={fromDate} aria-label="From date" className={panelInput + " !w-[140px] !py-1.5 !text-[13px]"} />
+          <input type="date" name="to" defaultValue={toDate} aria-label="To date" className={panelInput + " !w-[140px] !py-1.5 !text-[13px]"} />
+          <button type="submit" className={pillSecondary + " !py-1.5 !text-[13px]"}>Filter</button>
+          {(q || fromDate || toDate) && (
+            <Link href={hist(sp.show ?? "")} className="t-small text-ink-3 underline">Clear</Link>
+          )}
+        </form>
         <nav className="flex flex-wrap gap-2" aria-label="Show">
           {KINDS.map((k) => (
             <Link

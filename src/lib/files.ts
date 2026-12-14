@@ -26,6 +26,7 @@ export const FILE_KINDS = [
   "flyer",
   "scan",
   "invite",
+  "whatsapp_export",
   "other",
 ] as const;
 
@@ -46,6 +47,7 @@ export const KIND_MEANINGS: Record<FileKind, string> = {
   flyer: "Advert flyer",
   scan: "A scan of something on paper",
   invite: "A calendar invite",
+  whatsapp_export: "An uploaded WhatsApp chat export (.txt or .zip)",
   other: "Something else",
 };
 
@@ -95,6 +97,22 @@ export function problemWithUpload(file: { name: string; size: number }, alsoAllo
   if (!ext) return "The file name does not say what kind of file it is.";
   if (!ALLOWED.includes(ext) && !alsoAllow.includes(ext)) {
     return "We do not keep " + ext + " files. Documents, spreadsheets and pictures only.";
+  }
+  return null;
+}
+
+const WHATSAPP_ALLOWED = [".txt", ".zip"];
+
+/** Dedicated validator for WhatsApp chat export uploads (14 Dec, P1B/P4b — T3). */
+export function problemWithWhatsAppUpload(file: { name: string; size: number }): string | null {
+  if (!file.name.trim()) return "The file has no name.";
+  if (file.size === 0) return "The file is empty.";
+  if (file.size > MAX_FILE_BYTES) {
+    return "The file is " + sizeInWords(file.size) + ". The most we keep is " + sizeInWords(MAX_FILE_BYTES) + ".";
+  }
+  const ext = extensionOf(file.name);
+  if (!WHATSAPP_ALLOWED.includes(ext)) {
+    return "Upload a WhatsApp chat export as a .txt or .zip file.";
   }
   return null;
 }

@@ -19,6 +19,7 @@ import {
 import { moneyText } from "@/lib/clientPositionTable";
 import { agreementToChase, positionAgreementNotSigned, positionValue } from "@/lib/clients";
 import { contactsFor } from "@/lib/contacts";
+import { isPriorityTileRow, orderRegisterSummary, positionTileCounts, primaryTileOf, type PositionTileInput, type PositionTileKey } from "@/lib/positionMetrics";
 import { COUNT_TITLES, countItems, isCountKind, type CountItem } from "@/lib/positionCounts";
 import { PRIORITIES, isPriority } from "@/lib/priority";
 import { backupsOf } from "@/lib/positionPeople";
@@ -48,7 +49,7 @@ import { BackupOpsForms, MainOpsForms, TaForms } from "./PeopleForms";
 
 export const dynamic = "force-dynamic";
 
-type Sp = { msg?: string; q?: string; filter?: string; ops?: string; type?: string; min?: string; max?: string; currency?: string; priority?: string; reason?: string; layout?: string; did?: string; panel?: string; send?: string; on?: string; all?: string; k?: string };
+type Sp = { msg?: string; q?: string; filter?: string; tile?: string; mineOnly?: string; needsOnly?: string; ops?: string; type?: string; min?: string; max?: string; currency?: string; priority?: string; reason?: string; layout?: string; did?: string; panel?: string; send?: string; on?: string; all?: string; k?: string };
 
 const FILTERS: { key: ListFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -87,6 +88,9 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   if (!me) redirect("/sign-in");
   const sp = await searchParams;
   const filter = (FILTERS.some((f) => f.key === sp.filter) ? sp.filter : "all") as ListFilter;
+  const tile = (["priority", "active", "fence", "hold", "placed", "lost"].includes(sp.tile ?? "") ? sp.tile : "") as PositionTileKey | "";
+  const mineOnly = sp.mineOnly === "1";
+  const needsOnly = sp.needsOnly === "1";
   const q = sp.q ?? "";
   const { ops = "", type = "", min = "", max = "", currency = "", priority = "", reason = "" } = sp;
   // Cards, or one row to a role (1 Dec). In the address, so filters, Back and a reload keep it.
@@ -154,14 +158,62 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
 
   const currencies = [...new Set(enriched.filter((r) => r.value !== null).map((r) => r.currency || "LKR"))].sort();
   const inCurrency = currency || (currencies.length === 1 ? currencies[0] : "LKR");
-  const shown = filterRoleRows(view.rows, filter, q, me.id, {
-    opsId: ops,
-    clientType: type,
-    priority,
-    min,
-    max,
-    currency: inCurrency,
-    reason,
+
+  // Phase 2 (B2): 6 summary tiles (Priority [overlapping], Active, Fence, Hold, Placed, Lost).
+  const tileInputById = new Map<string, PositionTileInput>();
+  for (const r of view.rows) {
+    const pos = byId.get(r.id);
+    const placedCount = pos?.openingTaId
+      ? db.placements.filter((pl) => pl.openingTaId === pos.openingTaId && pl.state !== "cancelled" && pl.state !== "no_show").length
+      : 0;
+    tileInputById.set(r.id, {
+      id: r.id,
+      stage: pos?.stage ?? "handed_over",
+      closed: r.closed,
+      onHold: r.onHold,
+      needsYou: r.needsYou,
+      priority: r.priority,
+      openingTaId: pos?.openingTaId ?? null,
+      agreementPending: pos ? positionAgreementNotSigned(db, pos) : false,
+      orderOutcome: pos?.orderOutcome,
+      placedCount,
+    });
+  }
+  const tiles = positionTileCounts([...tileInputById.values()]);
+  const orderSummary = orderRegisterSummary(positions, db.requirements);
+
+  // When a tile that includes closed roles (placed/lost) is active, filter from all view.rows rather than open-only.
+  const baseShown = tile === "placed" || tile === "lost"
+    ? view.rows.filter((r) => {
+        const ti = tileInputById.get(r.id);
+        if (!ti || primaryTileOf(ti) !== tile) return false;
+        const ql = q.trim().toLowerCase();
+        if (ql && !(r.title + " " + r.clientName).toLowerCase().includes(ql)) return false;
+        if (ops && r.ownerId !== ops && !r.backupOwnerIds.includes(ops)) return false;
+        if (type && r.clientType !== type) return false;
+        if (priority && r.priority !== priority) return false;
+        return true;
+      })
+    : filterRoleRows(view.rows, filter, q, me.id, {
+        opsId: ops,
+        clientType: type,
+        priority,
+        min,
+        max,
+        currency: inCurrency,
+        reason,
+      }).filter((r) => {
+        if (!tile) return true;
+        const ti = tileInputById.get(r.id);
+        if (!ti) return false;
+        return tile === "priority" ? isPriorityTileRow(ti) : primaryTileOf(ti) === tile;
+      });
+
+  // Phase 2 (B1): allow combining "My positions" + "Needs my attention" together with any tile or filter.
+  const shown = baseShown.filter((r) => {
+    if (mineOnly && r.ownerId !== me.id && !r.backupOwnerIds.includes(me.id)) return false;
+    if (needsOnly && !r.needsYou) return false;
+    return true;
   });
   const groups = groupByClient(shown, true);
   const visible = sp.all ? groups : groups.slice(0, SHOWN_CLIENTS);
@@ -176,7 +228,22 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
 
   const href = (over: Record<string, string>) => {
     const p = new URLSearchParams();
-    const merged: Record<string, string> = { filter, q, ops, type, min, max, currency, priority, reason, layout, ...over };
+    const merged: Record<string, string> = {
+      filter,
+      tile,
+      mineOnly: mineOnly ? "1" : "",
+      needsOnly: needsOnly ? "1" : "",
+      q,
+      ops,
+      type,
+      min,
+      max,
+      currency,
+      priority,
+      reason,
+      layout,
+      ...over,
+    };
     for (const [k, v] of Object.entries(merged)) if (v && !(k === "filter" && v === "all")) p.set(k, v);
     const text = p.toString();
     return "/positions" + (text ? "?" + text : "");
@@ -403,28 +470,45 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
       {sp.msg && !sp.panel && <p className="t-small rounded-[14px] bg-sunk px-4 py-3 text-ink">{sp.msg}</p>}
 
       <Card className="!py-6">
-        <div className="grid grid-cols-2 gap-y-5 md:grid-cols-5 md:divide-x md:divide-rule">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1 text-[12px] text-ink-3">
+          <span>
+            Orders received: <strong className="text-ink">{orderSummary.received}</strong> · Activated:{" "}
+            <strong className="text-ink">{orderSummary.activated}</strong> · Draft/Fence:{" "}
+            <strong className="text-ink">{orderSummary.draft}</strong> · Headcount:{" "}
+            <strong className="text-ink">{orderSummary.headcount}</strong>
+          </span>
+          {tile && (
+            <Link href={href({ tile: "" })} scroll={false} className="font-medium text-ink underline">
+              Clear tile filter ({tile})
+            </Link>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-y-5 md:grid-cols-6 md:divide-x md:divide-rule">
           {[
-            { label: "Needs you", value: view.needsYou, cls: "text-warn", sub: "act today", to: href({ filter: "needs", q: "", all: "1" }) },
-            { label: "With the client", value: view.withClient, cls: "text-info", sub: view.withClient ? `oldest day ${view.oldestWaitDays}` : "nothing waiting", to: href({ filter: "client", q: "", all: "1" }) },
-            { label: "Interviews", value: view.interviews, cls: "text-info", sub: `${view.interviewsThisWeek} this week`, to: panelHref("/positions", sp, "tile-interviews") },
-            { label: "Joining", value: view.joining, cls: "text-ok", sub: view.nextJoinAt ? `next ${dayMonth(view.nextJoinAt)}` : "nobody due", to: panelHref("/positions", sp, "tile-joining") },
-            { label: "On hold", value: view.onHold, cls: "text-ink", sub: "paused roles", to: href({ filter: "hold", q: "", all: "1" }) },
+            { key: "priority", label: "Priority", value: tiles.priority, cls: "text-danger", sub: "P1/P2 or attention", to: href({ tile: tile === "priority" ? "" : "priority", filter: "all", all: "1" }) },
+            { key: "active", label: "Active", value: tiles.active, cls: "text-info", sub: "live searches", to: href({ tile: tile === "active" ? "" : "active", filter: "all", all: "1" }) },
+            { key: "fence", label: "Fence", value: tiles.fence, cls: "text-warn", sub: "awaiting confirm", to: href({ tile: tile === "fence" ? "" : "fence", filter: "all", all: "1" }) },
+            { key: "hold", label: "Hold", value: tiles.hold, cls: "text-ink", sub: "paused roles", to: href({ tile: tile === "hold" ? "" : "hold", filter: "all", all: "1" }) },
+            { key: "placed", label: "Placed", value: tiles.placed, cls: "text-ok", sub: "filled roles", to: href({ tile: tile === "placed" ? "" : "placed", filter: "all", all: "1" }) },
+            { key: "lost", label: "Lost", value: tiles.lost, cls: "text-ink-3", sub: "closed / impractical", to: href({ tile: tile === "lost" ? "" : "lost", filter: "all", all: "1" }) },
           ].map((t) => {
+            const activeTile = tile === t.key;
             const body = (
               <>
                 <span className="t-micro text-ink-3">{t.label.toUpperCase()}</span>
-                <span className={"text-[40px] font-light leading-[50px] " + t.cls}>{t.value}</span>
+                <span className={"text-[36px] font-light leading-[46px] " + t.cls}>{t.value}</span>
                 <span className="t-small text-ink-3">{t.sub}</span>
               </>
             );
-            const box = "flex flex-col gap-1 px-7 first:pl-0";
-            return t.value > 0 ? (
-              <Link key={t.label} href={t.to} scroll={false} className={box + " hover:bg-sunk"}>
+            const box =
+              "flex flex-col gap-1 px-5 first:pl-1 rounded-[12px] transition-colors " +
+              (activeTile ? "bg-sunk ring-1 ring-ink/20" : "");
+            return t.value > 0 || activeTile ? (
+              <Link key={t.key} href={t.to} scroll={false} className={box + " hover:bg-sunk"}>
                 {body}
               </Link>
             ) : (
-              <div key={t.label} className={box}>
+              <div key={t.key} className={box}>
                 {body}
               </div>
             );
@@ -462,6 +546,20 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                       {f.label}
                     </Link>
                   ))}
+                  <Link
+                    href={href({ mineOnly: mineOnly ? "" : "1" })}
+                    scroll={false}
+                    className={"t-label rounded-full border px-3.5 py-2 " + (mineOnly ? "border-ink bg-ink text-ink-inverse" : "border-rule bg-surface text-ink hover:bg-sunk")}
+                  >
+                    My positions ({mine})
+                  </Link>
+                  <Link
+                    href={href({ needsOnly: needsOnly ? "" : "1" })}
+                    scroll={false}
+                    className={"t-label rounded-full border px-3.5 py-2 " + (needsOnly ? "border-warn bg-warn text-ink-inverse" : "border-rule bg-surface text-ink hover:bg-sunk")}
+                  >
+                    Needs my attention
+                  </Link>
                 </nav>
                 <details className="relative">
                   <summary

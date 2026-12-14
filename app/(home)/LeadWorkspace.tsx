@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { reviewDayPlanAction } from "@/app/actions/dailyPlans";
+import { leadAddTaskToPlanAction, reviewDayPlanAction } from "@/app/actions/dailyPlans";
 import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction, reassignTaskAction } from "@/app/actions/tasks";
 import { StatStrip } from "@/app/(home)/parts";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
@@ -426,6 +426,19 @@ export function LeadWorkspace({
               {reviewRow.plan.eod.remarks && <p className="t-small text-ink-2">Remarks: {reviewRow.plan.eod.remarks}</p>}
             </PanelSection>
           )}
+
+          <PanelSection title="Add a task directly to this plan">
+            <form action={leadAddTaskToPlanAction} className="flex flex-col gap-2.5">
+              <input type="hidden" name="memberId" value={reviewRow.member.id} />
+              <input type="hidden" name="date" value={date} />
+              <input type="hidden" name="back" value={panelHref("review-plan", reviewRow.member.id)} />
+              <input name="title" required placeholder="New task title for today's plan" className={panelInput} />
+              <input name="instructions" placeholder="Optional instructions (audited)" className={panelInput} />
+              <button type="submit" className={pillGhost + " self-start"}>
+                + Add task to plan
+              </button>
+            </form>
+          </PanelSection>
 
           {reviewRow.plan && (
             <PanelSection title="Lead decision">

@@ -22,18 +22,18 @@ import { MAX_ATTACHMENT_BYTES } from "@/lib/senders";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
-test("F1 baseline: sendClientSet currently patches state='sent' and receivedAt immediately after draftMessage", () => {
+test("F1 FIXED: sendClientSet drafts and claims a dispatch without marking sent/received or starting receipt clocks", () => {
   const src = fs.readFileSync(path.join(ROOT, "app/actions.ts"), "utf8");
   const start = src.indexOf("export async function sendClientSet");
   assert(start > 0, "sendClientSet exists");
   const body = src.slice(start, start + 3500);
-  // Current defect (to fix in P1C): drafting immediately marks set sent + received and starts receipt clocks.
   assert.match(body, /const message = await draftMessage\(/);
-  assert.match(body, /state:\s*"sent",\s*sentAt:\s*now,\s*sentMessageId:\s*message\.id,\s*sentTo:\s*to,\s*receivedAt:\s*now/);
-  assert.match(body, /await startReceiptClocks\(/);
+  assert.match(body, /await claimDispatch\(/);
+  assert.doesNotMatch(body, /state:\s*"sent",\s*sentAt:\s*now,\s*sentMessageId:\s*message\.id,\s*sentTo:\s*to,\s*receivedAt:\s*now/);
+  assert.doesNotMatch(body, /await startReceiptClocks\(/);
 });
 
-test("F2 baseline: problemWithSending does not check signed agreement and createPosition queues TA opening directly", () => {
+test("F2 FIXED: problemWithSending blocks unsigned clients and createPosition gates TA opening on agreement", () => {
   const fiveReady = Array.from({ length: 5 }, (_, i) => ({
     applicationTaId: "app_" + i,
     name: "Candidate " + i,
@@ -41,15 +41,15 @@ test("F2 baseline: problemWithSending does not check signed agreement and create
     problem: null,
     internalInterview: { outcome: "pass" as const, notes: "ok", by: "m1", at: 1 },
   }));
-  // Current defect (to fix in P1B/P2): problemWithSending takes no agreement state at all.
-  assert.equal(problemWithSending(fiveReady, ["hr@invented-client.example"], 5, true), null);
+  assert.notEqual(problemWithSending(fiveReady, ["hr@invented-client.example"], 5, true, false), null);
+  assert.equal(problemWithSending(fiveReady, ["hr@invented-client.example"], 5, true, true), null);
 
   const src = fs.readFileSync(path.join(ROOT, "app/actions.ts"), "utf8");
   const start = src.indexOf("export async function createPosition");
   assert(start > 0, "createPosition exists");
-  const body = src.slice(start, start + 4200);
-  assert.match(body, /stage:\s*"handed_over"/);
-  assert.match(body, /await queueTaWrite\(\s*"\/integrations\/v1\/openings"/);
+  const body = src.slice(start, start + 4600);
+  assert.match(body, /stage:\s*canActivateTa \? "handed_over" : "draft"/);
+  assert.match(body, /if \(canActivateTa\)/);
 });
 
 test("F5 FIXED: myWorkView scopes drafts by owner/role instead of exposing unrelated drafts", () => {
@@ -129,14 +129,14 @@ test("T1 baseline: Convex snapshot currently hard-caps opsFiles at 200 and opsAu
   assert.match(src, /ctx\.db\.query\("opsFiles"\)\.withIndex\("by_uploaded"\)\.order\("desc"\)\.take\(200\)/);
 });
 
-test("T3 partial fix: download route uses targeted getFileById and enforces canAccessFile (txt/zip pending P4b)", () => {
-  // .txt/.zip upload validation lands in P4b.
-  assert.notEqual(problemWithUpload({ name: "WhatsApp Chat.txt", size: 1024 }), null);
-  assert.notEqual(problemWithUpload({ name: "WhatsApp Chat.zip", size: 2048 }), null);
-
+test("T3 FIXED: download route uses targeted getFileById + canAccessFile + auditSensitiveFileAccess, and deleteBytes exists", () => {
   const route = fs.readFileSync(path.join(ROOT, "app/api/files/[id]/route.ts"), "utf8");
   assert.match(route, /getFileById\(id\)/);
   assert.match(route, /canAccessFile\(member, row/);
+  assert.match(route, /auditSensitiveFileAccess\(row, member\.id\)/);
+
+  const fileStore = fs.readFileSync(path.join(ROOT, "src/data/fileStore.ts"), "utf8");
+  assert.match(fileStore, /export async function deleteBytes/);
 });
 
 test("T5 baseline: Graph sender is plain-text only with 3 MB inline attachment cap", () => {

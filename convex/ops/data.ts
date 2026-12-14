@@ -2973,3 +2973,118 @@ export const markAllNotificationsRead = internalMutation({
     return { count: unread.length };
   },
 });
+
+/* ── P1C: Durable Dispatches (F1) & Background Jobs (T2) ───────────────────── */
+
+export const dispatchByEventKey = internalQuery({
+  args: { eventKey: v.string() },
+  handler: async (ctx, args) => {
+    const doc = await ctx.db.query("opsDispatches").withIndex("by_eventKey", (q) => q.eq("eventKey", args.eventKey)).first();
+    return doc ? row(doc) : null;
+  },
+});
+
+export const dispatchByMessage = internalQuery({
+  args: { messageId: v.string() },
+  handler: async (ctx, args) => {
+    const doc = await ctx.db.query("opsDispatches").withIndex("by_message", (q) => q.eq("messageId", args.messageId)).first();
+    return doc ? row(doc) : null;
+  },
+});
+
+export const claimDispatch = internalMutation({
+  args: { dispatch: v.any(), by: v.string() },
+  handler: async (ctx, args) => {
+    const d = args.dispatch as Record<string, unknown>;
+    const eventKey = String(d.eventKey ?? "");
+    const existing = await ctx.db.query("opsDispatches").withIndex("by_eventKey", (q) => q.eq("eventKey", eventKey)).first();
+    if (existing) return { claimed: false, dispatch: row(existing) };
+    const now = Date.now();
+    const doc = { ...d, createdAt: now, updatedAt: now };
+    const id = await ctx.db.insert("opsDispatches", doc as never);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "dispatch.claimed",
+      subjectType: String(d.subjectType ?? "dispatch"),
+      subjectId: String(d.subjectId ?? id),
+      after: String(d.state ?? "pending_review"),
+    });
+    return { claimed: true, dispatch: { id: id as string, ...doc } };
+  },
+});
+
+export const patchDispatch = internalMutation({
+  args: { dispatchId: v.string(), patch: v.any(), by: v.string(), action: v.string() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.dispatchId as never)) as Doc<"opsDispatches"> | null;
+    if (!doc) return null;
+    const p = args.patch as Record<string, unknown>;
+    await ctx.db.patch(doc._id, { ...p, updatedAt: Date.now() });
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: args.action,
+      subjectType: doc.subjectType,
+      subjectId: doc.subjectId,
+      before: doc.state,
+      after: String(p.state ?? doc.state),
+    });
+    const updated = (await ctx.db.get(doc._id)) as Doc<"opsDispatches">;
+    return row(updated);
+  },
+});
+
+export const jobById = internalQuery({
+  args: { jobId: v.string() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.jobId as never)) as Doc<"opsJobs"> | null;
+    return doc ? row(doc) : null;
+  },
+});
+
+export const jobsByCreator = internalQuery({
+  args: { createdBy: v.string(), limit: v.number() },
+  handler: async (ctx, args) => {
+    const docs = await ctx.db
+      .query("opsJobs")
+      .withIndex("by_creator_created", (q) => q.eq("createdBy", args.createdBy))
+      .order("desc")
+      .take(Math.max(1, Math.min(args.limit, 100)));
+    return docs.map(row);
+  },
+});
+
+export const createJob = internalMutation({
+  args: { job: v.any() },
+  handler: async (ctx, args) => {
+    const j = args.job as Record<string, unknown>;
+    const now = Date.now();
+    const doc = { ...j, createdAt: now, updatedAt: now };
+    const id = await ctx.db.insert("opsJobs", doc as never);
+    return { id: id as string, ...doc };
+  },
+});
+
+export const patchJob = internalMutation({
+  args: { jobId: v.string(), patch: v.any() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.jobId as never)) as Doc<"opsJobs"> | null;
+    if (!doc) return null;
+    await ctx.db.patch(doc._id, { ...(args.patch as Record<string, unknown>), updatedAt: Date.now() });
+    const updated = (await ctx.db.get(doc._id)) as Doc<"opsJobs">;
+    return row(updated);
+  },
+});
+
+export const logFileAccess = internalMutation({
+  args: { fileId: v.string(), actorId: v.string(), kind: v.string() },
+  handler: async (ctx, args) => {
+    await writeAudit(ctx, {
+      actorId: args.actorId,
+      action: "file.accessed",
+      subjectType: "file",
+      subjectId: args.fileId,
+      after: args.kind,
+    });
+    return { ok: true };
+  },
+});

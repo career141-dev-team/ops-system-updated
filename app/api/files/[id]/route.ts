@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { desk } from "@/data/desk";
-import { getFileById } from "@/data/domains/files";
+import { auditSensitiveFileAccess, getFileById } from "@/data/domains/files";
 import { linkFor, readBytes, usingR2 } from "@/data/fileStore";
 import { previewable } from "@/lib/files";
 import { currentMember } from "@/lib/session";
@@ -23,6 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!canAccessFile(member, row, await desk())) {
     return new Response("Your role does not permit opening this file.", { status: 403 });
   }
+  await auditSensitiveFileAccess(row, member.id);
 
   // `?inline=1` is To approve showing the file over the page; only a PDF or a picture is ever shown, the rest still downloads.
   const inline = new URL(request.url).searchParams.get("inline") === "1" && previewable(row.mime);

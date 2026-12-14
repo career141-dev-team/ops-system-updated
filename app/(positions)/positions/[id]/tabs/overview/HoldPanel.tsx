@@ -43,7 +43,9 @@ export default function HoldPanel({ c, sp }: TabProps) {
           lines={[
             `The role has been active since ${dayMonth(position.handedOverAt ?? position.createdAt)}`,
             sent ? `SET ${sent.setNumber} was sent on ${dayMonth(sent.sentAt as number)}${live ? "" : ", no one is in the interviews"}` : "No CV set has been sent yet",
-            hold ? `A hold is ${hold.state === "proposed" ? "proposed" : "in place"} since ${dayMonth(hold.proposedAt)}: ${hold.reason}` : "Choose one of the 3 and fill only that part",
+            hold
+              ? `A hold is ${hold.state === "proposed" ? "proposed" : "in place"} since ${dayMonth(hold.state === "held" ? (hold.heldAt ?? hold.proposedAt) : hold.proposedAt)}: ${hold.reason}`
+              : "Choose one of the 3 and fill only that part",
           ]}
         />
       </PanelSection>
@@ -70,7 +72,7 @@ export default function HoldPanel({ c, sp }: TabProps) {
             <form action={approveTheHold} className="flex flex-col gap-4">
               <input type="hidden" name="holdId" value={hold.id} />
               <PanelField label="Put on hold">
-                <ChoiceGroup name="reason" label="Why it goes on hold" value="Client freeze" options={["Client freeze", "Budget", "Waiting on the client", "Other"]} required />
+                <ChoiceGroup name="reason" label="Why it goes on hold" options={["Client freeze", "Budget", "Waiting on the client", "Other"]} required />
               </PanelField>
               {notice && (
                 <>
@@ -96,7 +98,7 @@ export default function HoldPanel({ c, sp }: TabProps) {
               <input type="hidden" name="positionId" value={position.id} />
               <input type="hidden" name="back" value={path} />
               <PanelField label="Put on hold">
-                <ChoiceGroup name="reason" label="Why it goes on hold" value="Client freeze" options={["Client freeze", "Budget", "Waiting on the client", "Other"]} required />
+                <ChoiceGroup name="reason" label="Why it goes on hold" options={["Client freeze", "Budget", "Waiting on the client", "Other"]} required />
               </PanelField>
               <p className="t-small text-ink-3">Saving puts the opening on hold in TA and drafts the notice to {clientName}. The notice waits for a person to approve it before anything is sent.</p>
               <div>

@@ -1,7 +1,8 @@
 import Link from "next/link";
 
+import { updateOrderReceivedDateAction } from "@/app/actions/positions";
 import Icon from "@/app/Icon";
-import { Card } from "@/app/ui/figma";
+import { Card, panelInput, pillSecondary } from "@/app/ui/figma";
 import { panelHref } from "@/lib/panel";
 import { awaiting, unanswered } from "@/lib/setsBoard";
 
@@ -242,6 +243,45 @@ export default function Overview({ c, sp }: TabProps) {
           </section>
 
           <ComingUp c={c} />
+
+          <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
+            <p className="t-micro text-ink-3">ORDER & CONVERSION</p>
+            <div className="flex flex-col gap-1.5 text-[13px] text-ink-2">
+              <p>
+                Order received:{" "}
+                <strong className="text-ink">
+                  {position.receivedAt ? dayMonth(position.receivedAt) : "Not recorded"}
+                </strong>
+              </p>
+              <p>
+                Handed over: <strong className="text-ink">{dayMonth(position.handedOverAt ?? position.createdAt)}</strong>
+              </p>
+              <p>
+                Conversion: <strong className="text-ink">{c.conversion.label}</strong>
+              </p>
+              {position.orderOutcome === "impractical" && (
+                <p className="text-danger">
+                  Marked Not practical{position.impracticalReason ? `: ${position.impracticalReason}` : ""}
+                </p>
+              )}
+            </div>
+            {c.mayManage && (
+              <form action={updateOrderReceivedDateAction} className="flex items-center gap-2 pt-1">
+                <input type="hidden" name="positionId" value={position.id} />
+                <input type="hidden" name="back" value={path} />
+                <input
+                  type="date"
+                  name="receivedAt"
+                  defaultValue={position.receivedAt ? new Date(position.receivedAt + 5.5 * 3_600_000).toISOString().slice(0, 10) : ""}
+                  aria-label="Job order received on"
+                  className={panelInput + " !py-1.5 !text-[12px]"}
+                />
+                <button type="submit" className={pillSecondary + " !px-3 !py-1.5 !text-[12px] shrink-0"}>
+                  Save date
+                </button>
+              </form>
+            )}
+          </section>
 
           <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
             <p className="t-micro text-ink-3">LATEST</p>

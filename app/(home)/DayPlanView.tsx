@@ -176,7 +176,18 @@ export function DayPlanView({
                         </span>
                       </span>
                     </label>
-                    <div className="flex items-center gap-2 pl-7 md:pl-0">
+                    <div className="flex flex-wrap items-center gap-2 pl-7 md:pl-0">
+                      <input
+                        type="number"
+                        name={"ord_" + t.id}
+                        min={1}
+                        max={99}
+                        defaultValue={item?.order ?? ""}
+                        placeholder="#"
+                        aria-label="Order"
+                        title="Order in plan"
+                        className={panelInput + " !w-[58px]"}
+                      />
                       <input
                         type="number"
                         name={"est_" + t.id}
@@ -185,7 +196,19 @@ export function DayPlanView({
                         defaultValue={item?.estimatedMinutes ?? t.estimatedMinutes ?? ""}
                         placeholder="Mins"
                         aria-label="Estimated minutes"
-                        className={panelInput + " !w-[86px]"}
+                        className={panelInput + " !w-[78px]"}
+                      />
+                      <input
+                        type="time"
+                        name={"fin_" + t.id}
+                        defaultValue={
+                          item?.expectedFinishAt
+                            ? new Date(item.expectedFinishAt + 5.5 * 3_600_000).toISOString().slice(11, 16)
+                            : ""
+                        }
+                        aria-label="Expected finish time"
+                        title="Expected finish time (Colombo)"
+                        className={panelInput + " !w-[116px]"}
                       />
                       <input
                         type="text"
@@ -193,7 +216,7 @@ export function DayPlanView({
                         defaultValue={item?.remarks ?? ""}
                         placeholder="Remarks"
                         aria-label="Plan remarks"
-                        className={panelInput + " !w-[180px]"}
+                        className={panelInput + " !w-[160px]"}
                       />
                     </div>
                     <div className="w-full pl-7">
