@@ -85,7 +85,7 @@ export function chaseCopy(db: OpsDatabase, esa: OpsEsa, replied: boolean, phone:
   const wording = db.templates.find((t) => t.key === plan.templateKey) ?? null;
   const draft = chaseDraft(plan, esa.fields, wording, phone);
   if ("problem" in draft) return null;
-  return { label: "Copy chase " + plan.step, text: draft.body, step: plan.step };
+  return { label: "Copy follow-up " + plan.step, text: draft.body, step: plan.step };
 }
 
 /** A plain check-in line for a quiet client. Copied by a person; the system sends nothing. */
@@ -151,12 +151,12 @@ export function clientCards(db: OpsDatabase, now: number): ClientCard[] {
         if (next) {
           const due = dueWords(chaseDueAt(esa.sentAt, next.step, CHASE_PLAN), now);
           const late = due.tone !== "info";
-          status = late ? { text: "Chase " + next.step + " " + due.text, tone: due.tone } : { text: "Next chase " + due.text.replace("due ", ""), tone: "info" };
+          status = late ? { text: "Follow-up " + next.step + " " + due.text, tone: due.tone } : { text: "Next follow-up " + due.text.replace("due ", ""), tone: "info" };
           tileTone = late ? "warn" : "neutral";
           needsYou = late && !replied;
           const c = late ? chaseCopy(db, esa, replied, person?.phone ?? null) : null;
           if (c) copy = { label: c.label, text: c.text, kind: "chase" };
-        } else status = { text: "Chase has run out: call them", tone: "danger" };
+        } else status = { text: "Follow-up has run out: call them", tone: "danger" };
       } else if (esa?.state === "negotiating") {
         status = { text: "Changes wanted", tone: "warn" };
         tileTone = "warn";
@@ -351,11 +351,11 @@ export function agreementCards(db: OpsDatabase, now: number): AgreementCard[] {
         const at = chaseDueAt(esa.sentAt, next.step, CHASE_PLAN);
         const d = dueWords(at, now);
         due = { step: next.step, at, tone: d.tone };
-        state = d.tone === "info" ? { text: "Next chase " + d.text.replace("due ", ""), tone: "info" } : { text: "Chase " + next.step + " is " + d.text, tone: d.tone };
+        state = d.tone === "info" ? { text: "Next follow-up " + d.text.replace("due ", ""), tone: "info" } : { text: "Follow-up " + next.step + " is " + d.text, tone: d.tone };
         if (d.tone !== "info") copy = chaseCopy(db, esa, replied, person?.phone ?? esa.fields.signatoryPhone ?? null);
-        extra = "chase " + next.step + " of " + CHASE_PLAN.length;
-      } else state = { text: "Chase has run out: call them", tone: "danger" };
-      if (!extra) extra = "chase " + CHASE_PLAN.length + " of " + CHASE_PLAN.length;
+        extra = "follow-up " + next.step + " of " + CHASE_PLAN.length;
+      } else state = { text: "Follow-up has run out: call them", tone: "danger" };
+      if (!extra) extra = "follow-up " + CHASE_PLAN.length + " of " + CHASE_PLAN.length;
     } else if (column === "changes") {
       state = { text: esa.reason ? esa.reason.slice(0, 70) : "They want changes", tone: "warn" };
     } else if (column === "signed") {

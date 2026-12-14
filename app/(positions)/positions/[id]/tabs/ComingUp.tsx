@@ -14,7 +14,7 @@ function Row({ item, now }: { item: ComingItem; now: number }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className={"t-micro " + (item.late ? "text-warn" : "text-ink-3")}>
           {item.kind.toUpperCase()}
-          {item.late ? " · LATE" : ""}
+          {item.late ? " · PENDING" : ""}
         </span>
         <span className="t-body-m break-words">{item.title}</span>
         <span className="t-small text-ink-2">{item.at === null ? "No time set yet" : `${slotWords(item.at)} · ${howFar(item.at, now)}`}</span>
@@ -42,7 +42,7 @@ export default function ComingUp({ c }: { c: RoleCtx }) {
     <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
       <p className="t-micro flex justify-between gap-2 text-ink-3">
         <span>COMING UP</span>
-        {late > 0 && <span className="text-warn">{late} LATE</span>}
+        {late > 0 && <span className="text-warn">{late} PENDING</span>}
       </p>
       {rows(items.slice(0, SHOWN))}
       {items.length > SHOWN && (

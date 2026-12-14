@@ -47,13 +47,13 @@ test("the set is due from the day the agreement was signed", () => {
   assert.equal(dueFromEsa(signed, 1, 5, 10), signed + 5 * DAY);
 });
 
-test("late or not is said in words", () => {
+test("pending or not is said in words", () => {
   const now = Date.UTC(2026, 10, 10);
   assert.equal(dueInWords(now + 3 * DAY, now), "due in 3 days");
   assert.equal(dueInWords(now + DAY, now), "due in 1 day");
   assert.equal(dueInWords(now, now), "due today");
-  assert.equal(dueInWords(now - DAY, now), "1 day late");
-  assert.equal(dueInWords(now - 4 * DAY, now), "4 days late");
+  assert.equal(dueInWords(now - DAY, now), "1 day pending");
+  assert.equal(dueInWords(now - 4 * DAY, now), "4 days pending");
 });
 
 test("a sent set is history; a change of mind is a new set", () => {
@@ -129,7 +129,7 @@ test("one line says where the set stands", () => {
   };
   assert.match(whereItStands(base, now), /TA says it is ready, 5 CVs/);
   assert.match(whereItStands(base, now), /due in 2 days/);
-  assert.match(whereItStands({ ...base, dueAt: now - DAY }, now), /1 day late/);
+  assert.match(whereItStands({ ...base, dueAt: now - DAY }, now), /1 day pending/);
   assert.match(whereItStands({ ...base, candidates: five().slice(0, 3) }, now), /short of 5/);
   assert.match(
     whereItStands({ ...base, state: "sent", sentAt: now - 3 * DAY, receivedAt: now - 3 * DAY }, now),

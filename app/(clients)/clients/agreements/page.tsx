@@ -20,7 +20,7 @@ type SP = { msg?: string; q?: string; panel?: string; send?: string; on?: string
 
 const COLUMNS: { key: AgreementColumn; label: string; dot: string }[] = [
   { key: "send", label: "To send", dot: "bg-warn" },
-  { key: "chasing", label: "Sent · chasing", dot: "bg-warn" },
+  { key: "chasing", label: "Sent · following up", dot: "bg-warn" },
   { key: "changes", label: "Changes wanted", dot: "bg-warn" },
   { key: "signed", label: "Signed · waits for the Director", dot: "bg-info" },
   { key: "done", label: "Done this month", dot: "bg-brand" },
@@ -52,9 +52,9 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   };
 
   const stands = {
-    head: chasing.length + (chasing.length === 1 ? " agreement is" : " agreements are") + " being chased.",
+    head: chasing.length + (chasing.length === 1 ? " agreement is" : " agreements are") + " being followed up.",
     body: [
-      ...dueNow.slice(0, 1).map((c) => c.company + " is on chase " + c.copy!.step + " today."),
+      ...dueNow.slice(0, 1).map((c) => c.company + " is on follow-up " + c.copy!.step + " today."),
       ...changes.slice(0, 1).map((c) => c.company + " wants changes and waits for an answer."),
       ...signed.slice(0, 1).map((c) => c.company + " has signed and waits for the Director's signature."),
     ].join(" "),
@@ -107,7 +107,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
         <section data-popup-board className="flex min-w-0 flex-1 flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card max-pg-xl:w-full">
           <div className="flex flex-col gap-0.5">
             <h2 className="t-h2">Agreements</h2>
-            <p className="t-small text-ink-3">Each agreement moves right: send it, chase it, record the answer, then the Director countersigns.</p>
+            <p className="t-small text-ink-3">Each agreement moves right: send it, follow it up, record the answer, then the Director countersigns.</p>
           </div>
           {all.length === 0 ? (
             <EmptyState icon="file" title="No agreement yet">
@@ -140,7 +140,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                       return (
                         <article key={c.id} data-card={c.id} draggable={mayManage} className={"flex shrink-0 flex-col gap-2 rounded-[16px] bg-surface p-3.5" + (mayManage ? " cursor-grab active:cursor-grabbing" : "")}>
                           <div className="flex items-center gap-2.5">
-                            <span className={"t-label flex size-8 shrink-0 items-center justify-center rounded-full " + TILE_TONE[col.key === "done" ? "neutral" : col.key === "signed" ? "info" : col.key === "chasing" && /^Next chase/.test(c.state.text) ? "neutral" : "warn"]}>{c.tile}</span>
+                            <span className={"t-label flex size-8 shrink-0 items-center justify-center rounded-full " + TILE_TONE[col.key === "done" ? "neutral" : col.key === "signed" ? "info" : col.key === "chasing" && /^Next follow-up/.test(c.state.text) ? "neutral" : "warn"]}>{c.tile}</span>
                             <div className="flex min-w-0 flex-1 flex-col">
                               <Link href={col.key === "chasing" ? panelHref("/clients/agreements", sp, "chase-agreement", c.id) : openHref} scroll={false} className="t-body-m hover:underline">
                                 {c.company}
@@ -205,7 +205,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
             copies={dueNow.slice(0, 1).map((c) => ({ label: c.copy!.label, text: c.copy!.text }))}
             links={changes[0] ? [{ label: "Record his answer", href: agreementHref(changes[0].leadId) }] : []}
           />
-          <RailCard title="How the chase goes">
+          <RailCard title="How the follow-up goes">
             <ol className="flex flex-col gap-2.5">
               {chaseLadder().map((s) => (
                 <li key={s.n} className="t-small flex gap-3">

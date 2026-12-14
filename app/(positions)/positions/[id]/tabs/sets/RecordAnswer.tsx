@@ -30,7 +30,7 @@ export default function RecordAnswer({ c, sp }: TabProps) {
         items={[
           `SET ${set.setNumber} was sent${set.sentAt ? " on " + shortDay(set.sentAt) : ""}, ${set.candidates.length} ${set.candidates.length === 1 ? "person" : "people"}`,
           `${awaiting(set)} still without an answer`,
-          chases.length ? `${chases.length} chase${chases.length === 1 ? "" : "s"} sent so far` : "No chase has gone yet",
+          chases.length ? `${chases.length} follow-up${chases.length === 1 ? "" : "s"} sent so far` : "No follow-up has gone yet",
         ]}
       />
       <WhoAndHow c={c} />
@@ -72,7 +72,7 @@ export default function RecordAnswer({ c, sp }: TabProps) {
         </PanelSection>
       )}
       <WhatNext>
-        The shortlisted move to Interviews. A rejected person is closed with the reason. Anyone with no answer stays open, and a client who has answered is not chased.
+        The shortlisted move to Interviews. A rejected person is closed with the reason. Anyone with no answer stays open, and a client who has answered is not followed up.
       </WhatNext>
     </Panel>
   );

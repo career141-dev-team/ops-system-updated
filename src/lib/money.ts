@@ -414,7 +414,7 @@ export function problemWithWriteOff(dueAt: number, reason: string, now = Date.no
       Math.max(0, days) +
       " days since it was due. A fee is not written off before " +
       after +
-      " days - chase it, or the Director decides early."
+      " days - follow it up, or the Director decides early."
     );
   }
   return null;

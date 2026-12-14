@@ -235,9 +235,9 @@ export function roleRows(input: ListInput): RoleRow[] {
 
     // Joining day gone and nobody told us: the client's HR is asked.
     const gone = toJoin.find((x) => x.joinDate && x.joinDate < now - DAY);
-    if (gone) need(`${gone.candidateName}: joining day passed`, "danger", "join", "chase-hr", "Chase the HR");
+    if (gone) need(`${gone.candidateName}: joining day passed`, "danger", "join", "chase-hr", "Follow up with HR");
     if (!p.primaryTaId) need("Needs a TA", "warn", "ta", "choose-ta", "Choose a TA");
-    if (input.agreementPendingOf(p)) need("Agreement not signed", "warn", null, "chase-agreement", "Chase the agreement");
+    if (input.agreementPendingOf(p)) need("Agreement not signed", "warn", null, "chase-agreement", "Follow up on the agreement");
     const unsettled = live.find((iv) => !iv.at);
     if (unsettled) need(`Round ${unsettled.round} needs a time`, "warn", "interv", "find-a-time", "Find a time", unsettled.id);
     if (waiting && silent > chaseDays) need(`SET ${waiting.setNumber} · day ${silent} · no answer`, "danger", "sets", "call", contact ? `Call ${contact}` : "Call the client");
@@ -253,7 +253,7 @@ export function roleRows(input: ListInput): RoleRow[] {
 
     // Nothing below needs a person; a button may still be offered.
     if (!p.jdApprovedAt) {
-      return row({ statusText: "Waiting for the JD to be approved", tone: "warn", action: { kind: "chase-agreement", label: "Chase the agreement", on: p.id } });
+      return row({ statusText: "Waiting for the JD to be approved", tone: "warn", action: { kind: "chase-agreement", label: "Follow up on the agreement", on: p.id } });
     }
     const booked = live.filter((iv) => iv.at).sort((a, b) => (a.at ?? 0) - (b.at ?? 0))[0];
     if (booked) return row({ statusText: `Round ${booked.round} ${dayTime(booked.at!)}`, tone: "info" });

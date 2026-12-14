@@ -111,7 +111,7 @@ test("due thirty days from the first working day, not from the invoice", () => {
   assert.equal(monthsLate(joined, joined + 65 * DAY), 2);
 });
 
-test("late is 5% a month compounded, and nothing at all when disputed", () => {
+test("pending is 5% a month compounded, and nothing at all when disputed", () => {
   assert.equal(LATE_PCT_PER_MONTH, 5);
   // Compounded: the second month's 5% is on the first month's total.
   assert.equal(lateCharge(100_000, 1), 5000);
@@ -334,7 +334,7 @@ test("a placement event becomes a placement, a notice and the three clocks", asy
   assert.equal(repo.all().invoices.length, 1);
 });
 
-test("the chase recomputes the charge, asks accounts, and sets the next month", async () => {
+test("the follow-up recomputes the charge, asks accounts, and sets the next month", async () => {
   const fs = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
@@ -756,7 +756,7 @@ test("join creates testimonial task, uses agreement paymentDays and expat fee, a
   assert(stopped >= 1, "reply stops pending invoice reminders");
 });
 
-test("26 Nov (PR 3 review): the first chase of a late-sent invoice is a week after sending", async () => {
+test("26 Nov (PR 3 review): the first follow-up of a pending-sent invoice is a week after sending", async () => {
   const { firstChaseAt, splitFromPaymentDetails } = await import("@/lib/money");
   const D = 86_400_000;
   assert.equal(firstChaseAt(1000 * D, 900 * D), 1000 * D);
@@ -780,7 +780,7 @@ test("26 Nov (PR 3 review): the nationality choice is explicit", async () => {
   assert.equal(f("", "Indian").ok, false);
 });
 
-test("a reply skips one monthly chase, but the late charge and the write-off go on (26 Nov)", async () => {
+test("a reply skips one monthly follow-up, but the late charge and the write-off go on (26 Nov)", async () => {
   const fs = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
@@ -820,10 +820,10 @@ test("a reply skips one monthly chase, but the late charge and the write-off go 
   assert.ok(repo.liveTimers().some((t) => t.kind === "invoice.chase" && t.dueAt === now + 60 * DAY));
 
   await desk.chaseThePayment(invoice.id, now + 60 * DAY);
-  assert.equal(drafts(), 2, "one run is skipped, then the chasing resumes");
+  assert.equal(drafts(), 2, "one run is skipped, then the following up resumes");
 });
 
-test("a reply before the due date does not hold back the first overdue chase (26 Nov)", async () => {
+test("a reply before the due date does not hold back the first overdue follow-up (26 Nov)", async () => {
   const { repo } = await import("@/data/store");
   const desk = await import("@/data/desk");
   const { referenceFor } = await import("@/lib/mailMatch");

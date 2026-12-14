@@ -140,7 +140,7 @@ export default async function AccountPage({
           <div className="mt-1 flex flex-col gap-2.5 text-[14px]">
             {[
               { label: "Client replies", on: true },
-              { label: "Anything late", on: true },
+              { label: "Anything pending", on: true },
               { label: "Daily summary at 8:30", on: false },
             ].map((item) => (
               <div key={item.label} className="flex items-center justify-between gap-3">

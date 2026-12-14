@@ -159,6 +159,7 @@ import { CHAT_COOKIE, CHAT_COOKIE_LIFE, addChatThread, chatLines, chatName, chat
 import { DAY, HOUR, colomboDate, colomboDateInWords, nextNineAm } from "@/lib/calendar";
 import { moveTarget, problemWithMove, problemWithMover } from "@/lib/taskMove";
 import { can, refusal, type Capability } from "@/lib/roles";
+import { problemCompletingTask } from "@/lib/taskAccess";
 import { afterWithOn, safeBack, withMsg } from "@/lib/back";
 import {
   CALL_NOT_FIT,
@@ -549,7 +550,7 @@ export async function recordReply(formData: FormData): Promise<void> {
     back +
       "?msg=" +
       encodeURIComponent(
-        stopped ? "Noted. " + stopped + " chase" + (stopped === 1 ? "" : "s") + " stopped." : "Noted. There was no chase running.",
+        stopped ? "Noted. " + stopped + " follow-up" + (stopped === 1 ? "" : "s") + " stopped." : "Noted. There was no follow-up running.",
       ),
   );
 }
@@ -612,7 +613,7 @@ export async function readMailNow(formData: FormData): Promise<void> {
   needs(member, "task.do", backTo(formData, "/mail"));
   const r = await readTheMailboxes(member.id);
   const counted =
-    r.read + " new, " + r.filed + " filed, " + r.waiting + " waiting for you, " + r.chasesStopped + " chases stopped" +
+    r.read + " new, " + r.filed + " filed, " + r.waiting + " waiting for you, " + r.chasesStopped + " follow-ups stopped" +
     (r.already ? ", " + r.already + " we had already" : "") +
     // Said out loud: a person should know the reader left things out, and
     // roughly how much, rather than wondering where an email went (6 Nov).
@@ -914,7 +915,7 @@ export async function pretendMailArrives(formData: FormData): Promise<void> {
     landed(
       formData,
       "/mail",
-      r.filed ? "Filed by its reference. " + r.chasesStopped + " chases stopped." : "It arrived, and is waiting for you to file it.",
+      r.filed ? "Filed by its reference. " + r.chasesStopped + " follow-ups stopped." : "It arrived, and is waiting for you to file it.",
     ),
   );
 }
@@ -937,7 +938,7 @@ export async function fileThisMail(formData: FormData): Promise<void> {
   const [subjectType, subjectId] = pair.split("|");
   const stopped = await fileInbound(inboundId, subjectType, subjectId, member.id);
   revalidatePath("/mail");
-  redirect(here + "msg=" + encodeURIComponent(stopped ? "Filed. " + stopped + " chases stopped." : "Filed."));
+  redirect(here + "msg=" + encodeURIComponent(stopped ? "Filed. " + stopped + " follow-ups stopped." : "Filed."));
 }
 
 /* ── The mailbox: answering, and writing (24, section 7) ────────── */
@@ -1152,6 +1153,11 @@ export async function finishTask(formData: FormData): Promise<void> {
   const taskId = String(formData.get("taskId") ?? "");
   const outcome = String(formData.get("outcome") ?? "");
   if (!can(member, "task.do")) redirect(landed(formData, "/tasks/" + taskId, refusal("task.do")));
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task) redirect(landed(formData, "/", "That task is gone."));
+  const blocked = problemCompletingTask(member, task);
+  if (blocked) redirect(landed(formData, "/tasks/" + taskId, blocked));
   // The owner's rule: what happened is written down before it is closed.
   if (!outcome.trim()) {
     redirect(landed(formData, "/tasks/" + taskId, "Write one line about what happened first."));
@@ -1858,7 +1864,7 @@ export async function changeEmailRecipient(formData: FormData): Promise<void> {
  * send: test mode and the outbound lock apply. A failure is said, and never undoes the client.
  * The client gets one email (1 Dec): when Outlook already invited them, this goes to our side only; otherwise it
  * carries the call, with the calendar file. Unticked "send now", no meeting link, or an invite that may have gone,
- * waits in To approve.
+ * waits in Drafts.
  */
 async function sendClientWelcome(
   member: OpsMember,
@@ -1896,7 +1902,7 @@ async function sendClientWelcome(
   });
   // A call never reaches the client without its link (Binath, 2 Dec): the same rule as a lead page's invite.
   if (booked && !call.invited) {
-    if (!call.send) return "The welcome email, with the invite, is waiting in To approve." + noFile;
+    if (!call.send) return "The welcome email, with the invite, is waiting in Drafts." + noFile;
     const check = canAutoSendInvite({ hasLink: Boolean(link), linkIsStandIn: isStandInTeamsLink(link), recipients: contacts, sendNow: true, outreachLive: switchedOn(fresh, "switch.outreachLive") && outreachLiveInEnv() });
     if (!check.ok) return "Welcome email: " + check.reason + noFile;
   }
@@ -2448,7 +2454,7 @@ async function bookIntro(
     // Not sure Outlook did not send it: our email stays a draft, and nothing goes unasked.
     inviteSentence =
       (teams.unsure
-        ? " An Outlook invite may already have gone: check the calendar first. Our email is waiting in To approve."
+        ? " An Outlook invite may already have gone: check the calendar first. Our email is waiting in Drafts."
         : await sendBookingInvite(member, db, teams.organiserId, invite, teams.link, sendNow)) + fileNotes.join("");
   }
   if (teams.unsure && onboarding) inviteSentence = " An Outlook invite may already have gone: check the calendar before sending anything.";
@@ -2457,8 +2463,8 @@ async function bookIntro(
   clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
   } catch (e) {
     console.error("bookIntro: a step after saving the call failed", e);
-    // Said as it is: a failure can land before the invite email was drafted, so "check To approve" would mislead.
-    late = " Something after saving failed (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + "). The call is saved; the invite email may not have been made, so check To approve and the Calendar.";
+    // Said as it is: a failure can land before the invite email was drafted, so "check Drafts" would mislead.
+    late = " Something after saving failed (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + "). The call is saved; the invite email may not have been made, so check Drafts and the Calendar.";
   }
   back(
     "Booked, with a reminder the day before and an hour before. It is on the Interviews calendar." +
@@ -2651,7 +2657,7 @@ export async function markMeetingNotHeld(formData: FormData): Promise<void> {
       subjectType: "meeting",
       subjectId: row.id,
     });
-    draftNote = " A note to the client is drafted in To approve.";
+    draftNote = " A note to the client is drafted in Drafts.";
   }
   await createTask({
     kind: "call",
@@ -3058,7 +3064,7 @@ export async function sendAgreement(formData: FormData): Promise<void> {
       "?msg=" +
       encodeURIComponent(
         again
-          ? "Version " + version + " is drafted, with the two weeks and the chase starting again. Read it, then approve it."
+          ? "Version " + version + " is drafted, with the two weeks and the follow-up starting again. Read it, then approve it."
           : "The cover email is drafted. Read it, then approve it to send.",
       ),
   );
@@ -3140,7 +3146,7 @@ export async function recordChangesWanted(formData: FormData): Promise<void> {
   shutPanel(formData);
   back(
     stopped
-      ? "Noted, and the chasing has stopped. Change the fields, then send the next version."
+      ? "Noted, and the following up has stopped. Change the fields, then send the next version."
       : "Noted. Change the fields, then send the next version.",
   );
 }
@@ -3575,7 +3581,7 @@ async function sendBookingInvite(
   if (!inviteId) return " Add the contact's email to get an invite drafted.";
   const fresh = await desk();
   const msg = fresh.messages.find((m) => m.id === inviteId);
-  if (!msg) return " The invite is drafted in To approve.";
+  if (!msg) return " The invite is drafted in Drafts.";
   const check = canAutoSendInvite({
     hasLink: Boolean(link),
     linkIsStandIn: isStandInTeamsLink(link),
@@ -4549,7 +4555,7 @@ export async function liftTheHold(formData: FormData): Promise<void> {
   }
   revalidatePath(here);
   revalidatePath("/holds");
-  back("Lifted. The TA System will be told, and the feedback chase starts again from today.");
+  back("Lifted. The TA System will be told, and the feedback follow-up starts again from today.");
 }
 
 /* ── The requirement, and handing it to TA (15, Phase 3) ─────── */
@@ -4703,7 +4709,7 @@ async function bookRequirement(formData: FormData, member: OpsMember, leadId: st
   clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
   } catch (e) {
     console.error("bookRequirement: a step after saving the call failed", e);
-    late = " Something after saving failed (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + "). The call is saved; the invite email may not have been made, so check To approve and the Calendar.";
+    late = " Something after saving failed (" + (e instanceof Error ? e.message : String(e)).slice(0, 200) + "). The call is saved; the invite email may not have been made, so check Drafts and the Calendar.";
   }
   back(
     "Booked, with a reminder the day before and an hour before. It is on the Interviews calendar." +
@@ -8068,7 +8074,7 @@ export async function recordPayment(formData: FormData): Promise<void> {
   shutPanel(formData);
   back(
     settled
-      ? "Paid in full. Accounts and the ops owner have been told, and nothing chases it any more."
+      ? "Paid in full. Accounts and the ops owner have been told, and nothing follows it up any more."
       : money(left, row.currency) + " still owed.",
   );
 }
@@ -9596,7 +9602,7 @@ export async function chatSay(formData: FormData): Promise<void> {
       "Your open tasks: " +
         db.tasks
           .filter((t) => t.state === "open" && t.assigneeId === member.id)
-          .map((t) => t.title + " (due " + colomboDate(t.dueAt) + (t.dueAt < now ? ", late" : "") + ")")
+          .map((t) => t.title + " (due " + colomboDate(t.dueAt) + (t.dueAt < now ? ", pending" : "") + ")")
           .join("; "),
     ];
     const asked = await runAi<Answer>("ask", askPrompt(said, rows), member.id, { type: "chat", id: member.id }, ["the desk's own rows"], now);
@@ -9813,7 +9819,7 @@ export async function logManualChase(formData: FormData): Promise<void> {
     if (!esa) redirect(withMsg(dest, "That agreement is gone."));
     await patchAgreement(esa.id, { chaseStep: esa.chaseStep + 1 }, member.id, "esa.manualChase", `[${channel}] ${note}`);
     revalidatePath("/clients/agreements");
-    redirect(shut + confirmed(`Logged manual chase ${esa.chaseStep + 1}.`, shut));
+    redirect(shut + confirmed(`Logged manual follow-up ${esa.chaseStep + 1}.`, shut));
   }
   if (subjectType === "clientSet") {
     const set = clientSetIn(db, subjectId);
@@ -9828,9 +9834,9 @@ export async function logManualChase(formData: FormData): Promise<void> {
     });
     const pos = positionForSet(db, set);
     if (pos) revalidatePath("/positions/" + pos.id);
-    redirect(shut + confirmed("Manual chase recorded.", shut));
+    redirect(shut + confirmed("Manual follow-up recorded.", shut));
   }
-  redirect(withMsg(dest, "Unknown subject for manual chase."));
+  redirect(withMsg(dest, "Unknown subject for manual follow-up."));
 }
 
 /** Schedule an invite-back reminder on a declined or expired agreement (C3 Agreements). */

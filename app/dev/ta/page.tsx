@@ -55,7 +55,7 @@ export default async function DevTaPage({ searchParams }: { searchParams: Promis
   const clockWords: Record<string, string> = {
     "set.due": "the set is due at the client",
     "set.ownership": "the client's CV ownership ends",
-    "feedback.chase": "chase the client's feedback",
+    "feedback.chase": "follow up on the client's feedback",
     "feedback.call": "call the client about feedback",
     "silence.hold": "propose a hold for silence",
     "hold.review": "review the hold",
@@ -65,7 +65,7 @@ export default async function DevTaPage({ searchParams }: { searchParams: Promis
     "doj.remind.day": "the day before they join",
     "doj.join": "the joining-day check",
     "invoice.due": "the invoice falls due",
-    "invoice.chase": "chase the unpaid invoice (adds the late charge)",
+    "invoice.chase": "follow up on the unpaid invoice (adds the late charge)",
     "guarantee.warn": "the guarantee warning",
     "guarantee.end": "the guarantee ends",
     "replacement.deadline": "the replacement deadline",

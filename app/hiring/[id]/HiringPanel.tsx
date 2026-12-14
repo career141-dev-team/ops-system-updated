@@ -376,7 +376,7 @@ export default function HiringPanel({
               <p className="t-small text-ink-3">Booking with Teams makes the meeting in your calendar and emails the link to everyone here. Check the addresses first.</p>
             </PanelSection>
           </div>
-          <Save label="Book interview" happens={`The time goes on the Calendar under Internal interviews and ${name} moves to Interview. Teams: the link is emailed to the people above, or waits in To approve if it cannot be sent. Office: the interview email is drafted for approval if ${name}'s email is on file.`} />
+          <Save label="Book interview" happens={`The time goes on the Calendar under Internal interviews and ${name} moves to Interview. Teams: the link is emailed to the people above, or waits in Drafts if it cannot be sent. Office: the interview email is drafted for approval if ${name}'s email is on file.`} />
         </form>
       </Panel>
     );

@@ -736,8 +736,32 @@ export default defineSchema({
     doneBy: v.union(v.string(), v.null()),
     doneAt: v.union(v.number(), v.null()),
     createdAt: v.number(),
+    // Two-level Ops task assignment & supervision (14 Dec, P1A/P3). Optional: older rows have none.
+    createdBy: v.optional(v.union(v.string(), v.null())),
+    scope: v.optional(v.union(v.literal("personal"), v.literal("team"))),
+    priority: v.optional(v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"), v.literal("P4"), v.literal("P5"))),
+    estimatedMinutes: v.optional(v.union(v.number(), v.null())),
+    expectedFinishAt: v.optional(v.union(v.number(), v.null())),
+    workState: v.optional(
+      v.union(v.literal("open"), v.literal("in_progress"), v.literal("waiting"), v.literal("done"), v.literal("cancelled")),
+    ),
+    waitingOn: v.optional(v.union(v.string(), v.null())),
+    nextCheckAt: v.optional(v.union(v.number(), v.null())),
+    requiresApproval: v.optional(v.boolean()),
+    approvalState: v.optional(
+      v.union(v.literal("none"), v.literal("pending"), v.literal("approved"), v.literal("revision_required")),
+    ),
+    approvedBy: v.optional(v.union(v.string(), v.null())),
+    approvedAt: v.optional(v.union(v.number(), v.null())),
+    approvalNote: v.optional(v.union(v.string(), v.null())),
+    instructions: v.optional(v.union(v.string(), v.null())),
+    blockerNote: v.optional(v.union(v.string(), v.null())),
+    extensionRequestedDueAt: v.optional(v.union(v.number(), v.null())),
+    extensionReason: v.optional(v.union(v.string(), v.null())),
+    carriedFromDate: v.optional(v.union(v.string(), v.null())),
   })
     .index("by_assignee_state", ["assigneeId", "state"])
+    .index("by_creator", ["createdBy"])
     .index("by_state_due", ["state", "dueAt"])
     .index("by_subject", ["subjectType", "subjectId"]),
 
@@ -895,4 +919,85 @@ export default defineSchema({
   })
     .index("by_at", ["at"])
     .index("by_subject", ["subjectType", "subjectId"]),
+
+  /** Daily work plans per Ops member and Colombo date (14 Dec, P1A/P3). Kept outside snapshot(). */
+  opsDayPlans: defineTable({
+    memberId: v.string(),
+    date: v.string(),
+    revision: v.number(),
+    state: v.union(v.literal("draft"), v.literal("submitted"), v.literal("approved"), v.literal("revision_required")),
+    items: v.array(
+      v.object({
+        taskId: v.string(),
+        planned: v.boolean(),
+        order: v.number(),
+        estimatedMinutes: v.union(v.number(), v.null()),
+        expectedFinishAt: v.union(v.number(), v.null()),
+        remarks: v.string(),
+      }),
+    ),
+    submittedAt: v.union(v.number(), v.null()),
+    reviewedBy: v.union(v.string(), v.null()),
+    reviewedAt: v.union(v.number(), v.null()),
+    reviewComment: v.union(v.string(), v.null()),
+    eod: v.union(
+      v.object({
+        submittedAt: v.number(),
+        completedIds: v.array(v.string()),
+        pendingIds: v.array(v.string()),
+        carriedForwardIds: v.array(v.string()),
+        followUpsCompleted: v.number(),
+        blockers: v.string(),
+        remarks: v.string(),
+      }),
+      v.null(),
+    ),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_member_date", ["memberId", "date"])
+    .index("by_date", ["date"])
+    .index("by_state", ["state"]),
+
+  /** Versioned approval decisions (14 Dec, P1C). Kept outside snapshot(). */
+  opsApprovals: defineTable({
+    kind: v.union(
+      v.literal("day_plan"),
+      v.literal("task_execution"),
+      v.literal("deadline_extension"),
+      v.literal("withdrawal"),
+      v.literal("rejection_email"),
+      v.literal("submission"),
+    ),
+    subjectType: v.string(),
+    subjectId: v.string(),
+    version: v.number(),
+    requesterId: v.string(),
+    reviewerId: v.union(v.string(), v.null()),
+    state: v.union(v.literal("pending"), v.literal("approved"), v.literal("revision_required"), v.literal("rejected")),
+    reason: v.union(v.string(), v.null()),
+    note: v.union(v.string(), v.null()),
+    createdAt: v.number(),
+    decidedAt: v.union(v.number(), v.null()),
+  })
+    .index("by_reviewer_state", ["reviewerId", "state"])
+    .index("by_subject", ["subjectType", "subjectId"])
+    .index("by_state", ["state"]),
+
+  /** Persistent per-user in-app notifications (14 Dec, P1C/T4). Kept outside snapshot(). */
+  opsNotifications: defineTable({
+    recipientId: v.string(),
+    type: v.string(),
+    title: v.string(),
+    body: v.string(),
+    subjectType: v.union(v.string(), v.null()),
+    subjectId: v.union(v.string(), v.null()),
+    link: v.union(v.string(), v.null()),
+    priority: v.union(v.literal("normal"), v.literal("high"), v.literal("urgent")),
+    createdAt: v.number(),
+    readAt: v.union(v.number(), v.null()),
+    dismissedAt: v.union(v.number(), v.null()),
+  })
+    .index("by_recipient_created", ["recipientId", "createdAt"])
+    .index("by_recipient_read", ["recipientId", "readAt"]),
 });

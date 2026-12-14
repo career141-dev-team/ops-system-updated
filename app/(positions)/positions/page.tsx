@@ -352,7 +352,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
         closeHref={here}
         nextHref={nextOf("chase-hr", "chase-hr")}
         sendHref={"/positions?send=chase-hr&on=" + panelRow.id}
-        title={`Chase ${panelRow.clientName} HR`}
+        title={`Follow up ${panelRow.clientName} HR`}
         sub={`${panelRow.clientName} > ${panelRow.title}`}
         why={joining ? [`${joining.candidateName} was due to join on ${dayMonth(joining.joinDate!)}`, "Nobody has told us they joined"] : [panelRow.statusText]}
         contact={c ? { name: c.name || c.email, phone: c.phone, line: [c.role ? c.role.toUpperCase() : "", panelRow.clientName, c.phone].filter(Boolean).join(" · ") } : null}
@@ -642,7 +642,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                                   </>
                                 );
                                 return (
-                                  <div key={s.key} className="flex w-11 flex-col items-start gap-1.5">
+                                  <div key={s.key} className="flex min-w-[46px] flex-col items-start gap-1.5">
                                     <span className={"h-[5px] w-8 rounded-full " + stepBar(r, s.key)} />
                                     {some && s.count ? (
                                       <Link href={panelHref("/positions", { ...sp, k: s.count }, "count", r.id)} scroll={false} className="text-brand hover:underline">

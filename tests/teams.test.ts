@@ -114,7 +114,7 @@ test("canAutoSendInvite checks every condition and refuses a fake link when outr
 
   const unticked = canAutoSendInvite({ ...base, sendNow: false });
   assert.equal(unticked.ok, false);
-  if (!unticked.ok) assert.match(unticked.reason, /To approve/);
+  if (!unticked.ok) assert.match(unticked.reason, /Drafts/);
 
   const noLink = canAutoSendInvite({ ...base, hasLink: false });
   assert.equal(noLink.ok, false);

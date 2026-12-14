@@ -190,7 +190,7 @@ export function MeetingFields({
       <p className="text-[13px] text-ink-soft">
         {teamsOn
           ? "Leave the link empty and a Teams meeting is made in that calendar, with the link in the invite. Paste a link or an address to use that instead."
-          : "Teams is switched off in Settings, so paste a meeting link or address. Without one, the client's email waits in To approve."}
+          : "Teams is switched off in Settings, so paste a meeting link or address. Without one, the client's email waits in Drafts."}
       </p>
       <label className="flex flex-col gap-1">
         <span className={figmaLabel}>{teamsOn ? "Meeting link or address (optional)" : "Meeting link or address"}</span>

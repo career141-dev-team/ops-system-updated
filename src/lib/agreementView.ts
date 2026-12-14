@@ -68,15 +68,15 @@ export function chaseRows(esa: { sentAt: number | null; chaseStep: number }, now
   const dayOf = (step: number) => CHASE_PLAN.filter((p) => p.step <= step).reduce((n, p) => n + p.afterDays, 0);
   const rows: ChaseRow[] = [];
   for (let i = 1; i <= esa.chaseStep && i <= CHASE_PLAN.length; i++) {
-    rows.push({ kind: "sent", title: `Chase ${i} sent`, sub: `${dayWords(chaseDueAt(sentAt, i, CHASE_PLAN))}, day ${dayOf(i)}${i === esa.chaseStep ? ", still not signed" : ""}` });
+    rows.push({ kind: "sent", title: `Follow-up ${i} sent`, sub: `${dayWords(chaseDueAt(sentAt, i, CHASE_PLAN))}, day ${dayOf(i)}${i === esa.chaseStep ? ", still not signed" : ""}` });
   }
   const next = esa.chaseStep + 1;
   if (next > CHASE_PLAN.length) {
-    rows.push({ kind: "over", title: "The chase has run out", sub: "Call them: the plan has no more steps." });
+    rows.push({ kind: "over", title: "The follow-up has run out", sub: "Call them: the plan has no more steps." });
     return rows;
   }
   const due = dueWords(chaseDueAt(sentAt, next, CHASE_PLAN), now);
-  const after = next + 1 <= CHASE_PLAN.length ? ` Chase ${next + 1} follows ${dayWords(chaseDueAt(sentAt, next + 1, CHASE_PLAN))}.` : "";
-  rows.push({ kind: due.tone === "danger" ? "over" : "due", title: `Chase ${next} is ${due.text}`, sub: `Day ${dayOf(next)}.${after}` });
+  const after = next + 1 <= CHASE_PLAN.length ? ` Follow-up ${next + 1} follows ${dayWords(chaseDueAt(sentAt, next + 1, CHASE_PLAN))}.` : "";
+  rows.push({ kind: due.tone === "danger" ? "over" : "due", title: `Follow-up ${next} is ${due.text}`, sub: `Day ${dayOf(next)}.${after}` });
   return rows;
 }

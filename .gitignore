@@ -21,3 +21,7 @@ graphify-out
 .open-next
 .wrangler
 .dev.vars
+
+# Local database exports and agent worktrees: never committed
+*.zip
+.claude/worktrees/

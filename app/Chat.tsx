@@ -604,7 +604,7 @@ function Desk({ pins }: { pins: { label: string; value: string; late?: boolean }
   return (
     <details className="group relative shrink-0 border-l border-rule">
       <summary className="flex h-full cursor-pointer list-none items-center gap-1.5 px-4 text-[11px] text-ink-faint hover:bg-sunk">
-        {late && <span aria-label="Something is late" className="size-1.5 rounded-full bg-danger" />}
+        {late && <span aria-label="Something is pending" className="size-1.5 rounded-full bg-danger" />}
         Your desk <span className="inline-block transition-transform group-open:rotate-180">▾</span>
       </summary>
       <dl className="absolute right-2 top-full z-10 mt-1 grid w-48 grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 rounded-xl border border-rule bg-surface px-3 py-2.5 text-[12.5px] shadow-float">

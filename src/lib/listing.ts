@@ -44,7 +44,7 @@ export function matches(row: Listed, said: string): boolean {
 export type SortKey = "newest" | "oldest" | "late" | "name";
 
 export const SORTS: { key: SortKey; what: string }[] = [
-  { key: "late", what: "What is late" },
+  { key: "late", what: "What is pending" },
   { key: "newest", what: "Newest" },
   { key: "oldest", what: "Oldest" },
   { key: "name", what: "Name" },

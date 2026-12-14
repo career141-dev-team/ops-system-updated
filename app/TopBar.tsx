@@ -1,8 +1,10 @@
 "use client";
 
+import gsap from "gsap";
 import Image from "next/image";
 import Link from "next/link";
 import { brandAsset } from "@/lib/brandAssets";
+import { prefersReducedMotion } from "@/lib/motion";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -87,24 +89,28 @@ export default function TopBar({
   }, []);
 
   const [workspaces] = NAV;
+  // One soft fill that glides to the link under the pointer, as the new UI does.
+  const glow = useRef<HTMLSpanElement>(null);
+  const glide = (el: HTMLElement) => gsap.to(glow.current, { x: el.offsetLeft, width: el.offsetWidth, opacity: 1, duration: prefersReducedMotion() ? 0 : 0.18, ease: "power3.out", overwrite: true });
 
   return (
-    // The space the bar takes at the top of the page (24px of air, then the 72px bar), so nothing starts under it.
-    <div className="hidden h-[96px] md:block">
+    // The space the bar takes at the top of the page (its air, then the bar: --topbar), so nothing starts under it.
+    <div className="hidden h-(--topbar) md:block">
       <div
         ref={bar}
         className={
-          "fixed inset-x-0 top-0 z-20 px-10 pt-6 transition-transform duration-200 ease-out motion-reduce:transition-none " +
+          "fixed inset-x-0 top-0 z-20 px-11 pt-[max(2.125rem,14px)] transition-transform duration-200 ease-out motion-reduce:transition-none " +
           (shown ? "translate-y-0" : "-translate-y-[120%]")
         }
       >
         {/* Drawn at 1920px. Below 1536px (a laptop) the search narrows and the name goes, so the
             workspaces fit beside it. The tabs never scroll (owner, 24 Nov). */}
-        <header data-welcome="bar" className="flex h-[72px] items-center gap-3 rounded-[36px] bg-surface pl-7 pr-5 shadow-card">
-          <Link href="/" aria-label="My work" className="shrink-0">
-            <Image unoptimized src={brandAsset("career141-lockup.png")} alt="career141 · 20 years" width={178} height={56} priority className="h-[38px] w-[120px] object-contain" />
+        <header data-welcome="bar" className="flex h-[max(4.5rem,58px)] items-center gap-3 rounded-full bg-surface pl-[max(1.875rem,18px)] pr-[max(1.5rem,14px)] shadow-card">
+          <Link href="/" aria-label="My work" className="relative -top-1 shrink-0">
+            <Image unoptimized src={brandAsset("career141-lockup.png")} alt="career141 · 20 years" width={151} height={48} priority className="h-auto w-[max(9.4375rem,132px)]" />
           </Link>
-          <nav aria-label="Workspaces" className="ml-3 flex h-full items-stretch border-l border-rule">
+          <nav aria-label="Workspaces" className="relative ml-[max(2.5rem,16px)] flex h-full items-stretch border-l border-rule" onMouseLeave={() => gsap.to(glow.current, { opacity: 0, duration: 0.18 })}>
+            <span ref={glow} aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 bg-sunk opacity-0" />
             {workspaces.pages.filter((page) => !page.needs || may[page.needs]).map((page) => {
                 const here = isHere(path, page.href);
                 return (
@@ -112,8 +118,9 @@ export default function TopBar({
                     key={page.href}
                     href={page.href}
                     title={page.about}
+                    onMouseEnter={(e) => glide(e.currentTarget)}
                     aria-current={here ? "page" : undefined}
-                    className={"flex shrink-0 items-center whitespace-nowrap border-r border-rule px-3.5 text-[15px] 2xl:px-[18px] font-light transition-colors hover:bg-sunk " + (here ? "bg-sunk text-ink shadow-[inset_0_-3px_0_var(--color-brand)]" : "text-ink-soft")}
+                    className={"relative flex shrink-0 items-center whitespace-nowrap border-r border-rule px-[max(1.5rem,14px)] text-[max(1rem,14.5px)] transition-colors max-[1519px]:px-[9px] max-[1150px]:px-[6px] max-[1150px]:text-[13px] " + (here ? "bg-sunk text-ink shadow-[inset_0_-2px_0_var(--color-brand)]" : "text-ink-2 hover:text-ink")}
                   >
                     {page.what}
                   </Link>

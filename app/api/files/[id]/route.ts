@@ -1,25 +1,28 @@
 import { redirect } from "next/navigation";
 
-import { desk, fileIn } from "@/data/desk";
+import { desk } from "@/data/desk";
+import { getFileById } from "@/data/domains/files";
 import { linkFor, readBytes, usingR2 } from "@/data/fileStore";
 import { previewable } from "@/lib/files";
 import { currentMember } from "@/lib/session";
+import { canAccessFile } from "@/lib/taskAccess";
 
 /**
- * A file, to whoever is signed in and nobody else (15, Phase 1 step 23).
+ * A file, to whoever is signed in and authorised for that record (15, Phase 1 step 23; P1A/P1B).
  *
- * In R2 this hands over a signed link that stops working after ten minutes,
- * so the bytes never pass through the app and nothing is ever public. With the
- * files in a folder on this machine there is nothing to sign, so it reads the
- * file and sends it.
+ * Uses targeted `getFileById` so files past #200 in Convex never 404 (T1),
+ * and enforces record-level `canAccessFile` before returning bytes or a signed R2 link (T3).
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const member = await currentMember();
   if (!member) return new Response("Sign in first.", { status: 401 });
 
   const { id } = await params;
-  const row = fileIn(await desk(), id);
+  const row = await getFileById(id);
   if (!row) return new Response("There is no such file.", { status: 404 });
+  if (!canAccessFile(member, row, await desk())) {
+    return new Response("Your role does not permit opening this file.", { status: 403 });
+  }
 
   // `?inline=1` is To approve showing the file over the page; only a PDF or a picture is ever shown, the rest still downloads.
   const inline = new URL(request.url).searchParams.get("inline") === "1" && previewable(row.mime);

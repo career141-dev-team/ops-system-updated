@@ -39,20 +39,20 @@ test("the cover note names the call only when there was one", () => {
   assert.match(without, /Our agreement is attached/);
 });
 
-test("the chase history counts days from the day it was sent", () => {
+test("the follow-up history counts days from the day it was sent", () => {
   assert.deepEqual(chaseRows({ sentAt: null, chaseStep: 0 }, SENT), []);
   // Sent Wed 11 Nov, two chases gone: chase 3 falls on day 7 (2+2+3), Wed 18 Nov.
   const rows = chaseRows({ sentAt: SENT, chaseStep: 2 }, SENT + 7 * DAY);
   assert.equal(rows.length, 3);
-  assert.equal(rows[0].title, "Chase 1 sent");
+  assert.equal(rows[0].title, "Follow-up 1 sent");
   assert.match(rows[0].sub, /day 2$/);
   assert.match(rows[1].sub, /day 4, still not signed$/);
   assert.equal(rows[2].kind, "due");
-  assert.equal(rows[2].title, "Chase 3 is due today");
-  assert.match(rows[2].sub, /^Day 7\. Chase 4 follows /);
+  assert.equal(rows[2].title, "Follow-up 3 is due today");
+  assert.match(rows[2].sub, /^Day 7\. Follow-up 4 follows /);
   // Not due yet, then late, then the plan has run out.
-  assert.equal(chaseRows({ sentAt: SENT, chaseStep: 0 }, SENT)[0].title, "Chase 1 is due Fri 13 Nov");
+  assert.equal(chaseRows({ sentAt: SENT, chaseStep: 0 }, SENT)[0].title, "Follow-up 1 is due Fri 13 Nov");
   assert.equal(chaseRows({ sentAt: SENT, chaseStep: 0 }, SENT + 5 * DAY)[0].kind, "over");
   const out = chaseRows({ sentAt: SENT, chaseStep: 6 }, SENT + 30 * DAY);
-  assert.equal(out.at(-1)?.title, "The chase has run out");
+  assert.equal(out.at(-1)?.title, "The follow-up has run out");
 });

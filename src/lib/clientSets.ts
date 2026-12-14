@@ -67,7 +67,7 @@ export function dueFromEsa(signedAt: number, setNumber: number, firstDays = 7, l
 /** How late, or how long left, in words a person can act on. */
 export function dueInWords(dueAt: number, now: number): string {
   const days = Math.round((dueAt - now) / 86_400_000);
-  if (days < 0) return Math.abs(days) + (Math.abs(days) === 1 ? " day late" : " days late");
+  if (days < 0) return Math.abs(days) + (Math.abs(days) === 1 ? " day pending" : " days pending");
   if (days === 0) return "due today";
   return "due in " + days + (days === 1 ? " day" : " days");
 }

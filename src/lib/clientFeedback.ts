@@ -124,16 +124,16 @@ export function nextFeedbackStep(silent: number, rules: FeedbackRules): Feedback
       because:
         "Silent for " +
         silent +
-        " days. No more chases: the owner's rule is to stop and let the hold clock decide.",
+        " days. No more follow-ups: the owner's rule is to stop and let the hold clock decide.",
     };
   }
   if (silent > rules.chaseDays) {
-    return { what: "call", because: "Chased already and still silent. Somebody rings them today." };
+    return { what: "call", because: "Followed up already and still silent. Somebody rings them today." };
   }
   if (silent === rules.chaseDays) {
     return { what: "chase", because: "A day with no feedback. Ask once, in writing." };
   }
-  return { what: "wait", because: "Received today. Nothing to chase yet." };
+  return { what: "wait", because: "Received today. Nothing to follow up yet." };
 }
 
 /* ── What the client decided (step 9) ──────────────────────────── */

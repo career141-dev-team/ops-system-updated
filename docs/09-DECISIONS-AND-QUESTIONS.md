@@ -437,3 +437,11 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **Booking is the approval.** Place = Teams makes the meeting in the booker's calendar with the candidate and any added people on it, so Outlook emails them, through the intro call's checks (`clientInvitees`: sending on, outbound gate, lock, test address while outreach is not live). When it cannot, the same email waits in To approve.
 - **Cancelling now reaches them:** rebooking, or closing a candidate with a coming interview, sends them Outlook's cancellation.
 - **Open:** the organiser is not stored on the applicant, so a rebook or rejection by another person cannot cancel the first booker's event (the banner says so).
+
+## 11 December meeting: My Work wording (done 14 December)
+
+- "Late" is shown as **Pending**, "Chase" as **Follow-up**, the board's "Waits for" as **Waiting for**. Invoice and agreement wording keeps "late payment", "late charge" and "days late": they are contract terms. Internal names (`chase-agreement`, `templateKey`, column keys) are unchanged.
+- The screen of unsent messages is **Drafts**, and its buttons say **Send**. "Approve" is the lead's word, for day plans, gated tasks and extensions.
+- A quick **Note** is private to its writer (`scope: "personal"`). Notes saved before this have no scope and stay visible to leads until a migration (with `dryRun`) marks them.
+- The theme is the TA System's new UI (`apps/new-ui`, 14 Dec): Poppins, its type scale, its top bar, and 1rem that follows the window on a desk screen. This replaces the system font tried earlier the same day.
+- Open: tasks and templates already saved keep "chase" in their names. Should the whole team see assigned tasks? Today: assignee, creator and leads.

@@ -2140,6 +2140,7 @@ export const createTask = internalMutation({
     subjectType: v.union(v.string(), v.null()),
     subjectId: v.union(v.string(), v.null()),
     link: v.union(v.string(), v.null()),
+    scope: v.optional(v.literal("personal")),
   },
   handler: async (ctx, args) => {
     const id = await ctx.db.insert("opsTasks", {
@@ -2150,7 +2151,7 @@ export const createTask = internalMutation({
       doneAt: null,
       createdAt: Date.now(),
     });
-    await writeAudit(ctx, { actorId: null, action: "task.created", subjectType: "task", subjectId: id as string, after: args.title });
+    await writeAudit(ctx, { actorId: null, action: "task.created", subjectType: "task", subjectId: id as string, after: args.scope === "personal" ? "Private note" : args.title });
     return { id: id as string };
   },
 });
@@ -2697,5 +2698,278 @@ export const patchApplicant = internalMutation({
       reason: args.reason,
     });
     return { ok: true };
+  },
+});
+
+/* ── P1A / P1C: Targeted queries & mutations (kept outside snapshot()) ─────── */
+
+/** One record's files, however old (the snapshot only carries the newest 200). */
+export const filesBySubject = internalQuery({
+  args: { subjectType: v.string(), subjectId: v.string() },
+  handler: async (ctx, args) => {
+    const docs = await ctx.db
+      .query("opsFiles")
+      .withIndex("by_subject", (q) => q.eq("subjectType", args.subjectType).eq("subjectId", args.subjectId))
+      .collect();
+    return docs.map((doc) => row(doc));
+  },
+});
+
+/** Direct file lookup by ID (fixes T1 200-file snapshot cap). */
+export const fileById = internalQuery({
+  args: { fileId: v.string() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.fileId as never)) as Doc<"opsFiles"> | null;
+    return doc ? row(doc) : null;
+  },
+});
+
+/** Direct audit history lookup for a subject (fixes T1 50-row snapshot cap). */
+export const auditBySubject = internalQuery({
+  args: { subjectType: v.string(), subjectId: v.string(), limit: v.number() },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("opsAudit")
+      .withIndex("by_subject", (q) => q.eq("subjectType", args.subjectType).eq("subjectId", args.subjectId))
+      .order("desc")
+      .take(Math.max(1, Math.min(args.limit, 500)));
+    return rows.map(row);
+  },
+});
+
+/** Create a managed task with two-level assignment & supervision fields. */
+export const addManagedTask = internalMutation({
+  args: {
+    task: v.any(),
+    by: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const t = args.task as Record<string, unknown>;
+    const id = await ctx.db.insert("opsTasks", t as never);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "task.created",
+      subjectType: "task",
+      subjectId: id as string,
+      after: String(t.title ?? ""),
+    });
+    return { id: id as string, ...t };
+  },
+});
+
+/** Patch an existing task with audit trail. */
+export const patchTask = internalMutation({
+  args: {
+    taskId: v.string(),
+    patch: v.any(),
+    by: v.string(),
+    action: v.string(),
+    reason: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.taskId as never)) as Doc<"opsTasks"> | null;
+    if (!doc) return null;
+    await ctx.db.patch(doc._id, args.patch as Record<string, unknown>);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: args.action,
+      subjectType: "task",
+      subjectId: args.taskId,
+      before: doc.state,
+      after: String((args.patch as Record<string, unknown>).state ?? (args.patch as Record<string, unknown>).workState ?? doc.state),
+      reason: args.reason,
+    });
+    const updated = (await ctx.db.get(doc._id)) as Doc<"opsTasks"> | null;
+    return updated ? row(updated) : null;
+  },
+});
+
+/** Targeted Day Plan queries & mutations (outside snapshot). */
+export const dayPlanByMemberDate = internalQuery({
+  args: { memberId: v.string(), date: v.string() },
+  handler: async (ctx, args) => {
+    const doc = await ctx.db
+      .query("opsDayPlans")
+      .withIndex("by_member_date", (q) => q.eq("memberId", args.memberId).eq("date", args.date))
+      .first();
+    return doc ? row(doc) : null;
+  },
+});
+
+export const dayPlansByDate = internalQuery({
+  args: { date: v.string() },
+  handler: async (ctx, args) => {
+    const docs = await ctx.db
+      .query("opsDayPlans")
+      .withIndex("by_date", (q) => q.eq("date", args.date))
+      .collect();
+    return docs.map(row);
+  },
+});
+
+export const upsertDayPlan = internalMutation({
+  args: {
+    memberId: v.string(),
+    date: v.string(),
+    patch: v.any(),
+    by: v.string(),
+    action: v.string(),
+    reason: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const existing = await ctx.db
+      .query("opsDayPlans")
+      .withIndex("by_member_date", (q) => q.eq("memberId", args.memberId).eq("date", args.date))
+      .first();
+    const p = args.patch as Record<string, unknown>;
+    if (existing) {
+      await ctx.db.patch(existing._id, { ...p, updatedAt: now });
+      await writeAudit(ctx, {
+        actorId: args.by,
+        action: args.action,
+        subjectType: "dayPlan",
+        subjectId: existing._id as string,
+        before: existing.state,
+        after: String(p.state ?? existing.state),
+        reason: args.reason,
+      });
+      const updated = (await ctx.db.get(existing._id)) as Doc<"opsDayPlans">;
+      return row(updated);
+    }
+    const doc = {
+      memberId: args.memberId,
+      date: args.date,
+      revision: Number(p.revision ?? 1),
+      state: (p.state ?? "draft") as Doc<"opsDayPlans">["state"],
+      items: (p.items ?? []) as Doc<"opsDayPlans">["items"],
+      submittedAt: (p.submittedAt ?? null) as number | null,
+      reviewedBy: (p.reviewedBy ?? null) as string | null,
+      reviewedAt: (p.reviewedAt ?? null) as number | null,
+      reviewComment: (p.reviewComment ?? null) as string | null,
+      eod: (p.eod ?? null) as Doc<"opsDayPlans">["eod"],
+      createdAt: now,
+      updatedAt: now,
+    };
+    const id = await ctx.db.insert("opsDayPlans", doc);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: args.action,
+      subjectType: "dayPlan",
+      subjectId: id as string,
+      after: doc.state,
+      reason: args.reason,
+    });
+    return { id: id as string, ...doc };
+  },
+});
+
+/** Versioned approval queue (outside snapshot). */
+export const approvalsPending = internalQuery({
+  args: { reviewerId: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    const docs = await ctx.db
+      .query("opsApprovals")
+      .withIndex("by_state", (q) => q.eq("state", "pending"))
+      .collect();
+    const filtered = args.reviewerId ? docs.filter((d) => !d.reviewerId || d.reviewerId === args.reviewerId) : docs;
+    return filtered.map(row);
+  },
+});
+
+export const createApproval = internalMutation({
+  args: {
+    approval: v.any(),
+    by: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const doc = args.approval as Record<string, unknown>;
+    const id = await ctx.db.insert("opsApprovals", doc as never);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "approval.requested",
+      subjectType: String(doc.subjectType ?? "approval"),
+      subjectId: String(doc.subjectId ?? id),
+      after: String(doc.kind ?? ""),
+    });
+    return { id: id as string, ...doc };
+  },
+});
+
+export const decideApproval = internalMutation({
+  args: {
+    approvalId: v.string(),
+    state: v.union(v.literal("approved"), v.literal("revision_required"), v.literal("rejected")),
+    reviewerId: v.string(),
+    note: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.approvalId as never)) as Doc<"opsApprovals"> | null;
+    if (!doc || doc.state !== "pending") return null;
+    const now = Date.now();
+    await ctx.db.patch(doc._id, {
+      state: args.state,
+      reviewerId: args.reviewerId,
+      note: args.note,
+      decidedAt: now,
+    });
+    await writeAudit(ctx, {
+      actorId: args.reviewerId,
+      action: "approval." + args.state,
+      subjectType: doc.subjectType,
+      subjectId: doc.subjectId,
+      before: "pending",
+      after: args.state,
+      reason: args.note,
+    });
+    const updated = (await ctx.db.get(doc._id)) as Doc<"opsApprovals">;
+    return row(updated);
+  },
+});
+
+/** Persistent per-user in-app notifications (outside snapshot). */
+export const notificationsForRecipient = internalQuery({
+  args: { recipientId: v.string(), limit: v.number() },
+  handler: async (ctx, args) => {
+    const docs = await ctx.db
+      .query("opsNotifications")
+      .withIndex("by_recipient_created", (q) => q.eq("recipientId", args.recipientId))
+      .order("desc")
+      .take(Math.max(1, Math.min(args.limit, 200)));
+    return docs.map(row);
+  },
+});
+
+export const addNotification = internalMutation({
+  args: { notification: v.any() },
+  handler: async (ctx, args) => {
+    const doc = args.notification as Record<string, unknown>;
+    const id = await ctx.db.insert("opsNotifications", doc as never);
+    return { id: id as string, ...doc };
+  },
+});
+
+export const markNotificationRead = internalMutation({
+  args: { notificationId: v.string(), recipientId: v.string() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.notificationId as never)) as Doc<"opsNotifications"> | null;
+    if (!doc || doc.recipientId !== args.recipientId) return { ok: false };
+    await ctx.db.patch(doc._id, { readAt: doc.readAt ?? Date.now() });
+    return { ok: true };
+  },
+});
+
+export const markAllNotificationsRead = internalMutation({
+  args: { recipientId: v.string() },
+  handler: async (ctx, args) => {
+    const unread = await ctx.db
+      .query("opsNotifications")
+      .withIndex("by_recipient_read", (q) => q.eq("recipientId", args.recipientId).eq("readAt", null))
+      .collect();
+    const now = Date.now();
+    for (const item of unread) {
+      await ctx.db.patch(item._id, { readAt: now });
+    }
+    return { count: unread.length };
   },
 });

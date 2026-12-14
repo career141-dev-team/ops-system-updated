@@ -41,7 +41,7 @@ export const CALL_PURPOSES: Record<string, string> = {
   "feedback.chase": "The client has not sent feedback on a set",
   "interview.reconfirm": "Reconfirm an interview with the candidate or the client",
   "joining.day": "Joining day: check the person started",
-  "invoice.chase": "The invoice is unpaid and the chase emails have not worked",
+  "invoice.chase": "The invoice is unpaid and the follow-up emails have not worked",
   other: "Something else",
 };
 

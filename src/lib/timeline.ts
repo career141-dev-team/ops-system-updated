@@ -258,7 +258,7 @@ const SAID: Record<string, Words> = {
   "esa.coverSaved": "The cover email was edited.",
   "esa.sent": "The agreement was sent.",
   "esa.sentAgain": "The agreement was sent again.",
-  "esa.chaseDrafted": "A chase for the agreement was drafted.",
+  "esa.chaseDrafted": "A follow-up for the agreement was drafted.",
   "esa.stuck": "The agreement is stuck; a call was asked for.",
   "esa.negotiating": "The client asked for changes.",
   "esa.signed": "The client signed the agreement.",

@@ -134,7 +134,7 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
       .filter((t) => aboutThis.has(t.subjectId))
       .map((t) => ({ key: "t" + t.id, text: clockInWords(t.kind), when: timeLeft(t.dueAt, now).text, at: t.dueAt })),
     ...db.tasks
-      .filter((t) => t.state === "open" && t.subjectId && aboutThis.has(t.subjectId))
+      .filter((t) => t.state === "open" && t.scope !== "personal" && t.subjectId && aboutThis.has(t.subjectId))
       .map((t) => ({ key: "k" + t.id, text: t.title, when: "task, due " + whenDateOf(t.dueAt), at: t.dueAt })),
   ].sort((x, y) => x.at - y.at);
 

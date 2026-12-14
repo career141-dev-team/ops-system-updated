@@ -17,7 +17,7 @@ export const sourceShort = (source: string): string => SOURCE_SHORT[source] ?? s
 /** Where an agreement is, in two words, for the top of its card. */
 export function agreementEyebrow(state: string): string {
   return (
-    { draft: "Drafted", sent: "Out for signing", chasing: "Being chased", negotiating: "Wants changes", signed: "Signed back" }[state] ?? "Agreement"
+    { draft: "Drafted", sent: "Out for signing", chasing: "Being followed up", negotiating: "Wants changes", signed: "Signed back" }[state] ?? "Agreement"
   );
 }
 

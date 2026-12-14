@@ -32,7 +32,14 @@
  * the new look without being edited; the Figma name is beside each value.
  */
 @theme {
-  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* The new UI's faces (14 Dec; ta-system apps/new-ui): Poppins for the product, JetBrains Mono for ids and times. */
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-hand: var(--font-caveat), var(--font-poppins), cursive;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --shadow-bar: 0 1px 2px rgb(15 23 31 / 0.04), 0 6px 18px -4px rgb(15 23 31 / 0.05);
+  /* The top bar and the air above it; what sits under the bar is measured from this. */
+  --topbar: calc(max(2.125rem, 14px) + max(4.5rem, 58px));
 
   /* Surfaces: the page, the cards on it, and the quiet fill inside a card. */
   --color-paper: #f6f7f9; /* color/canvas */
@@ -177,11 +184,24 @@ html[data-theme="dark"] {
   --color-card-line: #2f353d;
   --shadow-card-plain: 0 8px 14px rgb(0 0 0 / 0.3);
   --shadow-card: 0 0 0 1px var(--color-card-line), 0 0 10px rgb(0 0 0 / 0.3), 0 8px 14px rgb(0 0 0 / 0.3);
+  --shadow-bar: 0 8px 14px rgb(0 0 0 / 0.3);
   --shadow-float: 0 2px 6px rgb(0 0 0 / 0.35), 0 18px 40px -8px rgb(0 0 0 / 0.55);
 }
 
 html {
   scrollbar-gutter: stable;
+}
+
+/* The new UI's scale (14 Dec): 1rem follows the window, 16px at 1920 x 992, never under 9px.
+   Desk only: a phone keeps 16px, so touch targets do not shrink. */
+@media (min-width: 768px) {
+  html {
+    font-size: clamp(9px, min(calc(100vw / 120), calc(100dvh / 62)), 16px);
+  }
+}
+/* Text that names no size keeps a readable floor. */
+body {
+  font-size: max(1rem, 13.5px);
 }
 
 /* The page behind the cards is dotted, like a FigJam board (25 Nov, the owner). */
@@ -463,22 +483,36 @@ nav[data-sliding] > a {
 
 /*
  * The v6 type styles (Figma variables display, num, h2, body, body-m, label, small, plus the
- * micro caption). Poppins. Written as utilities so a page says t-h2 and not four numbers.
+ * micro caption), sized as the new UI's scale (14 Dec). Written as utilities so a page says t-h2 and not four numbers.
  */
 @utility t-display {
-  font-size: 40px;
-  line-height: 52px;
+  font-size: max(2.5rem, 28px);
+  line-height: 1.25;
   font-weight: 300;
+  letter-spacing: -0.025em;
 }
 @utility t-num {
   font-size: 36px;
   line-height: 44px;
   font-weight: 500;
 }
-@utility t-h2 {
-  font-size: 20px;
-  line-height: 28px;
+@utility t-h1 {
+  font-size: max(2.5rem, 28px);
+  line-height: 1.25;
+  font-weight: 300;
+  letter-spacing: -0.025em;
+}
+@utility t-h3 {
+  font-size: max(1.125rem, 15px);
+  line-height: 1.44;
   font-weight: 500;
+  letter-spacing: -0.006em;
+}
+@utility t-h2 {
+  font-size: max(1.625rem, 20px);
+  line-height: 1.31;
+  font-weight: 400;
+  letter-spacing: -0.015em;
 }
 /* The Inbox's items (25 Nov, the owner): a light grey border with a little shade under it. */
 @utility inbox-item {
@@ -488,33 +522,34 @@ nav[data-sliding] > a {
 
 /* The top bar keeps the plain shadow, whatever the small boxes wear. */
 header[data-welcome="bar"] {
-  box-shadow: var(--shadow-card-plain);
+  box-shadow: var(--shadow-bar);
 }
 
 @utility t-body {
-  font-size: 14px;
-  line-height: 22px;
+  font-size: max(1rem, 13.5px);
+  line-height: 1.625;
   font-weight: 400;
 }
 @utility t-body-m {
-  font-size: 14px;
-  line-height: 22px;
+  font-size: max(1rem, 13.5px);
+  line-height: 1.625;
   font-weight: 500;
 }
 @utility t-label {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: max(0.8125rem, 12px);
+  line-height: 1.33;
   font-weight: 500;
+  letter-spacing: 0.025em;
 }
 @utility t-small {
-  font-size: 12px;
-  line-height: 18px;
+  font-size: max(0.9375rem, 13px);
+  line-height: 1.5;
   font-weight: 400;
 }
 /* The small capital caption over a block: "LATE", "WHERE IT STANDS", "ADD". */
 @utility t-micro {
-  font-size: 11px;
-  line-height: 14px;
+  font-size: max(0.75rem, 11.5px);
+  line-height: 1.33;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;

@@ -38,7 +38,7 @@ test("resolveClerkDoor matches active allow-listed members, rejects inactive/unl
 });
 
 test("3-tier access model: Ops person, Ops lead, and Admin capabilities", () => {
-  assert.deepEqual(ASSIGNABLE_ROLES, ["ops_owner", "ops_lead", "admin"]);
+  assert.deepEqual(ASSIGNABLE_ROLES, ["ops_owner", "ops_lead", "accounts", "director_ops", "admin"]);
   assert.equal(ROLE_LABEL.ops_owner, "Ops person");
   assert.equal(ROLE_LABEL.ops_lead, "Ops lead");
   assert.equal(ROLE_LABEL.admin, "Admin");

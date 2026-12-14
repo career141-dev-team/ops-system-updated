@@ -25,7 +25,7 @@ export interface Stage {
 export const STAGES: Stage[] = [
   { key: "enquiry", what: "Enquiry", about: "Somebody asked. Are they already ours, and may we work for them?" },
   { key: "intro", what: "Intro call", about: "The call that turns an enquiry into a client" },
-  { key: "agreement", what: "Agreement", about: "Sent, chased by its own clock, signed and countersigned" },
+  { key: "agreement", what: "Agreement", about: "Sent, followed up by its own clock, signed and countersigned" },
   { key: "requirement", what: "Requirement", about: "The meeting, and the six fields TA needs" },
   // One stage, not three (supervisor review, 17 Nov): searching, sets with the
   // client and interviews repeat in a loop until the position is filled, and
@@ -36,7 +36,7 @@ export const STAGES: Stage[] = [
     about: "Searching, CV sets with the client and interviews - they repeat until the role is filled",
   },
   { key: "joining", what: "Offer and joining", about: "Placed, not started. The joining day is the one that matters" },
-  { key: "money", what: "The money", about: "Invoiced, and chased until it is paid" },
+  { key: "money", what: "The money", about: "Invoiced, and followed up until it is paid" },
   { key: "guarantee", what: "Guarantee", about: "Ninety days from joining, on a fee that is fully paid" },
   { key: "closed", what: "Closed", about: "Ended, with every item on the close list ticked" },
 ];

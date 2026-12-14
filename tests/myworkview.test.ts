@@ -30,7 +30,7 @@ test("a call task opens the call panel; late comes first in Do first", () => {
   const db = dbWith([task({ id: "a", kind: "call", title: "Call X", dueAt: NOW + 1000 }), task({ id: "b", dueAt: NOW - 86_400_000 })]);
   const w = workView(db, "m1", NOW, panel);
   assert.equal(w.doFirst[0].taskId, "b");
-  assert.equal(w.doFirst[0].tag, "Late · 1 day");
+  assert.equal(w.doFirst[0].tag, "Pending · 1 day");
   assert.equal(w.calls[0].button?.href, "/?panel=call-client&on=a");
   assert.equal(w.counts.tasks, 2);
 });
@@ -62,7 +62,7 @@ test("W1 buttons open the v6 drawer the flow list names", () => {
 });
 
 test("words", () => {
-  assert.equal(standsLine(2, 4), "2 late, then 4 need you.");
+  assert.equal(standsLine(2, 4), "2 pending, then 4 need you.");
   assert.equal(standsLine(0, 0), "Nothing is waiting on you.");
   assert.equal(firstLines("One. Two. Three."), "One.");
 });

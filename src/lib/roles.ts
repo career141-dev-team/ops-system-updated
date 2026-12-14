@@ -10,7 +10,9 @@ import type { OpsMember, OpsRole } from "@/data/types";
 export type Capability =
   | "inbox.read"
   | "task.do"
+  | "task.assign"
   | "task.reassign"
+  | "plan.review"
   | "message.approve"
   | "client.manage"
   | "money.manage"
@@ -26,7 +28,9 @@ const MATRIX: Record<OpsRole, Capability[]> = {
   ops_lead: [
     "inbox.read",
     "task.do",
+    "task.assign",
     "task.reassign",
+    "plan.review",
     "message.approve",
     "client.manage",
     "money.manage",
@@ -39,7 +43,9 @@ const MATRIX: Record<OpsRole, Capability[]> = {
   admin: [
     "inbox.read",
     "task.do",
+    "task.assign",
     "task.reassign",
+    "plan.review",
     "message.approve",
     "client.manage",
     "money.manage",
@@ -75,8 +81,12 @@ export function refusal(capability: Capability): string {
       return "Only the ops lead can change the wording we send.";
     case "file.keep":
       return "A read-only account cannot keep files. Ask the ops owner for this client.";
+    case "task.assign":
+      return "Only an ops lead or admin can assign tasks to team members.";
     case "task.reassign":
       return "Only the ops lead can pass a task to someone else.";
+    case "plan.review":
+      return "Only an ops lead or admin can approve or return daily plans.";
     case "client.manage":
       return "Only an ops person or the ops lead can change client records.";
     default:
@@ -95,8 +105,35 @@ export const ROLE_LABEL: Record<OpsRole, string> = {
   ta_lead_ro: "TA lead (read only)",
 };
 
-/** The three active access levels offered when adding or managing Ops team members (20 Nov). */
-export const ASSIGNABLE_ROLES: OpsRole[] = ["ops_owner", "ops_lead", "admin"];
+/** Active access levels offered when adding or managing team members (14 Dec, P1B/T6). */
+export const ASSIGNABLE_ROLES: OpsRole[] = ["ops_owner", "ops_lead", "accounts", "director_ops", "admin"];
+
+export type DefaultWorkspace = "team" | "lead" | "accounts" | "management" | "marketing" | "reports";
+
+/** True for Ops Lead and Admin roles that supervise the team and review plans/tasks. */
+export function isLeadRole(member: Pick<OpsMember, "role" | "active">): boolean {
+  return member.active && (member.role === "ops_lead" || member.role === "admin");
+}
+
+/** Default workspace per role (14 Dec, P1B/T6). */
+export function defaultWorkspaceFor(role: OpsRole): DefaultWorkspace {
+  switch (role) {
+    case "ops_lead":
+    case "admin":
+      return "lead";
+    case "accounts":
+      return "accounts";
+    case "director_ops":
+      return "management";
+    case "marketing":
+      return "marketing";
+    case "director_ro":
+    case "ta_lead_ro":
+      return "reports";
+    default:
+      return "team";
+  }
+}
 
 /**
  * Who opens on the whole desk rather than their own box (9 Nov, the owner:

@@ -166,10 +166,10 @@ export default async function MessagePage({
           <input type="hidden" name="back" value={"/messages/" + message.id} />
           <p className="text-[16px] font-medium leading-[26px] text-ink">Has the client answered?</p>
           <p className="mt-1 text-[14px] leading-[21px] text-ink-soft">
-            Saying so stops every chase for this one at once. The reader will do this by itself
+            Saying so stops every follow-up for this one at once. The reader will do this by itself
             once the Ops mailbox is connected.
           </p>
-          <button className={small + " mt-3 bg-surface"}>They answered, stop chasing</button>
+          <button className={small + " mt-3 bg-surface"}>They answered, stop following up</button>
         </form>
       )}
 

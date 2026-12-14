@@ -425,7 +425,7 @@ export function SendAgreementPanel({
         </PanelSection>
       )}
       <PanelSection title="What happens next">
-        <p className="t-body text-ink-2">The chase ladder starts when it goes: six steps, the first due in 2 days. Any reply from the client stops it.</p>
+        <p className="t-body text-ink-2">The follow-up ladder starts when it goes: six steps, the first due in 2 days. Any reply from the client stops it.</p>
         <Link href={close} scroll={false} replace className="t-body-m text-brand hover:underline">
           Close
         </Link>

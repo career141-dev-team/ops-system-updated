@@ -49,8 +49,8 @@ export function countInWords(n: number): string {
 export function summaryLine(total: number, urgent: number): string {
   if (total === 0) return "Nothing is waiting on you. The day is clear.";
   const things = countInWords(total) + (total === 1 ? " thing today." : " things today.");
-  if (urgent === 0) return things + " Nothing is late.";
-  if (urgent === total && total > 1) return things + " All of them are late.";
+  if (urgent === 0) return things + " Nothing is pending.";
+  if (urgent === total && total > 1) return things + " All of them are pending.";
   return things + " " + countInWords(urgent) + " can't wait.";
 }
 
@@ -68,11 +68,11 @@ export function doneToday(
 export function lateInWords(at: number, now: number): string {
   const ms = Math.max(0, now - at);
   const days = Math.floor(ms / 86_400_000);
-  if (days === 1) return "A day late";
-  if (days > 1) return days + " days late";
+  if (days === 1) return "A day pending";
+  if (days > 1) return days + " days pending";
   const hours = Math.floor(ms / 3_600_000);
-  if (hours >= 1) return hours + "h late";
-  return Math.max(1, Math.floor(ms / 60_000)) + " min late";
+  if (hours >= 1) return hours + "h pending";
+  return Math.max(1, Math.floor(ms / 60_000)) + " min pending";
 }
 
 /** "09:00", in Colombo. */

@@ -103,7 +103,7 @@ export function comingUp(
     items.push({ key: "t" + t.id, kind: "Reminder", at: t.dueAt, title: words.charAt(0).toUpperCase() + words.slice(1), detail: t.payload.label ?? "", late: t.dueAt < now, href: null });
   }
   for (const t of db.tasks) {
-    if (t.state !== "open" || !t.subjectId || !about.has(t.subjectId)) continue;
+    if (t.state !== "open" || t.scope === "personal" || !t.subjectId || !about.has(t.subjectId)) continue;
     items.push({ key: "k" + t.id, kind: "Task", at: t.dueAt, title: t.title, detail: "", late: t.dueAt < now, href: t.link });
   }
 

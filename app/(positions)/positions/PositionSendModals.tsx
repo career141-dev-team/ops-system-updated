@@ -171,7 +171,7 @@ export function PositionSendModal({
 
     return (
       <PreviewAndSend
-        title={`Chase ${clientName}`}
+        title={`Follow up ${clientName}`}
         sub={pos.title}
         closeHref={closeHref}
         action={to ? writeNewMessage : undefined}

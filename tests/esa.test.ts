@@ -89,14 +89,14 @@ test("the numbers start from the settings", () => {
   assert.equal(other.paymentDays, "45");
 });
 
-test("the chase is the owner's plan: email, WhatsApp, email, WhatsApp, email, call", () => {
+test("the follow-up is the owner's plan: email, WhatsApp, email, WhatsApp, email, call", () => {
   assert.deepEqual(CHASE_PLAN.map((s) => s.channel), ["email", "whatsapp", "email", "whatsapp", "email", "call"]);
   assert.equal(chaseStep(1)?.templateKey, "esa.chase.email.1");
   assert.equal(chaseStep(6)?.channel, "call", "the last resort is a person, not another email");
   assert.equal(chaseStep(7), null);
 });
 
-test("each chase is due a fixed number of days after the one before", () => {
+test("each follow-up is due a fixed number of days after the one before", () => {
   const first = nextChaseAt(0, 1_000);
   assert.deepEqual(first, { step: 1, dueAt: 1_000 + 2 * DAY });
   assert.deepEqual(nextChaseAt(2, 1_000), { step: 3, dueAt: 1_000 + 3 * DAY });
@@ -116,7 +116,7 @@ test("the agreement can only move where it is allowed to", () => {
   assert.equal(canMoveTo("countersigned", "sent"), false, "a finished agreement does not reopen");
   assert.equal(canMoveTo("declined", "sent"), false);
   assert.equal(canMoveTo("expired", "sent"), true, "an expired one can be sent again if they come back");
-  assert.equal(canMoveTo("chasing", "negotiating"), true, "a client can ask for changes mid-chase");
+  assert.equal(canMoveTo("chasing", "negotiating"), true, "a client can ask for changes mid-follow-up");
   assert.equal(canMoveTo("negotiating", "sent"), true, "the next version goes out");
   assert.equal(canMoveTo("negotiating", "signed"), true, "they can also just sign it as it is");
   assert.equal(canMoveTo("signed", "negotiating"), false, "a signed agreement is not reopened");
@@ -134,8 +134,8 @@ test("where it stands reads as a sentence, at every stage", () => {
   const base = { state: "sent" as EsaState, chaseStep: 0, sentAt: sent, expiresAt: expiresAt(sent, 14) };
 
   assert.match(whereItStands(base, now), /Sent\. Next: first reminder by email/);
-  assert.match(whereItStands({ ...base, chaseStep: 1 }, now), /chased 1 time/);
-  assert.match(whereItStands({ ...base, chaseStep: 2 }, now), /chased 2 times/);
+  assert.match(whereItStands({ ...base, chaseStep: 1 }, now), /followed up 1 time/);
+  assert.match(whereItStands({ ...base, chaseStep: 2 }, now), /followed up 2 times?/);
   assert.match(whereItStands(base, now), /6 days left of the two weeks/);
   assert.match(whereItStands({ ...base, chaseStep: 6 }, now), /somebody must call them/);
   assert.match(whereItStands({ ...base, state: "signed" }, now), /Waiting for the Director/);
@@ -184,7 +184,7 @@ test("a settled agreement leaves no clocks running", async () => {
   assert.equal(repo.audit()[0].reason, "It is signed.");
 });
 
-test("the clock drafts the chase itself when it fires", async () => {
+test("the clock drafts the follow-up itself when it fires", async () => {
   // Until 3 Nov a fired chase clock only left a task, so the chase waited for
   // somebody to press a button. The clock is what is supposed to remember.
   const fs = await import("node:fs");
@@ -247,10 +247,10 @@ test("the clock drafts the chase itself when it fires", async () => {
   });
 
   const pass = await desk.runClocks(now);
-  assert.equal(pass.fired >= 1, true, "the overdue chase clock fired");
+  assert.equal(pass.fired >= 1, true, "the overdue follow-up clock fired");
 
   const drafts = repo.all().messages.filter((m) => m.subjectId === esa.id && m.state === "draft");
-  assert.equal(drafts.length, 1, "the chase is drafted, not only remembered");
+  assert.equal(drafts.length, 1, "the follow-up is drafted, not only remembered");
   assert.equal(drafts[0].channel, "email", "step 1 of the owner's plan is an email");
   assert.deepEqual(drafts[0].to, ["hr@example.test"]);
   assert.match(drafts[0].subject, /SAMPLE CLIENT/, "the client's name is filled in");
@@ -262,11 +262,11 @@ test("the clock drafts the chase itself when it fires", async () => {
 
   // And the one after it is already waiting, so the plan carries on by itself.
   const next = repo.liveTimers().filter((t) => t.subjectId === esa.id && t.kind === "esa.chase");
-  assert.equal(next.length, 1, "the next chase has its own clock");
+  assert.equal(next.length, 1, "the next follow-up has its own clock");
   assert.equal(next[0].dueAt, now + 2 * DAY, "two days to the WhatsApp message");
 });
 
-test("a settled agreement is not chased, even by a clock already in flight", async () => {
+test("a settled agreement is not followed up, even by a clock already in flight", async () => {
   const fs = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
@@ -302,7 +302,7 @@ test("a settled agreement is not chased, even by a clock already in flight", asy
   assert.equal(repo.all().messages.filter((m) => m.subjectId === esa.id).length, 0);
 });
 
-test("a negotiation stops the chasing, and only the chasing", async () => {
+test("a negotiation stops the following up, and only the following up", async () => {
   // The two weeks are the outer limit from sending, so they keep running while
   // the terms are agreed; if they run out, a person decides.
   const fs = await import("node:fs");
@@ -352,7 +352,7 @@ test("the template check names holes nothing fills and required fields the templ
   assert(!check.unused.some((f) => f.key === "registrationNo"), "an optional field may be left out of the template");
   assert(!check.unused.some((f) => f.key === "companyName"));
   assert(!check.unused.some((f) => f.key === "notes"), "an optional field may be left out of the template");
-  assert(!check.unused.some((f) => f.key === "signatoryEmail" || f.key === "signatoryPhone"), "the send and the chase need them; the ESA never prints them");
+  assert(!check.unused.some((f) => f.key === "signatoryEmail" || f.key === "signatoryPhone"), "the send and the follow-up need them; the ESA never prints them");
 });
 
 test("the cover email carries this client's terms and refuses an empty hole", () => {
@@ -466,7 +466,7 @@ test("only a draft that is with the client can be made final", () => {
   assert.equal(isSentDraft({ state: "sent" }), false, "no mode is final");
 });
 
-test("a sent draft is not chased for a signature; one task asks for the signatory's details", async () => {
+test("a sent draft is not followed up for a signature; one task asks for the signatory's details", async () => {
   // 26 Nov (Nov 25 ops meeting): a Draft cannot be signed, so the chase would ask the impossible.
   const fs = await import("node:fs");
   const os = await import("node:os");
@@ -500,7 +500,7 @@ test("a sent draft is not chased for a signature; one task asks for the signator
 
   const answer = await desk.chaseTheAgreement(esa.id, "m_owner", now);
   assert.equal(answer.ok, true);
-  assert.match(answer.what, /not chased for a signature/);
+  assert.match(answer.what, /not followed up for a signature/);
   assert.equal(repo.all().messages.filter((m) => m.subjectId === esa.id).length, 0, "nothing drafted to the client");
   assert.equal(repo.all().tasks.filter((t) => t.subjectId === esa.id).length, 1);
 });

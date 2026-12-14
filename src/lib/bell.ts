@@ -52,7 +52,7 @@ export function bellInWords(bell: Bell): string {
   if (bell.waiting === 0) return "Nothing is waiting on you.";
   const parts: string[] = [];
   parts.push(bell.waiting + (bell.waiting === 1 ? " thing waiting on you" : " things waiting on you"));
-  if (bell.late) parts.push(bell.late + " late");
+  if (bell.late) parts.push(bell.late + " pending");
   if (bell.inbox) parts.push(bell.inbox + " new in the inbox");
   return parts.join(", ") + ".";
 }

@@ -77,7 +77,7 @@ export default function MeetingNotHeldPanel({ c, sp }: TabProps) {
       </PanelSection>
 
       <PanelSection title="What happens next">
-        <p className="t-body text-ink-2">The meeting is marked not held and its clocks stop. After 3 tries that were not held, the system suggests closing the role. A client who has replied is not chased.</p>
+        <p className="t-body text-ink-2">The meeting is marked not held and its clocks stop. After 3 tries that were not held, the system suggests closing the role. A client who has replied is not followed up.</p>
       </PanelSection>
     </Panel>
   );

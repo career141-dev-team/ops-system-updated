@@ -16,6 +16,7 @@ test("a note becomes a task to yourself, due the next nine in the morning", () =
   assert.equal(task.title, "Nippon want the set by Friday");
   assert.equal(task.body, "Rushda said so on the phone");
   assert.equal(task.assigneeId, "m_1");
+  assert.equal(task.scope, "personal");
   assert.equal(task.dueAt, NINE_WED);
   assert.equal(task.subjectId, null);
 });

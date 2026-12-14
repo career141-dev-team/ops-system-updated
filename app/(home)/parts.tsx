@@ -95,7 +95,7 @@ export function Slot({ time, title, sub }: { time: string; title: string; sub: s
   return (
     <div className="flex gap-3 rounded-[12px] bg-info-soft px-3 py-2.5">
       <span aria-hidden="true" className="w-[3px] shrink-0 self-stretch rounded-[2px] bg-info" />
-      <p className="t-small w-[72px] shrink-0 text-info">{time}</p>
+      <p className="t-small w-[72px] shrink-0 font-mono text-info">{time}</p>
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="t-body-m">{title}</p>
         {sub && <p className="t-small text-ink-3">{sub}</p>}

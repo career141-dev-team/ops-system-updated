@@ -78,5 +78,5 @@ export function workInWords(count: WorkCount | undefined): string {
   if (!count || count.waiting === 0) return "Nothing waiting";
   const things = count.waiting === 1 ? "1 thing waiting" : count.waiting + " things waiting";
   if (count.late === 0) return things;
-  return things + ", " + count.late + " late";
+  return things + ", " + count.late + " pending";
 }

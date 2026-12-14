@@ -54,6 +54,9 @@ import type {
   OpsTimer,
   OpsVacancy,
   OpsApplicant,
+  OpsDayPlan,
+  OpsApproval,
+  OpsNotification,
 } from "./types";
 import { seed } from "./seed";
 import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
@@ -345,7 +348,7 @@ export const repo = {
       createdAt: Date.now(),
     };
     db.tasks.push(task);
-    audit({ actorId: null, action: "task.created", subjectType: "task", subjectId: task.id, before: null, after: task.title, reason: null });
+    audit({ actorId: null, action: "task.created", subjectType: "task", subjectId: task.id, before: null, after: task.scope === "personal" ? "Private note" : task.title, reason: null });
     save();
     return task;
   },
@@ -1776,5 +1779,188 @@ export const repo = {
       .map((entry, order) => ({ entry, order }))
       .sort((a, b) => b.entry.at - a.entry.at || b.order - a.order)
       .map(({ entry }) => entry);
+  },
+
+  /* ── P1A / P1C: Targeted JSON helpers matching Convex domain queries ──── */
+
+  filesBySubject(subjectType: string, subjectId: Id): OpsFile[] {
+    return load().files.filter((f) => f.subjectType === subjectType && f.subjectId === subjectId);
+  },
+
+  fileById(fileId: Id): OpsFile | null {
+    return load().files.find((f) => f.id === fileId) ?? null;
+  },
+
+  auditBySubject(subjectType: string, subjectId: Id, limit = 200): OpsAuditEntry[] {
+    return this.audit()
+      .filter((a) => a.subjectType === subjectType && a.subjectId === subjectId)
+      .slice(0, limit);
+  },
+
+  addManagedTask(input: Omit<OpsTask, "id" | "createdAt"> & { createdAt?: number }, by: Id): OpsTask {
+    const db = load();
+    const row: OpsTask = {
+      ...input,
+      id: "task_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36),
+      createdAt: input.createdAt ?? Date.now(),
+    };
+    db.tasks.push(row);
+    audit({ actorId: by, action: "task.created", subjectType: "task", subjectId: row.id, before: null, after: row.title, reason: null });
+    save();
+    return row;
+  },
+
+  patchTask(taskId: Id, patch: Partial<OpsTask>, by: Id, action: string, reason: string | null = null): OpsTask | null {
+    const db = load();
+    const row = db.tasks.find((t) => t.id === taskId);
+    if (!row) return null;
+    const before = row.state;
+    Object.assign(row, patch);
+    audit({
+      actorId: by,
+      action,
+      subjectType: "task",
+      subjectId: taskId,
+      before,
+      after: String(patch.state ?? patch.workState ?? row.state),
+      reason,
+    });
+    save();
+    return row;
+  },
+
+  dayPlanByMemberDate(memberId: Id, date: string): OpsDayPlan | null {
+    const db = load();
+    const list = db.dayPlans ?? [];
+    return list.find((p) => p.memberId === memberId && p.date === date) ?? null;
+  },
+
+  dayPlansByDate(date: string): OpsDayPlan[] {
+    const db = load();
+    return (db.dayPlans ?? []).filter((p) => p.date === date);
+  },
+
+  upsertDayPlan(
+    memberId: Id,
+    date: string,
+    patch: Partial<OpsDayPlan>,
+    by: Id,
+    action: string,
+    reason: string | null = null,
+  ): OpsDayPlan {
+    const db = load();
+    if (!db.dayPlans) db.dayPlans = [];
+    const now = Date.now();
+    const existing = db.dayPlans.find((p) => p.memberId === memberId && p.date === date);
+    if (existing) {
+      const before = existing.state;
+      Object.assign(existing, patch, { updatedAt: now });
+      audit({ actorId: by, action, subjectType: "dayPlan", subjectId: existing.id, before, after: existing.state, reason });
+      save();
+      return existing;
+    }
+    const created: OpsDayPlan = {
+      id: "plan_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36),
+      memberId,
+      date,
+      revision: patch.revision ?? 1,
+      state: patch.state ?? "draft",
+      items: patch.items ?? [],
+      submittedAt: patch.submittedAt ?? null,
+      reviewedBy: patch.reviewedBy ?? null,
+      reviewedAt: patch.reviewedAt ?? null,
+      reviewComment: patch.reviewComment ?? null,
+      eod: patch.eod ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.dayPlans.push(created);
+    audit({ actorId: by, action, subjectType: "dayPlan", subjectId: created.id, before: null, after: created.state, reason });
+    save();
+    return created;
+  },
+
+  approvalsPending(reviewerId: Id | null = null): OpsApproval[] {
+    const db = load();
+    const all = (db.approvals ?? []).filter((a) => a.state === "pending");
+    return reviewerId ? all.filter((a) => !a.reviewerId || a.reviewerId === reviewerId) : all;
+  },
+
+  createApproval(input: Omit<OpsApproval, "id" | "createdAt">, by: Id): OpsApproval {
+    const db = load();
+    if (!db.approvals) db.approvals = [];
+    const created: OpsApproval = {
+      ...input,
+      id: "apr_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36),
+      createdAt: Date.now(),
+    };
+    db.approvals.push(created);
+    audit({ actorId: by, action: "approval.requested", subjectType: input.subjectType, subjectId: input.subjectId, before: null, after: input.kind, reason: input.reason });
+    save();
+    return created;
+  },
+
+  decideApproval(
+    approvalId: Id,
+    state: "approved" | "revision_required" | "rejected",
+    reviewerId: Id,
+    note: string | null = null,
+  ): OpsApproval | null {
+    const db = load();
+    const row = (db.approvals ?? []).find((a) => a.id === approvalId);
+    if (!row || row.state !== "pending") return null;
+    row.state = state;
+    row.reviewerId = reviewerId;
+    row.note = note;
+    row.decidedAt = Date.now();
+    audit({ actorId: reviewerId, action: "approval." + state, subjectType: row.subjectType, subjectId: row.subjectId, before: "pending", after: state, reason: note });
+    save();
+    return row;
+  },
+
+  notificationsForRecipient(recipientId: Id, limit = 50): OpsNotification[] {
+    const db = load();
+    return (db.notifications ?? [])
+      .filter((n) => n.recipientId === recipientId && !n.dismissedAt)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+  },
+
+  addNotification(input: Omit<OpsNotification, "id" | "createdAt" | "readAt" | "dismissedAt">): OpsNotification {
+    const db = load();
+    if (!db.notifications) db.notifications = [];
+    const created: OpsNotification = {
+      ...input,
+      id: "ntf_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36),
+      createdAt: Date.now(),
+      readAt: null,
+      dismissedAt: null,
+    };
+    db.notifications.push(created);
+    save();
+    return created;
+  },
+
+  markNotificationRead(notificationId: Id, recipientId: Id): boolean {
+    const db = load();
+    const row = (db.notifications ?? []).find((n) => n.id === notificationId && n.recipientId === recipientId);
+    if (!row) return false;
+    if (!row.readAt) row.readAt = Date.now();
+    save();
+    return true;
+  },
+
+  markAllNotificationsRead(recipientId: Id): number {
+    const db = load();
+    const now = Date.now();
+    let count = 0;
+    for (const n of db.notifications ?? []) {
+      if (n.recipientId === recipientId && !n.readAt) {
+        n.readAt = now;
+        count++;
+      }
+    }
+    if (count > 0) save();
+    return count;
   },
 };

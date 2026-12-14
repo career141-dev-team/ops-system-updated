@@ -13,11 +13,11 @@ interface Words {
 }
 
 const WORDS: Record<string, Words> = {
-  "esa.declineDays": { label: "ESA chase window", about: "Emails, WhatsApps and a call, then declined", value: n("days", "day") },
+  "esa.declineDays": { label: "ESA follow-up window", about: "Emails, WhatsApps and a call, then declined", value: n("days", "day") },
   "esa.sendHours": { label: "Agreement goes out within", about: "Counted from the intro call", value: n("hours", "hour") },
   "set.ownershipWorkingDays": { label: "Client owns a CV set", about: "From the moment they receive it", value: n("working days", "working day") },
   "set.minCvs": { label: "Fewest CVs in a set", about: "A set with fewer is not sent", value: n("CVs", "CV") },
-  "feedback.chaseDays": { label: "Feedback chase", about: "Then the ops owner calls the next day", value: (v) => `After ${v} working ${Number(v) === 1 ? "day" : "days"}` },
+  "feedback.chaseDays": { label: "Feedback follow-up", about: "Then the ops owner calls the next day", value: (v) => `After ${v} working ${Number(v) === 1 ? "day" : "days"}` },
   "invoice.dueDays": { label: "Invoice due", about: "From the joining day", value: n("days", "day") },
   "invoice.latePctPerMonth": { label: "Late charge", about: "Then the ops owner decides on a write-off", value: (v) => `${v}% a month` },
   "invoice.writeOffDays": { label: "Write-off review", about: "After this long unpaid", value: n("days", "day") },
@@ -25,11 +25,11 @@ const WORDS: Record<string, Words> = {
   "replacement.workingDays": { label: "Replacement", about: "Or the Director decides on a refund", value: n("working days", "working day") },
   "hold.afterDays": { label: "Hold after silence", about: "No feedback for this long puts a client on hold", value: n("days", "day") },
   "hold.reviewDays": { label: "Hold review", about: "The owner gets a task about each hold this often", value: n("days", "day") },
-  "feedback.stopAfterSilentDays": { label: "Stop chasing feedback", about: "After this many silent days", value: n("days", "day") },
-  "feedback.callAfterDays": { label: "Feedback call", about: "The owner calls this long after the chase", value: n("days", "day") },
+  "feedback.stopAfterSilentDays": { label: "Stop following up feedback", about: "After this many silent days", value: n("days", "day") },
+  "feedback.callAfterDays": { label: "Feedback call", about: "The owner calls this long after the follow-up", value: n("days", "day") },
   "depth.holdAt": { label: "Hold the search at", about: "CVs with the client before the TA pauses", value: n("CVs", "CV") },
   "depth.searchAgainAt": { label: "Search again at", about: "CVs left before the TA looks for more", value: n("CVs", "CV") },
-  "escalation.leadAfterHours": { label: "Tell the ops lead after", about: "When something late is still untouched", value: n("hours", "hour") },
+  "escalation.leadAfterHours": { label: "Tell the ops lead after", about: "When something pending is still untouched", value: n("hours", "hour") },
   "escalation.directorAfterHours": { label: "Tell the Director after", about: "When the ops lead has not acted either", value: n("hours", "hour") },
   "interview.maxSlotLoops": { label: "Times asked for", about: "Asking the client for times, at most this often", value: n("times", "time") },
   "interview.reportReminderDays": { label: "Interview feedback reminder", about: "After the interview", value: n("days", "day") },

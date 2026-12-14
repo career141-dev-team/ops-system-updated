@@ -150,7 +150,7 @@ export default async function ClientOwnersPage({
                   (owner.lateCount > 0 ? "text-danger" : "text-ink-faint")
                 }
               >
-                {owner.lateCount > 0 ? `${owner.lateCount} late` : "Nothing late"}
+                {owner.lateCount > 0 ? `${owner.lateCount} pending` : "Nothing pending"}
               </span>
             </div>
           ))}

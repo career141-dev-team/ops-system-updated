@@ -59,7 +59,7 @@ export default function PhoneToday({
         </Link>
       )}
       <p className="t-small flex flex-wrap gap-x-4 px-1 text-ink-3">
-        <Link href="/?view=approve" className="underline">To approve {counts.approve}</Link>
+        <Link href="/?view=approve" className="underline">Drafts {counts.approve}</Link>
         <Link href="/?view=calls" className="underline">Calls {counts.calls}</Link>
         <Link href="/?view=tasks" className="underline">Tasks {counts.tasks}</Link>
       </p>

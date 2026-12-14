@@ -189,11 +189,11 @@ export function leadNextStep(
       at: "agreement",
       waiting:
         (esa.chaseStep > 0
-          ? "Chased " + esa.chaseStep + " times and still not signed. The next chase is drafted for you to read."
+          ? "Followed up " + esa.chaseStep + " times and still not signed. The next follow-up is drafted for you to read."
           : "Waiting on them to sign. Nothing to do unless they reply.") + alongside,
       where: "Sent " + inDays(esa.sentAt, now) + ", version " + esa.version,
       clock:
-        "The chase goes by itself: email, WhatsApp, email, WhatsApp, email, then a call" +
+        "The follow-up goes by itself: email, WhatsApp, email, WhatsApp, email, then a call" +
         (esa.expiresAt ? ", and it declines " + inDays(esa.expiresAt, now) + " if nothing comes back." : "."),
     };
   }
@@ -341,10 +341,10 @@ export function clientNextStep(
       at: "money",
       waiting:
         owing.length === 1
-          ? "Invoice " + owing[0].number + " is still owed. Accounts chases it; nothing here is overdue on your side."
+          ? "Invoice " + owing[0].number + " is still owed. Accounts follows it up; nothing here is overdue on your side."
           : owing.length + " invoices are still owed.",
       where: "Active · " + open.length + " open " + (open.length === 1 ? "position" : "positions"),
-      clock: "The chase is drafted by its own clock, a month at a time.",
+      clock: "The follow-up is drafted by its own clock, a month at a time.",
     };
   }
   // Their mail first when nothing of ours is open (9 Nov): with a month of
@@ -536,13 +536,13 @@ export function setNextStep(
         " of " +
         set.candidates.length +
         " candidates still have no answer.",
-      clock: "The chase is drafted for you to approve; nothing goes out on its own.",
+      clock: "The follow-up is drafted for you to approve; nothing goes out on its own.",
     };
   }
   if (step?.what === "call") {
     return {
       at: "feedback",
-      where: "With the client, chased once",
+      where: "With the client, followed up once",
       waiting: "Ring them today. " + step.because,
       clock: "After this we stop asking, and the hold clock decides.",
     };
@@ -930,7 +930,7 @@ export function invoiceNextStep(
     return {
       at: "closed",
       where: "Paid in full " + inDays(invoice.paidAt, now),
-      waiting: "Nothing: every chase stopped, and the guarantee now counts as paid.",
+      waiting: "Nothing: every follow-up stopped, and the guarantee now counts as paid.",
       clock: null,
     };
   }
@@ -977,7 +977,7 @@ export function invoiceNextStep(
       at: "payment",
       where: invoice.state === "partly_paid" ? "Part paid" : "Sent " + inDays(invoice.sentAt, now),
       waiting: parts.owedSaid + " is owed, due " + inDays(invoice.dueAt, now) + ". Record anything that comes in.",
-      clock: "After the due day it is chased, and the late charge is added each month, compounded.",
+      clock: "After the due day it is followed up, and the late charge is added each month, compounded.",
     };
   }
 
@@ -988,7 +988,7 @@ export function invoiceNextStep(
       parts.owedSaid +
       " is owed" +
       (parts.lateChargeSaid ? ", with " + parts.lateChargeSaid + " added so far" : "") +
-      ". Chase it, or record what they have paid.",
+      ". Follow it up, or record what they have paid.",
     clock:
       "The late charge compounds monthly while it stands. Writing it off waits " +
       parts.writeOffAfterDays +

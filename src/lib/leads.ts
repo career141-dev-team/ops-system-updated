@@ -238,7 +238,7 @@ export function routeLead(input: {
   if (input.existing?.esaSignedAt) {
     return {
       state: "requirement",
-      because: "They are already a client with a signed agreement, so there is no intro call and no agreement to chase.",
+      because: "They are already a client with a signed agreement, so there is no intro call and no agreement to follow up on.",
     };
   }
   if (input.existing) {

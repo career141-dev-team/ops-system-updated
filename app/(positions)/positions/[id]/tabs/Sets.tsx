@@ -152,18 +152,18 @@ export default function Sets({ c, sp }: TabProps) {
             )}
           </section>
           <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
-            <span className="t-micro text-ink-3">{waiting ? `CHASE · SET ${waiting.setNumber}` : "CHASE"}</span>
+            <span className="t-micro text-ink-3">{waiting ? `FOLLOW-UP · SET ${waiting.setNumber}` : "FOLLOW-UP"}</span>
             {!waiting ? (
-              <p className="t-small text-ink-3">Nothing to chase: no set is waiting for an answer, and a client who has answered is not chased.</p>
+              <p className="t-small text-ink-3">Nothing to follow up: no set is waiting for an answer, and a client who has answered is not followed up.</p>
             ) : (
               <>
-                {chases.length === 0 && calls.length === 0 && <p className="t-small text-ink-3">No chase has gone yet. One is drafted a day after the set goes, and a person approves it.</p>}
+                {chases.length === 0 && calls.length === 0 && <p className="t-small text-ink-3">No follow-up has gone yet. One is drafted a day after the set goes, and a person approves it.</p>}
                 {chases.map((m, i) => (
                   <div key={m.id} className="flex items-start gap-3">
                     <span className={"mt-1.5 size-1.5 shrink-0 rounded-[3px] " + (m.sentAt ? dot.info : dot.warn)} />
                     <span className="t-small w-[70px] shrink-0 text-ink-3">{m.sentAt ? shortDay(m.sentAt) : "drafted"}</span>
                     <Link href={`/messages/${m.id}`} className="t-small min-w-0 flex-1 hover:underline">
-                      Chase {i + 1} {m.sentAt ? "sent" : "waits for approval"}
+                      Follow-up {i + 1} {m.sentAt ? "sent" : "waits for approval"}
                     </Link>
                   </div>
                 ))}
@@ -176,7 +176,7 @@ export default function Sets({ c, sp }: TabProps) {
                 ))}
                 <div>
                   <Link href={open("chase-client", waiting.id)} scroll={false} className={chipBtn}>
-                    <Icon name="copy" size={14} /> Chase the client
+                    <Icon name="copy" size={14} /> Follow up with the client
                   </Link>
                 </div>
               </>
