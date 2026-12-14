@@ -3088,3 +3088,76 @@ export const logFileAccess = internalMutation({
     return { ok: true };
   },
 });
+
+/* ── Phase 4 (P4b): WhatsApp Export Imports (outside snapshot()) ───────────── */
+
+export const whatsappImportById = internalQuery({
+  args: { importId: v.string() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.importId as never)) as Doc<"opsWhatsappImports"> | null;
+    return doc ? row(doc) : null;
+  },
+});
+
+export const whatsappImportsByUploader = internalQuery({
+  args: { uploaderId: v.union(v.string(), v.null()), limit: v.number() },
+  handler: async (ctx, args) => {
+    const max = Math.max(1, Math.min(args.limit, 100));
+    if (args.uploaderId) {
+      const docs = await ctx.db
+        .query("opsWhatsappImports")
+        .withIndex("by_uploader_created", (q) => q.eq("uploaderId", args.uploaderId!))
+        .order("desc")
+        .take(max);
+      return docs.map(row);
+    }
+    const docs = await ctx.db.query("opsWhatsappImports").order("desc").take(max);
+    return docs.map(row);
+  },
+});
+
+export const whatsappImportByHash = internalQuery({
+  args: { fileHash: v.string() },
+  handler: async (ctx, args) => {
+    const doc = await ctx.db.query("opsWhatsappImports").withIndex("by_hash", (q) => q.eq("fileHash", args.fileHash)).first();
+    return doc ? row(doc) : null;
+  },
+});
+
+export const createWhatsappImport = internalMutation({
+  args: { item: v.any(), by: v.string() },
+  handler: async (ctx, args) => {
+    const doc = args.item as Record<string, unknown>;
+    const now = Date.now();
+    const full = { ...doc, createdAt: now, updatedAt: now };
+    const id = await ctx.db.insert("opsWhatsappImports", full as never);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "whatsappImport.uploaded",
+      subjectType: "whatsappImport",
+      subjectId: id as string,
+      after: String(doc.chatLabel ?? ""),
+    });
+    return { id: id as string, ...full };
+  },
+});
+
+export const patchWhatsappImport = internalMutation({
+  args: { importId: v.string(), patch: v.any(), by: v.string(), action: v.string() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.importId as never)) as Doc<"opsWhatsappImports"> | null;
+    if (!doc) return null;
+    const p = args.patch as Record<string, unknown>;
+    await ctx.db.patch(doc._id, { ...p, updatedAt: Date.now() });
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: args.action,
+      subjectType: "whatsappImport",
+      subjectId: args.importId,
+      before: doc.status,
+      after: String(p.status ?? doc.status),
+    });
+    const updated = (await ctx.db.get(doc._id)) as Doc<"opsWhatsappImports">;
+    return row(updated);
+  },
+});

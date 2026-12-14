@@ -31,6 +31,7 @@ export type AiTask =
   | "summarise"
   | "whatfirst"
   | "agent"
+  | "whatsapp.extract"
   | "ask";
 
 export const AI_TASKS: Record<AiTask, { what: string; judgment: boolean; reads: string }> = {
@@ -74,7 +75,21 @@ export const AI_TASKS: Record<AiTask, { what: string; judgment: boolean; reads: 
     judgment: false,
     reads: "the words typed, the list of actions, and a few counts",
   },
+  "whatsapp.extract": {
+    what: "Extract evidence-backed actions and decisions from an uploaded WhatsApp chat export",
+    judgment: true,
+    reads: "only the selected, masked chat transcript — read-only, never writes or sends",
+  },
   ask: { what: "Answer a question from our own data", judgment: true, reads: "what the person could read anyway" },
+};
+
+/**
+ * Task-specific AI processing limits (14 Dec, Phase 4 — T7).
+ * Allows long WhatsApp extraction chunks to use a longer timeout and dedicated budget share
+ * without starving interactive AURA or email AI tasks.
+ */
+export const TASK_LIMITS: Partial<Record<AiTask, { timeoutMs: number; maxInputChars: number; maxTokens: number }>> = {
+  "whatsapp.extract": { timeoutMs: 45_000, maxInputChars: 32_000, maxTokens: 2_400 },
 };
 
 export type Provider = "deepseek" | "claude" | "none";
@@ -318,7 +333,8 @@ export async function ask<T>(input: AskModel): Promise<Proposal<T>> {
   if (provider === "none") return nothing<T>(input.task, "No model key is set.");
 
   const started = Date.now();
-  const { text: prompt, trimmed } = trimForModel(input.prompt);
+  const limits = TASK_LIMITS[input.task];
+  const { text: prompt, trimmed } = trimForModel(input.prompt, limits?.maxInputChars ?? MAX_INPUT_CHARS);
   const route = provider === "deepseek" ? deepseekRoute() : null;
   const model = route
     ? route.model
@@ -326,20 +342,21 @@ export async function ask<T>(input: AskModel): Promise<Proposal<T>> {
       ? (process.env.ANTHROPIC_MODEL ?? "").trim() || MODELS.claude
       : MODELS[provider];
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), limits?.timeoutMs ?? TIMEOUT_MS);
 
   try {
+    const maxTokens = input.maxTokens ?? limits?.maxTokens ?? 1_200;
     const body =
       provider === "claude"
         ? {
             model,
-            max_tokens: input.maxTokens ?? 1_200,
+            max_tokens: maxTokens,
             system: input.system,
             messages: [{ role: "user", content: prompt }],
           }
         : {
             model,
-            max_tokens: input.maxTokens ?? 1_200,
+            max_tokens: maxTokens,
             messages: [
               { role: "system", content: input.system },
               { role: "user", content: prompt },

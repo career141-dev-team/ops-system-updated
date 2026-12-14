@@ -333,6 +333,7 @@ export const TASK_BUTTONS: Record<AiTask, string> = {
   summarise: "Summarise",
   whatfirst: "Why this first",
   agent: "Do it",
+  "whatsapp.extract": "Analyse WhatsApp chat",
   ask: "Ask",
 };
 

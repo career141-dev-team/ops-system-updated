@@ -28,6 +28,8 @@ export interface OpsMember {
   active: boolean;
   /** The same person's TA System account, matched by email, when they have one. */
   taUserId: Id | null;
+  /** Extra shared or external mailboxes this Ops person tracks in Inbox (14 Dec, Phase 3). */
+  trackedMailboxes?: string[];
 }
 
 /** Every number and switch lives here, never in the code. */
@@ -224,6 +226,63 @@ export interface OpsJob {
   result: string | null;
   error: string | null;
   createdBy: Id;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type WhatsAppFindingCategory =
+  | "commitment"
+  | "interview"
+  | "cv_feedback"
+  | "withdrawal"
+  | "offer_joining"
+  | "order_requirement"
+  | "agreement"
+  | "resolution";
+
+export interface OpsWhatsAppFinding {
+  id: string;
+  category: WhatsAppFindingCategory;
+  title: string;
+  proposedAction: string;
+  excerpt: string;
+  speaker: string;
+  localTime: string;
+  suggestedOwnerName: string | null;
+  dueDate: string | null;
+  confidence: "high" | "medium" | "low";
+  uncertainty: string | null;
+  decision: "pending" | "confirmed" | "dismissed" | "linked";
+  resultingTaskId: Id | null;
+  dismissReason: string | null;
+  fingerprint: string;
+}
+
+/** Upload-only WhatsApp chat export & AI review record (14 Dec, Phase 4 — P4b). Kept outside snapshot(). */
+export interface OpsWhatsAppImport {
+  id: Id;
+  uploaderId: Id;
+  chatLabel: string;
+  fileName: string;
+  fileHash: string;
+  fileKey: string | null;
+  clientId: Id | null;
+  positionId: Id | null;
+  timezone: string;
+  messageCount: number;
+  senders: string[];
+  firstMessageAt: string | null;
+  lastMessageAt: string | null;
+  omittedMediaCount: number;
+  parseWarnings: string[];
+  status: "previewed" | "analysing" | "reviewed" | "failed" | "purged";
+  jobId: Id | null;
+  summary: string | null;
+  modelUsed: string | null;
+  chunksTotal: number;
+  chunksDone: number;
+  findings: OpsWhatsAppFinding[];
+  retentionUntil: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -1378,4 +1437,5 @@ export interface OpsDatabase {
   notifications?: OpsNotification[];
   dispatches?: OpsDispatch[];
   jobs?: OpsJob[];
+  whatsappImports?: OpsWhatsAppImport[];
 }

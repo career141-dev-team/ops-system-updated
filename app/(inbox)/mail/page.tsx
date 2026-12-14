@@ -10,14 +10,16 @@ import { aiOffReason, anyKeySet } from "@/lib/ai";
 import { teamNewsView, whatsappView } from "@/lib/inboxChannels";
 import { sampleNews } from "@/lib/inboxChannelsSample";
 import { inFolder } from "@/lib/inboxView";
-import { readerEnabled } from "@/lib/graphMail";
-import { buildThreads, forwardOf, ownMail, type Thread } from "@/lib/mailbox";
+import { mailboxes, readerEnabled } from "@/lib/graphMail";
+import { buildThreads, forwardOf, mailForBoxes, sameAddress, type Thread } from "@/lib/mailbox";
+import { availableMailboxesFor } from "@/lib/outlookIntake";
 import { mailText } from "@/lib/mailHtml";
 import { bubbleWhen, firstName, shortWhen } from "@/lib/myWork";
 import { can } from "@/lib/roles";
 import { senderMailbox } from "@/lib/senders";
 import { currentMember, devSignInAllowed } from "@/lib/session";
 import { pretendMailArrives, readMailNow, writeNewMessage } from "@/app/actions";
+import { updateTrackedMailboxesAction } from "@/app/actions/mailboxes";
 import { NewsPanel, WhatsAppPanel } from "./ChannelViews";
 import AddressTags from "./AddressTags";
 import ReadingPane from "./ReadingPane";
@@ -30,7 +32,7 @@ import ReadingPane from "./ReadingPane";
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; folder?: string; msg?: string; t?: string; compose?: string; forward?: string }>;
+  searchParams: Promise<{ view?: string; folder?: string; box?: string; msg?: string; t?: string; compose?: string; forward?: string }>;
 }) {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
@@ -40,9 +42,26 @@ export default async function InboxPage({
 
   const all = await desk();
   const now = Date.now();
-  // Your own mailbox and nobody else's, whatever your role (1 Dec, owner). It is the box you send from.
-  const box = senderMailbox(member.email, devSignInAllowed());
-  const db = { ...all, ...ownMail(all, box, member.id) };
+  // Own mailbox + shared functional mailboxes + any extra tracked mailboxes for this Ops person (14 Dec, Phase 3).
+  const ownBox = senderMailbox(member.email, devSignInAllowed());
+  const memberRecord = all.members.find((m) => m.id === member.id);
+  const selectableBoxes = availableMailboxesFor(ownBox, memberRecord?.trackedMailboxes ?? [], mailboxes());
+  const requestedBox = (sp.box ?? "").trim().toLowerCase();
+  const activeBoxKey =
+    requestedBox === "all"
+      ? "all"
+      : selectableBoxes.some((b) => sameAddress(b.address, requestedBox))
+        ? requestedBox
+        : ownBox.toLowerCase();
+  const selectedAddresses = activeBoxKey === "all" ? selectableBoxes.map((b) => b.address) : [activeBoxKey];
+  const activeBoxMeta = selectableBoxes.find((b) => sameAddress(b.address, activeBoxKey)) ?? null;
+  const includeOwnOutbound = activeBoxKey === "all" || sameAddress(activeBoxKey, ownBox);
+  const db = { ...all, ...mailForBoxes(all, selectedAddresses, member.id, includeOwnOutbound) };
+
+  // Count inbound non-WhatsApp messages per tracked mailbox for the switcher pills.
+  const allEmailInbound = all.inbound.filter((i) => i.channel !== "whatsapp" && !i.removedAt);
+  const boxCount = (address: string) => allEmailInbound.filter((i) => sameAddress(i.mailbox, address)).length;
+  const allTrackedCount = allEmailInbound.filter((i) => selectableBoxes.some((b) => sameAddress(b.address, i.mailbox))).length;
 
   const mailIn = db.inbound.filter((i) => i.channel !== "whatsapp");
   const readState = new Map(mailIn.map((i) => [i.id, i.readState]));
@@ -64,9 +83,15 @@ export default async function InboxPage({
   const news = real.length === 0 && devSignInAllowed() ? sampleNews(now) : real;
 
   const chosen = sp.compose ? null : (threads.find((t) => t.key === sp.t) ?? listed[0] ?? null);
+  const isDefaultBox = sameAddress(activeBoxKey, ownBox);
   const hrefMail = (over: Record<string, string | undefined> = {}) => {
-    const p = new URLSearchParams(folder === "inbox" ? {} : { folder });
-    for (const [k, v] of Object.entries(over)) if (v) p.set(k, v);
+    const p = new URLSearchParams();
+    if (folder !== "inbox") p.set("folder", folder);
+    if (!isDefaultBox) p.set("box", activeBoxKey);
+    for (const [k, v] of Object.entries(over)) {
+      if (v === undefined || v === "") p.delete(k);
+      else p.set(k, v);
+    }
     return "/mail" + (p.toString() ? "?" + p.toString() : "");
   };
   const here = hrefMail({ t: chosen?.key });
@@ -130,9 +155,9 @@ export default async function InboxPage({
               <nav aria-label="Mail folders" className="flex w-fit items-center gap-1 rounded-full bg-sunk p-1">
                 {(
                   [
-                    { key: "inbox", label: "Inbox", href: "/mail" },
-                    { key: "sent", label: "Sent", href: "/mail?folder=sent" },
-                    { key: "drafts", label: "Draft", href: "/mail?folder=drafts" },
+                    { key: "inbox", label: "Inbox", href: hrefMail({ folder: undefined, t: undefined }) },
+                    { key: "sent", label: "Sent", href: hrefMail({ folder: "sent", t: undefined }) },
+                    { key: "drafts", label: "Draft", href: hrefMail({ folder: "drafts", t: undefined }) },
                   ] as const
                 ).map((f) => (
                   <Link key={f.key} href={f.href} aria-current={folder === f.key ? "page" : undefined} className={"t-h2 rounded-full px-4 py-1.5 " + (folder === f.key ? "bg-ink !text-ink-inverse" : "!text-ink-3 hover:!text-ink")}>
@@ -177,12 +202,79 @@ export default async function InboxPage({
       {view === "whatsapp" && <WhatsAppPanel view={wa} now={now} />}
       {view === "news" && <NewsPanel items={news} now={now} name={firstName(member.name)} memberId={member.id} mayModerate={can(member, "task.reassign")} />}
       {view === "mail" && (
+        <div className="flex flex-col gap-4">
+          {/* Mailbox selector bar: switch between own email, all tracked boxes, shared functional mailboxes, or custom tracked addresses */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-surface px-4 py-3 inbox-item">
+            <nav aria-label="Tracked mailboxes" className="flex flex-wrap items-center gap-1.5">
+              <Link
+                href={hrefMail({ box: "all", t: undefined })}
+                aria-current={activeBoxKey === "all" ? "page" : undefined}
+                className={"t-small flex items-center gap-1.5 rounded-full px-3 py-1.5 transition " + (activeBoxKey === "all" ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:text-ink")}
+              >
+                All tracked
+                <span className={activeBoxKey === "all" ? "opacity-80" : "text-ink-3"}>{allTrackedCount}</span>
+              </Link>
+              {selectableBoxes.map((b) => {
+                const active = sameAddress(activeBoxKey, b.address);
+                const count = boxCount(b.address);
+                return (
+                  <span key={b.address} className="inline-flex items-center gap-0.5">
+                    <Link
+                      href={hrefMail({ box: b.kind === "own" ? undefined : b.address, t: undefined })}
+                      title={b.address}
+                      aria-current={active ? "page" : undefined}
+                      className={"t-small flex items-center gap-1.5 rounded-full px-3 py-1.5 transition " + (active ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:text-ink")}
+                    >
+                      <span>{b.kind === "own" ? `My email (${b.address})` : b.label}</span>
+                      {b.kind === "shared" && <span className={"text-[11px] " + (active ? "opacity-75" : "text-ink-3")}>{b.address}</span>}
+                      <span className={active ? "opacity-80" : "text-ink-3"}>{count}</span>
+                    </Link>
+                    {b.kind === "tracked" && (
+                      <form action={updateTrackedMailboxesAction} className="inline">
+                        <input type="hidden" name="mode" value="remove" />
+                        <input type="hidden" name="address" value={b.address} />
+                        <input type="hidden" name="back" value={here} />
+                        <button
+                          type="submit"
+                          title={`Stop tracking ${b.address}`}
+                          aria-label={`Stop tracking ${b.address}`}
+                          className="rounded-full px-1.5 py-0.5 text-xs text-ink-3 hover:bg-sunk hover:text-ink"
+                        >
+                          ×
+                        </button>
+                      </form>
+                    )}
+                  </span>
+                );
+              })}
+            </nav>
+            <form action={updateTrackedMailboxesAction} className="flex items-center gap-1.5">
+              <input type="hidden" name="mode" value="add" />
+              <input type="hidden" name="back" value={here} />
+              <input
+                name="address"
+                type="email"
+                placeholder="Track another email…"
+                aria-label="Track another mailbox email address"
+                className="w-48 rounded-full border border-ink/15 bg-sunk px-3 py-1 t-small text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none"
+              />
+              <button type="submit" className="rounded-full bg-sunk px-3 py-1 t-small text-ink hover:bg-ink hover:text-ink-inverse">
+                + Track
+              </button>
+            </form>
+          </div>
         <div className="flex items-start gap-[22px] max-pg-lg:flex-col">
           <div className="flex w-[620px] max-w-[45%] shrink-0 flex-col gap-3 max-pg-lg:w-full max-pg-lg:max-w-none">
             <div className="flex flex-wrap items-center gap-3 px-2 t-small text-ink-3">
-              <span className="t-label text-ink">{box}</span>
+              <span className="t-label text-ink">
+                {activeBoxKey === "all"
+                  ? `All ${selectableBoxes.length} tracked mailboxes`
+                  : activeBoxMeta && activeBoxMeta.kind === "shared"
+                    ? `${activeBoxMeta.label} (${activeBoxMeta.address})`
+                    : activeBoxKey}
+              </span>
               <span className="flex-1" />
-              <span title={box}>{readerEnabled() ? "Read every five minutes" : "Mail reading is off"}</span>
+              <span title={selectedAddresses.join(", ")}>{readerEnabled() ? "Read every five minutes" : "Mail reading is off"}</span>
               <form action={readMailNow}><button className="text-brand hover:underline">Read now</button></form>
               {devSignInAllowed() && (
                 <form action={pretendMailArrives}>
@@ -214,10 +306,10 @@ export default async function InboxPage({
             <Compose
               key={sp.forward ?? "new"}
               db={all}
-              from={box}
+              from={ownBox}
               forward={threads.find((t) => t.key === sp.forward) ?? null}
               back={hrefMail({ compose: "1", forward: sp.forward })}
-              cancel={hrefMail()}
+              cancel={hrefMail({ compose: undefined, forward: undefined })}
             />
           ) : chosen ? (
             <ReadingPane key={chosen.key} db={db} thread={chosen} company={companyOf(chosen)} now={now} here={here} mayWrite={mayWrite} aiOn={aiOn} aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)} full={folder !== "inbox"} mayDelete={can(member, "task.do")} inDrafts={folder === "drafts"} />
@@ -226,6 +318,7 @@ export default async function InboxPage({
               <p className="t-body text-ink-3">A conversation opens here when somebody writes to us.</p>
             </section>
           )}
+        </div>
         </div>
       )}
     </div>

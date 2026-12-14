@@ -8,13 +8,18 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  allTrackedMailboxes,
+  availableMailboxesFor,
   classifyInboundMail,
   evaluatePartialReply,
   isShortlistSubject,
+  normaliseMailboxAddress,
   parseConsolidatedSubject,
   problemWithReaderFreshness,
   proposeMailAction,
+  SHARED_OPS_MAILBOXES,
 } from "@/lib/outlookIntake";
+import { mailForBoxes } from "@/lib/mailbox";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUR_DOMAINS = ["career141.com"];
@@ -135,4 +140,58 @@ test("P4a mail action proposals never auto-cancel chases on bounces or internal 
   const reply = proposeMailAction("client_or_candidate", "Re: Set 1", "hr@acme.example");
   assert.equal(reply.actionType, "client_reply_review");
   assert.equal(reply.canAutoCancelChase, true);
+});
+
+test("Phase 3 multi-mailbox: shared functional boxes + per-member tracked boxes are available and polled", () => {
+  const sharedAddresses = SHARED_OPS_MAILBOXES.map((b) => b.address);
+  assert.ok(sharedAddresses.includes("opsteam@career141.com"));
+  assert.ok(sharedAddresses.includes("interviews@career141.com"));
+  assert.ok(sharedAddresses.includes("esa@career141.com"));
+  assert.ok(sharedAddresses.includes("job@career141.com"));
+
+  const boxes = availableMailboxesFor("chathuta@career141.com", ["partner@external.example", "OPSTEAM@career141.com"]);
+  assert.equal(boxes[0]?.address, "chathuta@career141.com");
+  assert.equal(boxes[0]?.kind, "own");
+  // Deduplicated case-insensitively and preserves custom tracked mailbox
+  assert.equal(boxes.filter((b) => b.address === "opsteam@career141.com").length, 1);
+  assert.ok(boxes.some((b) => b.address === "partner@external.example" && b.kind === "tracked"));
+
+  const polled = allTrackedMailboxes([
+    { active: true, email: "chathuta@career141.com", trackedMailboxes: ["partner@external.example"] },
+    { active: false, email: "inactive@career141.com", trackedMailboxes: ["should-not-poll@example.com"] },
+  ]);
+  assert.ok(polled.includes("chathuta@career141.com"));
+  assert.ok(polled.includes("opsteam@career141.com"));
+  assert.ok(polled.includes("interviews@career141.com"));
+  assert.ok(polled.includes("esa@career141.com"));
+  assert.ok(polled.includes("job@career141.com"));
+  assert.ok(polled.includes("partner@external.example"));
+  assert.ok(!polled.includes("inactive@career141.com"));
+  assert.ok(!polled.includes("should-not-poll@example.com"));
+
+  assert.equal(normaliseMailboxAddress("  ESA@Career141.com "), "esa@career141.com");
+  assert.equal(normaliseMailboxAddress("not-an-email"), null);
+});
+
+test("Phase 3 multi-mailbox: mailForBoxes filters inbound mail by selected mailbox or all tracked boxes", () => {
+  const sample = {
+    inbound: [
+      { mailbox: "chathuta@career141.com", providerId: "p1" },
+      { mailbox: "opsteam@career141.com", providerId: "p2" },
+      { mailbox: "esa@career141.com", providerId: "p3" },
+      { mailbox: "other@career141.com", providerId: "p4" },
+    ],
+    messages: [
+      { approvedBy: "m1", createdBy: "m1", inReplyToProviderId: "p1" },
+      { approvedBy: null, createdBy: "m2", inReplyToProviderId: "p2" },
+    ],
+  };
+
+  const single = mailForBoxes(sample, ["opsteam@career141.com"], "m1", false);
+  assert.deepEqual(single.inbound.map((i) => i.providerId), ["p2"]);
+  assert.deepEqual(single.messages.map((m) => m.inReplyToProviderId), ["p2"]);
+
+  const combined = mailForBoxes(sample, ["chathuta@career141.com", "opsteam@career141.com", "esa@career141.com"], "m1", true);
+  assert.deepEqual(combined.inbound.map((i) => i.providerId), ["p1", "p2", "p3"]);
+  assert.equal(combined.messages.length, 2);
 });

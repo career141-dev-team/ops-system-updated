@@ -65,6 +65,8 @@ export default defineSchema({
     active: v.boolean(),
     /** The same person in the TA System, matched by email. */
     taUserId: v.union(v.string(), v.null()),
+    /** Extra shared or external mailboxes this Ops person tracks in Inbox (14 Dec, Phase 3). */
+    trackedMailboxes: v.optional(v.array(v.string())),
   })
     .index("by_email", ["email"])
     .index("by_role", ["role"]),
@@ -1064,4 +1066,58 @@ export default defineSchema({
   })
     .index("by_creator_created", ["createdBy", "createdAt"])
     .index("by_status", ["status"]),
+
+  /** Upload-only WhatsApp chat exports & AI findings (14 Dec, Phase 4 — P4b). Kept outside snapshot(). */
+  opsWhatsappImports: defineTable({
+    uploaderId: v.string(),
+    chatLabel: v.string(),
+    fileName: v.string(),
+    fileHash: v.string(),
+    fileKey: v.union(v.string(), v.null()),
+    clientId: v.union(v.string(), v.null()),
+    positionId: v.union(v.string(), v.null()),
+    timezone: v.string(),
+    messageCount: v.number(),
+    senders: v.array(v.string()),
+    firstMessageAt: v.union(v.string(), v.null()),
+    lastMessageAt: v.union(v.string(), v.null()),
+    omittedMediaCount: v.number(),
+    parseWarnings: v.array(v.string()),
+    status: v.union(
+      v.literal("previewed"),
+      v.literal("analysing"),
+      v.literal("reviewed"),
+      v.literal("failed"),
+      v.literal("purged"),
+    ),
+    jobId: v.union(v.string(), v.null()),
+    summary: v.union(v.string(), v.null()),
+    modelUsed: v.union(v.string(), v.null()),
+    chunksTotal: v.number(),
+    chunksDone: v.number(),
+    findings: v.array(
+      v.object({
+        id: v.string(),
+        category: v.string(),
+        title: v.string(),
+        proposedAction: v.string(),
+        excerpt: v.string(),
+        speaker: v.string(),
+        localTime: v.string(),
+        suggestedOwnerName: v.union(v.string(), v.null()),
+        dueDate: v.union(v.string(), v.null()),
+        confidence: v.union(v.literal("high"), v.literal("medium"), v.literal("low")),
+        uncertainty: v.union(v.string(), v.null()),
+        decision: v.union(v.literal("pending"), v.literal("confirmed"), v.literal("dismissed"), v.literal("linked")),
+        resultingTaskId: v.union(v.string(), v.null()),
+        dismissReason: v.union(v.string(), v.null()),
+        fingerprint: v.string(),
+      }),
+    ),
+    retentionUntil: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_uploader_created", ["uploaderId", "createdAt"])
+    .index("by_hash", ["fileHash"]),
 });

@@ -59,6 +59,7 @@ import type {
   OpsNotification,
   OpsDispatch,
   OpsJob,
+  OpsWhatsAppImport,
 } from "./types";
 import { seed } from "./seed";
 import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
@@ -214,7 +215,7 @@ export const repo = {
 
   patchMember(
     memberId: Id,
-    patch: Partial<Pick<OpsMember, "name" | "role" | "active">>,
+    patch: Partial<Pick<OpsMember, "name" | "role" | "active" | "trackedMailboxes">>,
     by: Id,
     what: string,
     reason: string | null = null,
@@ -2044,5 +2045,47 @@ export const repo = {
   logFileAccess(fileId: Id, actorId: Id, kind: string): void {
     audit({ actorId, action: "file.accessed", subjectType: "file", subjectId: fileId, before: null, after: kind, reason: null });
     save();
+  },
+
+  whatsappImportById(importId: Id): OpsWhatsAppImport | null {
+    return (load().whatsappImports ?? []).find((w) => w.id === importId) ?? null;
+  },
+
+  whatsappImportsByUploader(uploaderId: Id | null, limit = 50): OpsWhatsAppImport[] {
+    const list = load().whatsappImports ?? [];
+    return (uploaderId ? list.filter((w) => w.uploaderId === uploaderId) : list)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+  },
+
+  whatsappImportByHash(fileHash: string): OpsWhatsAppImport | null {
+    return (load().whatsappImports ?? []).find((w) => w.fileHash === fileHash) ?? null;
+  },
+
+  createWhatsappImport(input: Omit<OpsWhatsAppImport, "id" | "createdAt" | "updatedAt">, by: Id): OpsWhatsAppImport {
+    const db = load();
+    if (!db.whatsappImports) db.whatsappImports = [];
+    const now = Date.now();
+    const created: OpsWhatsAppImport = {
+      ...input,
+      id: "wai_" + Math.random().toString(36).slice(2, 10) + "_" + now.toString(36),
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.whatsappImports.push(created);
+    audit({ actorId: by, action: "whatsappImport.uploaded", subjectType: "whatsappImport", subjectId: created.id, before: null, after: created.chatLabel, reason: null });
+    save();
+    return created;
+  },
+
+  patchWhatsappImport(importId: Id, patch: Partial<OpsWhatsAppImport>, by: Id, action: string): OpsWhatsAppImport | null {
+    const db = load();
+    const row = (db.whatsappImports ?? []).find((w) => w.id === importId);
+    if (!row) return null;
+    const before = row.status;
+    Object.assign(row, patch, { updatedAt: Date.now() });
+    audit({ actorId: by, action, subjectType: "whatsappImport", subjectId: importId, before, after: row.status, reason: null });
+    save();
+    return row;
   },
 };

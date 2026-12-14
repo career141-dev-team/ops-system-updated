@@ -67,6 +67,8 @@ test("every server action asks for a power before it writes", () => {
     "app/actions/dailyPlans.ts",
     "app/actions/notifications.ts",
     "app/actions/positions.ts",
+    "app/actions/whatsappImports.ts",
+    "app/actions/mailboxes.ts",
   ].map((f) => readFileSync(f, "utf8")).join("\n");
   const bare: string[] = [];
   for (const chunk of source.split(/\n(?=export async function )/).slice(1)) {

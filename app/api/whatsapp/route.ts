@@ -14,13 +14,26 @@ import { challengeFor, readGroupEvents, readWebhook, signatureOk } from "@/lib/w
  * because Meta retries anything else for days; 401 for a bad or missing signature; 503 while the secret is not set,
  * so the door is visibly shut rather than quietly open.
  */
+function liveWhatsAppAllowed(): boolean {
+  return (process.env.OPS_WHATSAPP_LIVE ?? "").trim().toLowerCase() === "on";
+}
+
 export async function GET(request: Request): Promise<Response> {
+  if (!liveWhatsAppAllowed()) {
+    return new Response("WhatsApp is upload-only in this release. Export chats and upload them in My Work.", { status: 410 });
+  }
   const token = (process.env.OPS_WHATSAPP_VERIFY_TOKEN ?? "").trim();
   const challenge = challengeFor(new URL(request.url).searchParams, token);
   return challenge === null ? new Response("Not accepted.", { status: 403 }) : new Response(challenge, { status: 200, headers: { "content-type": "text/plain" } });
 }
 
 export async function POST(request: Request): Promise<Response> {
+  if (!liveWhatsAppAllowed()) {
+    return Response.json(
+      { ok: false, reason: "WhatsApp is upload-only in this release. Live webhook intake is disabled." },
+      { status: 410 },
+    );
+  }
   const secret = (process.env.OPS_WHATSAPP_APP_SECRET ?? "").trim();
   if (!secret) return Response.json({ ok: false, reason: "WhatsApp is not set up here yet (OPS_WHATSAPP_APP_SECRET)." }, { status: 503 });
 

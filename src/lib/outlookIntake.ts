@@ -23,6 +23,88 @@ export interface MailboxRegistration {
   enabled: boolean;
 }
 
+export interface SelectableMailbox {
+  address: string;
+  label: string;
+  kind: "own" | "shared" | "tracked";
+  purpose: MailboxPurpose;
+  ownerHint?: string;
+}
+
+/**
+ * Shared & functional Career 141 mailboxes every Ops person may monitor and switch to in Inbox (14 Dec, Phase 3).
+ * Individual Ops members can also add extra tracked addresses on their own member record.
+ */
+export const SHARED_OPS_MAILBOXES: readonly Omit<SelectableMailbox, "kind">[] = [
+  { address: "opsteam@career141.com", label: "Ops Team", purpose: "shared_ops" },
+  { address: "interviews@career141.com", label: "Interviews", purpose: "interviews" },
+  { address: "esa@career141.com", label: "ESA · Jesmeen", purpose: "shared_ops", ownerHint: "Jesmeen" },
+  { address: "job@career141.com", label: "Talent Pulse · Rakshana", purpose: "job_orders", ownerHint: "Rakshana" },
+];
+
+/** Trims, lowercases and validates a mailbox email address. */
+export function normaliseMailboxAddress(raw: string): string | null {
+  const clean = (raw ?? "").trim().toLowerCase();
+  if (!clean || clean.length > 254) return null;
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(clean)) return null;
+  return clean;
+}
+
+/**
+ * Ordered, deduplicated list of mailboxes selectable by a signed-in Ops member in Inbox:
+ * their own mailbox first, then the shared functional mailboxes, then their personal tracked mailboxes,
+ * then any additional env-configured mailboxes.
+ */
+export function availableMailboxesFor(
+  ownBox: string,
+  memberTracked: string[] = [],
+  envBoxes: string[] = [],
+): SelectableMailbox[] {
+  const out: SelectableMailbox[] = [];
+  const seen = new Set<string>();
+  const add = (entry: SelectableMailbox) => {
+    const key = normaliseMailboxAddress(entry.address);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({ ...entry, address: key });
+  };
+
+  add({ address: ownBox, label: "My mailbox", kind: "own", purpose: "ops_owner" });
+  for (const shared of SHARED_OPS_MAILBOXES) {
+    add({ ...shared, kind: "shared" });
+  }
+  for (const raw of memberTracked ?? []) {
+    const clean = normaliseMailboxAddress(raw);
+    if (clean) add({ address: clean, label: clean, kind: "tracked", purpose: "ops_owner" });
+  }
+  for (const raw of envBoxes ?? []) {
+    const clean = normaliseMailboxAddress(raw);
+    if (clean) add({ address: clean, label: clean, kind: "shared", purpose: "shared_ops" });
+  }
+  return out;
+}
+
+/**
+ * Every mailbox the Outlook reader should poll: all active members' own emails,
+ * all shared functional Ops mailboxes, and every active member's tracked mailboxes.
+ */
+export function allTrackedMailboxes(
+  members: { active: boolean; email: string; trackedMailboxes?: string[] }[],
+): string[] {
+  const seen = new Set<string>();
+  const push = (raw: string) => {
+    const clean = normaliseMailboxAddress(raw);
+    if (clean) seen.add(clean);
+  };
+  for (const shared of SHARED_OPS_MAILBOXES) push(shared.address);
+  for (const m of members) {
+    if (!m.active) continue;
+    push(m.email);
+    for (const extra of m.trackedMailboxes ?? []) push(extra);
+  }
+  return [...seen];
+}
+
 export type InboundClassification =
   | "bounce"
   | "calendar_reply"
