@@ -39,6 +39,7 @@ import "server-only";
 
 import { sha256 } from "./files";
 import { isOurs, machineMail } from "./mailMatch";
+import { classifyInboundMail } from "./outlookIntake";
 import { namesOurDomain } from "./scoop";
 
 export interface InboundMail {
@@ -269,17 +270,24 @@ export async function readOneMailbox(
     // than showing a newsletter.
     let ignored = 0;
     const fresh = page.filter((m) => !seen.has(m.id));
+    // Phase 3 (F4 fix): classify BEFORE blanket exclusions so bounces, calendar replies,
+    // and authorised internal Director/TA shortlists are kept instead of silently dropped.
     const mail: InboundMail[] = fresh
-      // Sent Items is all ours by definition: it is kept, as "out".
-      .filter((m) => sent || !isOurs(m.from?.emailAddress?.address ?? "", ourDomains()))
       .filter((m) => {
         if (sent) return true;
-        const why = machineMail({
-          from: m.from?.emailAddress?.address ?? "",
-          headers: m.internetMessageHeaders ?? [],
-        });
-        if (why) ignored += 1;
-        return !why;
+        const cls = classifyInboundMail(
+          {
+            from: m.from?.emailAddress?.address ?? "",
+            subject: m.subject ?? "",
+            headers: m.internetMessageHeaders ?? [],
+          },
+          ourDomains(),
+        );
+        if (cls === "auto_ignore") {
+          ignored += 1;
+          return false;
+        }
+        return true;
       })
       .map((m) => ({
         mailbox: address,
