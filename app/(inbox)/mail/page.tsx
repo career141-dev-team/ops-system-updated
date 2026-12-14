@@ -22,6 +22,7 @@ import { pretendMailArrives, readMailNow, writeNewMessage } from "@/app/actions"
 import { updateTrackedMailboxesAction } from "@/app/actions/mailboxes";
 import { NewsPanel, WhatsAppPanel } from "./ChannelViews";
 import AddressTags from "./AddressTags";
+import MailboxSwitcher, { type MailboxOption } from "./MailboxSwitcher";
 import ReadingPane from "./ReadingPane";
 
 /**
@@ -58,7 +59,7 @@ export default async function InboxPage({
   const includeOwnOutbound = activeBoxKey === "all" || sameAddress(activeBoxKey, ownBox);
   const db = { ...all, ...mailForBoxes(all, selectedAddresses, member.id, includeOwnOutbound) };
 
-  // Count inbound non-WhatsApp messages per tracked mailbox for the switcher pills.
+  // Count inbound non-WhatsApp messages per tracked mailbox for the dropdown options.
   const allEmailInbound = all.inbound.filter((i) => i.channel !== "whatsapp" && !i.removedAt);
   const boxCount = (address: string) => allEmailInbound.filter((i) => sameAddress(i.mailbox, address)).length;
   const allTrackedCount = allEmailInbound.filter((i) => selectableBoxes.some((b) => sameAddress(b.address, i.mailbox))).length;
@@ -95,6 +96,29 @@ export default async function InboxPage({
     return "/mail" + (p.toString() ? "?" + p.toString() : "");
   };
   const here = hrefMail({ t: chosen?.key });
+  const mailboxOptions: MailboxOption[] = [
+    {
+      value: "all",
+      label: "All tracked mailboxes",
+      address: null,
+      kind: "all",
+      count: allTrackedCount,
+      href: hrefMail({ box: "all", t: undefined }),
+    },
+    ...selectableBoxes.map((b) => ({
+      value: b.address,
+      label:
+        b.kind === "own"
+          ? `My email — ${b.address}`
+          : b.kind === "shared"
+            ? `${b.label} — ${b.address}`
+            : b.address,
+      address: b.address,
+      kind: b.kind,
+      count: boxCount(b.address),
+      href: hrefMail({ box: b.kind === "own" ? undefined : b.address, t: undefined }),
+    })),
+  ];
   const mayWrite = can(member, "message.approve");
   const aiOn = anyKeySet() && aiSwitches(db).on;
   const companyOf = (t: Thread) =>
@@ -203,51 +227,24 @@ export default async function InboxPage({
       {view === "news" && <NewsPanel items={news} now={now} name={firstName(member.name)} memberId={member.id} mayModerate={can(member, "task.reassign")} />}
       {view === "mail" && (
         <div className="flex flex-col gap-4">
-          {/* Mailbox selector bar: switch between own email, all tracked boxes, shared functional mailboxes, or custom tracked addresses */}
+          {/* Mailbox dropdown bar: switch between own email, all tracked boxes, shared functional mailboxes, or custom tracked addresses */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-surface px-4 py-3 inbox-item">
-            <nav aria-label="Tracked mailboxes" className="flex flex-wrap items-center gap-1.5">
-              <Link
-                href={hrefMail({ box: "all", t: undefined })}
-                aria-current={activeBoxKey === "all" ? "page" : undefined}
-                className={"t-small flex items-center gap-1.5 rounded-full px-3 py-1.5 transition " + (activeBoxKey === "all" ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:text-ink")}
-              >
-                All tracked
-                <span className={activeBoxKey === "all" ? "opacity-80" : "text-ink-3"}>{allTrackedCount}</span>
-              </Link>
-              {selectableBoxes.map((b) => {
-                const active = sameAddress(activeBoxKey, b.address);
-                const count = boxCount(b.address);
-                return (
-                  <span key={b.address} className="inline-flex items-center gap-0.5">
-                    <Link
-                      href={hrefMail({ box: b.kind === "own" ? undefined : b.address, t: undefined })}
-                      title={b.address}
-                      aria-current={active ? "page" : undefined}
-                      className={"t-small flex items-center gap-1.5 rounded-full px-3 py-1.5 transition " + (active ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:text-ink")}
-                    >
-                      <span>{b.kind === "own" ? `My email (${b.address})` : b.label}</span>
-                      {b.kind === "shared" && <span className={"text-[11px] " + (active ? "opacity-75" : "text-ink-3")}>{b.address}</span>}
-                      <span className={active ? "opacity-80" : "text-ink-3"}>{count}</span>
-                    </Link>
-                    {b.kind === "tracked" && (
-                      <form action={updateTrackedMailboxesAction} className="inline">
-                        <input type="hidden" name="mode" value="remove" />
-                        <input type="hidden" name="address" value={b.address} />
-                        <input type="hidden" name="back" value={here} />
-                        <button
-                          type="submit"
-                          title={`Stop tracking ${b.address}`}
-                          aria-label={`Stop tracking ${b.address}`}
-                          className="rounded-full px-1.5 py-0.5 text-xs text-ink-3 hover:bg-sunk hover:text-ink"
-                        >
-                          ×
-                        </button>
-                      </form>
-                    )}
-                  </span>
-                );
-              })}
-            </nav>
+            <div className="flex flex-wrap items-center gap-2">
+              <MailboxSwitcher options={mailboxOptions} activeValue={activeBoxKey} />
+              {activeBoxMeta?.kind === "tracked" && (
+                <form action={updateTrackedMailboxesAction} className="inline">
+                  <input type="hidden" name="mode" value="remove" />
+                  <input type="hidden" name="address" value={activeBoxMeta.address} />
+                  <input type="hidden" name="back" value={here} />
+                  <button
+                    type="submit"
+                    className="rounded-full bg-sunk px-3 py-1.5 t-small text-ink-3 hover:text-ink"
+                  >
+                    Remove
+                  </button>
+                </form>
+              )}
+            </div>
             <form action={updateTrackedMailboxesAction} className="flex items-center gap-1.5">
               <input type="hidden" name="mode" value="add" />
               <input type="hidden" name="back" value={here} />
@@ -256,9 +253,9 @@ export default async function InboxPage({
                 type="email"
                 placeholder="Track another email…"
                 aria-label="Track another mailbox email address"
-                className="w-48 rounded-full border border-ink/15 bg-sunk px-3 py-1 t-small text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none"
+                className="w-52 rounded-full border border-ink/15 bg-sunk px-3 py-1.5 t-small text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none"
               />
-              <button type="submit" className="rounded-full bg-sunk px-3 py-1 t-small text-ink hover:bg-ink hover:text-ink-inverse">
+              <button type="submit" className="rounded-full bg-sunk px-3.5 py-1.5 t-small text-ink hover:bg-ink hover:text-ink-inverse">
                 + Track
               </button>
             </form>
