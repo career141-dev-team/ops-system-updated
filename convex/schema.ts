@@ -788,6 +788,8 @@ export default defineSchema({
     removedAt: v.optional(v.number()),
     subject: v.string(),
     body: v.string(),
+    /** Optional HTML body for consolidated CV tables (14 Dec, Phase 5 — T5). */
+    htmlBody: v.optional(v.string()),
     templateKey: v.union(v.string(), v.null()),
     state: messageState,
     subjectType: v.union(v.string(), v.null()),
@@ -1120,4 +1122,35 @@ export default defineSchema({
   })
     .index("by_uploader_created", ["uploaderId", "createdAt"])
     .index("by_hash", ["fileHash"]),
+
+  /** Immutable archive of consolidated/client CV submissions (14 Dec, Phase 5 — P5). */
+  opsSubmissionRevisions: defineTable({
+    positionId: v.string(),
+    clientId: v.union(v.string(), v.null()),
+    revisionNumber: v.number(),
+    setIds: v.array(v.string()),
+    subject: v.string(),
+    to: v.array(v.string()),
+    cc: v.array(v.string()),
+    htmlSnapshot: v.string(),
+    textSnapshot: v.string(),
+    rows: v.array(
+      v.object({
+        applicationTaId: v.string(),
+        name: v.string(),
+        noticePeriod: v.string(),
+        clientSafeNotes: v.string(),
+        currentCompany: v.string(),
+        currentDesignation: v.string(),
+        currentRemuneration: v.string(),
+        expectedRemuneration: v.string(),
+        cvFileId: v.union(v.string(), v.null()),
+        cvSha256: v.union(v.string(), v.null()),
+        sourceSetNumber: v.number(),
+      }),
+    ),
+    messageId: v.union(v.string(), v.null()),
+    createdBy: v.string(),
+    createdAt: v.number(),
+  }).index("by_position_created", ["positionId", "createdAt"]),
 });

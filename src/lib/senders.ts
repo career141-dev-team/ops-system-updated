@@ -235,6 +235,8 @@ export interface EmailToSend {
   cc?: string[];
   subject: string;
   body: string;
+  /** Optional HTML version (14 Dec, Phase 5 — T5). Plain-text `body` stays as preview/fallback. */
+  htmlBody?: string;
   /** Files that go with it, read from the file registry (3 Nov). */
   attachments?: { name: string; mime: string; bytes: Uint8Array }[];
   /**
@@ -248,13 +250,100 @@ export interface EmailToSend {
 }
 
 /**
- * The biggest file Microsoft takes in one go.
- *
- * Over this a send needs an upload session, which is a different dance. An
- * agreement is a few hundred kilobytes, so rather than build the dance now
- * this refuses and says so.
+ * The biggest file Microsoft takes inline in one POST `/attachments` call (3 MB).
+ * Above this threshold, `sendEmail` uses Microsoft Graph `createUploadSession` (14 Dec, Phase 5 — T5).
  */
-export const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+export const MAX_INLINE_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+/** Backwards-compatible alias for the inline threshold. */
+export const MAX_ATTACHMENT_BYTES = MAX_INLINE_ATTACHMENT_BYTES;
+/** Total message attachment payload cap (25 MB, matching Exchange/Graph safe limit). */
+export const MAX_TOTAL_PAYLOAD_BYTES = 25 * 1024 * 1024;
+/** Chunk size for Graph attachment upload sessions (3 MB per PUT chunk). */
+export const UPLOAD_SESSION_CHUNK_BYTES = 3 * 1024 * 1024;
+
+/** Preflight payload and recipient check before calling Microsoft Graph (T5). */
+export function problemWithEmailPayload(
+  mail: { to: string[]; cc?: string[]; commonCc?: string; attachments?: { name: string; bytes: Uint8Array }[] },
+  maxTotalBytes = MAX_TOTAL_PAYLOAD_BYTES,
+): string | null {
+  if (!mail.to.length) return "No recipients were given.";
+  if (mail.commonCc && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(mail.commonCc.trim())) {
+    return "The configured common CC mailbox (" + mail.commonCc + ") is not a valid email address.";
+  }
+  let total = 0;
+  for (const file of mail.attachments ?? []) {
+    if (!file.bytes || file.bytes.byteLength === 0) {
+      return file.name + " is empty and cannot be attached.";
+    }
+    total += file.bytes.byteLength;
+  }
+  if (total > maxTotalBytes) {
+    const mb = (total / (1024 * 1024)).toFixed(1);
+    const limitMb = Math.round(maxTotalBytes / (1024 * 1024));
+    return `Total attachments (${mb} MB) exceed the ${limitMb} MB email payload limit. Split into two emails or compress the CVs.`;
+  }
+  return null;
+}
+
+/**
+ * Upload a large (>3 MB) attachment to a Graph draft via `createUploadSession` (14 Dec, Phase 5 — T5).
+ * Accepts an injectable `fetchFn` so unit tests verify the chunked protocol without live network calls.
+ */
+export async function attachFileViaUploadSession(
+  mailboxUrl: string,
+  draftId: string,
+  file: { name: string; mime: string; bytes: Uint8Array },
+  auth: Record<string, string>,
+  signal: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+  chunkSize = UPLOAD_SESSION_CHUNK_BYTES,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const sessionRes = await fetchFn(
+    mailboxUrl + "/messages/" + encodeURIComponent(draftId) + "/attachments/createUploadSession",
+    {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({
+        AttachmentItem: {
+          attachmentType: "file",
+          name: file.name,
+          size: file.bytes.byteLength,
+          contentType: file.mime,
+        },
+      }),
+      signal,
+    },
+  );
+  if (!sessionRes.ok) {
+    return { ok: false, reason: "Microsoft refused the upload session for " + file.name + " (" + sessionRes.status + ")." };
+  }
+  const session = (await sessionRes.json()) as { uploadUrl?: string };
+  if (!session.uploadUrl) {
+    return { ok: false, reason: "Microsoft did not return an upload URL for " + file.name + "." };
+  }
+
+  const total = file.bytes.byteLength;
+  let offset = 0;
+  while (offset < total) {
+    const end = Math.min(offset + chunkSize, total) - 1;
+    const chunk = file.bytes.slice(offset, end + 1);
+    const put = await fetchFn(session.uploadUrl, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/octet-stream",
+        "content-length": String(chunk.byteLength),
+        "content-range": `bytes ${offset}-${end}/${total}`,
+      },
+      body: chunk,
+      signal,
+    });
+    if (!put.ok) {
+      return { ok: false, reason: "Microsoft rejected chunk upload for " + file.name + " (" + put.status + ")." };
+    }
+    offset = end + 1;
+  }
+  return { ok: true };
+}
 
 /**
  * Microsoft's own reply draft to this message, or null when the sender's mailbox does
@@ -306,7 +395,16 @@ export function copiesFor(to: string[], cc: string[], common: string): string[] 
 export async function sendEmail(mail: EmailToSend): Promise<SendOutcome> {
   if (!sendingEnabled()) return { ok: false, providerMessageId: null, reason: "Sending is switched off (OPS_SEND)." };
   if (!mail.from) return { ok: false, providerMessageId: null, reason: "Nobody is named as the sender." };
-  if (!emailAllowed([...mail.to, ...(mail.cc ?? [])])) {
+  const copyTo = (process.env.OPS_COMMON_MAILBOX ?? "").trim();
+  const payloadProblem = problemWithEmailPayload({
+    to: mail.to,
+    cc: mail.cc,
+    commonCc: copyTo || undefined,
+    attachments: mail.attachments,
+  });
+  if (payloadProblem) return { ok: false, providerMessageId: null, reason: payloadProblem };
+  const allRecipients = [...mail.to, ...copiesFor(mail.to, mail.cc ?? [], copyTo)];
+  if (!emailAllowed(allRecipients)) {
     return { ok: false, providerMessageId: null, reason: "The outbound lock allows only named addresses, and these are not on it." };
   }
 
@@ -318,10 +416,11 @@ export async function sendEmail(mail: EmailToSend): Promise<SendOutcome> {
     const mailbox = GRAPH + "/users/" + encodeURIComponent(mail.from);
 
     // The common box is copied, so a client thread is never one person's alone.
-    const copyTo = (process.env.OPS_COMMON_MAILBOX ?? "").trim();
     const fields = {
       subject: mail.subject,
-      body: { contentType: "Text", content: mail.body },
+      body: mail.htmlBody
+        ? { contentType: "HTML", content: mail.htmlBody }
+        : { contentType: "Text", content: mail.body },
       toRecipients: mail.to.map((address) => ({ emailAddress: { address } })),
       ccRecipients: copiesFor(mail.to, mail.cc ?? [], copyTo).map((address) => ({ emailAddress: { address } })),
     };
@@ -342,14 +441,15 @@ export async function sendEmail(mail: EmailToSend): Promise<SendOutcome> {
     if (!created.id) return { ok: false, providerMessageId: null, reason: "Microsoft made a draft without naming it." };
 
     // The files go onto the draft, before it is sent. If one will not attach the
-    // send stops: a cover email with no agreement attached is worse than none.
+    // send stops: a cover email with no agreement/CV attached is worse than none.
+    // Files > 3 MB use Microsoft Graph createUploadSession (14 Dec, Phase 5 — T5).
     for (const file of mail.attachments ?? []) {
-      if (file.bytes.byteLength > MAX_ATTACHMENT_BYTES) {
-        return {
-          ok: false,
-          providerMessageId: null,
-          reason: file.name + " is too big to attach (over " + MAX_ATTACHMENT_BYTES / 1024 / 1024 + " MB).",
-        };
+      if (file.bytes.byteLength > MAX_INLINE_ATTACHMENT_BYTES) {
+        const uploaded = await attachFileViaUploadSession(mailbox, created.id, file, auth, stop);
+        if (!uploaded.ok) {
+          return { ok: false, providerMessageId: null, reason: uploaded.reason };
+        }
+        continue;
       }
       const added = await fetch(mailbox + "/messages/" + encodeURIComponent(created.id) + "/attachments", {
         method: "POST",

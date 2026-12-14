@@ -60,6 +60,7 @@ import type {
   OpsDispatch,
   OpsJob,
   OpsWhatsAppImport,
+  OpsSubmissionRevision,
 } from "./types";
 import { seed } from "./seed";
 import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
@@ -2087,5 +2088,38 @@ export const repo = {
     audit({ actorId: by, action, subjectType: "whatsappImport", subjectId: importId, before, after: row.status, reason: null });
     save();
     return row;
+  },
+
+  submissionRevisionsByPosition(positionId: Id, limit = 30): OpsSubmissionRevision[] {
+    return (load().submissionRevisions ?? [])
+      .filter((r) => r.positionId === positionId)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+  },
+
+  createSubmissionRevision(
+    input: Omit<OpsSubmissionRevision, "id" | "createdAt">,
+    by: Id,
+  ): OpsSubmissionRevision {
+    const db = load();
+    if (!db.submissionRevisions) db.submissionRevisions = [];
+    const now = Date.now();
+    const created: OpsSubmissionRevision = {
+      ...input,
+      id: "sub_" + Math.random().toString(36).slice(2, 10) + "_" + now.toString(36),
+      createdAt: now,
+    };
+    db.submissionRevisions.push(created);
+    audit({
+      actorId: by,
+      action: "submissionRevision.created",
+      subjectType: "position",
+      subjectId: created.positionId,
+      before: null,
+      after: `Revision ${created.revisionNumber}: ${created.subject}`,
+      reason: null,
+    });
+    save();
+    return created;
   },
 };

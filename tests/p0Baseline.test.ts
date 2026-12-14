@@ -139,10 +139,12 @@ test("T3 FIXED: download route uses targeted getFileById + canAccessFile + audit
   assert.match(fileStore, /export async function deleteBytes/);
 });
 
-test("T5 baseline: Graph sender is plain-text only with 3 MB inline attachment cap", () => {
+test("T5 FIXED: Graph sender supports HTML body, payload preflight, and createUploadSession for >3 MB attachments", () => {
   assert.equal(MAX_ATTACHMENT_BYTES, 3 * 1024 * 1024);
   const src = fs.readFileSync(path.join(ROOT, "src/lib/senders.ts"), "utf8");
-  assert.match(src, /contentType:\s*"Text"/);
+  assert.match(src, /contentType:\s*"HTML"/);
+  assert.match(src, /createUploadSession/);
+  assert.match(src, /problemWithEmailPayload/);
 });
 
 test("T6 FIXED: ASSIGNABLE_ROLES includes accounts and director_ops", () => {

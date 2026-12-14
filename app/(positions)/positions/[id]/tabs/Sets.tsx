@@ -1,9 +1,11 @@
 import Link from "next/link";
 
 import { addManualCandidate } from "@/app/actions";
+import { shareConsolidatedMailAction } from "@/app/actions/submissions";
 import Icon from "@/app/Icon";
-import { Avatar, Card, EmptyState, PillTabs, panelInput, pillSecondary } from "@/app/ui/figma";
+import { Avatar, Card, EmptyState, PillTabs, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { numberOf } from "@/data/desk";
+import { listSubmissionRevisions } from "@/data/domains/submissions";
 import { OWNERSHIP_WORKING_DAYS } from "@/lib/clientFeedback";
 import { CANDIDATE_LEVELS, LEVEL_LABELS, type CandidateLevel } from "@/lib/positionCandidates";
 import { panelHref } from "@/lib/panel";
@@ -24,8 +26,9 @@ import { chipBtn } from "./sets/shared";
 const dot = { warn: "bg-warning", info: "bg-info", brand: "bg-brand" } as const;
 
 /** R2 Role Sets (123:361): a tab for each set (30 Nov), the rail beside it, and the old Candidates tab folded in underneath. */
-export default function Sets({ c, sp }: TabProps) {
+export default async function Sets({ c, sp }: TabProps) {
   const { db, position, mayManage, itsSets, allCandidates, stage, now } = c;
+  const revisions = await listSubmissionRevisions(position.id, 20);
   const path = `/positions/${position.id}`;
   const open = (panel: string, on?: string) => panelHref(path, sp, panel, on);
   const windowDays = numberOf(db, "set.ownershipWorkingDays", OWNERSHIP_WORKING_DAYS);
@@ -51,8 +54,31 @@ export default function Sets({ c, sp }: TabProps) {
       : { title: "No set is waiting on anyone.", body: itsSets.length ? "Every set sent has an answer." : "A set appears when the TA System says its CVs are ready.", label: "", href: "" };
 
   const tracking = trackingForPosition(db, position, allCandidates);
+  const internalShortlistIds = new Set(
+    itsSets.flatMap((s) =>
+      s.candidates
+        .filter((cand) => cand.internalInterview?.outcome === "pass")
+        .map((cand) => cand.applicationTaId),
+    ),
+  );
+  const externalShortlistIds = new Set(
+    c.sentSets.flatMap((s) => s.candidates.map((cand) => cand.applicationTaId)),
+  );
   const levelCount = (level: CandidateLevel) => allCandidates.filter((x) => x.level === level).length;
-  const shown = allCandidates.filter((x) => stage === "all" || x.level === stage);
+  const internalCount = allCandidates.filter(
+    (x) => internalShortlistIds.has(x.id) || x.level === "internal",
+  ).length;
+  const externalCount = allCandidates.filter(
+    (x) => externalShortlistIds.has(x.id) || x.level === "external" || x.level === "interview" || x.level === "joining" || x.level === "guarantee",
+  ).length;
+  const shown = allCandidates.filter((x) => {
+    if (stage === "all") return true;
+    if (stage === "internal_shortlist") return internalShortlistIds.has(x.id) || x.level === "internal";
+    if (stage === "external_shortlist") {
+      return externalShortlistIds.has(x.id) || x.level === "external" || x.level === "interview" || x.level === "joining" || x.level === "guarantee";
+    }
+    return x.level === stage;
+  });
   const levelHref = (key: string) => `${path}?view=sets&stage=${key}`;
 
   return (
@@ -61,11 +87,74 @@ export default function Sets({ c, sp }: TabProps) {
         <div className="flex min-w-0 flex-1 flex-col gap-[22px]">
           <SetTabs c={c} sp={sp} windowDays={windowDays} summary={tracking.summary} />
 
+          {/* Phase 5: Share Consolidated Mail across multiple sets + immutable submission archive */}
+          {(itsSets.length > 0 || revisions.length > 0) && (
+            <Card
+              title="Share Consolidated Mail"
+              sub="Combine multiple internal sets into one deduplicated HTML candidate table & attachment bundle. Every revision is archived immutably."
+            >
+              {mayManage && itsSets.length > 0 && (
+                <form action={shareConsolidatedMailAction} className="flex flex-col gap-3">
+                  <input type="hidden" name="positionId" value={position.id} />
+                  <div className="flex flex-wrap gap-2">
+                    {itsSets.map((s) => (
+                      <label
+                        key={s.id}
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-sunk px-3.5 py-1.5 t-small text-ink"
+                      >
+                        <input type="checkbox" name="setIds" value={s.id} defaultChecked className="accent-ink" />
+                        <span>
+                          SET {s.setNumber} ({s.candidates.length} CVs · {s.state})
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <input
+                    name="introText"
+                    placeholder="Optional cover note above the candidate summary table…"
+                    className={panelInput}
+                  />
+                  <div>
+                    <button type="submit" className={pillPrimary}>
+                      Draft Consolidated Mail
+                    </button>
+                  </div>
+                </form>
+              )}
+              {revisions.length > 0 && (
+                <div className="flex flex-col gap-2 pt-2">
+                  <span className="t-micro text-ink-3">IMMUTABLE SUBMISSION ARCHIVE</span>
+                  <div className="flex flex-col divide-y divide-rule">
+                    {revisions.map((rev) => (
+                      <div key={rev.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 t-small">
+                        <div className="min-w-0">
+                          <span className="t-body-m text-ink">Revision #{rev.revisionNumber}</span>
+                          <span className="text-ink-3">
+                            {" "}
+                            · {rev.rows.length} candidate{rev.rows.length === 1 ? "" : "s"} · {shortDay(rev.createdAt)}
+                          </span>
+                          <p className="truncate text-ink-3">{rev.subject}</p>
+                        </div>
+                        {rev.messageId && (
+                          <Link href={`/messages/${rev.messageId}`} className="text-brand hover:underline">
+                            Open draft / sent record →
+                          </Link>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Card>
+          )}
+
           <Card title="Candidates" sub="The TA works this list in the TA System. People added here by hand stay in Ops.">
             <PillTabs
               active={stage}
               items={[
-                { key: "all", label: "All", count: allCandidates.length, href: levelHref("all") },
+                { key: "all", label: "All CVs", count: allCandidates.length, href: levelHref("all") },
+                { key: "internal_shortlist", label: "Internal Shortlist", count: internalCount, href: levelHref("internal_shortlist") },
+                { key: "external_shortlist", label: "External Shortlist", count: externalCount, href: levelHref("external_shortlist") },
                 ...CANDIDATE_LEVELS.map((level) => ({ key: level, label: LEVEL_LABELS[level], count: levelCount(level), href: levelHref(level) })),
               ]}
             />
