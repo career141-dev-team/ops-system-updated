@@ -243,16 +243,15 @@ export function nineAmOn(at: number, daysAway = 0): number {
 }
 
 /**
- * The two reminders before the joining day, and the check on the day.
+ * The two reminders before the joining day, and the check on the day (Fix F7 part 2, 14 Dec).
  *
- * A week out and the day before, because that is when a candidate who is
+ * Fourteen days out and the day before, because that is when a candidate who is
  * wobbling can still be saved, and on the morning itself the TA phones them.
- * A reminder whose day has already gone is left out rather than firing at
- * once.
+ * A reminder whose day has already gone is left out rather than firing at once.
  */
 export function joinClocks(joinDate: number, now = Date.now()): { kind: string; dueAt: number }[] {
   const wanted = [
-    { kind: "doj.remind.week", dueAt: nineAmOn(joinDate, -7) },
+    { kind: "doj.remind.fortnight", dueAt: nineAmOn(joinDate, -14) },
     { kind: "doj.remind.day", dueAt: nineAmOn(joinDate, -1) },
     { kind: "doj.join", dueAt: nineAmOn(joinDate) },
   ];

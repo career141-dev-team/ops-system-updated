@@ -27,7 +27,7 @@ const nextConfig: NextConfig = {
       // startInterview form land; until then those two list pages stay as they are.
       to("/sets", "/positions"),
       to("/placements", "/positions"),
-      to("/guarantees", "/positions"),
+      to("/guarantees", "/invoices?view=tracker"),
       to("/holds", "/positions"),
       to("/adverts", "/positions"),
       to("/money", "/invoices"),

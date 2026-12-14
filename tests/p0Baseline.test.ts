@@ -112,15 +112,14 @@ test("F6 FIXED: bucketOf uses explicit workState='waiting' and waitsCount exclud
   assert.equal(view.waitsCount, 0);
 });
 
-test("F7 baseline: joinClocks schedules at -7 and -1 days (target: -14 and -1 days)", () => {
+test("F7 FIXED: joinClocks schedules at -14 and -1 days plus joining-day check", () => {
   const now = Date.UTC(2026, 11, 1, 0, 0);
   const joinDate = Date.UTC(2026, 11, 20, 0, 0);
   const clocks = joinClocks(joinDate, now);
   const kinds = clocks.map((c) => c.kind);
-  assert.deepEqual(kinds, ["doj.remind.week", "doj.remind.day", "doj.join"]);
+  assert.deepEqual(kinds, ["doj.remind.fortnight", "doj.remind.day", "doj.join"]);
   const dayGap = Math.round((clocks[2].dueAt - clocks[0].dueAt) / 86_400_000);
-  // Current defect (to fix in P7): 7 days before joining instead of 14 days.
-  assert.equal(dayGap, 7);
+  assert.equal(dayGap, 14);
 });
 
 test("T1 baseline: Convex snapshot currently hard-caps opsFiles at 200 and opsAudit at 50", () => {

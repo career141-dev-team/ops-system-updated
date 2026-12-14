@@ -104,6 +104,11 @@ const WHEN_FIRED: Record<string, { kind: OpsTask["kind"]; title: string; body: s
     title: "No feedback from the client yet",
     body: "Call them today, then write down what they said.",
   },
+  "doj.remind.fortnight": {
+    kind: "check",
+    title: "Somebody joins in 14 days",
+    body: "Two weeks out is when a candidate who is wobbling can still be saved. Confirm offer details and readiness.",
+  },
   "doj.remind.week": {
     kind: "check",
     title: "Somebody joins in a week",
