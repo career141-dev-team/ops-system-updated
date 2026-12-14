@@ -1,4 +1,4 @@
-import { markRoleImpractical } from "@/app/actions";
+import { markOrderImpracticalAction } from "@/app/actions/positions";
 import { ChoiceGroup, PanelField, panelInput } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
@@ -54,41 +54,36 @@ export default function NotPracticalPanel({ c, sp }: TabProps) {
       </PanelSection>
 
       <PanelSection title="Log it here">
-        {leadId ? (
-          <form action={markRoleImpractical} className="flex flex-col gap-4">
-            <input type="hidden" name="leadId" value={leadId} />
-            <PanelBack id={"not-practical-" + leadId} />
-            <PanelField label="Why it is not practical">
-              <ChoiceGroup
-                name="reason"
-                label="Why it is not practical"
-                value="The pay is too low for this role"
-                required
-                options={[
-                  { value: "The pay is too low for this role", label: "Pay too low" },
-                  { value: "The location does not work for this role", label: "Location" },
-                  { value: "The skills are not available at this package", label: "Skills not available" },
-                  { value: "The client wants too much for this package", label: "Client wants too much" },
-                  { value: "Other reason, see the requirement notes", label: "Other" },
-                ]}
-              />
-            </PanelField>
-            <PanelField label="Invite back on">
-              <input type="date" name="inviteBackAt" min={tomorrow} required className={panelInput} />
-            </PanelField>
-            <div className="flex flex-col gap-2">
-              <button type="submit" className={saveBtn + " self-start"}>
-                Save
-              </button>
-            </div>
-          </form>
-        ) : (
-          <NotConnected what="this role has no enquiry behind it, so it cannot be marked not practical from here" />
-        )}
+        <form action={markOrderImpracticalAction} className="flex flex-col gap-4">
+          <input type="hidden" name="positionId" value={position.id} />
+          <input type="hidden" name="back" value={path} />
+          <PanelField label="Why this role is not practical" hint="Closes only this order. Other roles and enquiries for this client remain open.">
+            <ChoiceGroup
+              name="reason"
+              label="Why it is not practical"
+              required
+              options={[
+                { value: "The pay is too low for this role", label: "Pay too low" },
+                { value: "The location does not work for this role", label: "Location" },
+                { value: "The skills are not available at this package", label: "Skills not available" },
+                { value: "The client wants too much for this package", label: "Client wants too much" },
+                { value: "Other reason, see the requirement notes", label: "Other" },
+              ]}
+            />
+          </PanelField>
+          <PanelField label="Revisit on (optional)">
+            <input type="date" name="revisitAt" min={tomorrow} className={panelInput} />
+          </PanelField>
+          <div className="flex flex-col gap-2">
+            <button type="submit" className={saveBtn + " self-start"}>
+              Mark order not practical
+            </button>
+          </div>
+        </form>
       </PanelSection>
 
       <PanelSection title="What happens next">
-        <p className="t-body text-ink-2">The role closes as Not practical. An invite-back enquiry is set for the date you pick, so we ask {clientName} again. The message above is drafted for a person to approve before it goes.</p>
+        <p className="t-body text-ink-2">Only this order closes as Not practical — sibling roles and enquiries for {clientName} remain open.</p>
       </PanelSection>
     </Panel>
   );

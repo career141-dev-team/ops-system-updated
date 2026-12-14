@@ -158,7 +158,9 @@ import {
 import { CHAT_COOKIE, CHAT_COOKIE_LIFE, addChatThread, chatLines, chatName, chatOpen, chatsOf, deleteChatThread, renameChatThread } from "@/data/chats";
 import { DAY, HOUR, colomboDate, colomboDateInWords, nextNineAm } from "@/lib/calendar";
 import { moveTarget, problemWithMove, problemWithMover } from "@/lib/taskMove";
-import { can, refusal, type Capability } from "@/lib/roles";
+import { can, isLeadRole, refusal, type Capability } from "@/lib/roles";
+import { claimDispatch, dispatchEventKey, getDispatchByMessage, updateDispatch } from "@/data/domains/dispatches";
+import { createManagedTask } from "@/data/domains/tasks";
 import { canViewTask, problemCompletingTask } from "@/lib/taskAccess";
 import { afterWithOn, safeBack, withMsg } from "@/lib/back";
 import {
@@ -447,7 +449,7 @@ import {
   problemWithInvoiceBilling,
   problemWithStageMove,
 } from "@/lib/clients";
-import { interviewInviteEmail, reportEmail, setCoverEmail, setGroupPost, setHoles, typedOver } from "@/lib/sendDrafts";
+import { interviewInviteEmail, reportEmail, setCoverEmail, setGroupPost, setHoles, reworded, typedOver } from "@/lib/sendDrafts";
 import { hrName } from "@/lib/contacts";
 import { invoiceCoverEmail } from "@/app/(money)/invoices/coverEmail";
 import { invoiceHoles, problemWithInvoiceFill } from "@/lib/invoiceDoc";
@@ -1233,6 +1235,7 @@ export async function healthSendTestEmail(): Promise<void> {
     to: [member.email],
     subject: "Ops test email",
     body: "This is a test from the Ops Health page. Nothing needs doing.",
+    testMode: true,
   });
   redirect(withMsg("/health", outcome.ok ? "Test email sent to " + member.email + "." : (outcome.reason ?? "The test email did not go.")));
 }
@@ -1278,6 +1281,22 @@ async function approveOne(
     const stale = problemWithSendingCover(invoiceIn(fresh, invoiceId), message.id);
     if (stale) return stale;
   }
+  // Phase 6 (M5): Non-selection notices require explicit Ops Lead approval per exact version — never non-lead or batch.
+  if (message.templateKey === "candidate.non_selection" && !isLeadRole(member)) {
+    return "Blocked: M5 non-selection emails require explicit Ops Lead approval.";
+  }
+  // F2 fix (14 Dec): re-verify signed agreement at dispatch time so a stale CV-set draft cannot bypass the guard.
+  const setId = message.channel === "email" && message.subjectType === "clientSet" ? (message.subjectId ?? null) : null;
+  if (setId) {
+    const targetSet = clientSetIn(fresh, setId);
+    if (targetSet?.clientId && clientAgreementNotSigned(fresh, targetSet.clientId)) {
+      return "Blocked: the client agreement is still unsigned, so this CV set cannot be sent.";
+    }
+  }
+  const dispatch = await getDispatchByMessage(message.id);
+  if (dispatch) {
+    await updateDispatch(dispatch.id, { state: "dispatching", actorId: member.id }, member.id, "dispatch.dispatching");
+  }
   // Approved first, then the gate decides what really happens to it.
   const verdict = gate({ ...message, state: "approved" }, sendContext(db, fresh, [...message.to, ...(message.cc ?? [])]));
 
@@ -1302,6 +1321,8 @@ async function approveOne(
             cc: verdict.cc,
             subject,
             body: message.body,
+            testMode: !(switchedOn(db, "switch.outreachLive") && outreachLiveInEnv()),
+            ...(message.htmlBody ? { htmlBody: message.htmlBody } : {}),
             // The agreement, the invoice and the offer letter travel with
             // their message. A file whose bytes are gone stops the send
             // rather than sending the covering note alone.
@@ -1332,6 +1353,29 @@ async function approveOne(
     verdict.cc,
   );
   if (invoiceId && outcome.ok) await invoiceWentOut(fresh, invoiceId, message.id, member.id);
+  // F1 fix (14 Dec): mark a CV set sent ONLY on confirmed provider acceptance — never on draft creation,
+  // and never invent receivedAt (receipt clocks start on verified receipt via recordSetReceived).
+  if (dispatch) {
+    await updateDispatch(
+      dispatch.id,
+      outcome.ok
+        ? { state: "sent", providerMessageId: outcome.providerMessageId, sentAt: Date.now(), error: null }
+        : { state: sendingEnabled() ? "failed" : "pending_review", error: said },
+      member.id,
+      outcome.ok ? "dispatch.sent" : "dispatch.failed",
+    );
+  }
+  if (setId && outcome.ok) {
+    const now = Date.now();
+    await patchClientSet(
+      setId,
+      { state: "sent", sentAt: now, sentMessageId: message.id, sentTo: verdict.to },
+      member.id,
+      "clientSet.sent",
+      null,
+    );
+    await cancelClocksFor(fresh, "clientSet", setId, member.id, "The set has been dispatched.", ["set.due"]);
+  }
   return said ?? "Sent.";
 }
 
@@ -1384,7 +1428,8 @@ export async function approveAndSend(formData: FormData): Promise<void> {
 
   const words = typedOver(formData, { subject: message.subject, body: message.body });
   if (words.subject !== message.subject || words.body !== message.body) await editMessage(messageId, words, member.id);
-  const said = await approveOne(member, db, { ...message, ...words });
+  // The formatted copy was made from the old words: after an edit, send what the approver saw.
+  const said = await approveOne(member, db, { ...message, ...words, ...(reworded(message.body, words.body) ? { htmlBody: undefined } : {}) });
   revalidatePath("/");
   // `did` is the three-second confirmation; `msg` stays the banner that
   // waits to be read. Approving sends, so there is no Undo on this one.
@@ -1409,7 +1454,10 @@ export async function approveAllRoutine(formData: FormData): Promise<void> {
   }
 
   const db = await desk();
-  const routine = draftsWaiting(db).filter((m) => isRoutine(m, m.templateKey ? templateFor(db, m.templateKey) : null));
+  // Phase 6 (M5): never batch-approve non-selection notices even if a template toggle was flipped.
+  const routine = draftsWaiting(db).filter(
+    (m) => m.templateKey !== "candidate.non_selection" && isRoutine(m, m.templateKey ? templateFor(db, m.templateKey) : null),
+  );
   if (routine.length === 0) {
     redirect(here + confirmed("Nothing routine is waiting: every draft here needs a person to read it.", here));
   }
@@ -4011,12 +4059,14 @@ export async function sendClientSet(formData: FormData): Promise<void> {
     ta: theirs?.contacts,
   });
 
+  const unsigned = row.clientId ? clientAgreementNotSigned(db, row.clientId) : false;
   const problem = problemWithSending(
     row.candidates,
     to,
     numberOf(db, "set.minCvs", MIN_CVS),
     // On unless somebody switched it off: a desk that never had the setting still gets the rule.
     db.settings.find((s) => s.key === "set.requireInternalInterview")?.value !== false,
+    !unsigned,
   );
   if (problem) back(problem);
 
@@ -4051,18 +4101,32 @@ export async function sendClientSet(formData: FormData): Promise<void> {
   });
 
   const now = Date.now();
+  // F1 fix (14 Dec): drafting a CV set email does NOT mark it sent or received and does NOT start receipt clocks.
+  // The set transitions to `sent` only when `approveOne` confirms provider dispatch, and receipt clocks start on verified receipt.
+  await claimDispatch(
+    {
+      eventKey: dispatchEventKey("clientSet", setId, row.setNumber, "client"),
+      subjectType: "clientSet",
+      subjectId: setId,
+      version: row.setNumber,
+      audience: "client",
+      messageId: message.id,
+      state: "pending_review",
+      providerMessageId: null,
+      sentAt: null,
+      receivedAt: null,
+      actorId: member.id,
+      error: null,
+    },
+    member.id,
+  );
   await patchClientSet(
     setId,
-    { state: "sent", sentAt: now, sentMessageId: message.id, sentTo: to, receivedAt: now },
+    { sentMessageId: message.id, sentTo: to },
     member.id,
-    "clientSet.sent",
-    held ? "The ops lead sent it anyway: " + held : null,
+    "clientSet.drafted",
+    held ? "The ops lead drafted it anyway: " + held : null,
   );
-  await cancelClocksFor(db, "clientSet", setId, member.id, "The set has gone.", ["set.due"]);
-  // Everything after a set counts from the day the client received it (step 6):
-  // seven working days of CV ownership, the feedback chase, the two weeks before
-  // a hold, and the three months before an unreported hire is asked about.
-  await startReceiptClocks(db, { ...row, state: "sent", receivedAt: now }, now);
 
   // The client's WhatsApp group (step 13). Nothing can post to a WhatsApp
   // group - Meta's API cannot write to one - so the text is drafted and a
@@ -5073,13 +5137,18 @@ export async function createPosition(formData: FormData): Promise<void> {
     ownerId,
   });
   const now = Date.now();
+  // F2 fix (14 Dec): do not activate TA opening when the client agreement is unsigned unless an Ops Lead explicitly authorises early opening.
+  const unsignedClient = clientAgreementNotSigned(db, row.id);
+  const earlyApproved = f("openEarly") === "on" && can(member, "task.reassign");
+  const canActivateTa = !unsignedClient || earlyApproved;
+
   const position = await addPosition({
     requirementId: requirement.id,
     clientId: row.id,
     clientTaId: row.taClientId ?? "",
     openingTaId: null,
     title: fields.title,
-    stage: "handed_over",
+    stage: canActivateTa ? "handed_over" : "draft",
     primaryTaId,
     hundredPercentDay: null,
     taStatus: null,
@@ -5097,9 +5166,10 @@ export async function createPosition(formData: FormData): Promise<void> {
     ...(validBackup ? { backupOwnerId: validBackup.id } : {}),
     ...(salaryMonthly !== undefined ? { salaryMonthly, salaryCurrency: currencyCode(f("salaryCurrency")) || "LKR" } : {}),
   });
-  await queueTaWrite(
-    "/integrations/v1/openings",
-    {
+  if (canActivateTa) {
+    await queueTaWrite(
+      "/integrations/v1/openings",
+      {
       clientId: row.taClientId ?? "",
       title: fields.title,
       brief: briefText(fields),
@@ -5111,18 +5181,20 @@ export async function createPosition(formData: FormData): Promise<void> {
       hundredPercentDay: null,
       requirementReceivedAt: requirement.createdAt,
       opsPositionId: position.id,
-    },
-    { type: "position", id: position.id },
-  );
+      },
+      { type: "position", id: position.id },
+    );
+  }
   // Never overwritten here: the picker may not have shown this client's recorded type.
   if (newType && !row.clientType) await patchClient(row.id, { clientType: newType }, member.id, "client.updated", null);
   const typeKept = newType && row.clientType && row.clientType !== newType ? " " + row.name + " stays recorded as " + row.clientType + "; this form does not change a recorded type." : "";
   revalidatePath("/positions");
   revalidatePath("/clients");
   revalidatePath("/clients/" + row.id);
-  redirect(
-    "/positions/" + position.id + "?msg=" + encodeURIComponent("Saved. " + fields.title + " for " + row.name + " is queued for the TA System." + typeKept + (!clientAgreementNotSigned(db, row.id) ? "" : " The agreement is not signed yet, so no CVs go to them until it is.")),
-  );
+  const statusMsg = canActivateTa
+    ? "Saved. " + fields.title + " for " + row.name + " is queued for the TA System." + typeKept
+    : "Order saved as draft for " + row.name + ". The agreement is not signed yet, so it has not been queued to TA and no CVs can go out until it is signed." + typeKept;
+  redirect("/positions/" + position.id + "?msg=" + encodeURIComponent(statusMsg));
 }
 
 /** The files a set form carried. */
@@ -6672,6 +6744,44 @@ export async function recordCandidateOut(formData: FormData): Promise<void> {
 
   const reason = String(formData.get("reason") ?? "").trim();
   if (reason.length < 4) back("Write why they are out of it.");
+  // Fix F7 (part 1, 14 Dec): non-lead withdrawal requests pause outreach and route to Ops Lead approval first.
+  if (!isLeadRole(member)) {
+    const db = await desk();
+    const iv = interviewIn(db, interviewId);
+    if (!iv) back("That interview is gone.");
+    await cancelClocksFor(db, "interview", interviewId, member.id, "Withdrawal approval requested: " + reason);
+    const { createApprovalRequest } = await import("@/data/domains/approvals");
+    const { notifyMember } = await import("@/data/domains/notifications");
+    await createApprovalRequest(
+      {
+        kind: "withdrawal",
+        subjectType: "interview",
+        subjectId: interviewId,
+        version: 1,
+        requesterId: member.id,
+        reviewerId: null,
+        state: "pending",
+        reason,
+        note: `Candidate withdrawal requested for ${iv!.candidateName}. Outreach paused pending Ops Lead approval.`,
+        decidedAt: null,
+      },
+      member.id,
+    );
+    for (const lead of db.members.filter((m) => m.active && isLeadRole(m))) {
+      await notifyMember({
+        recipientId: lead.id,
+        type: "withdrawal_requested",
+        title: `Withdrawal approval needed: ${iv!.candidateName}`,
+        body: `${member.name} requested withdrawal for ${iv!.candidateName}. Reason: ${reason}`,
+        subjectType: "interview",
+        subjectId: interviewId,
+        link: here,
+        priority: "urgent",
+      });
+    }
+    revalidatePath(here);
+    back("Outreach paused. Withdrawal request sent to Ops Lead for approval.");
+  }
   const answer = await noticeCandidateOut(interviewId, reason, member.id);
   if (!answer.ok) back(answer.what);
   revalidatePath(here);
@@ -9277,9 +9387,23 @@ export async function quickAdd(formData: FormData): Promise<void> {
     const text = String(formData.get("text") ?? "");
     const problem = problemWithNote(text);
     if (problem) said("Not saved: " + problem);
-    await createTask(noteToTask(text, member.id, Date.now(), about));
+    const base = noteToTask(text, member.id, Date.now(), about);
+    await createManagedTask(
+      {
+        ...base,
+        state: "open",
+        outcome: null,
+        doneBy: null,
+        doneAt: null,
+        createdBy: member.id,
+        scope: "personal",
+        workState: "open",
+        priority: "P3",
+      },
+      member.id,
+    );
     revalidatePath("/");
-    saved("Kept. It is on Your day tomorrow morning." + (client ? " Filed under " + client.name + "." : ""));
+    saved("Kept as a private personal note. It is on Your day tomorrow morning." + (client ? " Filed under " + client.name + "." : ""));
   }
 
   // An enquiry: the same lead as /leads, with its two checks waiting on its page.

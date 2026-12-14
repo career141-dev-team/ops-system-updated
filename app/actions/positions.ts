@@ -1,0 +1,96 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { desk, patchPosition, positionIn } from "@/data/desk";
+import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
+import { can, refusal } from "@/lib/roles";
+import { currentMember } from "@/lib/session";
+
+function withMsg(href: string, msg: string): string {
+  const safe = href.startsWith("/") && !href.startsWith("//") ? href : "/positions";
+  const sep = safe.includes("?") ? "&" : "?";
+  return safe + sep + "msg=" + encodeURIComponent(msg);
+}
+
+function parseColomboDate(raw: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (!m) return null;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 9, 0, 0) - COLOMBO_OFFSET_MS;
+}
+
+/**
+ * Mark an individual job order / position as "Not practical" without closing sibling orders
+ * or the company's enquiry (14 Dec, P2 — A7).
+ */
+export async function markOrderImpracticalAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const back = String(formData.get("back") ?? "/positions/" + positionId);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (reason.length < 4) redirect(withMsg(back, "Write a short reason why this order is not practical."));
+
+  const revisitRaw = String(formData.get("revisitAt") ?? "").trim();
+  const revisitAt = revisitRaw ? parseColomboDate(revisitRaw) : null;
+
+  const db = await desk();
+  const pos = positionIn(db, positionId);
+  if (!pos) redirect(withMsg("/positions", "That position is gone."));
+
+  const now = Date.now();
+  await patchPosition(
+    positionId,
+    {
+      stage: "closed",
+      closedAt: now,
+      orderOutcome: "impractical",
+      impracticalReason: reason,
+      impracticalAt: now,
+      revisitAt,
+    },
+    member.id,
+    "position.impractical",
+    reason,
+  );
+
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  redirect(
+    withMsg(
+      "/positions/" + positionId,
+      "Marked as Not practical. Other roles for this client stay open.",
+    ),
+  );
+}
+
+/**
+ * Record or backdate the actual "Job order received on" date for a position (14 Dec, P2 — A4).
+ * Keeps receivedAt separate from createdAt and handedOverAt.
+ */
+export async function updateOrderReceivedDateAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const back = String(formData.get("back") ?? "/positions/" + positionId);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const dateRaw = String(formData.get("receivedAt") ?? "").trim();
+  const receivedAt = parseColomboDate(dateRaw);
+  if (!receivedAt) redirect(withMsg(back, "Pick a valid order received date."));
+
+  await patchPosition(
+    positionId,
+    { receivedAt },
+    member.id,
+    "position.received_date",
+    "Order received on " + dateRaw,
+  );
+
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(back, "Job order received date saved (" + dateRaw + ")."));
+}

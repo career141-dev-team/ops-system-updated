@@ -20,6 +20,7 @@ import { fetchWhatsAppMedia, threadFor } from "@/lib/senders";
 import { unanswered } from "@/lib/setsBoard";
 import { MAX_PER_BATCH, PER_PASS, WA_BATCH_TITLE, WA_KEEPS_MS, WA_QUEUE, WA_RETRY_GAP_MS, isDirectCv, isGroupCv, parseWaRow, waBatchId, waQueueKey, waRowOf, type WaCvRow, batchesOf, batchesOn, isScoopSender, keyOf as scoopKeyOf, newBatch, nextSummaryAt, sendersFrom, summaryOf, type ScoopBatch } from "@/lib/scoop";
 import { graphScoopSource, mailboxes, scoopProblem, type ScoopSource } from "@/lib/graphMail";
+import { allTrackedMailboxes } from "@/lib/outlookIntake";
 import { people as fetchTaPeople, type TaPerson, type TaResult } from "@/lib/ta";
 import { TA_ROSTER_KEY, parseTaRoster, rosterWithLive } from "@/lib/taRoster";
 import { matchPhone, type GroupEvent, type WaMessage } from "@/lib/whatsapp";
@@ -604,7 +605,7 @@ export async function readTheMailboxes(
   }
   const { mail, problems, ignored, reached } = await readAllMailboxes(
     since,
-    db.members.filter((m) => m.active).map((m) => m.email),
+    allTrackedMailboxes(db.members),
   );
   const taken = await takeInbound(mail, by, now);
   // Only after the mail is recorded: a pass that fails part-way must read the
@@ -4069,7 +4070,7 @@ export async function addMember(input: Omit<OpsMember, "id">, by: Id): Promise<O
 
 export async function patchMember(
   memberId: Id,
-  patch: Partial<Pick<OpsMember, "name" | "role" | "active">>,
+  patch: Partial<Pick<OpsMember, "name" | "role" | "active" | "trackedMailboxes">>,
   by: Id,
   what: string,
   reason: string | null = null,

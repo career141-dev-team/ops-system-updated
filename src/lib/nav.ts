@@ -64,14 +64,13 @@ export const COVERS: Record<string, string[]> = {
     "/adverts",
     "/talent-pulse",
     "/placements",
-    "/guarantees",
     "/candidates",
     "/work",
     "/reports",
     "/numbers",
   ],
   "/hiring": ["/hiring"],
-  "/invoices": ["/invoices", "/closes", "/money"],
+  "/invoices": ["/invoices", "/guarantees", "/closes", "/money"],
   "/settings": ["/settings", "/templates", "/files", "/ta", "/import", "/health", "/ai", "/holidays", "/baseline"],
 };
 

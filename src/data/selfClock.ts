@@ -9,12 +9,12 @@ import { SELF_CLOCK_EVERY_MS, onePass, selfClockWanted } from "@/lib/clockPass";
  * own timer below run exactly the same pass.
  */
 export async function clockPassOnce() {
+  // Phase 3 (P4a): read incoming Outlook mail and TA events BEFORE firing due chase clocks,
+  // so a client reply already sitting in Outlook stops its follow-up before a stale chase is drafted.
+  const mail = readerEnabled() ? await readTheMailboxes(CLOCK_ACTOR) : { read: 0, filed: 0, ok: true };
+  const events = await readTaEvents();
   const clocks = await runClocks();
   const out = await pushOutbox();
-  const events = await readTaEvents();
-  // The mailboxes too (8 Nov, docs/31 part 2): a chase stopped by a reply read
-  // here is stopped before the next clock pass sees it.
-  const mail = readerEnabled() ? await readTheMailboxes(CLOCK_ACTOR) : { read: 0, filed: 0, ok: true };
   // The Scoop mailbox and the end-of-day summary (23 Nov). A failure here costs the Scoop, never the clocks above.
   let scoopAdded = 0;
   let waScoopAdded = 0;

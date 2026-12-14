@@ -50,7 +50,8 @@ import {
   requirementIn,
   taRosterPeople,
 } from "@/data/desk";
-import { weekOf } from "@/lib/adverts";
+import { getAuditBySubject } from "@/data/domains/files";
+import { positionConversion } from "@/lib/positionMetrics";
 import { OWNERSHIP_WORKING_DAYS, ownershipWindow } from "@/lib/clientFeedback";
 import { depthInWords } from "@/lib/depth";
 import { relatedWork } from "@/data/journeyOf";
@@ -138,9 +139,16 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
       .map((t) => ({ key: "k" + t.id, text: t.title, when: "task, due " + whenDateOf(t.dueAt), at: t.dueAt })),
   ].sort((x, y) => x.at - y.at);
 
+  // T1 fix (14 Dec): fetch targeted audit entries for this position so Convex history is never truncated to 50 company rows.
+  const targetedAudit = await getAuditBySubject("position", position.id, 500);
+  const seenAudit = new Set(db.audit.map((a) => a.id));
+  const mergedAudit = [...db.audit, ...targetedAudit.filter((a) => !seenAudit.has(a.id))];
+  const dbWithHistory = { ...db, audit: mergedAudit };
+
   const history = byDay(
-    timeline(db, subjectsOfPosition(db, position), (who) => (who ? (memberIn(db, who)?.name ?? null) : null)),
+    timeline(dbWithHistory, subjectsOfPosition(db, position), (who) => (who ? (memberIn(db, who)?.name ?? null) : null)),
   );
+  const conversion = positionConversion(sentSets, itsPlacements);
   const whenLocal = (at: number) => new Date(at + 5.5 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
   const whenDate = (at: number) => new Date(at + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
@@ -170,7 +178,7 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
 
   const addressMissing = Boolean(client) && !(client?.billingAddress ?? "").trim();
   const daysOpen = Math.max(1, Math.floor((now - (position.handedOverAt ?? position.createdAt)) / 86_400_000));
-  return { stage, me, db, position, now, mayManage, mayAdvert, client, clientName, requirement, queued, taSide, taPeopleList, primaryTaPerson, taName, opsOwner, opsOwnerName, backupName, ad, hold, checklist, itsSets, sentSets, waitingSet, readySet, itsInterviews, liveIv, placement, guarantee, itsPlacements, step, allCandidates, related, whenDateOf, waitingOn, history, whenLocal, whenDate, itsThreads, myThreads, daysOpen, numbers, addressMissing };
+  return { stage, me, db, position, now, mayManage, mayAdvert, client, clientName, requirement, queued, taSide, taPeopleList, primaryTaPerson, taName, opsOwner, opsOwnerName, backupName, ad, hold, checklist, itsSets, sentSets, waitingSet, readySet, itsInterviews, liveIv, placement, guarantee, itsPlacements, step, allCandidates, related, whenDateOf, waitingOn, history, conversion, whenLocal, whenDate, itsThreads, myThreads, daysOpen, numbers, addressMissing };
 }
 
 export type RoleCtx = NonNullable<Awaited<ReturnType<typeof buildRoleCtx>>>;

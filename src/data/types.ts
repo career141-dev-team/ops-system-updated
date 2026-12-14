@@ -28,6 +28,8 @@ export interface OpsMember {
   active: boolean;
   /** The same person's TA System account, matched by email, when they have one. */
   taUserId: Id | null;
+  /** Extra shared or external mailboxes this Ops person tracks in Inbox (14 Dec, Phase 3). */
+  trackedMailboxes?: string[];
 }
 
 /** Every number and switch lives here, never in the code. */
@@ -189,6 +191,102 @@ export interface OpsNotification {
   dismissedAt: number | null;
 }
 
+export type DispatchState = "draft" | "pending_review" | "approved" | "dispatching" | "sent" | "failed" | "uncertain";
+
+/** Durable idempotent send record keyed by event/record/version/audience (14 Dec, P1C — F1 fix). */
+export interface OpsDispatch {
+  id: Id;
+  eventKey: string;
+  subjectType: string;
+  subjectId: Id;
+  version: number;
+  audience: string;
+  messageId: Id | null;
+  state: DispatchState;
+  providerMessageId: string | null;
+  sentAt: number | null;
+  receivedAt: number | null;
+  actorId: Id | null;
+  error: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type JobStatus = "uploaded" | "processing" | "analysing" | "reconciling" | "completed" | "failed" | "cancelled";
+
+/** Persistent background job record for WhatsApp AI analysis and heavy async workloads (14 Dec, P1C — T2). */
+export interface OpsJob {
+  id: Id;
+  kind: string;
+  status: JobStatus;
+  progressDone: number;
+  progressTotal: number;
+  cancelRequested: boolean;
+  payload: string;
+  result: string | null;
+  error: string | null;
+  createdBy: Id;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type WhatsAppFindingCategory =
+  | "commitment"
+  | "interview"
+  | "cv_feedback"
+  | "withdrawal"
+  | "offer_joining"
+  | "order_requirement"
+  | "agreement"
+  | "resolution";
+
+export interface OpsWhatsAppFinding {
+  id: string;
+  category: WhatsAppFindingCategory;
+  title: string;
+  proposedAction: string;
+  excerpt: string;
+  speaker: string;
+  localTime: string;
+  suggestedOwnerName: string | null;
+  dueDate: string | null;
+  confidence: "high" | "medium" | "low";
+  uncertainty: string | null;
+  decision: "pending" | "confirmed" | "dismissed" | "linked";
+  resultingTaskId: Id | null;
+  dismissReason: string | null;
+  fingerprint: string;
+}
+
+/** Upload-only WhatsApp chat export & AI review record (14 Dec, Phase 4 — P4b). Kept outside snapshot(). */
+export interface OpsWhatsAppImport {
+  id: Id;
+  uploaderId: Id;
+  chatLabel: string;
+  fileName: string;
+  fileHash: string;
+  fileKey: string | null;
+  clientId: Id | null;
+  positionId: Id | null;
+  timezone: string;
+  messageCount: number;
+  senders: string[];
+  firstMessageAt: string | null;
+  lastMessageAt: string | null;
+  omittedMediaCount: number;
+  parseWarnings: string[];
+  status: "previewed" | "analysing" | "reviewed" | "failed" | "purged";
+  jobId: Id | null;
+  summary: string | null;
+  modelUsed: string | null;
+  chunksTotal: number;
+  chunksDone: number;
+  findings: OpsWhatsAppFinding[];
+  retentionUntil: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export type MessageChannel = "email" | "whatsapp" | "group_post" | "internal";
 export type MessageState = "draft" | "approved" | "queued" | "sent" | "failed" | "blocked";
 
@@ -205,6 +303,8 @@ export interface OpsMessage {
   removedAt?: number;
   subject: string;
   body: string;
+  /** Optional HTML body for consolidated CV tables (14 Dec, Phase 5 — T5). */
+  htmlBody?: string;
   templateKey: string | null;
   state: MessageState;
   subjectType: string | null;
@@ -691,6 +791,8 @@ export interface OpsRequirement {
   inviteBackAt: number | null;
   /** When it was handed to TA. */
   openedAt: number | null;
+  /** Actual date the client gave Ops this job order (14 Dec, P2 — A4). Optional: older rows have none. */
+  receivedAt?: number | null;
   ownerId: Id;
   createdAt: number;
   updatedAt: number;
@@ -717,6 +819,12 @@ export interface OpsPosition {
   sourceRef?: string;
   /** The old system's remarks and this-week focus, kept as they were. */
   importNote?: string;
+  /** Order intake receipt date & per-order outcome (14 Dec, P2 — A4/A7). Optional: older rows have none. */
+  receivedAt?: number | null;
+  orderOutcome?: "open" | "impractical" | "paused" | "activated";
+  impracticalReason?: string | null;
+  impracticalAt?: number | null;
+  revisitAt?: number | null;
   requirementId: Id | null;
   clientId: Id | null;
   clientTaId: string;
@@ -1329,4 +1437,40 @@ export interface OpsDatabase {
   dayPlans?: OpsDayPlan[];
   approvals?: OpsApproval[];
   notifications?: OpsNotification[];
+  dispatches?: OpsDispatch[];
+  jobs?: OpsJob[];
+  whatsappImports?: OpsWhatsAppImport[];
+  submissionRevisions?: OpsSubmissionRevision[];
+}
+
+/** Immutable snapshot of a consolidated or client CV submission (14 Dec, Phase 5 — P5). */
+export interface OpsSubmissionRevisionRow {
+  applicationTaId: string;
+  name: string;
+  noticePeriod: string;
+  clientSafeNotes: string;
+  currentCompany: string;
+  currentDesignation: string;
+  currentRemuneration: string;
+  expectedRemuneration: string;
+  cvFileId: Id | null;
+  cvSha256: string | null;
+  sourceSetNumber: number;
+}
+
+export interface OpsSubmissionRevision {
+  id: Id;
+  positionId: Id;
+  clientId: Id | null;
+  revisionNumber: number;
+  setIds: Id[];
+  subject: string;
+  to: string[];
+  cc: string[];
+  htmlSnapshot: string;
+  textSnapshot: string;
+  rows: OpsSubmissionRevisionRow[];
+  messageId: Id | null;
+  createdBy: Id;
+  createdAt: number;
 }

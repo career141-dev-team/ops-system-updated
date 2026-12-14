@@ -88,6 +88,28 @@ export async function readBytes(key: string): Promise<Uint8Array | null> {
 }
 
 /**
+ * Permanently delete stored file bytes (local FS or Cloudflare R2) for retention purging (14 Dec, P1B — T3).
+ */
+export async function deleteBytes(key: string): Promise<boolean> {
+  if (!usingR2()) {
+    try {
+      fs.unlinkSync(localPath(key));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
+  const client = await r2();
+  try {
+    await client.send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * A link somebody can open, good for ten minutes.
  *
  * In R2 that is a signed link straight to the bucket, so the bytes never pass

@@ -57,15 +57,15 @@ test("a placement with no package cannot be invoiced, and says what is missing",
   );
 });
 
-test("the joining clocks are a week out, the day before, and the morning itself", () => {
+test("the joining clocks are fourteen days out, the day before, and the morning itself", () => {
   const clocks = joinClocks(MONDAY, MONDAY - 30 * DAY);
   assert.deepEqual(
     clocks.map((c) => c.kind),
-    ["doj.remind.week", "doj.remind.day", "doj.join"],
+    ["doj.remind.fortnight", "doj.remind.day", "doj.join"],
   );
   // Nine in the morning Colombo is 03:30 UTC.
   assert.equal(clocks[2].dueAt, Date.UTC(2026, 10, 9, 3, 30));
-  assert.equal(clocks[0].dueAt, Date.UTC(2026, 10, 2, 3, 30));
+  assert.equal(clocks[0].dueAt, Date.UTC(2026, 9, 26, 3, 30));
   assert.equal(nineAmOn(MONDAY, -1), Date.UTC(2026, 10, 8, 3, 30));
 
   // A placement taken three days before the joining day gets the two clocks
@@ -254,7 +254,7 @@ test("a placement event becomes a placement, a notice and the three clocks", asy
   const desk = await import("@/data/desk");
   repo.reset();
 
-  const now = Date.now();
+  const now = Date.now() - 10 * DAY;
   const client = repo.addClient({
     leadId: null,
     taClientId: "ta_c1",
@@ -308,7 +308,7 @@ test("a placement event becomes a placement, a notice and the three clocks", asy
   const clocks = repo.liveTimers().filter((t) => t.subjectId === placement.id);
   assert.deepEqual(
     clocks.map((c) => c.kind).sort(),
-    ["doj.join", "doj.remind.day", "doj.remind.week"],
+    ["doj.join", "doj.remind.day", "doj.remind.fortnight"],
   );
 
   // The same event twice is one placement.
@@ -345,7 +345,7 @@ test("the follow-up recomputes the charge, asks accounts, and sets the next mont
   const desk = await import("@/data/desk");
   repo.reset();
 
-  const now = Date.now();
+  const now = Date.now() - 10 * DAY;
   const client = repo.addClient({
     leadId: null,
     taClientId: "ta_c1",
@@ -439,7 +439,7 @@ test("correcting the split needs numbers and a reason", () => {
 test("a fee invoice is not drafted for a client with no billing address (16 Nov)", async () => {
   const { repo } = await import("@/data/store");
   const desk = await import("@/data/desk");
-  const now = Date.now();
+  const now = Date.now() - 10 * DAY;
   const bare = repo.addClient({
     leadId: null,
     taClientId: "ta_c9",
@@ -792,7 +792,7 @@ test("a reply skips one monthly follow-up, but the late charge and the write-off
   const { referenceFor } = await import("@/lib/mailMatch");
   repo.reset();
 
-  const now = Date.now();
+  const now = Date.now() - 10 * DAY;
   const client = repo.addClient({
     leadId: null, taClientId: "ta_c1", name: "SAMPLE CLIENT", nameKey: "sample client", stage: "active", billingName: "SAMPLE CLIENT",
     billingEmail: "finance@example.test", billingAddress: "1 Test Road", groupName: "", notes: "", reason: null, ownerId: "m_owner",
@@ -828,7 +828,7 @@ test("a reply before the due date does not hold back the first overdue follow-up
   const desk = await import("@/data/desk");
   const { referenceFor } = await import("@/lib/mailMatch");
   repo.reset();
-  const now = Date.now();
+  const now = Date.now() - 10 * DAY;
   const invoice = repo.addInvoice({
     number: "C141-2026-0009", kind: "fee", about: null, setId: null, againstInvoiceId: null, placementId: null, clientId: null,
     state: "sent", amount: 100_000, currency: "LKR", lateCharge: 0, lateMonths: 0, disputed: false, disputedReason: null, payments: [],

@@ -42,6 +42,11 @@ export function interviewInviteEmail(wording: Wording, f: { candidate: string; w
   );
 }
 
+/** Whether the words changed. A browser sends CRLF line ends, which is not an edit. */
+export function reworded(before: string, after: string): boolean {
+  return before.replace(/\r\n/g, "\n") !== after.replace(/\r\n/g, "\n");
+}
+
 /** What a send form's edit changes: the person's words when they edited the preview, else the draft as written. */
 export function typedOver(form: { get(name: string): unknown }, written: Draft): Draft {
   if (form.get("edited") !== "1") return written;

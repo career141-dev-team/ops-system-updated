@@ -104,6 +104,7 @@ export interface HouseSubject {
   client: string;
   position: string;
   setNumber: number;
+  consolidated?: boolean;
 }
 
 export function stripReplyPrefixes(subject: string): string {

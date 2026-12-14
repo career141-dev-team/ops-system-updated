@@ -65,6 +65,8 @@ export default defineSchema({
     active: v.boolean(),
     /** The same person in the TA System, matched by email. */
     taUserId: v.union(v.string(), v.null()),
+    /** Extra shared or external mailboxes this Ops person tracks in Inbox (14 Dec, Phase 3). */
+    trackedMailboxes: v.optional(v.array(v.string())),
   })
     .index("by_email", ["email"])
     .index("by_role", ["role"]),
@@ -301,6 +303,8 @@ export default defineSchema({
     reason: v.union(v.string(), v.null()),
     inviteBackAt: v.union(v.number(), v.null()),
     openedAt: v.union(v.number(), v.null()),
+    // 14 Dec (P2 — A4): actual job order receipt date; older rows have none.
+    receivedAt: v.optional(v.union(v.number(), v.null())),
     ownerId: v.string(),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -320,6 +324,14 @@ export default defineSchema({
     // 30 Nov: rows carried over from the old capacity planner (Mongo): where each came from, so a second run adds nothing, and its remarks.
     sourceRef: v.optional(v.string()),
     importNote: v.optional(v.string()),
+    // 14 Dec (P2 — A4/A7): order receipt date & per-order outcome; older rows have none.
+    receivedAt: v.optional(v.union(v.number(), v.null())),
+    orderOutcome: v.optional(
+      v.union(v.literal("open"), v.literal("impractical"), v.literal("paused"), v.literal("activated")),
+    ),
+    impracticalReason: v.optional(v.union(v.string(), v.null())),
+    impracticalAt: v.optional(v.union(v.number(), v.null())),
+    revisitAt: v.optional(v.union(v.number(), v.null())),
     requirementId: v.union(v.string(), v.null()),
     clientId: v.union(v.string(), v.null()),
     clientTaId: v.string(),
@@ -776,6 +788,8 @@ export default defineSchema({
     removedAt: v.optional(v.number()),
     subject: v.string(),
     body: v.string(),
+    /** Optional HTML body for consolidated CV tables (14 Dec, Phase 5 — T5). */
+    htmlBody: v.optional(v.string()),
     templateKey: v.union(v.string(), v.null()),
     state: messageState,
     subjectType: v.union(v.string(), v.null()),
@@ -1000,4 +1014,143 @@ export default defineSchema({
   })
     .index("by_recipient_created", ["recipientId", "createdAt"])
     .index("by_recipient_read", ["recipientId", "readAt"]),
+
+  /** Durable idempotent outbound send claims (14 Dec, P1C — F1 fix). Kept outside snapshot(). */
+  opsDispatches: defineTable({
+    eventKey: v.string(),
+    subjectType: v.string(),
+    subjectId: v.string(),
+    version: v.number(),
+    audience: v.string(),
+    messageId: v.union(v.string(), v.null()),
+    state: v.union(
+      v.literal("draft"),
+      v.literal("pending_review"),
+      v.literal("approved"),
+      v.literal("dispatching"),
+      v.literal("sent"),
+      v.literal("failed"),
+      v.literal("uncertain"),
+    ),
+    providerMessageId: v.union(v.string(), v.null()),
+    sentAt: v.union(v.number(), v.null()),
+    receivedAt: v.union(v.number(), v.null()),
+    actorId: v.union(v.string(), v.null()),
+    error: v.union(v.string(), v.null()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_eventKey", ["eventKey"])
+    .index("by_subject", ["subjectType", "subjectId"])
+    .index("by_message", ["messageId"]),
+
+  /** Persistent background job queue for WhatsApp AI & heavy async tasks (14 Dec, P1C — T2). Kept outside snapshot(). */
+  opsJobs: defineTable({
+    kind: v.string(),
+    status: v.union(
+      v.literal("uploaded"),
+      v.literal("processing"),
+      v.literal("analysing"),
+      v.literal("reconciling"),
+      v.literal("completed"),
+      v.literal("failed"),
+      v.literal("cancelled"),
+    ),
+    progressDone: v.number(),
+    progressTotal: v.number(),
+    cancelRequested: v.boolean(),
+    payload: v.string(),
+    result: v.union(v.string(), v.null()),
+    error: v.union(v.string(), v.null()),
+    createdBy: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_creator_created", ["createdBy", "createdAt"])
+    .index("by_status", ["status"]),
+
+  /** Upload-only WhatsApp chat exports & AI findings (14 Dec, Phase 4 — P4b). Kept outside snapshot(). */
+  opsWhatsappImports: defineTable({
+    uploaderId: v.string(),
+    chatLabel: v.string(),
+    fileName: v.string(),
+    fileHash: v.string(),
+    fileKey: v.union(v.string(), v.null()),
+    clientId: v.union(v.string(), v.null()),
+    positionId: v.union(v.string(), v.null()),
+    timezone: v.string(),
+    messageCount: v.number(),
+    senders: v.array(v.string()),
+    firstMessageAt: v.union(v.string(), v.null()),
+    lastMessageAt: v.union(v.string(), v.null()),
+    omittedMediaCount: v.number(),
+    parseWarnings: v.array(v.string()),
+    status: v.union(
+      v.literal("previewed"),
+      v.literal("analysing"),
+      v.literal("reviewed"),
+      v.literal("failed"),
+      v.literal("purged"),
+    ),
+    jobId: v.union(v.string(), v.null()),
+    summary: v.union(v.string(), v.null()),
+    modelUsed: v.union(v.string(), v.null()),
+    chunksTotal: v.number(),
+    chunksDone: v.number(),
+    findings: v.array(
+      v.object({
+        id: v.string(),
+        category: v.string(),
+        title: v.string(),
+        proposedAction: v.string(),
+        excerpt: v.string(),
+        speaker: v.string(),
+        localTime: v.string(),
+        suggestedOwnerName: v.union(v.string(), v.null()),
+        dueDate: v.union(v.string(), v.null()),
+        confidence: v.union(v.literal("high"), v.literal("medium"), v.literal("low")),
+        uncertainty: v.union(v.string(), v.null()),
+        decision: v.union(v.literal("pending"), v.literal("confirmed"), v.literal("dismissed"), v.literal("linked")),
+        resultingTaskId: v.union(v.string(), v.null()),
+        dismissReason: v.union(v.string(), v.null()),
+        fingerprint: v.string(),
+      }),
+    ),
+    retentionUntil: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_uploader_created", ["uploaderId", "createdAt"])
+    .index("by_hash", ["fileHash"]),
+
+  /** Immutable archive of consolidated/client CV submissions (14 Dec, Phase 5 — P5). */
+  opsSubmissionRevisions: defineTable({
+    positionId: v.string(),
+    clientId: v.union(v.string(), v.null()),
+    revisionNumber: v.number(),
+    setIds: v.array(v.string()),
+    subject: v.string(),
+    to: v.array(v.string()),
+    cc: v.array(v.string()),
+    htmlSnapshot: v.string(),
+    textSnapshot: v.string(),
+    rows: v.array(
+      v.object({
+        applicationTaId: v.string(),
+        name: v.string(),
+        noticePeriod: v.string(),
+        clientSafeNotes: v.string(),
+        currentCompany: v.string(),
+        currentDesignation: v.string(),
+        currentRemuneration: v.string(),
+        expectedRemuneration: v.string(),
+        cvFileId: v.union(v.string(), v.null()),
+        cvSha256: v.union(v.string(), v.null()),
+        sourceSetNumber: v.number(),
+      }),
+    ),
+    messageId: v.union(v.string(), v.null()),
+    createdBy: v.string(),
+    createdAt: v.number(),
+  }).index("by_position_created", ["positionId", "createdAt"]),
 });

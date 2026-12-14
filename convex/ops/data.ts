@@ -1698,6 +1698,7 @@ export const draftMessage = internalMutation({
     createdBy: v.optional(v.union(v.string(), v.null())),
     subject: v.string(),
     body: v.string(),
+    htmlBody: v.optional(v.string()),
     templateKey: v.union(v.string(), v.null()),
     subjectType: v.union(v.string(), v.null()),
     subjectId: v.union(v.string(), v.null()),
@@ -2188,7 +2189,9 @@ export const editMessage = internalMutation({
     const row = message as unknown as Doc<"opsMessages">;
     // A message that has already gone is a record of what was sent, not a draft.
     if (row.state !== "draft") return { ok: false };
-    await ctx.db.patch(args.messageId as never, { subject: args.subject, body: args.body });
+    // The formatted copy was made from the old words; once they change, send the words the approver saw.
+    const reworded = args.body.replace(/\r\n/g, "\n") !== row.body.replace(/\r\n/g, "\n");
+    await ctx.db.patch(args.messageId as never, { subject: args.subject, body: args.body, ...(reworded ? { htmlBody: undefined } : {}) });
     await writeAudit(ctx, {
       actorId: args.by,
       action: "message.edited",
@@ -2971,5 +2974,224 @@ export const markAllNotificationsRead = internalMutation({
       await ctx.db.patch(item._id, { readAt: now });
     }
     return { count: unread.length };
+  },
+});
+
+/* ── P1C: Durable Dispatches (F1) & Background Jobs (T2) ───────────────────── */
+
+export const dispatchByEventKey = internalQuery({
+  args: { eventKey: v.string() },
+  handler: async (ctx, args) => {
+    const doc = await ctx.db.query("opsDispatches").withIndex("by_eventKey", (q) => q.eq("eventKey", args.eventKey)).first();
+    return doc ? row(doc) : null;
+  },
+});
+
+export const dispatchByMessage = internalQuery({
+  args: { messageId: v.string() },
+  handler: async (ctx, args) => {
+    const doc = await ctx.db.query("opsDispatches").withIndex("by_message", (q) => q.eq("messageId", args.messageId)).first();
+    return doc ? row(doc) : null;
+  },
+});
+
+export const claimDispatch = internalMutation({
+  args: { dispatch: v.any(), by: v.string() },
+  handler: async (ctx, args) => {
+    const d = args.dispatch as Record<string, unknown>;
+    const eventKey = String(d.eventKey ?? "");
+    const existing = await ctx.db.query("opsDispatches").withIndex("by_eventKey", (q) => q.eq("eventKey", eventKey)).first();
+    if (existing) return { claimed: false, dispatch: row(existing) };
+    const now = Date.now();
+    const doc = { ...d, createdAt: now, updatedAt: now };
+    const id = await ctx.db.insert("opsDispatches", doc as never);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "dispatch.claimed",
+      subjectType: String(d.subjectType ?? "dispatch"),
+      subjectId: String(d.subjectId ?? id),
+      after: String(d.state ?? "pending_review"),
+    });
+    return { claimed: true, dispatch: { id: id as string, ...doc } };
+  },
+});
+
+export const patchDispatch = internalMutation({
+  args: { dispatchId: v.string(), patch: v.any(), by: v.string(), action: v.string() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.dispatchId as never)) as Doc<"opsDispatches"> | null;
+    if (!doc) return null;
+    const p = args.patch as Record<string, unknown>;
+    await ctx.db.patch(doc._id, { ...p, updatedAt: Date.now() });
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: args.action,
+      subjectType: doc.subjectType,
+      subjectId: doc.subjectId,
+      before: doc.state,
+      after: String(p.state ?? doc.state),
+    });
+    const updated = (await ctx.db.get(doc._id)) as Doc<"opsDispatches">;
+    return row(updated);
+  },
+});
+
+export const jobById = internalQuery({
+  args: { jobId: v.string() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.jobId as never)) as Doc<"opsJobs"> | null;
+    return doc ? row(doc) : null;
+  },
+});
+
+export const jobsByCreator = internalQuery({
+  args: { createdBy: v.string(), limit: v.number() },
+  handler: async (ctx, args) => {
+    const docs = await ctx.db
+      .query("opsJobs")
+      .withIndex("by_creator_created", (q) => q.eq("createdBy", args.createdBy))
+      .order("desc")
+      .take(Math.max(1, Math.min(args.limit, 100)));
+    return docs.map(row);
+  },
+});
+
+export const createJob = internalMutation({
+  args: { job: v.any() },
+  handler: async (ctx, args) => {
+    const j = args.job as Record<string, unknown>;
+    const now = Date.now();
+    const doc = { ...j, createdAt: now, updatedAt: now };
+    const id = await ctx.db.insert("opsJobs", doc as never);
+    return { id: id as string, ...doc };
+  },
+});
+
+export const patchJob = internalMutation({
+  args: { jobId: v.string(), patch: v.any() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.jobId as never)) as Doc<"opsJobs"> | null;
+    if (!doc) return null;
+    await ctx.db.patch(doc._id, { ...(args.patch as Record<string, unknown>), updatedAt: Date.now() });
+    const updated = (await ctx.db.get(doc._id)) as Doc<"opsJobs">;
+    return row(updated);
+  },
+});
+
+export const logFileAccess = internalMutation({
+  args: { fileId: v.string(), actorId: v.string(), kind: v.string() },
+  handler: async (ctx, args) => {
+    await writeAudit(ctx, {
+      actorId: args.actorId,
+      action: "file.accessed",
+      subjectType: "file",
+      subjectId: args.fileId,
+      after: args.kind,
+    });
+    return { ok: true };
+  },
+});
+
+/* ── Phase 4 (P4b): WhatsApp Export Imports (outside snapshot()) ───────────── */
+
+export const whatsappImportById = internalQuery({
+  args: { importId: v.string() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.importId as never)) as Doc<"opsWhatsappImports"> | null;
+    return doc ? row(doc) : null;
+  },
+});
+
+export const whatsappImportsByUploader = internalQuery({
+  args: { uploaderId: v.union(v.string(), v.null()), limit: v.number() },
+  handler: async (ctx, args) => {
+    const max = Math.max(1, Math.min(args.limit, 100));
+    if (args.uploaderId) {
+      const docs = await ctx.db
+        .query("opsWhatsappImports")
+        .withIndex("by_uploader_created", (q) => q.eq("uploaderId", args.uploaderId!))
+        .order("desc")
+        .take(max);
+      return docs.map(row);
+    }
+    const docs = await ctx.db.query("opsWhatsappImports").order("desc").take(max);
+    return docs.map(row);
+  },
+});
+
+export const whatsappImportByHash = internalQuery({
+  args: { fileHash: v.string() },
+  handler: async (ctx, args) => {
+    const doc = await ctx.db.query("opsWhatsappImports").withIndex("by_hash", (q) => q.eq("fileHash", args.fileHash)).first();
+    return doc ? row(doc) : null;
+  },
+});
+
+export const createWhatsappImport = internalMutation({
+  args: { item: v.any(), by: v.string() },
+  handler: async (ctx, args) => {
+    const doc = args.item as Record<string, unknown>;
+    const now = Date.now();
+    const full = { ...doc, createdAt: now, updatedAt: now };
+    const id = await ctx.db.insert("opsWhatsappImports", full as never);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "whatsappImport.uploaded",
+      subjectType: "whatsappImport",
+      subjectId: id as string,
+      after: String(doc.chatLabel ?? ""),
+    });
+    return { id: id as string, ...full };
+  },
+});
+
+export const patchWhatsappImport = internalMutation({
+  args: { importId: v.string(), patch: v.any(), by: v.string(), action: v.string() },
+  handler: async (ctx, args) => {
+    const doc = (await ctx.db.get(args.importId as never)) as Doc<"opsWhatsappImports"> | null;
+    if (!doc) return null;
+    const p = args.patch as Record<string, unknown>;
+    await ctx.db.patch(doc._id, { ...p, updatedAt: Date.now() });
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: args.action,
+      subjectType: "whatsappImport",
+      subjectId: args.importId,
+      before: doc.status,
+      after: String(p.status ?? doc.status),
+    });
+    const updated = (await ctx.db.get(doc._id)) as Doc<"opsWhatsappImports">;
+    return row(updated);
+  },
+});
+
+/* ── Immutable CV submission revisions (14 Dec, Phase 5 — P5) ───────────────── */
+
+export const submissionRevisionsByPosition = internalQuery({
+  args: { positionId: v.string(), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const docs = await ctx.db
+      .query("opsSubmissionRevisions")
+      .withIndex("by_position_created", (q) => q.eq("positionId", args.positionId))
+      .order("desc")
+      .take(args.limit ?? 30);
+    return docs.map(row);
+  },
+});
+
+export const createSubmissionRevision = internalMutation({
+  args: { item: v.any(), by: v.string() },
+  handler: async (ctx, args) => {
+    const doc = args.item as Record<string, unknown>;
+    const full = { ...doc, createdAt: Date.now() };
+    const id = await ctx.db.insert("opsSubmissionRevisions", full as never);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "submissionRevision.created",
+      subjectType: "position",
+      subjectId: String(doc.positionId ?? ""),
+      after: `Revision ${String(doc.revisionNumber ?? "")}: ${String(doc.subject ?? "")}`,
+    });
+    return { id: id as string, ...full };
   },
 });

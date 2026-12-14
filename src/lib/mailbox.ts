@@ -267,11 +267,30 @@ export function ownMail<
   I extends { mailbox: string; providerId: string; removedAt?: number },
   M extends { approvedBy: string | null; createdBy?: string | null; inReplyToProviderId?: string | null; removedAt?: number },
 >(db: { inbound: I[]; messages: M[] }, box: string, memberId: string): { inbound: I[]; messages: M[] } {
-  const inbound = db.inbound.filter((i) => sameAddress(i.mailbox, box));
+  return mailForBoxes(db, [box], memberId, true);
+}
+
+/**
+ * Mail across one or more selected mailboxes (14 Dec, Phase 3 multi-mailbox Inbox):
+ * returns inbound mail addressed to any of `boxes`, plus replies to those messages,
+ * plus the member's own sent/drafted messages when `includeOwnOutbound` is true.
+ */
+export function mailForBoxes<
+  I extends { mailbox: string; providerId: string; removedAt?: number },
+  M extends { approvedBy: string | null; createdBy?: string | null; inReplyToProviderId?: string | null; removedAt?: number },
+>(
+  db: { inbound: I[]; messages: M[] },
+  boxes: string[],
+  memberId: string,
+  includeOwnOutbound = true,
+): { inbound: I[]; messages: M[] } {
+  const inbound = db.inbound.filter((i) => boxes.some((b) => sameAddress(i.mailbox, b)));
   const mine = new Set(inbound.map((i) => i.providerId));
-  const messages = db.messages.filter((m) =>
-    m.approvedBy ? m.approvedBy === memberId : m.createdBy === memberId || (!!m.inReplyToProviderId && mine.has(m.inReplyToProviderId)),
-  );
+  const messages = db.messages.filter((m) => {
+    const replyToBox = !!m.inReplyToProviderId && mine.has(m.inReplyToProviderId);
+    if (!includeOwnOutbound) return replyToBox;
+    return m.approvedBy ? m.approvedBy === memberId : m.createdBy === memberId || replyToBox;
+  });
   // What its owner deleted is left out here, and only here: the records keep it (2 Dec).
   return { inbound: inbound.filter((x) => !x.removedAt), messages: messages.filter((x) => !x.removedAt) };
 }

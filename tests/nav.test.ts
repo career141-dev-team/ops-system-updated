@@ -74,7 +74,7 @@ test("an old route stays attached to an entry", () => {
   for (const [path, entry] of [
     ["/sets/abc", "/positions"],
     ["/placements/p1", "/positions"],
-    ["/guarantees/g1", "/positions"],
+    ["/guarantees/g1", "/invoices"],
     ["/reports", "/positions"],
     ["/interviews/i1", "/calendar"],
     ["/calls", "/"],

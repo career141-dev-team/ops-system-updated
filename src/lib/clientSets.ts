@@ -126,7 +126,12 @@ export function problemWithSending(
   to: string[],
   minimum = MIN_CVS,
   requireInternalInterview = false,
+  agreementSigned = true,
 ): string | null {
+  // F2 fix (14 Dec): block sending CVs to a client with no signed agreement on file.
+  if (!agreementSigned) {
+    return "The client agreement is not signed yet. Sign the agreement before sending CVs to the client.";
+  }
   if (!to.length) return "Nobody to send it to. The client has no contact marked “hr” in the TA System.";
   if (candidates.length < minimum) {
     return (

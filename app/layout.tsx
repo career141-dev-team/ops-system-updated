@@ -15,6 +15,7 @@ import { cookies } from "next/headers";
 import Chat from "@/app/Chat";
 import { CHAT_COOKIE, chatLines, chatOpen as chatShown, chatsOf } from "@/data/chats";
 import { desk, pinsOf } from "@/data/desk";
+import { listNotificationsFor } from "@/data/domains/notifications";
 import { nextSteps } from "@/lib/agent";
 import { bellOf } from "@/lib/bell";
 import { clerkSignInConfigured, currentMember } from "@/lib/session";
@@ -65,9 +66,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   };
 
   const now = Date.now();
-  const db = member ? await desk() : null;
-  // The bell's first number comes with the page; the bell keeps it live after.
-  const bell = member && db ? bellOf(db, member.id, now) : { waiting: 0, late: 0, inbox: 0 };
+  const [db, alerts] = member ? await Promise.all([desk(), listNotificationsFor(member.id, 50)]) : [null, []];
+  const unreadAlerts = alerts.filter((a) => !a.readAt).length;
+  // The bell's first number comes with the page (including persistent unread notifications); the bell keeps it live after.
+  const baseBell = member && db ? bellOf(db, member.id, now) : { waiting: 0, late: 0, inbox: 0 };
+  const bell = { ...baseBell, waiting: baseBell.waiting + unreadAlerts };
   // The clients' names, for the quick-add box to file a call or a note under.
   const clients = db ? db.clients.map((c) => ({ id: c.id, name: c.name })) : [];
   // AURA's column (the desk assistant, named AURA 13 Nov), open or shut (8 Nov, docs/31). A cookie, so

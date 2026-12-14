@@ -57,10 +57,15 @@ import type {
   OpsDayPlan,
   OpsApproval,
   OpsNotification,
+  OpsDispatch,
+  OpsJob,
+  OpsWhatsAppImport,
+  OpsSubmissionRevision,
 } from "./types";
 import { seed } from "./seed";
 import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
 import { tick } from "@/lib/tick";
+import { reworded } from "@/lib/sendDrafts";
 import { escalationFor } from "@/lib/escalation";
 import { cancelledByReply } from "@/lib/timers";
 import { clientDeletionTargets } from "@/lib/clients";
@@ -212,7 +217,7 @@ export const repo = {
 
   patchMember(
     memberId: Id,
-    patch: Partial<Pick<OpsMember, "name" | "role" | "active">>,
+    patch: Partial<Pick<OpsMember, "name" | "role" | "active" | "trackedMailboxes">>,
     by: Id,
     what: string,
     reason: string | null = null,
@@ -384,6 +389,8 @@ export const repo = {
     const message = db.messages.find((m) => m.id === messageId);
     if (!message || message.state !== "draft") return;
     const before = message.subject + " / " + message.body.slice(0, 80);
+    // The formatted copy was made from the old words; once they change, send the words the approver saw.
+    if (reworded(message.body, patch.body)) delete message.htmlBody;
     message.subject = patch.subject;
     message.body = patch.body;
     audit({ actorId: by, action: "message.edited", subjectType: "message", subjectId: messageId, before, after: patch.subject, reason: null });
@@ -1962,5 +1969,160 @@ export const repo = {
     }
     if (count > 0) save();
     return count;
+  },
+
+  dispatchByEventKey(eventKey: string): OpsDispatch | null {
+    return (load().dispatches ?? []).find((d) => d.eventKey === eventKey) ?? null;
+  },
+
+  dispatchByMessage(messageId: Id): OpsDispatch | null {
+    return (load().dispatches ?? []).find((d) => d.messageId === messageId) ?? null;
+  },
+
+  claimDispatch(
+    input: Omit<OpsDispatch, "id" | "createdAt" | "updatedAt">,
+    by: Id,
+  ): { claimed: boolean; dispatch: OpsDispatch } {
+    const db = load();
+    if (!db.dispatches) db.dispatches = [];
+    const existing = db.dispatches.find((d) => d.eventKey === input.eventKey);
+    if (existing) return { claimed: false, dispatch: existing };
+    const now = Date.now();
+    const created: OpsDispatch = {
+      ...input,
+      id: "dsp_" + Math.random().toString(36).slice(2, 10) + "_" + now.toString(36),
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.dispatches.push(created);
+    audit({ actorId: by, action: "dispatch.claimed", subjectType: input.subjectType, subjectId: input.subjectId, before: null, after: input.state, reason: null });
+    save();
+    return { claimed: true, dispatch: created };
+  },
+
+  patchDispatch(dispatchId: Id, patch: Partial<OpsDispatch>, by: Id, action: string): OpsDispatch | null {
+    const db = load();
+    const row = (db.dispatches ?? []).find((d) => d.id === dispatchId);
+    if (!row) return null;
+    const before = row.state;
+    Object.assign(row, patch, { updatedAt: Date.now() });
+    audit({ actorId: by, action, subjectType: row.subjectType, subjectId: row.subjectId, before, after: row.state, reason: row.error });
+    save();
+    return row;
+  },
+
+  jobById(jobId: Id): OpsJob | null {
+    return (load().jobs ?? []).find((j) => j.id === jobId) ?? null;
+  },
+
+  jobsByCreator(createdBy: Id, limit = 50): OpsJob[] {
+    return (load().jobs ?? [])
+      .filter((j) => j.createdBy === createdBy)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+  },
+
+  createJob(input: Omit<OpsJob, "id" | "createdAt" | "updatedAt">): OpsJob {
+    const db = load();
+    if (!db.jobs) db.jobs = [];
+    const now = Date.now();
+    const created: OpsJob = {
+      ...input,
+      id: "job_" + Math.random().toString(36).slice(2, 10) + "_" + now.toString(36),
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.jobs.push(created);
+    save();
+    return created;
+  },
+
+  patchJob(jobId: Id, patch: Partial<OpsJob>): OpsJob | null {
+    const db = load();
+    const row = (db.jobs ?? []).find((j) => j.id === jobId);
+    if (!row) return null;
+    Object.assign(row, patch, { updatedAt: Date.now() });
+    save();
+    return row;
+  },
+
+  logFileAccess(fileId: Id, actorId: Id, kind: string): void {
+    audit({ actorId, action: "file.accessed", subjectType: "file", subjectId: fileId, before: null, after: kind, reason: null });
+    save();
+  },
+
+  whatsappImportById(importId: Id): OpsWhatsAppImport | null {
+    return (load().whatsappImports ?? []).find((w) => w.id === importId) ?? null;
+  },
+
+  whatsappImportsByUploader(uploaderId: Id | null, limit = 50): OpsWhatsAppImport[] {
+    const list = load().whatsappImports ?? [];
+    return (uploaderId ? list.filter((w) => w.uploaderId === uploaderId) : list)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+  },
+
+  whatsappImportByHash(fileHash: string): OpsWhatsAppImport | null {
+    return (load().whatsappImports ?? []).find((w) => w.fileHash === fileHash) ?? null;
+  },
+
+  createWhatsappImport(input: Omit<OpsWhatsAppImport, "id" | "createdAt" | "updatedAt">, by: Id): OpsWhatsAppImport {
+    const db = load();
+    if (!db.whatsappImports) db.whatsappImports = [];
+    const now = Date.now();
+    const created: OpsWhatsAppImport = {
+      ...input,
+      id: "wai_" + Math.random().toString(36).slice(2, 10) + "_" + now.toString(36),
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.whatsappImports.push(created);
+    audit({ actorId: by, action: "whatsappImport.uploaded", subjectType: "whatsappImport", subjectId: created.id, before: null, after: created.chatLabel, reason: null });
+    save();
+    return created;
+  },
+
+  patchWhatsappImport(importId: Id, patch: Partial<OpsWhatsAppImport>, by: Id, action: string): OpsWhatsAppImport | null {
+    const db = load();
+    const row = (db.whatsappImports ?? []).find((w) => w.id === importId);
+    if (!row) return null;
+    const before = row.status;
+    Object.assign(row, patch, { updatedAt: Date.now() });
+    audit({ actorId: by, action, subjectType: "whatsappImport", subjectId: importId, before, after: row.status, reason: null });
+    save();
+    return row;
+  },
+
+  submissionRevisionsByPosition(positionId: Id, limit = 30): OpsSubmissionRevision[] {
+    return (load().submissionRevisions ?? [])
+      .filter((r) => r.positionId === positionId)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+  },
+
+  createSubmissionRevision(
+    input: Omit<OpsSubmissionRevision, "id" | "createdAt">,
+    by: Id,
+  ): OpsSubmissionRevision {
+    const db = load();
+    if (!db.submissionRevisions) db.submissionRevisions = [];
+    const now = Date.now();
+    const created: OpsSubmissionRevision = {
+      ...input,
+      id: "sub_" + Math.random().toString(36).slice(2, 10) + "_" + now.toString(36),
+      createdAt: now,
+    };
+    db.submissionRevisions.push(created);
+    audit({
+      actorId: by,
+      action: "submissionRevision.created",
+      subjectType: "position",
+      subjectId: created.positionId,
+      before: null,
+      after: `Revision ${created.revisionNumber}: ${created.subject}`,
+      reason: null,
+    });
+    save();
+    return created;
   },
 };

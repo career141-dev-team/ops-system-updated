@@ -335,7 +335,7 @@ test("a path finds the entry it belongs under", () => {
   assert.equal(pageAndSectionFor("/holds/h1")?.page.href, "/positions");
   assert.equal(pageAndSectionFor("/leads/l1")?.page.href, "/clients");
   assert.equal(pageAndSectionFor("/invoices/i1")?.page.href, "/invoices");
-  assert.equal(pageAndSectionFor("/guarantees/g1")?.page.href, "/positions");
+  assert.equal(pageAndSectionFor("/guarantees/g1")?.page.href, "/invoices");
   assert.equal(pageAndSectionFor("/interviews/i1")?.page.href, "/calendar");
   assert.equal(pageAndSectionFor("/templates/x")?.page.href, "/settings");
   assert.equal(pageAndSectionFor("/work")?.page.href, "/positions");

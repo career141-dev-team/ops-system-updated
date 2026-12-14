@@ -1,9 +1,13 @@
 import Link from "next/link";
 
+import { decideWithdrawalApprovalAction } from "@/app/actions/interviews";
 import DragBoard from "@/app/ui/DragBoard";
-import { Avatar, Card, EmptyState } from "@/app/ui/figma";
+import { Avatar, Card, EmptyState, pillGhost, pillPrimary } from "@/app/ui/figma";
+import { listPendingApprovals } from "@/data/domains/approvals";
+import { buildClientInterviewSchedule } from "@/lib/candidateTemplates";
 import { ROUND_DECISIONS, slotAnswerFor } from "@/lib/interviews";
 import { panelHref } from "@/lib/panel";
+import { isLeadRole } from "@/lib/roles";
 import { sendHref } from "@/lib/sendModal";
 import {
   COLUMN_TITLES,
@@ -27,8 +31,8 @@ const solid = small + " bg-ink text-ink-inverse";
 const line = small + " border border-rule bg-surface text-ink hover:bg-sunk";
 
 /** The role page's Interviews tab (v6 R1): the board, the rail, and the six panels that open over it. */
-export default function Interviews({ c, sp }: TabProps) {
-  const { itsInterviews, position, now } = c;
+export default async function Interviews({ c, sp }: TabProps) {
+  const { itsInterviews, position, now, me } = c;
   const path = `/positions/${position.id}`;
   const open = (panel: string, on?: string) => panelHref(path, sp, panel, on);
   const send = (kind: string, on: string) => sendHref(path, sp, kind, on);
@@ -38,13 +42,148 @@ export default function Interviews({ c, sp }: TabProps) {
   const moved = itsInterviews.flatMap((iv) => (iv.reschedules ?? []).map((m) => ({ iv, m }))).sort((a, b) => b.m.at - a.m.at)[0] ?? null;
   const needing = columns.needs.length;
 
+  // Phase 6: Client-safe screenshot schedule + Lead-approved withdrawal requests
+  const scheduleMode = sp.schedule === "client";
+  const roundFilter = sp.round ? Number(sp.round) : null;
+  const dateFilter = sp.date?.trim() || null;
+  const clientSchedule = scheduleMode
+    ? buildClientInterviewSchedule(itsInterviews, position.title, {
+        round: Number.isFinite(roundFilter) && roundFilter ? roundFilter : null,
+        date: dateFilter,
+      })
+    : [];
+  const roundsAvailable = [...new Set(itsInterviews.map((iv) => iv.round))].sort((a, b) => a - b);
+
+  const allPending = await listPendingApprovals(null);
+  const interviewMap = new Map(itsInterviews.map((iv) => [iv.id, iv]));
+  const pendingWithdrawals = allPending
+    .filter((a) => a.kind === "withdrawal" && a.subjectType === "interview" && interviewMap.has(a.subjectId))
+    .map((a) => ({ approval: a, interview: interviewMap.get(a.subjectId)! }));
+
   return (
     <>
+      {pendingWithdrawals.length > 0 && (
+        <div className="mb-4 flex flex-col gap-2 rounded-[20px] border border-warn/30 bg-warn/10 px-5 py-4">
+          <span className="t-micro text-warn">PENDING WITHDRAWAL APPROVALS ({pendingWithdrawals.length})</span>
+          {pendingWithdrawals.map(({ approval, interview }) => (
+            <div key={approval.id} className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="t-body-m text-ink">
+                  {interview.candidateName} — Round {interview.round}
+                </p>
+                <p className="t-small text-ink-2">
+                  Reason: {approval.reason ?? "No reason recorded"} (outreach paused until Ops Lead decides)
+                </p>
+              </div>
+              {isLeadRole(me) ? (
+                <div className="flex items-center gap-2">
+                  <form action={decideWithdrawalApprovalAction}>
+                    <input type="hidden" name="approvalId" value={approval.id} />
+                    <input type="hidden" name="interviewId" value={interview.id} />
+                    <input type="hidden" name="decision" value="approved" />
+                    <input type="hidden" name="back" value={`${path}?view=interviews`} />
+                    <button type="submit" className={pillPrimary + " !py-1.5 !text-[12px]"}>
+                      Approve withdrawal
+                    </button>
+                  </form>
+                  <form action={decideWithdrawalApprovalAction}>
+                    <input type="hidden" name="approvalId" value={approval.id} />
+                    <input type="hidden" name="interviewId" value={interview.id} />
+                    <input type="hidden" name="decision" value="rejected" />
+                    <input type="hidden" name="back" value={`${path}?view=interviews`} />
+                    <button type="submit" className={pillGhost + " !py-1.5 !text-[12px]"}>
+                      Reject
+                    </button>
+                  </form>
+                </div>
+              ) : (
+                <span className="t-small text-ink-3">Waiting for Ops Lead approval</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {scheduleMode ? (
+        <section className="flex flex-col gap-4 rounded-[28px] bg-surface p-7 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="t-h2 text-ink">Interview Schedule — {position.title}</h2>
+              <p className="t-small text-ink-3">
+                Client-safe screenshot view · Asia/Colombo (IST) · Internal remarks, fees, and private contacts hidden
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={`${path}?view=interviews`} className={line}>
+                Back to board
+              </Link>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`${path}?view=interviews&schedule=client`}
+              className={!roundFilter && !dateFilter ? solid : line}
+            >
+              All rounds
+            </Link>
+            {roundsAvailable.map((r) => (
+              <Link
+                key={r}
+                href={`${path}?view=interviews&schedule=client&round=${r}`}
+                className={roundFilter === r ? solid : line}
+              >
+                Round {r}
+              </Link>
+            ))}
+          </div>
+          {clientSchedule.length === 0 ? (
+            <EmptyState icon="calendar" title="No scheduled interviews match this filter">
+              Confirmed and pending interviews will appear here cleanly for client sharing.
+            </EmptyState>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-rule t-micro text-ink-3">
+                    <th className="py-2.5 pr-4">Candidate</th>
+                    <th className="py-2.5 pr-4">Role</th>
+                    <th className="py-2.5 pr-4">Round</th>
+                    <th className="py-2.5 pr-4">Date &amp; Time (IST)</th>
+                    <th className="py-2.5 pr-4">Format</th>
+                    <th className="py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-rule t-small">
+                  {clientSchedule.map((row) => (
+                    <tr key={row.interviewId}>
+                      <td className="py-3 pr-4 t-body-m text-ink">{row.candidateName}</td>
+                      <td className="py-3 pr-4 text-ink-2">{row.roleTitle}</td>
+                      <td className="py-3 pr-4 text-ink-2">{row.roundLabel}</td>
+                      <td className="py-3 pr-4 text-ink">{row.dateTimeColombo}</td>
+                      <td className="py-3 pr-4 text-ink-2">{row.modeLabel}</td>
+                      <td className="py-3">
+                        <span className="rounded-full bg-sunk px-2.5 py-0.5 text-[12px] font-medium text-ink">
+                          {row.confirmationStatus}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : (
       <div className="flex items-start gap-[22px] max-pg-lg:flex-col">
         <div className="flex min-w-0 flex-1 flex-col gap-[22px] max-pg-lg:w-full">
           <Card
             title="Interviews"
             sub="You agree a time with the client and the candidate, then book it here."
+            right={
+              <Link href={`${path}?view=interviews&schedule=client`} className={line}>
+                Client schedule
+              </Link>
+            }
           >
             {itsInterviews.length === 0 ? (
               <EmptyState icon="calendar" title="Nobody has been interviewed yet">
@@ -95,6 +234,7 @@ export default function Interviews({ c, sp }: TabProps) {
           <ComingUp c={c} />
         </div>
       </div>
+      )}
 
       {INTERVIEW_PANELS.includes(sp.panel as (typeof INTERVIEW_PANELS)[number]) && !(sp.panel === "candidate-feedback" && !sp.on) && <InterviewPanel c={c} sp={sp} />}
     </>

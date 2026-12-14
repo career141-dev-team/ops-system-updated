@@ -8,13 +8,16 @@ import { ActionCategoryCard, CategoryListDrawer } from "@/app/(home)/CategoryLis
 import CopyButton from "@/app/(home)/CopyButton";
 import { DayPlanView } from "@/app/(home)/DayPlanView";
 import { LeadWorkspace } from "@/app/(home)/LeadWorkspace";
+import { WhatsAppImportPanel } from "@/app/(home)/WhatsAppImportPanel";
 import { AttentionRow, RailCard, Slot, StandsCard, StatStrip, TONE_DOT } from "@/app/(home)/parts";
 import { Card, EmptyState, PageTitle } from "@/app/ui/figma";
 import PhoneToday from "@/app/ui/phone/PhoneToday";
 import { dayItems, desk, runClocks } from "@/data/desk";
 import { listPendingApprovals } from "@/data/domains/approvals";
 import { getDayPlan, listDayPlansForDate } from "@/data/domains/dailyPlans";
+import { listWhatsAppImports } from "@/data/domains/whatsappImports";
 import type { OpsTask } from "@/data/types";
+import { anyKeySet } from "@/lib/ai";
 import { testToolsShown } from "@/lib/clockPass";
 import { nextPlanDateKey, planDateKey } from "@/lib/dailyPlans";
 import { draftKind, DRAFT_KINDS } from "@/lib/messages";
@@ -31,7 +34,7 @@ import { currentMember } from "@/lib/session";
  * The numbers, rows and rails come from `workView` (src/lib/myWorkView.ts), computed from the desk. Panels
  * (`?panel=call-client|write-result&on=<taskId>`) are drawers on this page.
  */
-type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string };
+type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string };
 
 const pill = "rounded-full px-3.5 py-2 text-[12px] font-medium leading-4 ";
 const ghost = pill + "border border-rule bg-surface text-ink hover:bg-sunk";
@@ -59,19 +62,20 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   // Two-level role routing: Ops Lead / Admin open on Lead View; Ops Person opens on Team View.
   const leadViews = new Set(["overview", "plans", "team", "approvals"]);
   const view = leadMode
-    ? sp.view === "plans" || sp.view === "team" || sp.view === "approvals" || sp.view === "today" || sp.view === "plan" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks"
+    ? sp.view === "plans" || sp.view === "team" || sp.view === "approvals" || sp.view === "today" || sp.view === "plan" || sp.view === "whatsapp" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks"
       ? sp.view
       : "overview"
-    : sp.view === "plan" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks"
+    : sp.view === "plan" || sp.view === "whatsapp" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks"
       ? sp.view
       : "today";
   const here = view === "today" || view === "overview" ? "/" : "/?view=" + view;
 
-  const [myPlan, myNextPlan, todayPlans, pendingApprovals] = await Promise.all([
+  const [myPlan, myNextPlan, todayPlans, pendingApprovals, waImports] = await Promise.all([
     getDayPlan(member.id, todayDate),
     getDayPlan(member.id, nextDate),
     leadMode ? listDayPlansForDate(todayDate) : Promise.resolve([]),
     leadMode ? listPendingApprovals(null) : Promise.resolve([]),
+    listWhatsAppImports(leadMode ? null : member.id, 30),
   ]);
 
   const leadView = leadMode ? buildLeadView(db, member, todayPlans, pendingApprovals, now) : null;
@@ -93,11 +97,13 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         { key: "approvals", label: "Approvals", href: "/?view=approvals", count: leadView?.counts.taskApprovalsPending ?? 0 },
         { key: "today", label: "My own work", href: "/?view=today", count: w.counts.today },
         { key: "plan", label: "My plan", href: "/?view=plan", count: myPlan?.items.length ?? 0 },
+        { key: "whatsapp", label: "WhatsApp chats", href: "/?view=whatsapp", count: waImports.length },
         { key: "approve", label: "Drafts", href: "/?view=approve", count: w.counts.approve },
       ]
     : [
         { key: "today", label: "Today", href: "/", count: w.counts.today },
         { key: "plan", label: "Plan the Day", href: "/?view=plan", count: myPlan?.items.length ?? 0 },
+        { key: "whatsapp", label: "WhatsApp chats", href: "/?view=whatsapp", count: waImports.length },
         { key: "approve", label: "Drafts", href: "/?view=approve", count: w.counts.approve },
         { key: "calls", label: "Calls", href: "/?view=calls", count: w.counts.calls },
         { key: "tasks", label: "Tasks", href: "/?view=tasks", count: w.counts.tasks },
@@ -109,6 +115,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     approvals: "Approval queue",
     today: greetingFor(now) + ", " + firstName(member.name),
     plan: "Plan the Day",
+    whatsapp: "WhatsApp chat uploads & AI review",
     approve: "Drafts to send",
     calls: "Calls",
     tasks: "Tasks",
@@ -120,6 +127,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     approvals: `${leadView?.counts.taskApprovalsPending ?? 0} task sign-off(s) awaiting your decision · ${dayShort(now)}`,
     today: `${w.counts.today} ${w.counts.today === 1 ? "thing" : "things"} today · ${w.late} pending · ${dayShort(now)}`,
     plan: `Colombo date ${todayDate} · Submit to your Ops Lead for approval`,
+    whatsapp: `Upload-only .txt/.zip exports · Evidence-backed AI review · ${waImports.length} upload(s)`,
     approve: `${w.counts.approve} ${w.counts.approve === 1 ? "draft waits" : "drafts wait"} for you · ${dayShort(now)}`,
     calls: `${w.counts.calls} to make · ${dayShort(now)}`,
     tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.late} pending · ${dayShort(now)}`,
@@ -549,6 +557,14 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             availableTasks={myTasksAll}
             nextDate={nextDate}
             nextPlan={myNextPlan}
+          />
+        ) : view === "whatsapp" ? (
+          <WhatsAppImportPanel
+            imports={waImports}
+            selectedId={sp.import ?? null}
+            clients={db.clients}
+            positions={db.positions}
+            aiKeyReady={anyKeySet()}
           />
         ) : view === "today" ? (
           today

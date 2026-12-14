@@ -43,7 +43,13 @@ const MAY_BE_OPTIONAL = ["inReplyToProviderId", "cc", "createdBy", "removedAt", 
   // Internal interview rounds (27 Nov): an applicant from before has none, and is read as round 1.
   "interviewRound",
   // Two-level Ops task assignment & supervision (14 Dec, P1A/P3): older tasks have none.
-  "scope", "estimatedMinutes", "expectedFinishAt", "workState", "waitingOn", "nextCheckAt", "requiresApproval", "approvalState", "approvedBy", "approvedAt", "approvalNote", "instructions", "blockerNote", "extensionRequestedDueAt", "extensionReason", "carriedFromDate"];
+  "scope", "estimatedMinutes", "expectedFinishAt", "workState", "waitingOn", "nextCheckAt", "requiresApproval", "approvalState", "approvedBy", "approvedAt", "approvalNote", "instructions", "blockerNote", "extensionRequestedDueAt", "extensionReason", "carriedFromDate",
+  // Job orders & Positions (14 Dec, P2 — A4/A7): older requirements & positions have none.
+  "receivedAt", "orderOutcome", "impracticalReason", "impracticalAt", "revisitAt",
+  // Per-member tracked mailboxes (14 Dec, P3): older member rows have none.
+  "trackedMailboxes",
+  // Optional HTML email body (14 Dec, P5 — T5): older messages have plain text only.
+  "htmlBody"];
 
 test("only the fields we have thought about are optional in the schema", () => {
   const optional = [...schema.matchAll(/^\s+([a-zA-Z][a-zA-Z0-9]*): v\.optional\(/gm)].map((m) => m[1]);
