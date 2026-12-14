@@ -25,6 +25,12 @@ import { chunkTranscript, extractWhatsAppText, parseWhatsAppTranscript } from "@
 
 const DEFAULT_RETENTION_DAYS = 30;
 
+function safeBase(raw: FormDataEntryValue | null): string {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (s.startsWith("/mail?view=whatsapp")) return "/mail?view=whatsapp";
+  return "/?view=whatsapp";
+}
+
 function withMsg(href: string, msg: string): string {
   const safe = href.startsWith("/") && !href.startsWith("//") ? href : "/?view=whatsapp";
   const sep = safe.includes("?") ? "&" : "?";
@@ -38,7 +44,7 @@ function withMsg(href: string, msg: string): string {
 export async function uploadWhatsAppExportAction(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
-  const back = String(formData.get("back") ?? "/?view=whatsapp");
+  const back = safeBase(formData.get("back"));
   if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
 
   const file = formData.get("file");
@@ -53,7 +59,7 @@ export async function uploadWhatsAppExportAction(formData: FormData): Promise<vo
 
   const existing = await findWhatsAppImportByHash(hash);
   if (existing && existing.uploaderId === member.id && existing.status !== "purged") {
-    redirect(withMsg("/?view=whatsapp&import=" + existing.id, "That exact WhatsApp export was already uploaded — opened your existing preview."));
+    redirect(withMsg(back + "&import=" + existing.id, "That exact WhatsApp export was already uploaded — opened your existing preview."));
   }
 
   const chosenEntry = String(formData.get("chosenEntry") ?? "").trim() || undefined;
@@ -101,9 +107,10 @@ export async function uploadWhatsAppExportAction(formData: FormData): Promise<vo
   );
 
   revalidatePath("/");
+  revalidatePath("/mail");
   redirect(
     withMsg(
-      "/?view=whatsapp&import=" + created.id,
+      back + "&import=" + created.id,
       `Uploaded and parsed ${parsed.messages.length} messages (${parsed.senders.length} participant(s)). Review the preview and click Analyse with AI.`,
     ),
   );
@@ -117,12 +124,13 @@ export async function analyseWhatsAppImportAction(formData: FormData): Promise<v
   const member = await currentMember();
   if (!member) redirect("/sign-in");
   const importId = String(formData.get("importId") ?? "").trim();
-  const back = "/?view=whatsapp&import=" + importId;
+  const base = safeBase(formData.get("back"));
+  const back = base + "&import=" + importId;
   if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
 
   const item = await getWhatsAppImport(importId);
   if (!item || (item.uploaderId !== member.id && !isLeadRole(member))) {
-    redirect(withMsg("/?view=whatsapp", "That WhatsApp import was not found or is private to another user."));
+    redirect(withMsg(base, "That WhatsApp import was not found or is private to another user."));
   }
   if (!item.fileKey || item.status === "purged") {
     redirect(withMsg(back, "The raw transcript has been purged; upload a fresh export to analyse."));
@@ -207,6 +215,7 @@ export async function analyseWhatsAppImportAction(formData: FormData): Promise<v
       "whatsappImport.failed",
     );
     revalidatePath("/");
+    revalidatePath("/mail");
     redirect(withMsg(back, "AI analysis could not run: " + (lastError ?? "model unavailable. Preview is kept for retry.")));
   }
 
@@ -244,6 +253,7 @@ export async function analyseWhatsAppImportAction(formData: FormData): Promise<v
   });
 
   revalidatePath("/");
+  revalidatePath("/mail");
   revalidatePath("/notifications");
   redirect(
     withMsg(
@@ -263,12 +273,13 @@ export async function applyWhatsAppFindingAction(formData: FormData): Promise<vo
   const importId = String(formData.get("importId") ?? "").trim();
   const findingId = String(formData.get("findingId") ?? "").trim();
   const decision = String(formData.get("decision") ?? "").trim();
-  const back = "/?view=whatsapp&import=" + importId;
+  const base = safeBase(formData.get("back"));
+  const back = base + "&import=" + importId;
   if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
 
   const item = await getWhatsAppImport(importId);
   if (!item || (item.uploaderId !== member.id && !isLeadRole(member))) {
-    redirect(withMsg("/?view=whatsapp", "You cannot modify this WhatsApp import."));
+    redirect(withMsg(base, "You cannot modify this WhatsApp import."));
   }
 
   const finding = item.findings.find((f) => f.id === findingId);
@@ -282,6 +293,7 @@ export async function applyWhatsAppFindingAction(formData: FormData): Promise<vo
     );
     await patchWhatsAppImport(item.id, { findings: updated }, member.id, "whatsappImport.finding_dismissed");
     revalidatePath("/");
+    revalidatePath("/mail");
     redirect(withMsg(back, "Finding dismissed."));
   }
 
@@ -336,6 +348,7 @@ export async function applyWhatsAppFindingAction(formData: FormData): Promise<vo
   await patchWhatsAppImport(item.id, { findings: updated }, member.id, "whatsappImport.finding_confirmed");
 
   revalidatePath("/");
+  revalidatePath("/mail");
   redirect(withMsg(back, `Created task "${editedTitle}" from cited WhatsApp message.`));
 }
 
@@ -344,7 +357,7 @@ export async function purgeWhatsAppImportAction(formData: FormData): Promise<voi
   const member = await currentMember();
   if (!member) redirect("/sign-in");
   const importId = String(formData.get("importId") ?? "").trim();
-  const back = "/?view=whatsapp";
+  const back = safeBase(formData.get("back"));
   if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
 
   const item = await getWhatsAppImport(importId);
@@ -361,5 +374,6 @@ export async function purgeWhatsAppImportAction(formData: FormData): Promise<voi
   );
 
   revalidatePath("/");
+  revalidatePath("/mail");
   redirect(withMsg(back, "Raw WhatsApp export bytes permanently purged."));
 }

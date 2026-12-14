@@ -27,12 +27,14 @@ export function WhatsAppImportPanel({
   clients,
   positions,
   aiKeyReady,
+  baseHref = "/?view=whatsapp",
 }: {
   imports: OpsWhatsAppImport[];
   selectedId: string | null;
   clients: OpsClient[];
   positions: OpsPosition[];
   aiKeyReady: boolean;
+  baseHref?: string;
 }) {
   const active = (selectedId ? imports.find((i) => i.id === selectedId) : imports[0]) ?? null;
 
@@ -48,7 +50,7 @@ export function WhatsAppImportPanel({
         }
       >
         <form action={uploadWhatsAppExportAction} className="grid gap-3 md:grid-cols-2">
-          <input type="hidden" name="back" value="/?view=whatsapp" />
+          <input type="hidden" name="back" value={baseHref} />
           <label className="flex flex-col gap-1 md:col-span-2">
             <span className="t-small text-ink-3">WhatsApp export file (.txt or .zip, max 25 MB) *</span>
             <input type="file" name="file" accept=".txt,.zip" required className={panelInput} />
@@ -106,7 +108,7 @@ export function WhatsAppImportPanel({
                 return (
                   <Link
                     key={imp.id}
-                    href={`/?view=whatsapp&import=${imp.id}`}
+                    href={`${baseHref}&import=${imp.id}`}
                     className={
                       "-mx-2 flex flex-col gap-1 rounded-[12px] px-2.5 py-3 hover:bg-sunk " +
                       (isSelected ? "bg-sunk" : "")
@@ -177,6 +179,7 @@ export function WhatsAppImportPanel({
                 {active.status !== "purged" && (
                   <form action={analyseWhatsAppImportAction}>
                     <input type="hidden" name="importId" value={active.id} />
+                    <input type="hidden" name="back" value={baseHref} />
                     <button type="submit" disabled={!aiKeyReady} className={pillPrimary + (!aiKeyReady ? " opacity-50" : "")}>
                       {active.status === "reviewed" ? "Re-run AI analysis" : "Analyse with AI"}
                     </button>
@@ -185,6 +188,7 @@ export function WhatsAppImportPanel({
                 {active.status !== "purged" && (
                   <form action={purgeWhatsAppImportAction}>
                     <input type="hidden" name="importId" value={active.id} />
+                    <input type="hidden" name="back" value={baseHref} />
                     <button type="submit" className={pillGhost}>
                       Purge raw file
                     </button>
@@ -240,6 +244,7 @@ export function WhatsAppImportPanel({
                             <input type="hidden" name="importId" value={active.id} />
                             <input type="hidden" name="findingId" value={f.id} />
                             <input type="hidden" name="decision" value="confirmed" />
+                            <input type="hidden" name="back" value={baseHref} />
                             <input name="title" defaultValue={f.title} className={panelInput + " !w-[240px] !py-1.5 !text-[12px]"} />
                             <input type="date" name="dueDate" defaultValue={f.dueDate ?? ""} className={panelInput + " !w-[136px] !py-1.5 !text-[12px]"} />
                             <button type="submit" className={pillPrimary + " !py-1.5 !text-[12px]"}>
@@ -250,6 +255,7 @@ export function WhatsAppImportPanel({
                             <input type="hidden" name="importId" value={active.id} />
                             <input type="hidden" name="findingId" value={f.id} />
                             <input type="hidden" name="decision" value="dismissed" />
+                            <input type="hidden" name="back" value={baseHref} />
                             <input name="reason" placeholder="Dismiss reason" className={panelInput + " !w-[150px] !py-1.5 !text-[12px]"} />
                             <button type="submit" className={pillGhost + " !py-1.5 !text-[12px]"}>
                               Dismiss

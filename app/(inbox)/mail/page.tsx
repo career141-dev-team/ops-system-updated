@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { aiSwitches, desk } from "@/data/desk";
+import { listWhatsAppImports } from "@/data/domains/whatsappImports";
+import { WhatsAppImportPanel } from "@/app/(home)/WhatsAppImportPanel";
 import Icon from "@/app/Icon";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import { aboutWhom } from "@/lib/aboutWhom";
@@ -15,7 +17,7 @@ import { buildThreads, forwardOf, mailForBoxes, sameAddress, type Thread } from 
 import { availableMailboxesFor } from "@/lib/outlookIntake";
 import { mailText } from "@/lib/mailHtml";
 import { bubbleWhen, firstName, shortWhen } from "@/lib/myWork";
-import { can } from "@/lib/roles";
+import { can, isLeadRole } from "@/lib/roles";
 import { senderMailbox } from "@/lib/senders";
 import { currentMember, devSignInAllowed } from "@/lib/session";
 import { pretendMailArrives, readMailNow, writeNewMessage } from "@/app/actions";
@@ -33,7 +35,7 @@ import ReadingPane from "./ReadingPane";
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; folder?: string; box?: string; msg?: string; t?: string; compose?: string; forward?: string }>;
+  searchParams: Promise<{ view?: string; folder?: string; box?: string; import?: string; msg?: string; t?: string; compose?: string; forward?: string }>;
 }) {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
@@ -79,6 +81,7 @@ export default async function InboxPage({
   const listed = folder === "sent" ? sent : folder === "drafts" ? drafts : [...needsYou, ...filed];
   // WhatsApp and Team news are the desk's, not a mailbox: they keep the whole record.
   const wa = whatsappView(all);
+  const waImports = view === "whatsapp" ? await listWhatsAppImports(isLeadRole(member) ? null : member.id) : [];
   const waCount = wa.replies.length + wa.ready.length;
   const real = teamNewsView(all);
   const news = real.length === 0 && devSignInAllowed() ? sampleNews(now) : real;
@@ -223,7 +226,19 @@ export default async function InboxPage({
       </div>
       {sp.msg && <p className="rounded-[16px] bg-sunk px-4 py-3 t-body">{sp.msg}</p>}
 
-      {view === "whatsapp" && <WhatsAppPanel view={wa} now={now} />}
+      {view === "whatsapp" && (
+        <div className="flex flex-col gap-6">
+          <WhatsAppImportPanel
+            imports={waImports}
+            selectedId={sp.import ?? null}
+            clients={all.clients}
+            positions={all.positions}
+            aiKeyReady={anyKeySet()}
+            baseHref="/mail?view=whatsapp"
+          />
+          {(wa.replies.length > 0 || wa.ready.length > 0) && <WhatsAppPanel view={wa} now={now} />}
+        </div>
+      )}
       {view === "news" && <NewsPanel items={news} now={now} name={firstName(member.name)} memberId={member.id} mayModerate={can(member, "task.reassign")} />}
       {view === "mail" && (
         <div className="flex flex-col gap-4">
