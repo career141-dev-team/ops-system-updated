@@ -161,7 +161,7 @@ import { moveTarget, problemWithMove, problemWithMover } from "@/lib/taskMove";
 import { can, isLeadRole, refusal, type Capability } from "@/lib/roles";
 import { claimDispatch, dispatchEventKey, getDispatchByMessage, updateDispatch } from "@/data/domains/dispatches";
 import { createManagedTask } from "@/data/domains/tasks";
-import { problemCompletingTask } from "@/lib/taskAccess";
+import { canViewTask, problemCompletingTask } from "@/lib/taskAccess";
 import { afterWithOn, safeBack, withMsg } from "@/lib/back";
 import {
   CALL_NOT_FIT,
@@ -1599,6 +1599,12 @@ export async function recordCall(formData: FormData): Promise<void> {
   const taskId = String(formData.get("taskId") ?? "").trim() || null;
   const subjectType = String(formData.get("subjectType") ?? "").trim() || null;
   const subjectId = String(formData.get("subjectId") ?? "").trim() || null;
+
+  if (taskId) {
+    const task = (await desk()).tasks.find((t) => t.id === taskId);
+    const blocked = task ? problemCompletingTask(member, task) : "That task is gone.";
+    if (blocked) back(blocked);
+  }
 
   await logCall({
     taskId,
@@ -9892,7 +9898,7 @@ export async function snoozeTaskAction(formData: FormData): Promise<void> {
   if (!taskId) redirect(withMsg(dest, "Which task?"));
   const db = await desk();
   const task = db.tasks.find((t) => t.id === taskId && t.state === "open");
-  if (!task) redirect(withMsg(dest, "That task is already finished or gone."));
+  if (!task || !canViewTask(member, task)) redirect(withMsg(dest, "That task is already finished or gone."));
   const whose = problemWithMover(task, member.id, can(member, "task.do"), can(member, "task.reassign"));
   if (whose) redirect(withMsg(dest, whose));
   const now = Date.now();
