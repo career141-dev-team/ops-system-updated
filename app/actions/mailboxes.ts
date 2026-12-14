@@ -38,6 +38,9 @@ export async function updateTrackedMailboxesAction(formData: FormData): Promise<
 
   let next: string[];
   let message: string;
+  if (mode !== "remove" && !can(member, "settings.manage")) {
+    redirect(withMsg(back, "Only an ops lead or admin can track another mailbox."));
+  }
   if (mode === "remove") {
     next = current.filter((a) => a !== clean);
     message = `Stopped tracking ${clean}.`;

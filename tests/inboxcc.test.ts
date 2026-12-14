@@ -85,3 +85,17 @@ test("what its owner deleted leaves their mail lists, and Forward quotes the lat
   assert.doesNotMatch(forwardOf(buildThreads([{ ...inbound, body: "<html><body><p>Hello there</p></body></html>" }], [])[0], () => "today").body, /<p>/);
   assert.match(forwarded.body, /HR <hr@example\.test>[\s\S]*not included\): jd\.pdf[\s\S]*Please send CVs\./);
 });
+
+test("in test mode the common mailbox is not copied back in", async () => {
+  const before = { ...process.env };
+  Object.assign(process.env, { OPS_SEND: "on", OPS_OUTBOUND_LOCK: "on", OPS_OUTBOUND_ALLOW_EMAILS: "test@example.test", OPS_COMMON_MAILBOX: "opsteam@example.test", MS_CLIENT_SECRET: "", GRAPH_CLIENT_SECRET: "" });
+  try {
+    const mail = { from: "me@example.test", to: ["test@example.test"], subject: "s", body: "b" };
+    // Live: the common box is a recipient, so the lock sees it and refuses.
+    assert.match((await sendEmail(mail)).reason ?? "", /outbound lock/i);
+    // Test mode: it is not added, so the lock has nothing to object to.
+    assert.doesNotMatch((await sendEmail({ ...mail, testMode: true })).reason ?? "", /outbound lock/i);
+  } finally {
+    process.env = before;
+  }
+});

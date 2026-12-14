@@ -10,7 +10,7 @@ import {
   consolidatedMailSubject,
   consolidateSetCandidates,
   escapeHtml,
-  problemWithConsolidatedMail,
+  problemWithConsolidatedMail, problemWithRowDetails,
   renderConsolidatedHtmlTable,
 } from "@/lib/consolidatedMail";
 import {
@@ -203,4 +203,10 @@ test("P5 immutable submission revisions persist and read back per position", () 
   const list = repo.submissionRevisionsByPosition("pos_test_1");
   assert.equal(list.length, 1);
   assert.equal(list[0]?.rows[0]?.cvSha256, "deadbeef");
+});
+
+test("a combined email is refused while a column would go out blank", () => {
+  const row = { name: "Nimal", noticePeriod: "1 month", currentCompany: "Acme", currentDesignation: "Lead", currentRemuneration: "LKR 1", expectedRemuneration: "LKR 2" };
+  assert.equal(problemWithRowDetails([row]), null);
+  assert.equal(problemWithRowDetails([{ ...row, currentCompany: " ", expectedRemuneration: "" }]), "Fill in the current company, expected pay for Nimal.");
 });

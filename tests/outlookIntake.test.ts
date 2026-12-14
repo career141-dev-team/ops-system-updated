@@ -157,8 +157,9 @@ test("Phase 3 multi-mailbox: shared functional boxes + per-member tracked boxes 
   assert.ok(boxes.some((b) => b.address === "partner@external.example" && b.kind === "tracked"));
 
   const polled = allTrackedMailboxes([
-    { active: true, email: "chathuta@career141.com", trackedMailboxes: ["partner@external.example"] },
-    { active: false, email: "inactive@career141.com", trackedMailboxes: ["should-not-poll@example.com"] },
+    { role: "admin", active: true, email: "chathuta@career141.com", trackedMailboxes: ["partner@external.example"] },
+    { role: "ops_owner", active: true, email: "person@career141.com", trackedMailboxes: ["director@career141.com"] },
+    { role: "admin", active: false, email: "inactive@career141.com", trackedMailboxes: ["should-not-poll@example.com"] },
   ]);
   assert.ok(polled.includes("chathuta@career141.com"));
   assert.ok(polled.includes("opsteam@career141.com"));
@@ -168,6 +169,9 @@ test("Phase 3 multi-mailbox: shared functional boxes + per-member tracked boxes 
   assert.ok(polled.includes("partner@external.example"));
   assert.ok(!polled.includes("inactive@career141.com"));
   assert.ok(!polled.includes("should-not-poll@example.com"));
+  // A person who does not manage settings cannot have someone else's mailbox read.
+  assert.ok(polled.includes("person@career141.com"));
+  assert.ok(!polled.includes("director@career141.com"));
 
   assert.equal(normaliseMailboxAddress("  ESA@Career141.com "), "esa@career141.com");
   assert.equal(normaliseMailboxAddress("not-an-email"), null);

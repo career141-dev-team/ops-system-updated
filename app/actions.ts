@@ -449,7 +449,7 @@ import {
   problemWithInvoiceBilling,
   problemWithStageMove,
 } from "@/lib/clients";
-import { interviewInviteEmail, reportEmail, setCoverEmail, setGroupPost, setHoles, typedOver } from "@/lib/sendDrafts";
+import { interviewInviteEmail, reportEmail, setCoverEmail, setGroupPost, setHoles, reworded, typedOver } from "@/lib/sendDrafts";
 import { hrName } from "@/lib/contacts";
 import { invoiceCoverEmail } from "@/app/(money)/invoices/coverEmail";
 import { invoiceHoles, problemWithInvoiceFill } from "@/lib/invoiceDoc";
@@ -1235,6 +1235,7 @@ export async function healthSendTestEmail(): Promise<void> {
     to: [member.email],
     subject: "Ops test email",
     body: "This is a test from the Ops Health page. Nothing needs doing.",
+    testMode: true,
   });
   redirect(withMsg("/health", outcome.ok ? "Test email sent to " + member.email + "." : (outcome.reason ?? "The test email did not go.")));
 }
@@ -1320,6 +1321,7 @@ async function approveOne(
             cc: verdict.cc,
             subject,
             body: message.body,
+            testMode: !(switchedOn(db, "switch.outreachLive") && outreachLiveInEnv()),
             ...(message.htmlBody ? { htmlBody: message.htmlBody } : {}),
             // The agreement, the invoice and the offer letter travel with
             // their message. A file whose bytes are gone stops the send
@@ -1426,7 +1428,8 @@ export async function approveAndSend(formData: FormData): Promise<void> {
 
   const words = typedOver(formData, { subject: message.subject, body: message.body });
   if (words.subject !== message.subject || words.body !== message.body) await editMessage(messageId, words, member.id);
-  const said = await approveOne(member, db, { ...message, ...words });
+  // The formatted copy was made from the old words: after an edit, send what the approver saw.
+  const said = await approveOne(member, db, { ...message, ...words, ...(reworded(message.body, words.body) ? { htmlBody: undefined } : {}) });
   revalidatePath("/");
   // `did` is the three-second confirmation; `msg` stays the banner that
   // waits to be read. Approving sends, so there is no Undo on this one.

@@ -57,6 +57,23 @@ export function consolidateSetCandidates(
   return { candidates: [...byApp.values()], duplicateCount: duplicates };
 }
 
+const ROW_DETAILS = [
+  ["noticePeriod", "notice period"],
+  ["currentCompany", "current company"],
+  ["currentDesignation", "current designation"],
+  ["currentRemuneration", "current pay"],
+  ["expectedRemuneration", "expected pay"],
+] as const;
+
+/** A client never gets a placeholder: every column but Notes has to be filled in. */
+export function problemWithRowDetails(rows: ({ name: string } & Record<(typeof ROW_DETAILS)[number][0], string>)[]): string | null {
+  for (const row of rows) {
+    const missing = ROW_DETAILS.filter(([key]) => !row[key].trim()).map(([, words]) => words);
+    if (missing.length) return "Fill in the " + missing.join(", ") + " for " + row.name + ".";
+  }
+  return null;
+}
+
 /** Validates whether a consolidated submission can be drafted for client approval. */
 export function problemWithConsolidatedMail(args: {
   selectedSetCount: number;

@@ -65,6 +65,7 @@ import type {
 import { seed } from "./seed";
 import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
 import { tick } from "@/lib/tick";
+import { reworded } from "@/lib/sendDrafts";
 import { escalationFor } from "@/lib/escalation";
 import { cancelledByReply } from "@/lib/timers";
 import { clientDeletionTargets } from "@/lib/clients";
@@ -388,6 +389,8 @@ export const repo = {
     const message = db.messages.find((m) => m.id === messageId);
     if (!message || message.state !== "draft") return;
     const before = message.subject + " / " + message.body.slice(0, 80);
+    // The formatted copy was made from the old words; once they change, send the words the approver saw.
+    if (reworded(message.body, patch.body)) delete message.htmlBody;
     message.subject = patch.subject;
     message.body = patch.body;
     audit({ actorId: by, action: "message.edited", subjectType: "message", subjectId: messageId, before, after: patch.subject, reason: null });

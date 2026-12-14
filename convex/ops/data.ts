@@ -2189,7 +2189,9 @@ export const editMessage = internalMutation({
     const row = message as unknown as Doc<"opsMessages">;
     // A message that has already gone is a record of what was sent, not a draft.
     if (row.state !== "draft") return { ok: false };
-    await ctx.db.patch(args.messageId as never, { subject: args.subject, body: args.body });
+    // The formatted copy was made from the old words; once they change, send the words the approver saw.
+    const reworded = args.body.replace(/\r\n/g, "\n") !== row.body.replace(/\r\n/g, "\n");
+    await ctx.db.patch(args.messageId as never, { subject: args.subject, body: args.body, ...(reworded ? { htmlBody: undefined } : {}) });
     await writeAudit(ctx, {
       actorId: args.by,
       action: "message.edited",

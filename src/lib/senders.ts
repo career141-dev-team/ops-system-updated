@@ -237,6 +237,8 @@ export interface EmailToSend {
   body: string;
   /** Optional HTML version (14 Dec, Phase 5 — T5). Plain-text `body` stays as preview/fallback. */
   htmlBody?: string;
+  /** Test mode: the outbound gate has already swapped the recipient, so nobody else is copied. */
+  testMode?: boolean;
   /** Files that go with it, read from the file registry (3 Nov). */
   attachments?: { name: string; mime: string; bytes: Uint8Array }[];
   /**
@@ -395,7 +397,7 @@ export function copiesFor(to: string[], cc: string[], common: string): string[] 
 export async function sendEmail(mail: EmailToSend): Promise<SendOutcome> {
   if (!sendingEnabled()) return { ok: false, providerMessageId: null, reason: "Sending is switched off (OPS_SEND)." };
   if (!mail.from) return { ok: false, providerMessageId: null, reason: "Nobody is named as the sender." };
-  const copyTo = (process.env.OPS_COMMON_MAILBOX ?? "").trim();
+  const copyTo = mail.testMode ? "" : (process.env.OPS_COMMON_MAILBOX ?? "").trim();
   const payloadProblem = problemWithEmailPayload({
     to: mail.to,
     cc: mail.cc,

@@ -9,6 +9,7 @@ import { listSubmissionRevisions } from "@/data/domains/submissions";
 import { OWNERSHIP_WORKING_DAYS } from "@/lib/clientFeedback";
 import { CANDIDATE_LEVELS, LEVEL_LABELS, type CandidateLevel } from "@/lib/positionCandidates";
 import { panelHref } from "@/lib/panel";
+import { consolidateSetCandidates } from "@/lib/consolidatedMail";
 import { trackingForPosition } from "@/lib/setTracking";
 import { awaiting, columnOf, dayOfWindow, shortDay } from "@/lib/setsBoard";
 
@@ -107,6 +108,34 @@ export default async function Sets({ c, sp }: TabProps) {
                           SET {s.setNumber} ({s.candidates.length} CVs · {s.state})
                         </span>
                       </label>
+                    ))}
+                  </div>
+                  {/* shortcut: every person in every set is listed, ticked or not; narrow to the ticked sets if that gets long. */}
+                  <div className="flex flex-col gap-3">
+                    {consolidateSetCandidates(itsSets).candidates.map((p) => (
+                      <fieldset key={p.applicationTaId} className="flex flex-col gap-2 rounded-[14px] border border-rule p-3">
+                        <legend className="t-body-m px-1 text-ink">{p.name}</legend>
+                        <div className="grid gap-2 md:grid-cols-3">
+                          {(
+                            [
+                              ["notice", "Notice period"],
+                              ["company", "Current company"],
+                              ["designation", "Current designation"],
+                              ["currentRem", "Current pay"],
+                              ["expectedRem", "Expected pay"],
+                              ["notes", "Notes the client will read"],
+                            ] as const
+                          ).map(([field, words]) => (
+                            <input
+                              key={field}
+                              name={field + "_" + p.applicationTaId}
+                              placeholder={words}
+                              aria-label={words + " for " + p.name}
+                              className={panelInput}
+                            />
+                          ))}
+                        </div>
+                      </fieldset>
                     ))}
                   </div>
                   <input

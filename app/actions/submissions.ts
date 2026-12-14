@@ -13,6 +13,7 @@ import {
   consolidatedMailSubject,
   consolidateSetCandidates,
   problemWithConsolidatedMail,
+  problemWithRowDetails,
   renderConsolidatedHtmlTable,
   type ConsolidatedCandidateRow,
 } from "@/lib/consolidatedMail";
@@ -92,21 +93,24 @@ export async function shareConsolidatedMailAction(formData: FormData): Promise<v
         if (bytes) checksum = sha256(bytes);
       }
     }
-    const notes = c.internalInterview?.notes?.trim() ?? "";
     rows.push({
       applicationTaId: c.applicationTaId,
       name: c.name,
-      noticePeriod: String(formData.get(`notice_${c.applicationTaId}`) ?? "").trim() || "TBC",
-      clientSafeNotes: String(formData.get(`notes_${c.applicationTaId}`) ?? "").trim() || notes || "—",
-      currentCompany: String(formData.get(`company_${c.applicationTaId}`) ?? "").trim() || "—",
-      currentDesignation: String(formData.get(`designation_${c.applicationTaId}`) ?? "").trim() || "—",
-      currentRemuneration: String(formData.get(`currentRem_${c.applicationTaId}`) ?? "").trim() || "—",
-      expectedRemuneration: String(formData.get(`expectedRem_${c.applicationTaId}`) ?? "").trim() || "—",
+      noticePeriod: String(formData.get(`notice_${c.applicationTaId}`) ?? "").trim(),
+      // Only what the sender typed for the client. Never the internal interview notes.
+      clientSafeNotes: String(formData.get(`notes_${c.applicationTaId}`) ?? "").trim(),
+      currentCompany: String(formData.get(`company_${c.applicationTaId}`) ?? "").trim(),
+      currentDesignation: String(formData.get(`designation_${c.applicationTaId}`) ?? "").trim(),
+      currentRemuneration: String(formData.get(`currentRem_${c.applicationTaId}`) ?? "").trim(),
+      expectedRemuneration: String(formData.get(`expectedRem_${c.applicationTaId}`) ?? "").trim(),
       cvFileId: c.fileId,
       cvSha256: checksum,
       sourceSetNumber: c.sourceSetNumber,
     });
   }
+
+  const hole = problemWithRowDetails(rows);
+  if (hole) backWith(position.id, hole);
 
   const contactName =
     position.contacts?.find((c) => c.name)?.name ??
