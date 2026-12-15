@@ -47,3 +47,15 @@ test("a system task keeps its deadline, and a task awaiting approval stays put",
   assert.ok("patch" in moveToColumn({ dueAt: NOW - DAY, subjectType: "esa" }, "waits", NOW));
   assert.ok("problem" in moveToColumn({ dueAt: NOW, subjectType: null, approvalState: "pending" }, "today", NOW));
 });
+
+test("a task in today's approved plan sits in Today, unless it is waiting", () => {
+  const overdue = { title: "x", dueAt: NOW - 2 * DAY };
+  assert.equal(boardColumn(overdue, NOW, true), "today");
+  assert.equal(boardColumn({ ...overdue, followUp: true }, NOW, true), "today");
+  assert.equal(boardColumn({ ...overdue, workState: "waiting" }, NOW, true), "waits");
+  assert.equal(boardColumn(overdue, NOW, false), "late");
+});
+
+test("a card cannot be dropped on Completed: a line about what happened comes first", () => {
+  assert.ok("problem" in moveToColumn({ dueAt: NOW, subjectType: null }, "done", NOW));
+});

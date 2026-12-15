@@ -229,13 +229,18 @@ export function LeadWorkspace({
                               Blocked
                             </span>
                           )}
+                          {t.state === "done" && (
+                            <span className={"rounded-full px-2 py-0.5 text-[11px] font-medium " + (t.reviewedAt ? "bg-brand/15 text-brand" : "bg-info/15 text-info")}>
+                              {t.reviewedAt ? "Reviewed" : "To review"}
+                            </span>
+                          )}
                         </div>
                         <p className="t-small text-ink-3">
                           {memberName(t.assigneeId)} · Due {dayShort(t.dueAt)} · {t.state === "done" ? `Done: ${t.outcome ?? ""}` : (t.workState ?? "open")}
                         </p>
                       </div>
                       <Link href={"/tasks/" + t.id} className={pillGhost}>
-                        Inspect
+                        {t.state === "done" && !t.reviewedAt ? "Review" : "Inspect"}
                       </Link>
                     </div>
                   ))}

@@ -49,6 +49,7 @@ export function moveToColumn(
   const start = Math.floor((now + COLOMBO) / DAY) * DAY - COLOMBO;
   const endOfToday = start + DAY - 60_000;
   if (task.approvalState === "pending") return { problem: "It waits for your Ops Lead's decision, and moves when they decide." };
+  if (column === "done") return { problem: "Open the task and write one line about what happened to close it." };
   if (!["late", "today", "waits", "later"].includes(column)) return { problem: "That is not a column." };
   if (task.subjectType !== null && (column === "today" || column === "later")) return { problem: "The system gave this task a deadline. Use Move to, and say why it moves." };
   const keep = { dueAt: task.dueAt };

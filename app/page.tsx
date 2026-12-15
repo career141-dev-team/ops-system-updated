@@ -58,7 +58,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
 
   const panel = (name: string, id?: string) => panelHref(path, sp as Record<string, string | undefined>, name, id);
   const mail = dayItems(db, member.id, now).find((i) => i.kind === "mail") ?? null;
-  const w = workView(db, member.id, now, (n, id) => panel(n, id), mail);
 
   // Two-level role routing: Ops Lead / Admin open on Lead View; Ops Person opens on Team View.
   const leadViews = new Set(["overview", "plans", "team", "approvals"]);
@@ -78,6 +77,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     leadMode ? listPendingApprovals(null) : Promise.resolve([]),
     
   ]);
+
+  // Only a plan the Lead approved puts its tasks on the board (a Lead's own plan is approved when they start).
+  const plannedToday = myPlan?.state === "approved" ? [...myPlan.items].sort((a, b) => a.order - b.order).map((i) => i.taskId) : [];
+  const w = workView(db, member.id, now, (n, id) => panel(n, id), mail, plannedToday);
 
   const leadView = leadMode ? buildLeadView(db, member, todayPlans, pendingApprovals, now) : null;
   const categories = actionCategoriesFor(db, member, now, false);
@@ -399,6 +402,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     { key: "today", label: "Today", dot: "bg-ink-3" },
     { key: "waits", label: "Waiting for", dot: "bg-warn" },
     { key: "later", label: "Later", dot: "bg-ink-3" },
+    { key: "done", label: "Completed", dot: "bg-brand" },
   ] as const;
   const firstTask = w.board.late[0] ?? w.board.today[0];
   const tasks = (
@@ -409,13 +413,14 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
           { label: "Today", value: w.board.today.length, caption: w.board.today.filter((c) => c.button?.label === "Call").length + " are calls" },
           { label: "Waiting for", value: w.board.waits.length, caption: "you wait on a client, candidate or Lead", tone: w.board.waits.length ? "warn" : "ink" },
           { label: "Later", value: w.board.later.length, caption: w.nextLater ? "next one " + w.nextLater : "nothing later" },
+          { label: "Completed", value: w.board.done.length, caption: "in the last 7 days", tone: w.board.done.length ? "ok" : "ink" },
         ]}
       />
       <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card title="Board" sub="Follow Up first. Drag a card to another column to move it.">
-          <TaskDrag className="grid gap-4 md:grid-cols-2 pg-xl:grid-cols-4">
+        <Card title="Board" sub="Drag a card to another column to move it. Today holds what your Lead approved in your plan.">
+          <TaskDrag className="flex gap-4 overflow-x-auto pb-2">
             {cols.map((col) => (
-              <div key={col.key} data-column={col.key} className="flex flex-col gap-3 rounded-[18px] bg-sunk p-3">
+              <div key={col.key} data-column={col.key} className="flex w-[calc((100%-64px)/5)] min-w-[230px] shrink-0 flex-col gap-3 self-start rounded-[18px] bg-sunk p-3">
                 <p className="t-body-m flex items-center gap-2 px-1">
                   <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
                   <span className="flex-1">{col.label}</span>
@@ -423,7 +428,21 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 </p>
                 {/* Each column scrolls under its own heading (owner, 15 Dec). */}
                 <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-3 overflow-y-auto">
-                {w.board[col.key].map((t) => (
+                {col.key === "done" &&
+                  w.board.done.map((t) => (
+                    <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
+                      <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
+                      <p className="t-body-m">{t.title}</p>
+                      <p className="t-small text-ink-2">{t.sub}</p>
+                      <p className="t-small text-ink-3">{t.due}</p>
+                      <div className="pt-2">
+                        <Link href={"/tasks/" + t.key} className={ghost}>
+                          Open and update
+                        </Link>
+                      </div>
+                    </article>
+                  ))}
+                {col.key !== "done" && w.board[col.key].map((t) => (
                   <article key={t.key} data-card={t.key} draggable className="flex cursor-grab flex-col gap-1 rounded-[14px] bg-surface p-3.5 active:cursor-grabbing">
                     <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
                     <p className="t-body-m">{t.title}</p>

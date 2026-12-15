@@ -74,6 +74,10 @@ export interface OpsTask {
   kind: TaskKind;
   /** Marked Follow Up by a person (15 Dec). Older rows have none. */
   followUp?: boolean;
+  /** A Lead looked over the finished task (owner, 15 Dec). */
+  reviewedBy?: Id;
+  reviewedAt?: number;
+  reviewNote?: string;
   title: string;
   body: string;
   assigneeId: Id;

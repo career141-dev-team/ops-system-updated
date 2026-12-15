@@ -566,3 +566,47 @@ export async function moveTaskAction(taskId: string, column: string): Promise<st
   revalidatePath("/");
   return "";
 }
+
+/** The person who did a task adds to or corrects what they wrote when they closed it. */
+export async function updateTaskOutcomeAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = "/tasks/" + taskId;
+  if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
+  const task = (await desk()).tasks.find((t) => t.id === taskId);
+  if (!task || task.state !== "done" || task.assigneeId !== member.id) redirect(withMsg(back, "Only the person who did a finished task can change what it says."));
+  const outcome = String(formData.get("outcome") ?? "").trim();
+  if (!outcome) redirect(withMsg(back, "Write what was done."));
+  // A change after a review needs looking at again.
+  await updateManagedTask(taskId, { outcome, reviewedBy: undefined, reviewedAt: undefined, reviewNote: undefined }, member.id, "task.outcome_updated", outcome.slice(0, 200));
+  revalidatePath("/");
+  redirect(withMsg(back, "Saved."));
+}
+
+/** A Lead looks over a finished task and says so, with a note for the person who did it. */
+export async function reviewTaskAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = "/tasks/" + taskId;
+  if (!can(member, "plan.review")) redirect(withMsg(back, refusal("plan.review")));
+  const task = (await desk()).tasks.find((t) => t.id === taskId);
+  if (!task || task.state !== "done") redirect(withMsg(back, "Only a finished task can be reviewed."));
+  if (task!.assigneeId === member.id) redirect(withMsg(back, "Somebody else reviews your task."));
+  const note = String(formData.get("note") ?? "").trim();
+  await updateManagedTask(taskId, { reviewedBy: member.id, reviewedAt: Date.now(), reviewNote: note }, member.id, "task.reviewed", note || null);
+  await notifyMember({
+    recipientId: task!.assigneeId,
+    type: "task.reviewed",
+    title: "Your task was reviewed: " + task!.title,
+    body: note || member.name + " looked over what you did.",
+    subjectType: "task",
+    subjectId: taskId,
+    link: back,
+    priority: "normal",
+  });
+  revalidatePath("/");
+  revalidatePath(back);
+  redirect(withMsg(back, "Marked as reviewed."));
+}
