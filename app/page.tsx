@@ -33,7 +33,7 @@ import { currentMember } from "@/lib/session";
  * The numbers, rows and rails come from `workView` (src/lib/myWorkView.ts), computed from the desk. Panels
  * (`?panel=call-client|write-result&on=<taskId>`) are drawers on this page.
  */
-type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string; tab?: string };
+type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string };
 
 const pill = "rounded-full px-3.5 py-2 text-[12px] font-medium leading-4 ";
 const ghost = pill + "border border-rule bg-surface text-ink hover:bg-sunk";
@@ -550,7 +550,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             availableTasks={myTasksAll}
             nextDate={nextDate}
             nextPlan={myNextPlan}
-            tab={sp.tab === "progress" ? "progress" : "plan"}
             ownDay={leadMode}
           />
         ) : view === "today" ? (

@@ -4,7 +4,6 @@ import { createTaskAction } from "@/app/actions/tasks";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
 import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { saveDayPlanAction, submitDayPlanAction, submitEodSummaryAction } from "@/app/actions/dailyPlans";
-import { finishTask } from "@/app/actions";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
 import type { OpsDayPlan, OpsTask } from "@/data/types";
 import { computePlanPerformance, PLAN_STATE_LABEL } from "@/lib/dailyPlans";
@@ -28,7 +27,6 @@ export function DayPlanView({
   nextDate,
   nextPlan,
   backHref = "/?view=plan",
-  tab = "plan",
   ownDay = false,
 }: {
   date: string;
@@ -37,8 +35,6 @@ export function DayPlanView({
   nextDate: string;
   nextPlan: OpsDayPlan | null;
   backHref?: string;
-  /** Two tabs (owner, 15 Dec): plan the day, then work through it. */
-  tab?: "plan" | "progress";
   /** A Lead planning their own day: no approval and no review (owner, 15 Dec). */
   ownDay?: boolean;
 }) {
@@ -46,31 +42,8 @@ export function DayPlanView({
   const perf = computePlanPerformance(plan, availableTasks);
   const state = plan?.state ?? "draft";
   const openTasks = availableTasks.filter((t) => t.state === "open" && t.scope !== "personal");
-  const byId = new Map(availableTasks.map((t) => [t.id, t]));
-  const planned = [...(plan?.items ?? [])]
-    .sort((a, b) => a.order - b.order)
-    .flatMap((item) => {
-      const task = byId.get(item.taskId);
-      return task ? [{ item, task }] : [];
-    });
-  const progressHref = "/?view=plan&tab=progress";
-  const eod = plan?.eod;
-
   return (
     <div className="flex flex-col gap-5">
-      <nav aria-label="Day plan" className="flex flex-wrap gap-2">
-        {(
-          [
-            ["plan", "Plan the day", "/?view=plan"],
-            ["progress", "Track my day" + (planned.length ? " · " + planned.filter((p) => p.task.state === "done").length + "/" + planned.length : ""), progressHref],
-          ] as const
-        ).map(([key, label, href]) => (
-          <Link key={key} href={href} aria-current={tab === key ? "page" : undefined} className={"t-label rounded-full px-3.5 py-[7px] " + (tab === key ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}>
-            {label}
-          </Link>
-        ))}
-      </nav>
-      {tab === "plan" && (
       <Card
         title={`Plan the Day · ${date}`}
         sub={ownDay ? "Select and order your tasks for today, then start." : "Select and order your tasks for today, add estimates and remarks, and submit to your Ops Lead for approval."}
@@ -160,7 +133,7 @@ export function DayPlanView({
         ) : (
           <form action={submitDayPlanAction} className="flex flex-col gap-3">
             <input type="hidden" name="date" value={date} />
-            <input type="hidden" name="back" value={progressHref} />
+            <input type="hidden" name="back" value={backHref} />
 
             <div className="flex flex-col divide-y divide-rule rounded-[16px] border border-rule">
               {openTasks.map((t) => {
@@ -270,70 +243,10 @@ export function DayPlanView({
         )}
 
       </Card>
-      )}
-
-      {tab === "progress" && (
-        <>
-          <Card
-            title={`My plan · ${date}`}
-            sub="Work down the list. Mark each one done with a line about what happened."
-            right={
-              <span className={"rounded-full px-3 py-1 text-[12px] font-medium " + STATE_TONE[state]}>
-                {ownDay ? (state === "approved" ? "Started" : "Not started") : PLAN_STATE_LABEL[state]}
-                {plan && !ownDay ? ` · Rev ${plan.revision}` : ""}
-              </span>
-            }
-          >
-            <p role="status" className={"t-small rounded-[14px] px-4 py-3 " + STATE_TONE[state]}>
-              {ownDay
-                ? state === "approved"
-                  ? "You are working this plan."
-                  : "Not started yet. Pick your tasks on Plan the day."
-                : state === "approved"
-                ? "Your Ops Lead approved this plan."
-                : state === "submitted"
-                  ? "Sent to your Ops Lead. Waiting for approval."
-                  : state === "revision_required"
-                    ? "Your Ops Lead asked for changes. Update it on Plan the day."
-                    : "Not sent for approval yet."}
-              {plan?.reviewComment ? " Comment: " + plan.reviewComment : ""}
-            </p>
-            {planned.length === 0 ? (
-              <EmptyState icon="check" title="Nothing in today's plan yet.">
-                Pick your tasks on Plan the day.
-              </EmptyState>
-            ) : (
-              <ol className="flex flex-col divide-y divide-rule rounded-[16px] border border-rule">
-                {planned.map(({ item, task }) => (
-                  <li key={task.id} className="flex flex-col gap-2 p-3.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link href={"/tasks/" + task.id} className={"t-body-m min-w-0 flex-1 hover:underline " + (task.state === "done" ? "text-ink-3 line-through" : "text-ink")}>
-                        {task.title}
-                      </Link>
-                      {!item.planned && <span className="rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-medium text-info">Added mid-day</span>}
-                      <span className={"rounded-full px-2.5 py-0.5 text-[11px] font-medium " + (task.state === "done" ? "bg-brand/15 text-brand" : task.workState === "waiting" ? "bg-warn/15 text-warn" : "bg-sunk text-ink-2")}>
-                        {task.state === "done" ? "Done" : task.workState === "waiting" ? "Waiting" : "To do"}
-                      </span>
-                    </div>
-                    {task.state === "done" ? (
-                      <p className="t-small text-ink-3">{task.outcome}</p>
-                    ) : (
-                      <form action={finishTask} className="flex flex-wrap items-center gap-2">
-                        <input type="hidden" name="taskId" value={task.id} />
-                        <input type="hidden" name="back" value={progressHref} />
-                        <input name="outcome" required aria-label={"What happened: " + task.title} placeholder="What happened?" className={panelInput + " min-w-0 flex-1"} />
-                        <button type="submit" className={pillGhost}>Mark done</button>
-                      </form>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Card>
 
       {/* End of Day Handover & Auto-Carry-Forward */}
       <Card
-        title={ownDay ? "Finish my day" : "Send my day to the Ops Lead"}
+        title={ownDay ? "Finish my day" : "End of day"}
         sub={`${ownDay ? "Note any blockers and remarks." : "Share your completed work, blockers and remarks with your Ops Lead."} Unfinished tasks automatically carry into ${nextDate}'s draft plan with their original deadlines.`}
         right={
           plan?.eod ? (
@@ -343,7 +256,7 @@ export function DayPlanView({
       >
         <form action={submitEodSummaryAction} className="flex flex-col gap-3">
           <input type="hidden" name="date" value={date} />
-          <input type="hidden" name="back" value={progressHref} />
+          <input type="hidden" name="back" value={backHref} />
           <div className="grid gap-3 md:grid-cols-2">
             <label className="flex flex-col gap-1">
               <span className="t-small text-ink-3">Blockers (optional)</span>
@@ -364,22 +277,9 @@ export function DayPlanView({
               />
             </label>
           </div>
-          {!ownDay && (
-            <>
-          <label className="flex cursor-pointer items-center gap-2.5">
-            <input type="checkbox" name="reviewRequested" defaultChecked={eod?.reviewRequested ?? false} className="size-4 accent-ink" />
-            <span className="t-body text-ink">Ask my Ops Lead to review these tasks</span>
-          </label>
-          {eod?.reviewRequested && (
-            <p role="status" className="t-small text-ink-2">
-              {eod.dayReviewedAt ? "Reviewed by your Ops Lead." + (eod.dayReviewNote ? " " + eod.dayReviewNote : "") : "Review asked for. Waiting for your Ops Lead."}
-            </p>
-          )}
-            </>
-          )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <button type="submit" className={pillPrimary}>
-              {ownDay ? "Finish day & carry forward" : plan?.eod ? "Send again" : "Send end of day & carry forward"}
+              {plan?.eod ? "Send again" : "Finish day & carry forward"}
             </button>
             {nextPlan && nextPlan.items.length > 0 && (
               <span className="t-small text-ink-3">
@@ -389,8 +289,6 @@ export function DayPlanView({
           </div>
         </form>
       </Card>
-        </>
-      )}
     </div>
   );
 }

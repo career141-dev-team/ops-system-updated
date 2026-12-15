@@ -129,11 +129,6 @@ export interface OpsDayPlanEod {
   followUpsCompleted: number;
   blockers: string;
   remarks: string;
-  /** The person asked their Ops Lead to look over the day (owner, 15 Dec), and the Lead's answer. */
-  reviewRequested?: boolean;
-  dayReviewedBy?: Id;
-  dayReviewedAt?: number;
-  dayReviewNote?: string;
 }
 
 /** One Ops member's daily work plan for a Colombo business date (14 Dec, P1A/P3). */

@@ -195,7 +195,7 @@ export async function reviewDayPlanAction(formData: FormData): Promise<void> {
     body: state === "approved" ? `${member.name} approved your daily plan.` : `${member.name}: ${comment}`,
     subjectType: "dayPlan",
     subjectId: existing.id,
-    link: "/?view=plan&tab=progress",
+    link: "/?view=plan",
     priority: state === "approved" ? "normal" : "high",
   });
 
@@ -304,8 +304,7 @@ export async function submitEodSummaryAction(formData: FormData): Promise<void> 
 
   const db = await desk();
   const existing = await getDayPlan(member.id, date);
-  const reviewRequested = String(formData.get("reviewRequested") ?? "") === "on";
-  const eod = { ...computeEodSummary(member.id, existing, db.tasks, db.calls, date, blockers, remarks), reviewRequested };
+  const eod = computeEodSummary(member.id, existing, db.tasks, db.calls, date, blockers, remarks);
 
   await saveDayPlan(member.id, date, { eod }, member.id, "dayPlan.eod_submitted", remarks || blockers || null);
 
@@ -334,12 +333,12 @@ export async function submitEodSummaryAction(formData: FormData): Promise<void> 
     await notifyMember({
       recipientId: lead.id,
       type: "dayPlan.eod",
-      title: reviewRequested ? `${member.name} asks you to review their day` : `End-of-day summary: ${member.name}`,
+      title: `End-of-day summary: ${member.name}`,
       body: `${eod.completedIds.length} completed, ${eod.carriedForwardIds.length} carried forward${blockers ? " · Blocker: " + blockers : ""}.`,
       subjectType: "dayPlan",
       subjectId: existing?.id ?? date,
       link: `/?view=plans&panel=review-plan&on=${member.id}`,
-      priority: blockers || reviewRequested ? "high" : "normal",
+      priority: blockers ? "high" : "normal",
     });
   }
 
@@ -352,30 +351,4 @@ export async function submitEodSummaryAction(formData: FormData): Promise<void> 
         (eod.carriedForwardIds.length > 0 ? ` ${eod.carriedForwardIds.length} unfinished task(s) carried into next working day's draft plan.` : ""),
     ),
   );
-}
-
-/** The Ops Lead answers a member's request to look over their day. */
-export async function reviewDayAction(formData: FormData): Promise<void> {
-  const member = await currentMember();
-  if (!member) redirect("/sign-in");
-  const back = String(formData.get("back") ?? "/?view=plans");
-  if (!can(member, "plan.review")) redirect(withMsg(back, refusal("plan.review")));
-  const targetMemberId = String(formData.get("memberId") ?? "");
-  const date = String(formData.get("date") ?? "").trim() || planDateKey();
-  const note = String(formData.get("note") ?? "").trim();
-  const existing = await getDayPlan(targetMemberId, date);
-  if (!existing?.eod) redirect(withMsg(back, "There is no end-of-day report to review."));
-  await saveDayPlan(targetMemberId, date, { eod: { ...existing!.eod!, dayReviewedBy: member.id, dayReviewedAt: Date.now(), dayReviewNote: note } }, member.id, "dayPlan.eod_reviewed", note || null);
-  await notifyMember({
-    recipientId: targetMemberId,
-    type: "dayPlan.eod_reviewed",
-    title: `Your day was reviewed (${date})`,
-    body: note || `${member.name} looked over your tasks.`,
-    subjectType: "dayPlan",
-    subjectId: existing!.id,
-    link: "/?view=plan&tab=progress",
-    priority: "normal",
-  });
-  revalidatePath("/");
-  redirect(withMsg(back, "Marked as reviewed."));
 }
