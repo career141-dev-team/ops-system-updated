@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ACTIVITY } from "@/lib/activityKinds";
 
 import type { WorkRow } from "@/lib/myWorkView";
 
@@ -38,6 +39,7 @@ export default function PhoneToday({
             <p className={"t-small flex items-center gap-1.5 " + TONE[r.tone].text}>
               <span aria-hidden className={"size-1.5 rounded-[3px] " + TONE[r.tone].dot} />
               {r.tag}
+              <span className={"t-label ml-1 rounded-full px-2 py-0.5 " + ACTIVITY[r.activity].chip}>{ACTIVITY[r.activity].label}</span>
             </p>
             <p className="t-body-m">{r.title}</p>
             <p className="t-small text-ink-3">{r.line}</p>

@@ -6,6 +6,7 @@
  */
 
 import { backupsOf } from "./positionPeople";
+import { activityOfTask, type ActivityKind } from "./activityKinds";
 import type { OpsApproval, OpsCallLog, OpsClient, OpsClientSet, OpsDatabase, OpsDayPlan, OpsInterview, OpsMember, OpsMessage, OpsPosition, OpsTask } from "../data/types";
 import { telLink, tidyPhone } from "./calls";
 import { computePlanPerformance } from "./dailyPlans";
@@ -49,6 +50,8 @@ export interface WorkRow {
   tone: Tone;
   /** "Late · 1 day", "Needs you", "09:30". */
   tag: string;
+  /** What type of thing it is: its colour (review item 5). */
+  activity: ActivityKind;
   title: string;
   line: string;
   button: WorkButton | null;
@@ -244,6 +247,7 @@ export function workView(
       key: t.id,
       tone: late ? "danger" : "warn",
       tag: late ? lateTag(t.dueAt, now) : "Needs you",
+      activity: activityOfTask(t),
       title: who(t) || t.title,
       line: who(t) ? [t.title, firstLines(t.body)].filter(Boolean).join(". ") : firstLines(t.body),
       button: buttonFor(t, ctxs.get(t.id)!, panel),
@@ -259,6 +263,7 @@ export function workView(
   if (drafts.length)
     doFirst.push({
       key: "drafts",
+      activity: "message",
       tone: "warn",
       tag: "Needs you",
       title: drafts.length + (drafts.length === 1 ? " draft waits" : " drafts wait") + " for you",
@@ -268,7 +273,7 @@ export function workView(
       at: drafts[0].createdAt,
     });
   if (mail)
-    doFirst.push({ key: "mail", tone: "warn", tag: "Needs you", title: mail.said, line: "People who wrote to you are waiting for an answer.", button: { label: "Read the mail", href: "/mail" }, taskId: null, at: mail.at });
+    doFirst.push({ key: "mail", activity: "message", tone: "warn", tag: "Needs you", title: mail.said, line: "People who wrote to you are waiting for an answer.", button: { label: "Read the mail", href: "/mail" }, taskId: null, at: mail.at });
   doFirst.sort((a, b) => (a.tone === b.tone ? a.at - b.at : a.tone === "danger" ? -1 : 1));
 
   const callTasks = mine.filter((t) => t.kind === "call");
@@ -278,6 +283,7 @@ export function workView(
       key: t.id,
       tone: late ? "danger" : "warn",
       tag: late ? lateTag(t.dueAt, now) : t.dueAt < end ? clockOf(t.dueAt) : dayShort(t.dueAt),
+      activity: "call",
       title: t.title,
       line: [ctxs.get(t.id)?.client, firstLines(t.body)].filter(Boolean).join(" · "),
       button: { label: "Call", href: panel("call-client", t.id), primary: true },

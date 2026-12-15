@@ -20,6 +20,7 @@ import type { OpsTask } from "@/data/types";
 import { anyKeySet } from "@/lib/ai";
 import { testToolsShown } from "@/lib/clockPass";
 import { nextPlanDateKey, planDateKey } from "@/lib/dailyPlans";
+import { ACTIVITY, DRAFT_ACTIVITY } from "@/lib/activityKinds";
 import { draftKind, DRAFT_KINDS } from "@/lib/messages";
 import { firstName, greetingFor } from "@/lib/myWork";
 import { canViewTask } from "@/lib/taskAccess";
@@ -247,12 +248,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const picked = w.drafts.find((m) => m.id === sp.d) ?? w.drafts[0];
   const counts = draftCounts(w.drafts);
   const kindWord = (m: (typeof w.drafts)[number]) => DRAFT_KINDS.find((k) => k.key === draftKind(m))?.tag ?? "Message";
-  const KIND_COLOUR = {
-    chases: ["text-warn", "bg-warn"],
-    candidates: ["text-info", "bg-info"],
-    agreements: ["text-violet", "bg-violet"],
-    invoices: ["text-brand", "bg-brand"],
-  } as const;
   const approve = (
     <>
       <StatStrip stats={counts.map((k) => ({ label: k.what, value: k.count, caption: k.caption, tone: k.key === "chases" && k.count ? ("warn" as const) : ("ink" as const) }))} />
@@ -281,9 +276,8 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
               const l = draftLine(m);
               return (
                 <div key={m.id} className={"flex items-center gap-[18px] rounded-[18px] px-5 py-4 max-md:flex-wrap " + "bg-sunk"}>
-                  <p className={"t-label flex w-[150px] shrink-0 items-center gap-2 " + KIND_COLOUR[draftKind(m)][0]}>
-                    <span aria-hidden="true" className={"size-2 rounded-full " + KIND_COLOUR[draftKind(m)][1]} />
-                    {kindWord(m)}
+                  <p className="flex w-[150px] shrink-0 items-center">
+                    <span className={"t-label rounded-full px-2.5 py-1 " + ACTIVITY[DRAFT_ACTIVITY[draftKind(m)]].chip}>{kindWord(m)}</span>
                   </p>
                   <Link href={"/?view=approve&d=" + m.id} scroll={false} className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="t-body-m truncate">{l.title}</span>
@@ -433,6 +427,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 </p>
                 {w.board[col.key].slice(0, 4).map((t) => (
                   <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
+                    <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
                     <p className="t-body-m">{t.title}</p>
                     <p className="t-small text-ink-3">{t.sub}</p>
                     <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due}</p>
