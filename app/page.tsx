@@ -123,7 +123,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     team: `${leadView?.counts.teamOpenTasks ?? 0} open team tasks · ${leadView?.counts.teamOverdueTasks ?? 0} overdue · ${dayShort(now)}`,
     approvals: `${leadView?.counts.taskApprovalsPending ?? 0} task sign-off(s) awaiting your decision · ${dayShort(now)}`,
     today: `${w.counts.today} ${w.counts.today === 1 ? "thing" : "things"} today · ${w.late} pending · ${dayShort(now)}`,
-    plan: `Colombo date ${todayDate} · Submit to your Ops Lead for approval`,
+    plan: `Colombo date ${todayDate}${leadMode ? "" : " · Submit to your Ops Lead for approval"}`,
     approve: `${w.counts.approve} ${w.counts.approve === 1 ? "draft waits" : "drafts wait"} for you · ${dayShort(now)}`,
     calls: `${w.counts.calls} to make · ${dayShort(now)}`,
     tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.board.late.length} to follow up · ${dayShort(now)}`,
@@ -550,6 +550,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             nextDate={nextDate}
             nextPlan={myNextPlan}
             tab={sp.tab === "progress" ? "progress" : "plan"}
+            ownDay={leadMode}
           />
         ) : view === "today" ? (
           today

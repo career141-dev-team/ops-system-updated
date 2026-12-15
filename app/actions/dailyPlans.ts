@@ -90,6 +90,13 @@ export async function submitDayPlanAction(formData: FormData): Promise<void> {
   const problem = problemWithPlanSubmit(member.id, items, db.tasks);
   if (problem) redirect(withMsg(back, problem));
 
+  // A Lead answers to nobody for their own day: the plan starts at once (owner, 15 Dec).
+  if (isLeadRole(member)) {
+    await saveDayPlan(member.id, date, { items, state: "approved", reviewedBy: member.id, reviewedAt: Date.now(), reviewComment: null }, member.id, "dayPlan.started", null);
+    revalidatePath("/");
+    redirect(withMsg(back, "Your day is planned. Start working."));
+  }
+
   const nextRevision = existing && existing.submittedAt ? existing.revision + 1 : (existing?.revision ?? 1);
   const saved = await saveDayPlan(
     member.id,
@@ -319,7 +326,8 @@ export async function submitEodSummaryAction(formData: FormData): Promise<void> 
     }
   }
 
-  const leads = db.members.filter((m) => m.active && isLeadRole(m) && m.id !== member.id);
+  // Only an Ops person reports the day to a Lead.
+  const leads = isLeadRole(member) ? [] : db.members.filter((m) => m.active && isLeadRole(m));
   for (const lead of leads) {
     await notifyMember({
       recipientId: lead.id,
@@ -338,9 +346,8 @@ export async function submitEodSummaryAction(formData: FormData): Promise<void> 
   redirect(
     withMsg(
       back,
-      eod.carriedForwardIds.length > 0
-        ? `End-of-day shared with Ops Lead. ${eod.carriedForwardIds.length} unfinished task(s) carried into next working day's draft plan.`
-        : "End-of-day summary shared with Ops Lead.",
+      (isLeadRole(member) ? "Day finished." : "End-of-day shared with Ops Lead.") +
+        (eod.carriedForwardIds.length > 0 ? ` ${eod.carriedForwardIds.length} unfinished task(s) carried into next working day's draft plan.` : ""),
     ),
   );
 }

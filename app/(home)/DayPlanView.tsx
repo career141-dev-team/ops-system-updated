@@ -29,6 +29,7 @@ export function DayPlanView({
   nextPlan,
   backHref = "/?view=plan",
   tab = "plan",
+  ownDay = false,
 }: {
   date: string;
   plan: OpsDayPlan | null;
@@ -38,6 +39,8 @@ export function DayPlanView({
   backHref?: string;
   /** Two tabs (owner, 15 Dec): plan the day, then work through it. */
   tab?: "plan" | "progress";
+  /** A Lead planning their own day: no approval and no review (owner, 15 Dec). */
+  ownDay?: boolean;
 }) {
   const planByTask = new Map((plan?.items ?? []).map((i) => [i.taskId, i]));
   const perf = computePlanPerformance(plan, availableTasks);
@@ -70,17 +73,17 @@ export function DayPlanView({
       {tab === "plan" && (
       <Card
         title={`Plan the Day · ${date}`}
-        sub="Select and order your tasks for today, add estimates and remarks, and submit to your Ops Lead for approval."
+        sub={ownDay ? "Select and order your tasks for today, then start." : "Select and order your tasks for today, add estimates and remarks, and submit to your Ops Lead for approval."}
         right={
           <span className={"rounded-full px-3 py-1 text-[12px] font-medium " + STATE_TONE[state]}>
-            {PLAN_STATE_LABEL[state]}
-            {plan ? ` · Rev ${plan.revision}` : ""}
+            {ownDay ? (state === "approved" ? "Started" : "Not started") : PLAN_STATE_LABEL[state]}
+            {plan && !ownDay ? ` · Rev ${plan.revision}` : ""}
           </span>
         }
       >
         {state === "approved" && (
           <div role="status" className="rounded-[14px] border border-success bg-success/10 px-4 py-3 text-success">
-            <p className="t-body-m">Your plan is approved. Work through it now.</p>
+            <p className="t-body-m">{ownDay ? "Your day is started. Work through it now." : "Your plan is approved. Work through it now."}</p>
             <p className="t-small">Open a task to do it and mark it done. Anything you add from here is marked &ldquo;Added mid-day&rdquo;.</p>
           </div>
         )}
@@ -257,7 +260,7 @@ export function DayPlanView({
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button type="submit" className={pillPrimary}>
-                {state === "approved" ? "Send changes for approval again" : state === "revision_required" ? "Resubmit plan to Ops Lead" : "Submit plan to Ops Lead"}
+                {ownDay ? (state === "approved" ? "Update my day" : "Start my day") : state === "approved" ? "Send changes for approval again" : state === "revision_required" ? "Resubmit plan to Ops Lead" : "Submit plan to Ops Lead"}
               </button>
               <button type="submit" formAction={saveDayPlanAction} className={pillGhost}>
                 Save draft
@@ -276,13 +279,17 @@ export function DayPlanView({
             sub="Work down the list. Mark each one done with a line about what happened."
             right={
               <span className={"rounded-full px-3 py-1 text-[12px] font-medium " + STATE_TONE[state]}>
-                {PLAN_STATE_LABEL[state]}
-                {plan ? ` · Rev ${plan.revision}` : ""}
+                {ownDay ? (state === "approved" ? "Started" : "Not started") : PLAN_STATE_LABEL[state]}
+                {plan && !ownDay ? ` · Rev ${plan.revision}` : ""}
               </span>
             }
           >
             <p role="status" className={"t-small rounded-[14px] px-4 py-3 " + STATE_TONE[state]}>
-              {state === "approved"
+              {ownDay
+                ? state === "approved"
+                  ? "You are working this plan."
+                  : "Not started yet. Pick your tasks on Plan the day."
+                : state === "approved"
                 ? "Your Ops Lead approved this plan."
                 : state === "submitted"
                   ? "Sent to your Ops Lead. Waiting for approval."
@@ -326,8 +333,8 @@ export function DayPlanView({
 
       {/* End of Day Handover & Auto-Carry-Forward */}
       <Card
-        title="Send my day to the Ops Lead"
-        sub={`Share your completed work, blockers and remarks with your Ops Lead. Unfinished tasks automatically carry into ${nextDate}'s draft plan with their original deadlines.`}
+        title={ownDay ? "Finish my day" : "Send my day to the Ops Lead"}
+        sub={`${ownDay ? "Note any blockers and remarks." : "Share your completed work, blockers and remarks with your Ops Lead."} Unfinished tasks automatically carry into ${nextDate}'s draft plan with their original deadlines.`}
         right={
           plan?.eod ? (
             <span className="rounded-full bg-brand/15 px-3 py-1 text-[12px] font-medium text-brand">EOD submitted</span>
@@ -357,6 +364,8 @@ export function DayPlanView({
               />
             </label>
           </div>
+          {!ownDay && (
+            <>
           <label className="flex cursor-pointer items-center gap-2.5">
             <input type="checkbox" name="reviewRequested" defaultChecked={eod?.reviewRequested ?? false} className="size-4 accent-ink" />
             <span className="t-body text-ink">Ask my Ops Lead to review these tasks</span>
@@ -366,9 +375,11 @@ export function DayPlanView({
               {eod.dayReviewedAt ? "Reviewed by your Ops Lead." + (eod.dayReviewNote ? " " + eod.dayReviewNote : "") : "Review asked for. Waiting for your Ops Lead."}
             </p>
           )}
+            </>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <button type="submit" className={pillPrimary}>
-              {plan?.eod ? "Send again" : "Send end of day & carry forward"}
+              {ownDay ? "Finish day & carry forward" : plan?.eod ? "Send again" : "Send end of day & carry forward"}
             </button>
             {nextPlan && nextPlan.items.length > 0 && (
               <span className="t-small text-ink-3">
