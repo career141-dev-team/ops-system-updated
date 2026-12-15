@@ -102,3 +102,10 @@ test("P2 history CSV export defuses formula injection (=, +, -, @)", () => {
   assert.match(csv, /Date\/Time \(Colombo\)/);
   assert.match(csv, /'=HYPERLINK/);
 });
+
+test("a role with 1 of 3 placed stays active; all 3 placed is Placed", () => {
+  const base = { id: "p", stage: "handed_over", closed: false, onHold: false, needsYou: false, priority: "P3", openingTaId: "ta" };
+  assert.equal(primaryTileOf({ ...base, placedCount: 1, headcount: 3 }), "active");
+  assert.equal(primaryTileOf({ ...base, placedCount: 3, headcount: 3 }), "placed");
+  assert.equal(primaryTileOf({ ...base, placedCount: 1 }), "placed");
+});

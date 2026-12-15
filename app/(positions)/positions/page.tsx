@@ -1,11 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Fragment } from "react";
 
-import Icon from "@/app/Icon";
+import Icon, { type IconName } from "@/app/Icon";
 import PopupBox from "@/app/ui/PopupBox";
-import CircleStack from "@/app/ui/CircleStack";
-import { Avatar, Card, EmptyState, PageTitle, StatusChip, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { Card, EmptyState, PageTitle, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import {
   clientIn,
   desk,
@@ -32,7 +30,6 @@ import {
   dayMonth,
   dayTime,
   filterRoleRows,
-  groupByClient,
   listView,
   reasonCounts,
   type ListFilter,
@@ -42,14 +39,13 @@ import {
 import { recipientsFrom } from "@/lib/reports";
 import { currentMember } from "@/lib/session";
 
-import { PriorityMenu } from "@/app/ui/Priority";
 import { AskTaPanel, ChaseHrPanel, ChooseTaPanel, WeeklyReportPanel, NewPositionPanel } from "./Panels";
 import { PositionSendModal } from "./PositionSendModals";
 import { BackupOpsForms, MainOpsForms, TaForms } from "./PeopleForms";
 
 export const dynamic = "force-dynamic";
 
-type Sp = { msg?: string; q?: string; filter?: string; tile?: string; mineOnly?: string; needsOnly?: string; ops?: string; type?: string; min?: string; max?: string; currency?: string; priority?: string; reason?: string; layout?: string; did?: string; panel?: string; send?: string; on?: string; all?: string; k?: string };
+type Sp = { msg?: string; q?: string; filter?: string; tile?: string; mineOnly?: string; needsOnly?: string; ops?: string; type?: string; min?: string; max?: string; currency?: string; priority?: string; reason?: string; layout?: string; did?: string; panel?: string; send?: string; on?: string; all?: string; k?: string; client?: string; ta?: string; loc?: string };
 
 const FILTERS: { key: ListFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -58,30 +54,32 @@ const FILTERS: { key: ListFilter; label: string }[] = [
   { key: "client", label: "With the client" },
   { key: "hold", label: "On hold" },
 ];
-const SHOWN_CLIENTS = 8;
+const SHOWN = 30;
 const DAY = 86_400_000;
 const COLOMBO = 5.5 * 3_600_000;
 
-/** One colour each, and the key under the filters says them (29 Nov, owner). */
-const KEY = [
-  { colour: "bg-info", label: "Has people" },
-  { colour: "bg-warn", label: "Action required" },
-  { colour: "bg-rule", label: "Empty" },
+/** The six tiles of Pic 01, each with its icon and tint. */
+const TILES: { key: PositionTileKey; label: string; sub: string; icon: IconName; tint: string; bg: string; cls: string }[] = [
+  { key: "priority", label: "Priority", sub: "Action required", icon: "alert", tint: "bg-warn-soft text-warn", bg: "bg-warn-soft", cls: "text-warn" },
+  { key: "active", label: "Active", sub: "In progress", icon: "file", tint: "bg-bg-brand text-brand", bg: "bg-bg-brand", cls: "text-brand" },
+  { key: "fence", label: "Fence", sub: "Awaiting confirmation", icon: "shield", tint: "bg-info-soft text-info", bg: "bg-info-soft", cls: "text-info" },
+  { key: "hold", label: "Hold", sub: "Temporarily paused", icon: "clock", tint: "bg-sunk text-ink-2", bg: "bg-sunk", cls: "text-ink" },
+  { key: "placed", label: "Placed", sub: "Filled roles", icon: "check", tint: "bg-bg-brand text-brand", bg: "bg-bg-brand", cls: "text-brand" },
+  { key: "lost", label: "Lost", sub: "Closed (lost)", icon: "x", tint: "bg-bg-danger text-danger", bg: "bg-bg-danger", cls: "text-danger" },
 ];
 
+/** The pill beside a title: the same word as the tile the role is counted in. */
+const STATUS_PILL = {
+  active: { label: "Active", dot: "bg-brand", wrap: "bg-bg-brand text-brand" },
+  fence: { label: "Fence", dot: "bg-info", wrap: "bg-info-soft text-info" },
+  hold: { label: "On hold", dot: "bg-danger", wrap: "bg-bg-danger text-danger" },
+  placed: { label: "Placed", dot: "bg-brand", wrap: "bg-bg-brand text-brand" },
+  lost: { label: "Closed", dot: "bg-ink-faint", wrap: "bg-sunk text-ink-2" },
+} as const;
+
+const BOX_LABEL: Record<StepKey, string> = { ta: "TA", sets: "Sets", interv: "Interviews", offer: "Offer", join: "Joining" };
+
 const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
-
-const TAG = "t-small rounded-full bg-sunk px-3 py-1 text-ink-2";
-
-/** The people on a role as their circles; pressing them opens the popup that changes them (1 Dec). */
-function People({ role, names, href, title }: { role: string; names: string[]; href: string; title: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="t-micro text-ink-3">{role.toUpperCase()}</span>
-      <CircleStack href={href} label={`${role} on ${title}: ${names.join(", ") || "not assigned"}`} names={names} empty={"Add " + role} />
-    </div>
-  );
-}
 
 export default async function PositionsPage({ searchParams }: { searchParams: Promise<Sp> }) {
   const me = await currentMember();
@@ -92,17 +90,17 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const mineOnly = sp.mineOnly === "1";
   const needsOnly = sp.needsOnly === "1";
   const q = sp.q ?? "";
-  const { ops = "", type = "", min = "", max = "", currency = "", priority = "", reason = "" } = sp;
+  const { ops = "", type = "", min = "", max = "", currency = "", priority = "", reason = "", client = "", ta = "", loc = "" } = sp;
   // Cards, or one row to a role (1 Dec). In the address, so filters, Back and a reload keep it.
   const layout = sp.layout === "list" ? "list" : "";
 
   await runClocks();
   const now = Date.now();
   const db = await desk();
-  const ta = await taRosterPeople(db);
-  const taList = ta.ok ? ta.data.filter((p) => p.isActive) : [];
+  const taRoster = await taRosterPeople(db);
+  const taList = taRoster.ok ? taRoster.data.filter((p) => p.isActive) : [];
   // Names come from everyone, active or not, so a position keeps its TA's name after they leave the list.
-  const taName = (id: string) => (ta.ok ? ta.data : []).find((p) => p.id === id)?.fullName ?? null;
+  const taName = (id: string) => (taRoster.ok ? taRoster.data : []).find((p) => p.id === id)?.fullName ?? null;
 
   const positions = positionsNewestFirst(db);
   const byId = new Map(positions.map((p) => [p.id, p]));
@@ -177,12 +175,14 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
       agreementPending: pos ? positionAgreementNotSigned(db, pos) : false,
       orderOutcome: pos?.orderOutcome,
       placedCount,
+      headcount: Number.parseInt(db.requirements.find((q) => q.id === pos?.requirementId)?.fields.headcount ?? "", 10) || null,
     });
   }
   const tiles = positionTileCounts([...tileInputById.values()]);
   const orderSummary = orderRegisterSummary(positions, db.requirements);
 
   // When a tile that includes closed roles (placed/lost) is active, filter from all view.rows rather than open-only.
+  const locationOf = (requirementId?: string | null) => db.requirements.find((q) => q.id === requirementId)?.fields.locations?.trim() ?? "";
   const baseShown = tile === "placed" || tile === "lost"
     ? view.rows.filter((r) => {
         const ti = tileInputById.get(r.id);
@@ -213,22 +213,24 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const shown = baseShown.filter((r) => {
     if (mineOnly && r.ownerId !== me.id && !r.backupOwnerIds.includes(me.id)) return false;
     if (needsOnly && !r.needsYou) return false;
+    if (client && r.clientName !== client) return false;
+    const pos = byId.get(r.id);
+    if (ta && pos?.primaryTaId !== ta && !(pos?.team ?? []).some((t) => t.taId === ta)) return false;
+    if (loc && locationOf(pos?.requirementId) !== loc) return false;
     return true;
   });
-  const groups = groupByClient(shown, true);
-  const visible = sp.all ? groups : groups.slice(0, SHOWN_CLIENTS);
   const openRows = view.rows.filter((r) => !r.closed);
   const reasonsList = reasonCounts(openRows);
   const opsMembers = db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead" || m.role === "admin"));
+  const clientOptions = [...new Set(view.rows.map((r) => r.clientName))].sort();
+  const locationOptions = [...new Set(positions.map((p) => locationOf(p.requirementId)).filter(Boolean))].sort();
   const anyExtraFilter = Boolean(ops || type || min || max || currency || priority || reason);
   // What the filter icon holds; the reason chips show their own state.
   const filtersOn = [ops, type, priority, min || max].filter(Boolean).length;
   const mine = openRows.filter((r) => r.ownerId === me.id || r.backupOwnerIds.includes(me.id)).length;
   const week = colomboIsoWeek(now);
 
-  const href = (over: Record<string, string>) => {
-    const p = new URLSearchParams();
-    const merged: Record<string, string> = {
+  const state: Record<string, string> = {
       filter,
       tile,
       mineOnly: mineOnly ? "1" : "",
@@ -242,8 +244,18 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
       priority,
       reason,
       layout,
-      ...over,
-    };
+      client,
+      ta,
+      loc,
+  };
+  // Every address parameter the filter forms do not own, carried along as hidden fields.
+  const hidden = (skip: string[]) =>
+    Object.entries(state)
+      .filter(([k, v]) => v && !skip.includes(k) && !(k === "filter" && v === "all"))
+      .map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
+  const href = (over: Record<string, string>) => {
+    const p = new URLSearchParams();
+    const merged = { ...state, ...over };
     for (const [k, v] of Object.entries(merged)) if (v && !(k === "filter" && v === "all")) p.set(k, v);
     const text = p.toString();
     return "/positions" + (text ? "?" + text : "");
@@ -451,7 +463,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
     <div className="flex flex-col gap-6">
       <PageTitle
         title="Positions"
-        sub={`${openRows.length} open · ${mine} mine · week ${week}`}
+        sub={`${view.rows.length} positions · ${mine} mine · week ${week} · Updated today, ${new Date(now + COLOMBO).toISOString().slice(11, 16)}`}
         right={
           <div className="flex items-center gap-2.5">
             <Link href={panelHref("/positions", sp, "weekly-report")} scroll={false} className={pillSecondary}>
@@ -469,8 +481,8 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
 
       {sp.msg && !sp.panel && <p className="t-small rounded-[14px] bg-sunk px-4 py-3 text-ink">{sp.msg}</p>}
 
-      <Card className="!py-6">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1 text-[12px] text-ink-3">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[12px] text-ink-3">
           <span>
             Orders received: <strong className="text-ink">{orderSummary.received}</strong> · Activated:{" "}
             <strong className="text-ink">{orderSummary.activated}</strong> · Draft/Fence:{" "}
@@ -483,28 +495,23 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
             </Link>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-y-5 md:grid-cols-6 md:divide-x md:divide-rule">
-          {[
-            { key: "priority", label: "Priority", value: tiles.priority, cls: "text-danger", sub: "P1/P2 or attention", to: href({ tile: tile === "priority" ? "" : "priority", filter: "all", all: "1" }) },
-            { key: "active", label: "Active", value: tiles.active, cls: "text-info", sub: "live searches", to: href({ tile: tile === "active" ? "" : "active", filter: "all", all: "1" }) },
-            { key: "fence", label: "Fence", value: tiles.fence, cls: "text-warn", sub: "awaiting confirm", to: href({ tile: tile === "fence" ? "" : "fence", filter: "all", all: "1" }) },
-            { key: "hold", label: "Hold", value: tiles.hold, cls: "text-ink", sub: "paused roles", to: href({ tile: tile === "hold" ? "" : "hold", filter: "all", all: "1" }) },
-            { key: "placed", label: "Placed", value: tiles.placed, cls: "text-ok", sub: "filled roles", to: href({ tile: tile === "placed" ? "" : "placed", filter: "all", all: "1" }) },
-            { key: "lost", label: "Lost", value: tiles.lost, cls: "text-ink-3", sub: "closed / impractical", to: href({ tile: tile === "lost" ? "" : "lost", filter: "all", all: "1" }) },
-          ].map((t) => {
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 pg-xl:grid-cols-6">
+          {TILES.map((t) => {
+            const value = tiles[t.key];
             const activeTile = tile === t.key;
             const body = (
               <>
-                <span className="t-micro text-ink-3">{t.label.toUpperCase()}</span>
-                <span className={"text-[36px] font-light leading-[46px] " + t.cls}>{t.value}</span>
+                <span className={"flex size-9 items-center justify-center rounded-full " + t.tint}>
+                  <Icon name={t.icon} size={18} />
+                </span>
+                <span className="t-body-m">{t.label}</span>
+                <span className={"text-[32px] font-light leading-[38px] " + t.cls}>{value}</span>
                 <span className="t-small text-ink-3">{t.sub}</span>
               </>
             );
-            const box =
-              "flex flex-col gap-1 px-5 first:pl-1 rounded-[12px] transition-colors " +
-              (activeTile ? "bg-sunk ring-1 ring-ink/20" : "");
-            return t.value > 0 || activeTile ? (
-              <Link key={t.key} href={t.to} scroll={false} className={box + " hover:bg-sunk"}>
+            const box = "flex flex-col gap-1 rounded-[20px] p-4 " + t.bg + (activeTile ? " ring-2 ring-ink/30" : "");
+            return value > 0 || activeTile ? (
+              <Link key={t.key} href={href({ tile: activeTile ? "" : t.key, filter: "all", all: "1" })} scroll={false} className={box + " hover:brightness-95"}>
                 {body}
               </Link>
             ) : (
@@ -514,53 +521,38 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
             );
           })}
         </div>
-      </Card>
+      </div>
 
       <div className="grid items-start gap-6 pg-xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-6">
           {/* Above the role cards, so the filter dropdown is not painted under them. */}
           <Card className="relative z-20 !py-4">
             <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <form action="/positions" method="get" className="flex h-11 w-full max-w-[320px] items-center gap-2.5 rounded-full bg-sunk px-4 md:w-[320px]">
-                  {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
-                  {ops && <input type="hidden" name="ops" value={ops} />}
-                  {type && <input type="hidden" name="type" value={type} />}
-                  {priority && <input type="hidden" name="priority" value={priority} />}
-                  {min && <input type="hidden" name="min" value={min} />}
-                  {max && <input type="hidden" name="max" value={max} />}
-                  {currency && <input type="hidden" name="currency" value={currency} />}
-                  {reason && <input type="hidden" name="reason" value={reason} />}
-                  {layout && <input type="hidden" name="layout" value={layout} />}
+              <form action="/positions" method="get" className="flex flex-wrap items-center gap-2.5">
+                {hidden(["q", "filter", "client", "ta", "loc", "tile"])}
+                <label className="flex h-11 w-full max-w-[320px] items-center gap-2.5 rounded-full bg-sunk px-4 md:w-[280px]">
                   <Icon name="find" size={18} className="shrink-0 text-ink-faint" />
-                  <input type="search" name="q" autoComplete="off" defaultValue={q} placeholder="Role, client or TA" className="t-body w-full bg-transparent placeholder:text-ink-faint focus:outline-none" />
-                </form>
-                <nav className="flex flex-wrap gap-2">
-                  {FILTERS.map((f) => (
-                    <Link
-                      key={f.key}
-                      href={href({ filter: f.key, reason: f.key === "needs" ? reason : "" })}
-                      aria-current={f.key === filter ? "page" : undefined}
-                      className={"t-label rounded-full px-4 py-2 " + (f.key === filter ? "bg-ink text-ink-inverse" : "bg-sunk text-ink hover:bg-shell")}
-                    >
-                      {f.label}
-                    </Link>
-                  ))}
-                  <Link
-                    href={href({ mineOnly: mineOnly ? "" : "1" })}
-                    scroll={false}
-                    className={"t-label rounded-full border px-3.5 py-2 " + (mineOnly ? "border-ink bg-ink text-ink-inverse" : "border-rule bg-surface text-ink hover:bg-sunk")}
-                  >
-                    My positions ({mine})
-                  </Link>
-                  <Link
-                    href={href({ needsOnly: needsOnly ? "" : "1" })}
-                    scroll={false}
-                    className={"t-label rounded-full border px-3.5 py-2 " + (needsOnly ? "border-warn bg-warn text-ink-inverse" : "border-rule bg-surface text-ink hover:bg-sunk")}
-                  >
-                    Needs my attention
-                  </Link>
-                </nav>
+                  <input type="search" name="q" autoComplete="off" defaultValue={q} placeholder="Search by position, client or TA" className="t-body w-full bg-transparent placeholder:text-ink-faint focus:outline-none" />
+                </label>
+                {(
+                  [
+                    ["filter", filter === "all" ? "" : filter, "All Positions", FILTERS.filter((f) => f.key !== "all").map((f) => [f.key, f.label])],
+                    ["client", client, "Client", clientOptions.map((x) => [x, x])],
+                    ["ta", ta, "TA", taList.map((p) => [p.id, p.fullName])],
+                    ["loc", loc, "Location", locationOptions.map((x) => [x, x])],
+                    ["tile", tile, "Status", TILES.filter((t) => t.key !== "priority").map((t) => [t.key, t.label])],
+                  ] as [string, string, string, string[][]][]
+                ).map(([name, value, all, options]) => (
+                  <select key={name} name={name} defaultValue={value} aria-label={all} className={"t-label h-9 max-w-[170px] rounded-full px-3 outline-none " + (value ? "bg-ink text-ink-inverse" : name === "filter" ? "bg-ink text-ink-inverse" : "bg-sunk text-ink")}>
+                    <option value="">{all}</option>
+                    {options.map(([v, label]) => (
+                      <option key={v} value={v}>{label}</option>
+                    ))}
+                  </select>
+                ))}
+                <button type="submit" className={pillSecondary + " !px-4 !py-2 !text-[13px]"}>
+                  Apply
+                </button>
                 <details className="relative">
                   <summary
                     aria-label={filtersOn ? `Filters, ${filtersOn} on` : "Filters"}
@@ -570,77 +562,95 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                     <Icon name="filter" size={16} />
                     {filtersOn > 0 && <span>{filtersOn}</span>}
                   </summary>
-                  <form method="get" action="/positions" className="absolute left-0 top-11 z-20 grid w-[min(320px,80vw)] grid-cols-2 gap-3 rounded-[18px] border border-rule bg-surface p-4 shadow-float">
-                {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
-                {q && <input type="hidden" name="q" value={q} />}
-                {reason && <input type="hidden" name="reason" value={reason} />}
-                {layout && <input type="hidden" name="layout" value={layout} />}
-                <label className="col-span-2 flex flex-col gap-1">
-                  <span className="t-small text-ink-3">Ops person</span>
-                  <select name="ops" defaultValue={ops} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
-                    <option value="">Anyone</option>
-                    {opsMembers.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="t-small text-ink-3">Client</span>
-                  <select name="type" defaultValue={type} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
-                    <option value="">Local and international</option>
-                    <option value="local">Local</option>
-                    <option value="international">International</option>
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="t-small text-ink-3">Priority</span>
-                  <select name="priority" defaultValue={priority} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
-                    <option value="">Any</option>
-                    {PRIORITIES.map((p) => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </select>
-                </label>
-                {currencies.length > 1 && (
-                  <label className="flex flex-col gap-1">
-                    <span className="t-small text-ink-3">Currency</span>
-                    <select name="currency" defaultValue={inCurrency} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
-                      {[...new Set(["LKR", ...currencies])].map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <label className="flex flex-col gap-1">
-                  <span className="t-small text-ink-3">Value from ({inCurrency})</span>
-                  <input name="min" type="number" min="0" defaultValue={min} className="w-full rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none" />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="t-small text-ink-3">to</span>
-                  <input name="max" type="number" min="0" defaultValue={max} className="w-full rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none" />
-                </label>
-                <div className="col-span-2 flex items-center gap-3">
-                  <button type="submit" className={pillPrimary + " !px-4 !py-2 !text-[13px]"}>
-                    Apply
-                  </button>
-                  {anyExtraFilter && (
-                    <Link href={layout ? "/positions?layout=list" : "/positions"} className="t-small text-ink-3 hover:underline">
-                      Clear
-                    </Link>
-                  )}
-                </div>
-                  </form>
+                  <div className="absolute left-0 top-11 z-20 flex w-[min(320px,80vw)] flex-col gap-3 rounded-[18px] border border-rule bg-surface p-4 shadow-float">
+                    <div className="flex flex-wrap gap-2">
+                      <Link href={href({ mineOnly: mineOnly ? "" : "1" })} scroll={false} className={"t-label rounded-full border px-3.5 py-2 " + (mineOnly ? "border-ink bg-ink text-ink-inverse" : "border-rule bg-surface text-ink hover:bg-sunk")}>
+                        My positions ({mine})
+                      </Link>
+                      <Link href={href({ needsOnly: needsOnly ? "" : "1" })} scroll={false} className={"t-label rounded-full border px-3.5 py-2 " + (needsOnly ? "border-warn bg-warn text-ink-inverse" : "border-rule bg-surface text-ink hover:bg-sunk")}>
+                        Needs my attention
+                      </Link>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="col-span-2 flex flex-col gap-1">
+                        <span className="t-small text-ink-3">Ops person</span>
+                        <select name="ops" form="more-filters" defaultValue={ops} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
+                          <option value="">Anyone</option>
+                          {opsMembers.map((m) => (
+                            <option key={m.id} value={m.id}>{m.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="t-small text-ink-3">Client</span>
+                        <select name="type" form="more-filters" defaultValue={type} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
+                          <option value="">Local and international</option>
+                          <option value="local">Local</option>
+                          <option value="international">International</option>
+                        </select>
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="t-small text-ink-3">Priority</span>
+                        <select name="priority" form="more-filters" defaultValue={priority} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
+                          <option value="">Any</option>
+                          {PRIORITIES.map((p) => (
+                            <option key={p} value={p}>{p}</option>
+                          ))}
+                        </select>
+                      </label>
+                      {currencies.length > 1 && (
+                        <label className="flex flex-col gap-1">
+                          <span className="t-small text-ink-3">Currency</span>
+                          <select name="currency" form="more-filters" defaultValue={inCurrency} className="rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none">
+                            {[...new Set(["LKR", ...currencies])].map((c) => (
+                              <option key={c} value={c}>{c}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <label className="flex flex-col gap-1">
+                        <span className="t-small text-ink-3">Value from ({inCurrency})</span>
+                        <input name="min" form="more-filters" type="number" min="0" defaultValue={min} className="w-full rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none" />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="t-small text-ink-3">to</span>
+                        <input name="max" form="more-filters" type="number" min="0" defaultValue={max} className="w-full rounded-[10px] bg-sunk px-3 py-2 text-[13px] text-ink outline-none" />
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button type="submit" form="more-filters" className={pillPrimary + " !px-4 !py-2 !text-[13px]"}>
+                        Apply
+                      </button>
+                      {anyExtraFilter && (
+                        <Link href={layout ? "/positions?layout=list" : "/positions"} className="t-small text-ink-3 hover:underline">
+                          Clear
+                        </Link>
+                      )}
+                    </div>
+                  </div>
                 </details>
-                <span className="t-small ml-auto flex flex-wrap items-center gap-3 text-ink-3">
-                  {KEY.map((k) => (
-                    <span key={k.label} className="flex items-center gap-1.5">
-                      <span className={"h-[5px] w-4 rounded-full " + k.colour} aria-hidden="true" />
-                      {k.label}
-                    </span>
+                <nav aria-label="How the roles are shown" className="ml-auto flex gap-1 rounded-full bg-sunk p-1">
+                  {[
+                    { key: "list", label: "List view", icon: "list" as const },
+                    { key: "", label: "Card view", icon: "grid" as const },
+                  ].map((v) => (
+                    <Link
+                      key={v.label}
+                      href={href({ layout: v.key, all: sp.all ?? "" })}
+                      scroll={false}
+                      aria-label={v.label}
+                      aria-current={v.key === layout ? "true" : undefined}
+                      className={"flex size-8 items-center justify-center rounded-full " + (v.key === layout ? "bg-ink text-ink-inverse" : "text-ink-2 hover:bg-surface")}
+                    >
+                      <Icon name={v.icon} size={14} />
+                    </Link>
                   ))}
-                  <span>Action required first</span>
-                </span>
-              </div>
+                </nav>
+              </form>
+              {/* The "more" filters live in the dropdown, which sits inside the first form; a form cannot nest, so this one is linked by id. */}
+              <form id="more-filters" action="/positions" method="get" className="hidden">
+                {hidden(["ops", "type", "priority", "currency", "min", "max"])}
+              </form>
 
               {reasonsList.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
@@ -663,193 +673,88 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
             </div>
           </Card>
 
-          <nav aria-label="How the roles are shown" className="-mb-2 flex w-fit gap-1 self-end rounded-full bg-surface p-1 shadow-card">
-            {[
-              { key: "list", label: "List view", icon: "list" as const },
-              { key: "", label: "Card view", icon: "grid" as const },
-            ].map((v) => (
-              <Link
-                key={v.label}
-                href={href({ layout: v.key, all: sp.all ?? "" })}
-                scroll={false}
-                aria-current={v.key === layout ? "true" : undefined}
-                className={"t-label flex items-center gap-1.5 rounded-full px-4 py-2 " + (v.key === layout ? "bg-ink text-ink-inverse" : "text-ink-2 hover:bg-sunk")}
-              >
-                <Icon name={v.icon} size={14} />
-                {v.label}
-              </Link>
-            ))}
-          </nav>
-
-          {visible.length === 0 ? (
+          {shown.length === 0 ? (
             <EmptyState icon="find" title={view.rows.length === 0 ? "No roles yet" : "No role matches"}>
               {view.rows.length === 0 ? "A role appears here after the intro call is held, the agreement is signed and the requirement is complete, and it is handed to the TA System. \"New position\" starts a requirement for a client we already work for; an enquiry for a new company is added from Clients." : "Try another filter or a different search."}
             </EmptyState>
           ) : (
-            visible.map((g) => {
-              const c = contactsOf(g.rows[0].id);
-              return (
-                <section key={g.name} className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-baseline gap-x-3 px-1">
-                    <h2 className="t-h2">{g.name}</h2>
-                    <span className="t-small text-ink-3">
-                      {g.rows.length} {g.rows.length === 1 ? "role" : "roles"}
-                      {c?.name ? ` · ${c.name}${c.role ? ", " + c.role.toUpperCase() : ""}` : ""}
-                    </span>
-                  </div>
-                  <div className={layout ? "flex flex-col gap-2.5" : "grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(440px,100%),1fr))]"}>
-                    {g.rows.map((r) => {
-                      const pos = byId.get(r.id)!;
-                      const mainOps = memberIn(db, pos.ownerId)?.name;
-                      const backupOps = backupsOf(pos).map((id) => memberIn(db, id)?.name ?? id);
-                      const posTas = [...new Set([pos.primaryTaId, ...(pos.team ?? []).map((t) => t.taId)].filter((x): x is string => !!x))].map((id) => taName(id) ?? id);
-                      const where = db.requirements.find((q) => q.id === pos.requirementId)?.fields.locations?.trim();
-                      // The same parts in both views; only their arrangement differs.
-                      const people = (
-                        <>
-                          <People role="Main ops" names={mainOps ? [mainOps] : []} title={r.title} href={panelHref("/positions", sp, "people-main", r.id)} />
-                            <People role="Backup ops" names={backupOps} title={r.title} href={panelHref("/positions", sp, "people-backup", r.id)} />
-                            <People role="TA" names={posTas} title={r.title} href={panelHref("/positions", sp, "people-ta", r.id)} />
-                        </>
-                      );
-                      const title = (
-                        <>
-                          <Link href={`/positions/${r.id}?view=overview`} className="text-[18px] font-medium leading-[26px] hover:underline">
+            <div className="flex flex-col gap-3">
+              {(sp.all ? shown : shown.slice(0, SHOWN)).map((r) => {
+                const pos = byId.get(r.id)!;
+                const req = db.requirements.find((q) => q.id === pos.requirementId);
+                const mainOps = memberIn(db, pos.ownerId)?.name;
+                const posTas = [...new Set([pos.primaryTaId, ...(pos.team ?? []).map((t) => t.taId)].filter((x): x is string => !!x))].map((id) => taName(id) ?? id);
+                const ti = tileInputById.get(r.id);
+                const statusKey = ti ? primaryTileOf(ti) : "active";
+                const status = STATUS_PILL[statusKey];
+                const salary = req?.fields.salary?.trim() || (pos.salaryMonthly ? moneyText(pos.salaryMonthly, pos.salaryCurrency ?? "") : "—");
+                const days = Math.max(1, Math.floor((now - (pos.handedOverAt ?? pos.createdAt)) / DAY));
+                return (
+                  <article key={r.id} className="flex flex-col gap-3 rounded-[24px] bg-surface p-5 shadow-card">
+                    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                      <div className="flex min-w-0 flex-1 basis-[260px] items-center gap-4">
+                        <span className="flex size-14 shrink-0 items-center justify-center rounded-[16px] bg-bg-brand text-brand">
+                          <Icon name="briefcase" size={24} />
+                        </span>
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <Link href={`/positions/${r.id}?view=overview`} className="truncate text-[20px] font-medium leading-[28px] hover:underline">
                               {r.title}
                             </Link>
-                            <span className="flex flex-wrap items-center justify-end gap-2">
-                              {unsigned(r.id) && <StatusChip label="Agreement not signed" tone="warn" />}
-                              {(r.counts.offer ?? 0) > 0 ? (
-                                <Link href={panelHref("/positions", { ...sp, k: "offered" }, "count", r.id)} scroll={false} className="t-small text-brand hover:underline">
-                                  placed {r.counts.offer}
-                                </Link>
-                              ) : (
-                                <span className="t-small text-ink-3">placed 0</span>
-                              )}
+                            <span className={"inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 " + status.wrap}>
+                              <span aria-hidden className={"size-1.5 rounded-full " + status.dot} />
+                              {status.label}
                             </span>
-                        </>
-                      );
-                      const steps = (
-                        <>
-                          {STEPS.map((s) => {
-                                const some = (r.counts[s.key] ?? 0) > 0;
-                                const label = (
-                                  <>
-                                    <span className="t-body-m block">{counter(r, s.key)}</span>
-                                    <span className="t-micro block text-ink-3">{s.label}</span>
-                                  </>
-                                );
-                                return (
-                                  <div key={s.key} className="flex min-w-[46px] flex-col items-start gap-1.5">
-                                    <span className={"h-[5px] w-8 rounded-full " + stepBar(r, s.key)} />
-                                    {some && s.count ? (
-                                      <Link href={panelHref("/positions", { ...sp, k: s.count }, "count", r.id)} scroll={false} className="text-brand hover:underline">
-                                        {label}
-                                      </Link>
-                                    ) : (
-                                      <span className={some ? "text-ink" : "text-ink-faint"}>{label}</span>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                        </>
-                      );
-                      const status = (
-                        <>
-                          <span className="t-small flex items-center gap-2 text-ink-2">
-                              <span className={"size-[7px] shrink-0 rounded-full " + (r.needsYou ? "bg-warn" : r.closed || r.onHold ? "bg-rule" : "bg-info")} aria-hidden="true" />
-                              {r.statusText}
-                            </span>
-                            {/* Every reason it needs a person, not only the first. */}
-                            {r.reasons.length > 1 && (
-                              <span className="t-small text-ink-3">
-                                Also:{" "}
-                                {r.reasons.slice(1).map((why, i) => (
-                                  <Fragment key={why.text}>
-                                    {i > 0 && " · "}
-                                    <Link href={actionHref(r, why.action)} scroll={false} className="text-brand hover:underline">
-                                      {why.text}
-                                    </Link>
-                                  </Fragment>
-                                ))}
-                              </span>
-                            )}
-                        </>
-                      );
-                      const actions = (
-                        <>
-                          {r.action && (
-                                <Link href={actionHref(r)} scroll={false} className={pillPrimary + " !px-4 !py-2"}>
-                                  {r.action.label}
-                                </Link>
-                              )}
-                              {(!r.action || r.tone !== "danger") && (
-                                <Link href={`/positions/${r.id}?view=overview`} className={pillSecondary + " !px-4 !py-2"}>
-                                  Open
-                                </Link>
-                              )}
-                        </>
-                      );
-                      const tags = (
-                        <>
-                          <span className={TAG + " inline-flex items-center gap-1.5"}>
-                                <Icon name="pin" size={14} />
-                                {where || "Location not recorded"}
-                              </span>
-                              <span className={TAG}>Salary {pos.salaryMonthly ? moneyText(pos.salaryMonthly, pos.salaryCurrency ?? "") + " a month" : "—"}</span>
-                              <span className={TAG}>Value {moneyText(positionValue(db, pos), pos.salaryCurrency ?? "")}</span>
-                              <PriorityMenu positionId={r.id} title={r.title} value={r.priority} canEdit={can(me, "client.manage")} />
-                              {/* The client's own type, as its agreement gives it; where the job is is the location tag. */}
-                              <StatusChip label={r.clientType === "local" ? "Local client" : r.clientType === "international" ? "International client" : "Client type not set"} tone="neutral" />
-                        </>
-                      );
-                      const box = "relative flex flex-col bg-surface shadow-card hover:z-10 focus-within:z-10 has-[details[open]]:z-20 ";
-                      // A row: two lines on the left, what happens next beside both.
-                      return layout ? (
-                        <article key={r.id} className={box.replace("flex-col", "flex-row flex-wrap") + "gap-x-6 gap-y-3 rounded-[18px] px-5 pb-2.5 pt-5"}>
-                          <div className="flex min-w-0 flex-[999_1_540px] flex-col justify-between gap-3.5">
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                              <div className="flex w-[160px] min-w-0 flex-col items-start">{title}</div>
-                              <div className="flex items-start gap-3">{people}</div>
-                              {/* At the right, clear of the people (owner, 1 Dec). */}
-                              <div className="ml-auto flex gap-1">{steps}</div>
+                          </div>
+                          <span className="t-body truncate text-ink-3">{r.clientName}</span>
+                          <span className="t-small truncate text-ink-3">
+                            Main Ops: {mainOps ?? "—"} | TA: {posTas.join(", ") || "—"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        {STEPS.map((s) => {
+                          const some = (r.counts[s.key] ?? 0) > 0;
+                          const box = (
+                            <>
+                              <span className="t-small text-ink-3">{BOX_LABEL[s.key]}</span>
+                              <span className="text-[24px] font-light leading-[30px]">{counter(r, s.key)}</span>
+                            </>
+                          );
+                          const cls = "flex min-w-[76px] flex-col items-center rounded-[14px] bg-sunk px-3 py-2 ";
+                          return some && s.count ? (
+                            <Link key={s.key} href={panelHref("/positions", { ...sp, k: s.count }, "count", r.id)} scroll={false} className={cls + "text-brand hover:brightness-95"}>
+                              {box}
+                            </Link>
+                          ) : (
+                            <div key={s.key} className={cls + (some ? "text-ink" : "text-ink-faint")}>
+                              {box}
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5">{tags}</div>
-                          </div>
-                          <div className="flex min-w-0 flex-[1_1_200px] flex-col items-end justify-center gap-2 text-right">
-                            {status}
-                            <div className="flex flex-wrap justify-end gap-2">{actions}</div>
-                          </div>
-                        </article>
-                      ) : (
-                        <article key={r.id} className={box + "gap-4 rounded-[24px] p-5"}>
-                          <div className="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-3">
-                            <div className="flex flex-wrap items-start gap-4">{people}</div>
-                            <div className="ml-auto flex min-w-0 flex-1 basis-[130px] flex-col items-end gap-1 text-right">{title}</div>
-                          </div>
-                          {/* The pipeline on the left, what happens next on the right, the tags under both. */}
-                          <div className="flex flex-1 flex-col gap-3 border-t border-rule pt-4">
-                            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-                              <div className="flex gap-2">{steps}</div>
-                              <div className="flex min-w-[130px] flex-1 flex-col items-end gap-2 text-right">
-                                {status}
-                                <div className="flex flex-wrap justify-end gap-2">{actions}</div>
-                              </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">{tags}</div>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
-              );
-            })
+                          );
+                        })}
+                      </div>
+                    </div>
+                    {!layout && (
+                      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-rule pt-3">
+                        <span className="t-small flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2">
+                          <span>Salary: {salary}</span>
+                          <span>Headcount: {req?.fields.headcount?.trim() || "—"}</span>
+                          <span>Open: {days} {days === 1 ? "day" : "days"}</span>
+                        </span>
+                        <Link href={`/positions/${r.id}?view=overview`} className={pillSecondary + " !px-4 !py-2"}>
+                          Open position <Icon name="arrow-right" size={14} />
+                        </Link>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
           )}
 
-          {!sp.all && groups.length > SHOWN_CLIENTS && (
+          {!sp.all && shown.length > SHOWN && (
             <Link href={href({ all: "1" })} className={pillSecondary + " self-center"}>
-              Show {groups.length - SHOWN_CLIENTS} more {groups.length - SHOWN_CLIENTS === 1 ? "client" : "clients"}
+              Show {shown.length - SHOWN} more positions
             </Link>
           )}
         </div>

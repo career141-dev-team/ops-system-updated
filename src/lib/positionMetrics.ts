@@ -22,6 +22,8 @@ export interface PositionTileInput {
   agreementPending?: boolean;
   orderOutcome?: string;
   placedCount?: number;
+  /** Roles to fill; unknown counts as one. */
+  headcount?: number | null;
 }
 
 export interface PositionTileCounts {
@@ -41,7 +43,8 @@ export function primaryTileOf(r: PositionTileInput): Exclude<PositionTileKey, "p
   if (r.orderOutcome === "impractical") return "lost";
   if ((r.placedCount ?? 0) > 0 && r.closed) return "placed";
   if (r.closed) return "lost";
-  if ((r.placedCount ?? 0) > 0) return "placed";
+  // Placed means the role is filled: 1 of 3 placed is still an active search (15 Dec).
+  if ((r.placedCount ?? 0) > 0 && (r.placedCount ?? 0) >= (r.headcount || 1)) return "placed";
   if (r.onHold || r.orderOutcome === "paused") return "hold";
   if (r.stage === "draft" || !r.openingTaId || r.agreementPending) return "fence";
   return "active";
