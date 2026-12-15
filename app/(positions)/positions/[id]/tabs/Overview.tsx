@@ -10,6 +10,7 @@ import ComingUp from "./ComingUp";
 import type { TabProps } from "./ctx";
 import HoldPanel from "./overview/HoldPanel";
 import NotPracticalPanel from "./overview/NotPracticalPanel";
+import OverviewCards from "./overview/Cards";
 import OpeningAdmin from "./overview/OpeningAdmin";
 import { clock, dayKey, dayMonth, weekdayDayMonth } from "./shared/fmt";
 
@@ -165,6 +166,7 @@ export default function Overview({ c, sp }: TabProps) {
 
   return (
     <>
+      <OverviewCards c={c} />
       <div className="flex flex-col gap-[22px] pg-xl:flex-row pg-xl:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-[22px]">
           <Card title="Action required" sub={needs.length ? `${needs.length} ${needs.length === 1 ? "thing waits" : "things wait"} on you today.` : "Nothing waits on you today."}>
