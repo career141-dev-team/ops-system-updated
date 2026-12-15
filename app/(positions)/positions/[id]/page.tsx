@@ -82,7 +82,7 @@ export default async function PositionPage({
     { icon: "search" as const, label: "TA", value: posTas },
     { icon: "briefcase" as const, label: "Ops (Main)", value: c.opsOwnerName },
     { icon: "shield" as const, label: "Parallel Ops", value: c.backupName ?? "Unassigned" },
-  ].filter((t) => t.value);
+  ].map((t) => ({ ...t, value: t.value || "—" }));
 
   // The header's own buttons per tab, as the v6 frames draw them (R1, R2, R4). Sets and Offer have no "Book an interview".
   const lastSent = c.sentSets[c.sentSets.length - 1];
