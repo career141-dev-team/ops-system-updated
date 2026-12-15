@@ -8,13 +8,14 @@ import { figmaLabel, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { KeepFields } from "@/app/ui/KeepFields";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 
-const input = "rounded-[10px] bg-surface px-3 py-2 text-[14px] text-ink outline-none";
+const input = "rounded-[10px] border border-rule bg-surface px-3 py-2 text-[14px] text-ink outline-none focus:border-brand";
 
 /** The agreement's fields in the order a person asks for them on a call. */
 const GROUPS: { title: string; keys: string[] }[] = [
-  { title: "Company", keys: ["companyName", "companyAddress", "clientBusiness", "registrationNo", "taxNo"] },
+  // clientType sits here, in sight: it is required and nothing fills it for you.
+  { title: "Company", keys: ["companyName", "clientType", "companyAddress", "clientBusiness", "registrationNo", "taxNo"] },
   { title: "Who signs for them", keys: ["signatoryName", "signatoryTitle", "signatoryEmail", "signatoryPhone"] },
-  { title: "Terms", keys: ["clientType", "feeMonths", "expatFeeMonths", "feeBasis", "paymentDays", "guaranteeDays", "replacementWorkingDays", "refundPct"] },
+  { title: "Terms", keys: ["feeMonths", "expatFeeMonths", "feeBasis", "paymentDays", "guaranteeDays", "replacementWorkingDays", "refundPct"] },
   { title: "Agreed on the call", keys: ["notes"] },
 ];
 
@@ -67,9 +68,14 @@ export function AgreementFieldsForm({
           </p>
         )}
       </div>
-      {GROUPS.map((group) => (
-        <div key={group.title} className="flex flex-col gap-2">
-          <span className={figmaLabel}>{group.title}</span>
+      {GROUPS.map((group) => {
+        // The terms arrive filled from Settings, so on the board's form they are folded away until wanted.
+        const folded = group.title === "Terms" && returnTo === "intro";
+        const Box = folded ? "details" : "div";
+        const Head = folded ? "summary" : "span";
+        return (
+        <Box key={group.title} className="flex flex-col gap-2">
+          <Head className={figmaLabel + (folded ? " cursor-pointer" : "")}>{folded ? "Terms · standard, open to change" : group.title}</Head>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {group.keys.map((key) => {
               if (key === "expatFeeMonths" && clientType !== "international") return null;
@@ -104,8 +110,9 @@ export function AgreementFieldsForm({
               );
             })}
           </div>
-        </div>
-      ))}
+        </Box>
+        );
+      })}
       <div className="flex flex-wrap items-center gap-2.5">
         <SubmitButton id={"save-details-" + returnTo} className={pillSecondary}>
           Save the agreement details

@@ -25,9 +25,11 @@ import { currentMember } from "@/lib/session";
 import { SendAgreementModal } from "../ClientSendModals";
 import { ClientsHead, FlowStrip, Msg, RailCard, StandsCard, TILE_TONE, TONE_TEXT } from "../parts";
 import BoardDrag, { type Moves } from "../BoardDrag";
+import LeadStepDrawer from "./LeadStepDrawer";
+import { leadTarget } from "@/lib/leadTarget";
 import { CheckEnquiryPanel, DuplicatePanel, IntroCallPanel, SendAgreementPanel } from "./EnquiryPanels";
 
-type SP = { msg?: string; q?: string; panel?: string; send?: string; on?: string };
+type SP = { msg?: string; q?: string; panel?: string; send?: string; on?: string; near?: string };
 
 const COLUMNS: { key: EnquiryColumn; label: string; dot: string }[] = [
   { key: "new", label: "New", dot: "bg-warn" },
@@ -39,7 +41,8 @@ const COLUMNS: { key: EnquiryColumn; label: string; dot: string }[] = [
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const me = await currentMember();
   if (!me) redirect("/sign-in");
-  const sp = await searchParams;
+  // `near` belongs to one card's check: left out of `sp` so no other card's link carries it along.
+  const { near, ...sp } = await searchParams;
   const { msg, q = "", panel, on } = sp;
   const db = await desk();
   const now = Date.now();
@@ -87,6 +90,12 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     ]),
   );
   const close = closeHref("/leads", sp);
+  // An enquiry's own address only redirects to its form, so the board's links go there in one step.
+  const direct = (href: string) => {
+    const [path, query] = href.split("?");
+    const id = /^\/leads\/([^/]+)$/.exec(path)?.[1];
+    return id ? leadTarget(db, id, Object.fromEntries(new URLSearchParams(query))) : href;
+  };
   const lead = panel && on ? (db.leads.find((l) => l.id === on) ?? null) : null;
   const card = lead ? (all.find((c) => c.id === lead.id) ?? null) : null;
   const esa = lead ? agreementForLead(db, lead.id) : null;
@@ -151,12 +160,12 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                         <div className="flex items-center gap-2.5">
                           <span className={"t-label flex size-8 shrink-0 items-center justify-center rounded-full " + TILE_TONE[c.tileTone]}>{c.tile}</span>
                           <div className="flex min-w-0 flex-1 flex-col">
-                            <Link href={c.href} className="t-body-m hover:underline">
+                            <Link href={direct(c.href)} className="t-body-m hover:underline">
                               {c.company}
                             </Link>
                             <span className="t-small text-ink-3">{c.line}</span>
                           </div>
-                          <Link href={c.href} aria-label={"Open " + c.company} className="flex size-7 shrink-0 items-center justify-center rounded-[14px] text-ink-3 hover:bg-sunk">
+                          <Link href={direct(c.href)} aria-label={"Open " + c.company} className="flex size-7 shrink-0 items-center justify-center rounded-[14px] text-ink-3 hover:bg-sunk">
                             <Icon name="more" size={14} />
                           </Link>
                         </div>
@@ -206,7 +215,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                   {dayWords(ev.when!).split(" ")[0]} {clockWords(ev.when!)}
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <Link href={ev.href} className="t-body-m truncate hover:underline">
+                  <Link href={direct(ev.href)} className="t-body-m truncate hover:underline">
                     {ev.title}
                   </Link>
                   <span className="t-small text-ink-3">{ev.sub}</span>
@@ -229,12 +238,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           </RailCard>
         </aside>
       </div>
-      {lead && panel === "check-enquiry" && card && <CheckEnquiryPanel lead={lead} card={card} close={close} mayManage={mayManage} />}
+      {lead && panel === "check-enquiry" && card && <CheckEnquiryPanel lead={lead} card={card} close={close} mayManage={mayManage} near={near} />}
       {lead && panel === "duplicate-check" && <DuplicatePanel lead={lead} card={card} close={close} mayManage={mayManage} />}
       {lead && panel === "intro-call" && (
         <IntroCallPanel
           lead={lead}
           meetings={meetingsForLead(db, lead.id)}
+          invites={db.messages.filter((m) => m.subjectType === "meeting")}
           esa={esa}
           close={close}
           mayManage={mayManage}
@@ -247,6 +257,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       )}
       {lead && panel === "send-agreement" && (
         <SendAgreementPanel lead={lead} esa={esa} db={db} close={close} mayManage={mayManage} startFields={startFields} esaTemplate={!!currentTemplate(db.files, "esa_draft")} />
+      )}
+      {on && (panel === "lead-agreement" || panel === "lead-requirement" || panel === "lead-opening" || panel === "lead-record" || panel === "esa-view") && (
+        <LeadStepDrawer id={on} panel={panel} sp={sp} close={close} />
       )}
       {sp.send === "send-agreement" && on && (
         <SendAgreementModal db={db} leadId={on} me={me} closeHref={closeSendHref("/leads", sp)} />

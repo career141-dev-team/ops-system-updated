@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ops system test plan</title>
+<meta name="claude:search" content="A page-by-page test checklist for an operations team trying a new internal system. Each tester marks every step Pass, Partly, Fail or Could not test, writes what happened, attaches screenshots, and adds a wish list. The organiser sees everyone's results, problems and wishes in one place. Similar to a QA test script or user acceptance testing form.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm work tool, plain words, nothing to decode.
+   IDEA: a printed QA test script on a clipboard: numbered steps, tick boxes, a margin for notes.
+   PICTURE: the checklist itself, with a progress strip across the top.
+   COLOUR and TYPE: pale pink paper, ink, teal for pass, claret for fail, ochre for partly; Libre Franklin.
+   LAYOUT: one calm column, a sticky row of page links, each step a card. */
+:root{color-scheme:light dark;--bg:light-dark(#fff1ec,#1c1512);--card:light-dark(#fffaf8,#271e1a);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#5f5753,#b9aca5);--line:light-dark(#ecd3cb,#3d302a);--teal:light-dark(#0d7680,#4fb6bf);--claret:light-dark(#990f3d,#e5668f);--ochre:light-dark(#9a5b00,#e0a64a);--grey:light-dark(#6b6460,#9c918b);--slate:light-dark(#2f4b7c,#8fb0e6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:860px;margin:0 auto;padding:0 max(4vw,14px) 80px}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;font-weight:800;margin:28px 0 8px;text-wrap:balance}
+h2{font-size:26px;line-height:1.15;font-weight:800;margin:0 0 4px}
+h3{font-size:17px;margin:20px 0 8px}
+p{margin:0 0 12px}.mute{color:var(--mute)}.small{font-size:14px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 14px}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+textarea,input[type=text],select{width:100%;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px}
+textarea{min-height:76px;resize:vertical}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0 8px}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.scroll{display:flex;gap:6px;overflow-x:auto;padding-top:8px;scrollbar-width:thin}
+.scroll a{flex:none;text-decoration:none;color:var(--ink);font-size:14px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--card)}
+.scroll a.done{border-color:var(--teal);color:var(--teal)}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.page{padding-top:34px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+.step{display:grid;grid-template-columns:3.2em 1fr;gap:4px 10px}
+.num{font-weight:800;color:var(--mute)}
+.exp{color:var(--mute);font-size:15px}
+.st{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;grid-column:1/-1}
+.st button[data-v=pass][aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+.st button[data-v=partly][aria-pressed=true]{background:var(--ochre);border-color:var(--ochre);color:#fff}
+.st button[data-v=fail][aria-pressed=true]{background:var(--claret);border-color:var(--claret);color:#fff}
+.st button[data-v=na][aria-pressed=true]{background:var(--grey);border-color:var(--grey);color:#fff}
+.st button[data-v=unclear][aria-pressed=true]{background:var(--slate);border-color:var(--slate);color:#fff}
+.more{grid-column:1/-1;margin-top:10px}
+.need{border-color:var(--claret)}
+.shots{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.shots figure{margin:0;position:relative}
+.shots img{width:120px;height:80px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
+.shots button{position:absolute;top:2px;right:2px;min-height:28px;padding:0 8px;font-size:13px}
+label.file{display:inline-flex;align-items:center;min-height:44px;border:1px dashed var(--line);border-radius:8px;padding:0 14px;cursor:pointer;font-size:15px}
+label.file input{position:absolute;opacity:0;width:1px;height:1px}
+.q{margin:12px 0}.q b{display:block;margin-bottom:6px;font-weight:600}
+.pill{display:inline-block;font-size:13px;font-weight:600;border-radius:999px;padding:2px 10px;color:#fff}
+.p-pass{background:var(--teal)}.p-partly{background:var(--ochre)}.p-fail{background:var(--claret)}.p-na{background:var(--grey)}.p-unclear{background:var(--slate)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{text-align:right;white-space:nowrap}
+.note{background:var(--bg);border-radius:8px;padding:8px 10px;margin-top:6px;white-space:pre-wrap}
+#status{font-size:14px;color:var(--mute)}
+.warn{border-left:4px solid var(--claret)}
+details summary{cursor:pointer;font-weight:600;min-height:32px}
+@media(max-width:600px){.step{grid-template-columns:1fr}.num{font-size:14px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+  <h1>Ops system test plan</h1>
+  <p class="mute">Go through every page of the Ops system, mark each step, and tell us what you need. Your answers save as you go, and only you and the organiser can see them.</p>
+  <div class="row tabs" id="tabs" hidden>
+    <button data-tab="mine" aria-pressed="true">My test</button>
+    <button data-tab="team" aria-pressed="false">Team results</button>
+  </div>
+  <div class="top" id="topbar">
+    <div class="row" style="justify-content:space-between"><b id="prog">0 of 0 steps done</b><span id="status">Loading your answers…</span></div>
+    <div class="bar" id="bar"></div>
+    <nav class="scroll" id="nav"></nav>
+  </div>
+  <main id="mine">
+    <section class="page" id="start">
+      <h2>Before you start</h2>
+      <div class="card warn">
+        <p><b>Ask your test lead first:</b> are emails from the system locked to <b>binath@career141.com</b> and your own address? Do not start until they say yes.</p>
+      </div>
+      <ul>
+        <li>Use <b>one made-up client</b> for the whole test: <b>ZZTEST</b> and your initials, for example <b>ZZTEST HB</b>. Use made-up names for people.</li>
+        <li><b>Every client and client contact uses the email binath@career141.com</b> (the test client's inbox). Use your own phone number. Anything that goes "to the client" lands there, and the client's replies come back from there, so client mail is easy to tell apart from your own.</li>
+        <li><b>Before you press Send or Approve, read the "To" line.</b> It must be <b>binath@career141.com</b> or your own address. If it is anyone else, stop.</li>
+        <li><b>Do not change real clients, positions or invoices.</b> Looking is fine.</li>
+        <li>If something goes wrong, <b>do not keep trying.</b> Take a screenshot, mark the step, and move on.</li>
+        <li>"Only the ops lead…" or "kept by accounts…" is expected for some buttons. Mark it <b>Pass</b>, and add it to your wish list if you need it.</li>
+      </ul>
+      <details class="card"><summary>Messages that are expected, not faults</summary>
+        <p class="small">"Sending is switched off" or "Test mode: sent to X instead of Y". "Teams is switched off in Settings". "Mail reading is off". "AI is off". "The Ops WhatsApp number is not set up yet". "… not connected yet". Mark the step <b>Could not test</b> and copy the message into the box.</p>
+      </details>
+      <h3>How to mark a step</h3>
+      <p><span class="pill p-pass">Pass</span> it did what it should. <span class="pill p-partly">Partly</span> it worked, but something was odd. <span class="pill p-fail">Fail</span> it did not work. <span class="pill p-unclear">Not clear</span> you were not sure what to do, or what the page meant: say what was not clear and what you expected. <span class="pill p-na">Could not test</span> something stopped you. For anything but Pass, write what happened and what you expected, and add a screenshot if you can (choose a file, or paste one into the box).</p>
+      <div class="q"><b>Your role</b><input type="text" id="role" placeholder="For example: Ops person, ops lead"></div>
+    </section>
+    <div id="pages"></div>
+    <section class="page" id="wish">
+      <h2>Your wish list</h2>
+      <p class="mute">Everything the system still needs, one per row. Small things count.</p>
+      <div id="wishes"></div>
+      <button id="addWish">Add a wish</button>
+    </section>
+    <section class="page" id="overall">
+      <h2>The whole system, in your own words</h2>
+      <div id="overallQs"></div>
+      <p class="mute small">At the end, delete your ZZTEST clients (… → Delete client). Check the name first: it cannot be undone.</p>
+    </section>
+  </main>
+  <main id="team" hidden></main>
+</div>
+<script>
+{
+const P=[
+{id:"1",t:"My work",f:"Seeing what you must do today, approving emails, your calls and tasks.",fit:"Is this what you need to see first thing in the morning?",s:[
+["Sign in and look at the page","Your name and a short line about today's work"],
+["Look at the tabs: Today, To approve, Calls, Tasks","Each opens; none shows an error"],
+["Press \"Start with …\"","The first thing to do opens"],
+["Open To approve and open one email","The To line, subject and words are clear; you can Approve, Edit or Copy"],
+["Edit a test email (to binath@career141.com or yourself), then approve it","Your change is kept and it is sent (or marked blocked if sending is off)"],
+["Open Calls, open a call, record Shortlisted or Rejected, then Save","\"Written down.\""],
+["Open Tasks, move one task to Tomorrow","\"Moved to …\" and it leaves today's list"],
+["Mark a task Done","It leaves the list"]]},
+{id:"2",t:"Inbox",f:"Reading and answering client email from your own mailbox, WhatsApp replies and Team news.",fit:"Could you use this instead of Outlook for client email?",s:[
+["Receive: from your personal email, send a message to your work address. Wait 5 minutes or press Read now","It appears in Inbox"],
+["Open it","The whole conversation shows clearly, with formatting and images"],
+["Send yourself an email with an attachment","You can see the attachment's name"],
+["Reply: type an answer and press Send","It goes, and shows in Sent"],
+["Reply again, this time press Save as draft","\"Drafted…\"; it is in Draft and in My work → To approve"],
+["Approve that draft from To approve","It is sent and shows under the conversation"],
+["New message to yourself, with a subject and CC, then Send","It arrives in your personal email"],
+["New message → Save as draft","\"Drafted. Nothing goes until you approve it.\""],
+["… → Forward a test email to yourself","It opens with the email quoted; it arrives"],
+["File it under your ZZTEST client","It shows on the client's History"],
+["Archive a test email","\"Archived: marked as dealt with.\" and it leaves the Inbox"],
+["… → Delete a test conversation","\"Conversation deleted.\""],
+["Press the microphone and speak a reply","Your words appear in the box"],
+["Press Read it (AURA) on an email","A short summary, or \"AI is off\""],
+["Switch to WhatsApp","Client replies to record, or \"once WhatsApp is connected\""],
+["Switch to Team news, write a note and Post","\"Posted to Team news.\""],
+["Delete your own note","It is gone"]]},
+{id:"3",t:"Calendar",f:"Seeing interviews, client meetings and calls for the week, and starting an interview.",fit:"Could you plan your week from this calendar?",s:[
+["Open the page","This week, with your meetings and interviews"],
+["Switch Week view / Table view","Both show the same things"],
+["Go Earlier week and Later week","The dates change correctly"],
+["Switch Mine / Team","The list changes"],
+["Use Show: Client interviews, Internal interviews, Client meetings, Teams / Outlook","Each narrows the list"],
+["Find the intro call you book on the Clients page","It is on the right day and time"],
+["Find the interview you book on the Interviews tab","It is on the right day and time"],
+["Compare with your Outlook calendar","Your Outlook meetings show here too (only if Teams is on); nothing shows twice"],
+["Click an item","You can Open it, Move it, Copy link, Join in Teams"],
+["Move an item to another time","The new time shows"],
+["Press Reconfirmed on an interview","It is marked reconfirmed"],
+["Start an interview → External (client), for your ZZTEST position","\"Started. Ask the client for times.\" (or \"The client books it\")"],
+["Start an interview → Internal (Career141) → Book interview","It appears on the calendar"]]},
+{id:"4",t:"Clients",f:"All your clients at a glance, and adding a new one.",fit:"Can you find a client and see where they stand quickly?",s:[
+["Open Clients","A card per client, with tabs Overview, Enquiries, Agreements"],
+["Add a client: ZZTEST + your initials, email binath@career141.com, your own phone, and an intro call tomorrow","\"Saved. ZZTEST … is now a client.\""],
+["Try to add a company with \"Bank\" in its name","It is refused (we do not work with banking and finance)"],
+["Try to add ZZTEST again","It says the client already exists"],
+["Use the filters: Signed, Not signed, Active, Quiet, Mine","The list narrows correctly"],
+["Click the contact circles on your card → Add a second contact (made-up name, email binath@career141.com)","The contact saves and shows on the card"],
+["Edit that contact, then Remove it","It asks first, then \"Removed.\""],
+["Click Open positions on a card","A list of the client's positions"],
+["Press the check-in button → Copy check-in","A message ready to paste"],
+["… → Edit on your ZZTEST card","You can change the details"]]},
+{id:"5",t:"One client's page",f:"Everything about one client: calls, agreement, contacts, positions, history. Open your ZZTEST client.",fit:"Is everything you know about a client in one place?",s:[
+["Click through the tabs: Overview, Agreement, Contacts, History","Each opens; none shows an error"],
+["Add a call note","It saves and shows in History"],
+["… → Intro call → find the call you booked","It is there with the date; you can Open it or Mark held or rebook"],
+["Mark the intro call held","It saves; the next step (agreement) is offered"],
+["… → Requirement call → Book the requirement call","\"Booked, with a reminder the day before and an hour before.\""],
+["In the call window, press New position: ZZTEST Production Manager","The position is made and shows on the Positions card"],
+["Contacts tab → Billing and details → fill in → Save the details","\"Saved.\""],
+["Contacts tab → Move them to another stage","The stage changes"],
+["… → Details, stage and owner → try to move the owner","Refused for ops people (expected)"],
+["History tab → search for a word you wrote","It finds it"],
+["Overview → Summarise their history","A short summary, or \"AI is off\""],
+["Overview → Positions card → Export on a role","A table you can copy"]]},
+{id:"6",t:"Enquiries",f:"A new enquiry, from first contact to the intro call and the requirement.",fit:"Does this follow how you really handle a new enquiry?",s:[
+["Add Enquiries: start typing a company name","Existing clients are suggested"],
+["Add a new enquiry: ZZTEST2 + your initials, email binath@career141.com","\"Saved. … is on the leads list with its two checks waiting.\""],
+["Add one with a name close to your ZZTEST client","The duplicate check asks \"It's this one\" / \"None of these\""],
+["Press Check on the card; answer the banking question","\"It's not finance, keep going\" moves it on"],
+["Book the call with binath@career141.com as the client","Booked, and on the Calendar"],
+["It was not held, then rebook","It lets you rebook"],
+["It was held","\"Saved…\" and it moves to the next stage"],
+["Open the enquiry; look at the steps: Enquiry, Intro call, Agreement, Requirement, Opening","It shows where you are"],
+["Requirement step: fill it in → Save the requirement","\"Saved. It can go to the TA System now.\""],
+["Not practical at that package, on a second test role","A polite reply is drafted"],
+["Drop this enquiry on an extra test enquiry, with a reason","\"Closed, with the reason written down.\""]]},
+{id:"7",t:"Agreements",f:"Sending the agreement (ESA), chasing it and recording it signed.",fit:"Is the agreement correct, as you would send it to a client?",s:[
+["Open Clients → Agreements","Columns for each stage; your ZZTEST client is in the right one"],
+["Click your card","The agreement opens in a window"],
+["Agreement tab: Start the agreement; fill in fee, payment days, guarantee days, signatory","They save"],
+["Leave an important detail empty and try to send","It refuses and names the missing detail"],
+["Make a filled draft to look at","The agreement with the right names and numbers"],
+["Look at the cover email; change a few words","It uses this client's numbers, no blanks; your words are kept"],
+["Send the ESA to binath@career141.com → Approve & send","It arrives at binath@career141.com with the agreement attached"],
+["Chase the agreement","A chase is drafted"],
+["They want changes","It moves to the changes column"],
+["Upload their signed file (any test PDF) → It is signed","The agreement shows Signed"],
+["Make the final agreement → Record countersigned","It shows as done and can no longer be edited"],
+["Ask Binath to reply, as the client, to the agreement email","The reply appears in your Inbox filed under ZZTEST, and the chase stops"]]},
+{id:"8",t:"Positions",f:"Every open position, who owns it and what needs you; one position's overview, requirement and history.",fit:"Can you see where each of your positions stands without opening it?",s:[
+["Open Positions","Every position with client, owner and numbers"],
+["Switch List view / Card view","Both work"],
+["Use the filters: Mine, Needs you, With the client, On hold, Interviews, Joining","Each narrows the list correctly"],
+["New position for your ZZTEST client","\"Saved. … is queued for the TA System.\" (with a warning if the agreement is not signed)"],
+["Weekly report → Build and read it","A readable report"],
+["Open your ZZTEST position; click every tab","Overview, Sets, Interviews, Offer and joining, Guarantee, Requirement and adverts, History. None shows an error"],
+["… → Edit: change the name or priority → Save changes","\"Saved, and the TA System will be told.\""],
+["Overview: Save salary, Save priority","\"Salary saved.\""],
+["Book a meeting → Log the call","The call shows under \"Calls logged on this position\""],
+["Edit that call, then Delete it","\"Call updated.\" then it asks first, \"Call deleted.\""],
+["Copy a chase","A message ready to paste"],
+["Requirement and adverts: Change the requirement, Approve the JD","\"JD approved. Advertising is now open.\""],
+["Request the advert","\"Asked for. Marketing has the flyer to make.\""],
+["Add strategies (for example Headhunting)","It is listed"],
+["… → Hold, close or reopen → put it on hold, then reopen","Both work"],
+["History: Add correction","\"Correction recorded in history.\""],
+["Type in any window, then close it without saving","It asks before throwing away what you typed"]]},
+{id:"9",t:"Sets",f:"Building a set of CVs, sending it, and recording the client's answer. You need five small test PDFs.",fit:"Does this match how you send CVs today?",s:[
+["New set → Create the set, then Upload five PDFs","Each becomes a person in the set"],
+["Add a candidate by hand","They are added"],
+["Take out of the set one person","It asks first, then removes them"],
+["Download CVs","One zip with every CV"],
+["Build the set → Preview and send to binath@career141.com","After approval it arrives at binath@career141.com with the CVs"],
+["Record the answer: two shortlisted, one rejected with the client's words","It saves; a rejection with no words is refused"],
+["Chase the client, or Log manual chase","\"Manual chase recorded.\""],
+["Client already had this CV, on one person","It is recorded"]]},
+{id:"10",t:"Interviews",f:"Arranging, reminding and recording client interviews.",fit:"Does it fit how interviews really get arranged?",s:[
+["Book an interview for a shortlisted person","It asks who arranges it: us or the client"],
+["Draft the request for times, then Record the times the client gave","They are saved"],
+["Agree on this time → Book it (tick Teams if it is on)","\"Booked…\" and it is on the Calendar"],
+["Reconfirm with the candidate","\"Candidate reconfirmation recorded.\""],
+["Cannot come, on another test interview","It asks for a reason and lets you rebook"],
+["Mark it held → Add the result (another round, selected, rejected)","The person's stage changes"],
+["Candidate feedback, and Reference check","Both save"]]},
+{id:"11",t:"Offer, joining and guarantee",f:"After the client picks someone, until 90 days after they join. Ask the TA team to place one test person on your position first.",fit:"Did you hear about the placement the same day?",s:[
+["Open Offer and joining","The placement with package and joining date"],
+["Confirm nationality","It saves"],
+["Move the DOJ with no reason, then with a reason","Refused, then saved"],
+["Record the address","It saves"],
+["They joined","It is recorded; an invoice can be drafted"],
+["Draft the invoice","\"The invoice is drafted. Look at it, then send it.\" (accounts send it)"],
+["Testimonial → write a request","It waits for approval"],
+["Offer declined or Did not join, on another test person","It asks for a reason; no invoice is made"],
+["Guarantee tab","A 90-day count from the joining day"],
+["Record a leaver","A replacement search starts"]]},
+{id:"12",t:"Internal Hiring",f:"Hiring people for Career 141 itself.",fit:"Does it fit how we hire?",s:[
+["Open Internal Hiring; switch Vacancies / Table / Scoops","Each view opens"],
+["Open vacancy: ZZTEST Hiring","It is made"],
+["Add applicant (made-up name, your email)","They appear in Call"],
+["Call outcome","\"Call result saved.\""],
+["Book interview → Place: Office or Teams","\"Internal interview booked and added to Calendar.\" It shows on the Calendar"],
+["Record the interview result","\"Interview result saved.\" and they move on"],
+["Reject another applicant","It asks for a reason"],
+["Read the CVs: drop a test CV","The details are read in, or \"AI is off\""]]},
+{id:"13",t:"Everywhere",f:"The + menu, search, the bell, AURA and your account.",fit:"Do these help you move around quickly?",s:[
+["+ → Note on your ZZTEST client → Keep it","\"Kept. It is on Your day tomorrow morning.\""],
+["+ → Call note → Write it down","\"Written down.\""],
+["+ → Enquiry","The same form as on Enquiries"],
+["Press / and type ZZTEST","Your client, position and others are found"],
+["Click the bell → Open all notifications","A clear list of what changed on your clients"],
+["Ask AURA: \"What is late on ZZTEST?\"","A sensible answer, or \"AI is off\""],
+["Ask AURA to draft a chase","It shows what it will do and waits for you to say yes"],
+["Profile → Account & help → change your name → Save name","It saves"],
+["Open the system on your phone","The menu and main pages still work"]]}
+];
+const OVERALL=[["order","Does the system follow the order you really do the work? Where is it different?"],["still","What do you do every day (in Outlook, Excel, WhatsApp or on paper) that you still cannot do here?"],["hardest","Which page was the hardest to use, and why?"],["trust","What would you not trust yet?"],["daily","Would you use this system every day as it is now? (Yes / After some fixes / No, and why)"],["top3","Your top three things to fix first"]];
+const ST={pass:"Pass",partly:"Partly",fail:"Fail",unclear:"Not clear",na:"Could not test"};
+const IMP={must:"Must have before I use it",soon:"Soon",nice:"Nice to have"};
+const ALL=P.flatMap(p=>p.s.map((s,i)=>({k:p.id+"."+(i+1),page:p,try:s[0],exp:s[1]})));
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LS="ops-test-draft";
+let S={role:"",items:{},thoughts:{},wishes:[],overall:{}};
+let db=null,me=null,ref=null,assets=null,user=null,loaded=false,dirty=false,saving=false,timer=null;
+
+function draw(){
+  $("#pages").innerHTML=P.map(p=>`<section class="page" id="p${p.id}"><h2>${p.id}. ${esc(p.t)}</h2><p class="mute">For: ${esc(p.f)}</p>`+
+    p.s.map((s,i)=>{const k=p.id+"."+(i+1);return `<div class="card step" id="i${k.replace('.','-')}" data-k="${k}"><span class="num">${k}</span><div><div>${esc(s[0])}</div><div class="exp">You should see: ${esc(s[1])}</div></div><div class="st">${Object.entries(ST).map(([v,l])=>`<button data-v="${v}" aria-pressed="false">${l}</button>`).join("")}</div><div class="more" hidden><textarea data-f="note" aria-label="What happened"></textarea><textarea data-f="expect" aria-label="What did you expect" placeholder="What did you expect to happen? What would make it clear?" style="margin-top:8px"></textarea><div class="row" style="margin-top:8px"><label class="file shotbtn">Add screenshot<input type="file" accept="image/*" multiple></label><span class="small mute up"></span></div><div class="shots"></div></div></div>`}).join("")+
+    `<div class="card" data-page="${p.id}"><h3 style="margin-top:0">Your thoughts on ${esc(p.t)}</h3><div class="q"><b>${esc(p.fit)}</b><select data-t="fit"><option value="">Choose…</option><option>Yes</option><option>Partly</option><option>No</option></select></div><div class="q"><b>What is missing from this page?</b><textarea data-t="missing"></textarea></div><div class="q"><b>What would you change or move?</b><textarea data-t="change"></textarea></div></div></section>`).join("");
+  $("#overallQs").innerHTML=OVERALL.map(([k,q])=>`<div class="q"><b>${esc(q)}</b><textarea data-o="${k}"></textarea></div>`).join("");
+  $("#nav").innerHTML=`<a href="#start">Start</a>`+P.map(p=>`<a href="#p${p.id}" data-p="${p.id}">${p.id}. ${esc(p.t)}</a>`).join("")+`<a href="#wish">Wish list</a><a href="#overall">Overall</a>`;
+}
+function fill(){
+  $("#role").value=S.role||"";
+  for(const c of document.querySelectorAll(".step")){const it=S.items[c.dataset.k]||{};c.querySelector("[data-f=note]").value=it.note||"";c.querySelector("[data-f=expect]").value=it.expect||"";paintItem(c)}
+  for(const c of document.querySelectorAll("[data-page]")){const t=S.thoughts[c.dataset.page]||{};for(const f of c.querySelectorAll("[data-t]"))f.value=t[f.dataset.t]||""}
+  for(const f of document.querySelectorAll("[data-o]"))f.value=S.overall[f.dataset.o]||"";
+  drawWishes();progress();
+}
+function paintItem(c){
+  const it=S.items[c.dataset.k]||{};
+  for(const b of c.querySelectorAll(".st button"))b.setAttribute("aria-pressed",String(b.dataset.v===it.s));
+  const more=c.querySelector(".more");more.hidden=!it.s||it.s==="pass";
+  c.querySelector("[data-f=note]").placeholder=it.s==="unclear"?"What is not clear? (You can paste a screenshot here.)":it.s==="na"?"What stopped you? Copy any message you saw. (You can paste a screenshot here.)":"What happened? Why did it not pass? (You can paste a screenshot here.)";
+  c.querySelector("[data-f=expect]").hidden=it.s==="na";
+  c.classList.toggle("need",!!it.s&&it.s!=="pass"&&!(it.note||"").trim());
+  c.querySelector(".shotbtn").hidden=!assets;
+  c.querySelector(".shots").innerHTML=(it.shots||[]).map(id=>`<figure><a href="/_blob/${esc(id)}" target="_blank" rel="noopener"><img src="/_blob/${esc(id)}" alt="Screenshot for step ${esc(c.dataset.k)}"></a><button data-del="${esc(id)}" aria-label="Remove screenshot">✕</button></figure>`).join("");
+}
+function drawWishes(){
+  $("#wishes").innerHTML=S.wishes.map((w,i)=>`<div class="card" data-w="${i}"><div class="q"><b>What I need</b><textarea data-wf="need">${esc(w.need)}</textarea></div><div class="row"><div style="flex:1 1 200px"><b class="small">Which page</b><select data-wf="page"><option value="">Choose…</option>${P.map(p=>`<option ${w.page===p.t?"selected":""}>${esc(p.t)}</option>`).join("")}<option ${w.page==="Other"?"selected":""}>Other</option></select></div><div style="flex:1 1 200px"><b class="small">How important</b><select data-wf="imp"><option value="">Choose…</option>${Object.entries(IMP).map(([v,l])=>`<option value="${v}" ${w.imp===v?"selected":""}>${l}</option>`).join("")}</select></div></div><div class="q"><b>Why: what do I do today instead?</b><textarea data-wf="why">${esc(w.why)}</textarea></div><button data-wdel="${i}">Remove this wish</button></div>`).join("")||`<p class="mute">No wishes yet.</p>`;
+}
+function progress(){
+  const n={pass:0,partly:0,fail:0,unclear:0,na:0};for(const k in S.items){const s=S.items[k].s;if(n[s]!=null)n[s]++}
+  const done=n.pass+n.partly+n.fail+n.unclear+n.na,T=ALL.length;
+  $("#prog").textContent=`${done} of ${T} steps done`;
+  $("#bar").innerHTML=["pass","partly","fail","unclear","na"].map(s=>`<i class="p-${s}" style="width:${n[s]/T*100}%"></i>`).join("");
+  for(const a of document.querySelectorAll("#nav a[data-p]")){const p=P.find(x=>x.id===a.dataset.p);a.classList.toggle("done",p.s.every((_,i)=>S.items[p.id+"."+(i+1)]?.s))}
+}
+function changed(){
+  try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}
+  progress();if(!ref||!loaded)return;dirty=true;$("#status").textContent="Saving…";clearTimeout(timer);timer=setTimeout(flush,800);
+}
+async function flush(){
+  if(saving||!dirty)return;saving=true;dirty=false;
+  try{await ref.set({...S,updatedAt:Date.now()});$("#status").textContent=dirty?"Saving…":"Saved"}
+  catch(e){dirty=true;$("#status").textContent="Not saved yet. Check your connection; it will try again."}
+  saving=false;if(dirty)timer=setTimeout(flush,2000);
+}
+async function addShots(c,files){
+  const k=c.dataset.k,up=c.querySelector(".up");
+  for(const f of files){if(!f.type.startsWith("image/"))continue;up.textContent="Uploading…";
+    try{const a=await assets.upload(f);const it=S.items[k]||(S.items[k]={});(it.shots||(it.shots=[])).push(a.id);paintItem(c);changed();up.textContent=""}
+    catch(e){up.textContent="The screenshot did not upload. Try again, or send it to your test lead."}}
+}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const c=b.closest(".step");
+  if(c&&b.dataset.v){const it=S.items[c.dataset.k]||(S.items[c.dataset.k]={});it.s=it.s===b.dataset.v?undefined:b.dataset.v;if(!it.s&&!it.note&&!(it.shots||[]).length)delete S.items[c.dataset.k];paintItem(c);changed();if(it.s&&it.s!=="pass")c.querySelector("textarea").focus()}
+  else if(c&&b.dataset.del){const it=S.items[c.dataset.k];it.shots=it.shots.filter(x=>x!==b.dataset.del);paintItem(c);changed()}
+  else if(b.id==="addWish"){S.wishes.push({need:"",page:"",imp:"",why:""});drawWishes();changed();document.querySelector(`[data-w="${S.wishes.length-1}"] textarea`).focus()}
+  else if(b.dataset.wdel!=null){S.wishes.splice(+b.dataset.wdel,1);drawWishes();changed()}
+  else if(b.dataset.tab){for(const t of document.querySelectorAll("#tabs button"))t.setAttribute("aria-pressed",String(t===b));const team=b.dataset.tab==="team";$("#mine").hidden=team;$("#topbar").hidden=team;$("#team").hidden=!team;if(team)loadTeam()}
+  else if(b.id==="copyAll")copyAll(b);
+});
+document.addEventListener("input",e=>{
+  const f=e.target,c=f.closest(".step");
+  if(f.id==="role")S.role=f.value;
+  else if(c&&f.dataset.f){const it=S.items[c.dataset.k]||(S.items[c.dataset.k]={});it[f.dataset.f]=f.value;c.classList.toggle("need",!!it.s&&it.s!=="pass"&&!(it.note||"").trim())}
+  else if(f.dataset.t){const p=f.closest("[data-page]").dataset.page;(S.thoughts[p]||(S.thoughts[p]={}))[f.dataset.t]=f.value}
+  else if(f.dataset.o)S.overall[f.dataset.o]=f.value;
+  else if(f.dataset.wf){S.wishes[+f.closest("[data-w]").dataset.w][f.dataset.wf]=f.value}
+  else return;
+  changed();
+});
+document.addEventListener("change",e=>{const f=e.target;if(f.type==="file"&&f.closest(".step")){addShots(f.closest(".step"),[...f.files]);f.value=""}});
+document.addEventListener("paste",e=>{const c=e.target.closest?.(".step");if(!c||!assets)return;const files=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith("image/"));if(files.length){e.preventDefault();addShots(c,files)}});
+
+/* ---- Team results (organiser) ---- */
+let teamRows=[],names={},teamFilter="problems";
+async function loadTeam(){
+  const t=$("#team");t.innerHTML=`<p class="mute">Loading everyone's answers…</p>`;
+  try{
+    const snap=await db.collection("results").get();
+    teamRows=snap.docs.map(d=>({id:d.id,...d.data()}));
+    try{const ps=await user.profiles(teamRows.map(r=>r.id));for(const r of teamRows)names[r.id]=ps?.[r.id]?.name||"Someone"}catch(e){for(const r of teamRows)names[r.id]="Someone"}
+    drawTeam();
+  }catch(e){t.innerHTML=`<p>The team's answers could not be read. Reload the page to try again.</p>`}
+}
+function who(r){return names[r.id]+(r.role?` (${r.role})`:"")}
+function drawTeam(){
+  const t=$("#team");
+  if(!teamRows.length){t.innerHTML=`<h2 style="margin-top:28px">Team results</h2><p class="mute">Nobody has saved an answer yet. Share this page with the ops team; their answers appear here.</p>`;return}
+  const cnt=r=>{const n={pass:0,partly:0,fail:0,unclear:0,na:0};for(const k in r.items||{}){const s=r.items[k].s;if(n[s]!=null)n[s]++}return n};
+  const summary=`<table class="stack"><thead><tr><th>Tester</th><th>Done</th><th>Pass</th><th>Partly</th><th>Fail</th><th>Not clear</th><th>Could not test</th><th>Last saved</th></tr></thead><tbody>${teamRows.map(r=>{const n=cnt(r);return `<tr><td>${esc(who(r))}</td><td class="n">${n.pass+n.partly+n.fail+n.unclear+n.na} / ${ALL.length}</td><td class="n">${n.pass}</td><td class="n">${n.partly}</td><td class="n">${n.fail}</td><td class="n">${n.unclear}</td><td class="n">${n.na}</td><td>${r.updatedAt?esc(new Date(r.updatedAt).toLocaleString()):""}</td></tr>`}).join("")}</tbody></table>`;
+  const want=teamFilter==="problems"?["fail","partly","unclear","na"]:[teamFilter];
+  const issues=ALL.map(a=>({a,hits:teamRows.filter(r=>want.includes(r.items?.[a.k]?.s)).map(r=>({r,it:r.items[a.k]}))})).filter(x=>x.hits.length);
+  const issueHtml=issues.length?issues.map(({a,hits})=>`<div class="card"><b>${a.k} ${esc(a.page.t)}: ${esc(a.try)}</b><div class="exp">Should see: ${esc(a.exp)}</div>${hits.map(({r,it})=>`<div style="margin-top:10px"><span class="pill p-${esc(it.s)}">${esc(ST[it.s])}</span> ${esc(who(r))}${it.note?`<div class="note">${esc(it.note)}</div>`:`<div class="note mute">No note written.</div>`}${it.expect?`<div class="note">Expected: ${esc(it.expect)}</div>`:""}<div class="shots">${(it.shots||[]).map(id=>`<a href="/_blob/${esc(id)}" target="_blank" rel="noopener"><img src="/_blob/${esc(id)}" alt="Screenshot"></a>`).join("")}</div></div>`).join("")}</div>`).join(""):`<p class="mute">Nothing in this group yet.</p>`;
+  const wishes=teamRows.flatMap(r=>(r.wishes||[]).filter(w=>(w.need||"").trim()).map(w=>({r,w}))).sort((x,y)=>"msn".indexOf((x.w.imp||"z")[0])-"msn".indexOf((y.w.imp||"z")[0]));
+  const order={must:0,soon:1,nice:2};wishes.sort((x,y)=>(order[x.w.imp]??3)-(order[y.w.imp]??3));
+  const wishHtml=wishes.length?`<table class="stack"><thead><tr><th>Need</th><th>Page</th><th>How important</th><th>Why</th><th>From</th></tr></thead><tbody>${wishes.map(({r,w})=>`<tr><td>${esc(w.need)}</td><td>${esc(w.page)}</td><td>${esc(IMP[w.imp]||"")}</td><td>${esc(w.why)}</td><td>${esc(names[r.id])}</td></tr>`).join("")}</tbody></table>`:`<p class="mute">No wishes yet.</p>`;
+  const thoughts=P.map(p=>{const rows=teamRows.filter(r=>{const x=r.thoughts?.[p.id];return x&&(x.fit||x.missing||x.change)});return rows.length?`<div class="card"><b>${p.id}. ${esc(p.t)}</b>${rows.map(r=>{const x=r.thoughts[p.id];return `<div style="margin-top:8px">${esc(names[r.id])}: <b>${esc(x.fit||"–")}</b>${x.missing?`<div class="note">Missing: ${esc(x.missing)}</div>`:""}${x.change?`<div class="note">Change: ${esc(x.change)}</div>`:""}</div>`}).join("")}</div>`:""}).join("")||`<p class="mute">No page thoughts yet.</p>`;
+  const overall=OVERALL.map(([k,q])=>{const rows=teamRows.filter(r=>(r.overall?.[k]||"").trim());return rows.length?`<div class="card"><b>${esc(q)}</b>${rows.map(r=>`<div class="note">${esc(names[r.id])}: ${esc(r.overall[k])}</div>`).join("")}</div>`:""}).join("")||`<p class="mute">No answers yet.</p>`;
+  t.innerHTML=`<div class="row" style="justify-content:space-between;margin-top:28px"><h2>Team results</h2><div class="row"><button id="refresh">Refresh</button><button id="copyAll">Copy everything as text</button></div></div>
+  <p class="mute small">Only you (and editors) can see this tab. Testers see only their own answers.</p>${summary}
+  <h3>Problems</h3><div class="row"><select id="tf" style="max-width:280px"><option value="problems">Fail, Partly, Not clear and Could not test</option><option value="fail">Fail only</option><option value="partly">Partly only</option><option value="unclear">Not clear only</option><option value="na">Could not test only</option></select></div>${issueHtml}
+  <h3>Wish lists, most important first</h3>${wishHtml}<h3>Thoughts by page</h3>${thoughts}<h3>The whole system</h3>${overall}`;
+  $("#tf").value=teamFilter;$("#tf").onchange=e=>{teamFilter=e.target.value;drawTeam()};$("#refresh").onclick=loadTeam;
+}
+async function copyAll(b){
+  const L=["# Ops system test results",""];
+  for(const r of teamRows){L.push(`## ${who(r)}`);for(const a of ALL){const it=r.items?.[a.k];if(it?.s)L.push(`- ${a.k} ${a.page.t}: ${a.try} → ${ST[it.s]}${it.note?` — ${it.note.replace(/\n/g," ")}`:""}${it.expect?` — expected: ${it.expect.split(String.fromCharCode(10)).join(" ")}`:""}${(it.shots||[]).length?` [${it.shots.length} screenshot(s)]`:""}`)}
+    for(const p of P){const x=r.thoughts?.[p.id];if(x&&(x.fit||x.missing||x.change))L.push(`- Thoughts on ${p.t}: fit ${x.fit||"–"}; missing: ${x.missing||"–"}; change: ${x.change||"–"}`)}
+    for(const w of r.wishes||[])if((w.need||"").trim())L.push(`- Wish (${IMP[w.imp]||"?"}, ${w.page||"?"}): ${w.need} — why: ${w.why||"–"}`);
+    for(const [k,q] of OVERALL)if(r.overall?.[k])L.push(`- ${q} ${r.overall[k]}`);L.push("")}
+  try{await navigator.clipboard.writeText(L.join("\n"));b.textContent="Copied"}catch(e){b.textContent="Copy was blocked"}
+  setTimeout(()=>b.textContent="Copy everything as text",2000);
+}
+
+/* ---- start ---- */
+draw();
+try{const d=JSON.parse(localStorage.getItem(LS)||"null");if(d&&d.items)S=d}catch(e){}
+fill();
+(async()=>{
+  const lim=setTimeout(()=>{if(!loaded)$("#status").textContent="Your saved answers have not loaded yet. Keep this page open, or reload it."},10000);
+  try{
+    [db,user,assets]=await Promise.all([claude.use("db"),claude.use("user"),claude.use("assets")]);
+    if(!db||!user){clearTimeout(lim);$("#status").textContent="Sign in to Claude to save your answers. For now they stay in this browser only.";return}
+    me=await user.id();ref=db.doc("results/"+me);
+    const snap=await ref.get();
+    clearTimeout(lim);
+    if(snap.exists){const d=snap.data();S={role:d.role||"",items:JSON.parse(JSON.stringify(d.items||{})),thoughts:JSON.parse(JSON.stringify(d.thoughts||{})),wishes:JSON.parse(JSON.stringify(d.wishes||[])),overall:{...(d.overall||{})}}}
+    else if(Object.keys(S.items).length||S.wishes.length){dirty=true}
+    loaded=true;fill();$("#status").textContent=dirty?"Saving…":"Saved";if(dirty)flush();
+    if(await user.canEdit())$("#tabs").hidden=false;
+  }catch(e){clearTimeout(lim);$("#status").textContent="Your answers could not be loaded. Reload the page; until then they stay in this browser only."}
+})();
+}
+</script>
+</body>
+</html>

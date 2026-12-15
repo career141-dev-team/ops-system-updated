@@ -7,6 +7,7 @@ import { desk } from "@/data/desk";
 import { agreementDrop, type AgreementColumn } from "@/lib/clientsBoard";
 import { type AgreementCard, agreementCards, chaseLadder, clientTotals, clientsLine } from "@/lib/clientsView";
 import { closeHref, panelHref } from "@/lib/panel";
+import LeadStepDrawer from "../../leads/LeadStepDrawer";
 import { closeSendHref, sendHref } from "@/lib/sendModal";
 import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
@@ -48,7 +49,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   // over this board as a popup (30 Nov): both addresses are intercepted by the `@modal` slot.
   const agreementHref = (leadId: string) => {
     const client = db.clients.find((c) => c.leadId === leadId);
-    return client ? "/clients/agreements/client/" + client.id : "/leads/" + leadId + "?step=agreement";
+    return client ? "/clients/agreements/client/" + client.id : "/clients/agreements?panel=lead-agreement&on=" + leadId;
   };
 
   const stands = {
@@ -218,6 +219,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
         </aside>
       </div>
       {panel === "chase-agreement" && esa && card && <ChaseAgreementPanel db={db} esa={esa} card={card} now={now} close={close} mayManage={mayManage} />}
+      {on && (panel === "lead-agreement" || panel === "esa-view") && <LeadStepDrawer id={on} panel={panel} sp={sp} close={close} />}
       {panel === "agreement-declined" && <AgreementDeclinedPanel db={db} esa={esa} card={card} close={close} mayManage={mayManage} open={open} />}
       {sp.send === "send-agreement" && on && <SendAgreementModal db={db} leadId={on} me={me} closeHref={closeSendHref("/clients/agreements", sp)} />}
       {sp.send === "chase-agreement" && on && (() => {

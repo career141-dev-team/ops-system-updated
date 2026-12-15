@@ -5,9 +5,11 @@ import {
   checkLeadDuplicate,
   closeLead,
   chooseLeadMatch,
+  markLeadNewClient,
   decideLeadIndustry,
   markMeetingHeld,
   markMeetingNotHeld,
+  saveCallNotes,
   sendAgreement,
 } from "@/app/actions";
 import Icon from "@/app/Icon";
@@ -15,13 +17,13 @@ import { AgreementFieldsForm } from "@/app/(clients)/leads/[id]/AgreementFieldsF
 import { CoverEmailPreview } from "@/app/(clients)/leads/[id]/CoverEmailPreview";
 import { MeetingBookingForm } from "@/app/(clients)/leads/[id]/MeetingBookingForm";
 import { Avatar, pillPrimary, pillSecondary, panelInput } from "@/app/ui/figma";
-import { AgreementVersions, DraftDocument } from "@/app/ui/AgreementVersions";
+import { AgreementVersions } from "@/app/ui/AgreementVersions";
 import { KeepFields } from "@/app/ui/KeepFields";
 import { MeetingOutcome } from "@/app/ui/MeetingOutcome";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { SubmitButton } from "@/app/ui/SubmitButton";
-import type { OpsDatabase, OpsEsa, OpsLead, OpsMeeting, OpsMember } from "@/data/types";
+import type { OpsDatabase, OpsEsa, OpsLead, OpsMeeting, OpsMember, OpsMessage } from "@/data/types";
 import { agreementVersions, coverEmail, missingFields, nextDraftVersion } from "@/lib/esa";
 import { safeName } from "@/lib/files";
 import { type EnquiryCard, clockWords, dayWords } from "@/lib/clientsView";
@@ -84,6 +86,48 @@ function Who({ name, line, phone, email, children }: { name: string; line: strin
   );
 }
 
+/** What the intro call left behind: when, the link, whether the invite went, and what was said. */
+function CallRecord({ meeting, invite, leadId }: { meeting: OpsMeeting; invite?: Pick<OpsMessage, "state" | "note">; leadId: string }) {
+  const said: [string, string | null | undefined][] = [
+    ["What they said", meeting.brief],
+    ["Position", meeting.role],
+    ["Package", meeting.packageSaid],
+    ["Job description", meeting.jd],
+    ["Salary scale", meeting.salaryScale],
+  ];
+  const held = meeting.state === "held";
+  return (
+    <PanelSection title={held ? "From the intro call" : "The booking"}>
+      <p className="t-small text-ink-3">
+        {(held ? "Held " : "Booked for ") + dayWords(held ? (meeting.heldAt ?? meeting.at) : meeting.at) + ", " + clockWords(held ? (meeting.heldAt ?? meeting.at) : meeting.at)}
+      </p>
+      {meeting.joinUrl && (
+        <p className="t-small break-all text-ink-2">
+          Join link: <a href={meeting.joinUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">{meeting.joinUrl}</a>
+        </p>
+      )}
+      {invite && invite.state !== "sent" && (
+        <p className="t-small text-warn">{invite.state === "draft" ? "The invite is waiting in Drafts." : "Invite not sent (" + invite.state + "): " + (invite.note ?? "no reason recorded.")}</p>
+      )}
+      {held &&
+        said.map(
+          ([label, value]) =>
+            value && (
+              <p key={label} className="t-body whitespace-pre-wrap text-ink">
+                <span className="t-small block text-ink-3">{label}</span>
+                {value}
+              </p>
+            ),
+        )}
+      {held && (
+        <Link href={"/leads?panel=lead-requirement&on=" + leadId} scroll={false} className="t-body-m self-start text-brand hover:underline">
+          Open the requirement
+        </Link>
+      )}
+    </PanelSection>
+  );
+}
+
 const sourceName = (lead: OpsLead) => SOURCE_MEANINGS[lead.source as keyof typeof SOURCE_MEANINGS] ?? lead.source;
 const hidden = (leadId: string, back: string) => (
   <>
@@ -93,7 +137,13 @@ const hidden = (leadId: string, back: string) => (
 );
 
 /** C2 "Check the enquiry" (180:261): the two checks - is it a company we have, is it banking or finance - each answered with a button. */
-export function CheckEnquiryPanel({ lead, card, close, mayManage }: { lead: OpsLead; card: EnquiryCard; close: string; mayManage: boolean }) {
+export function CheckEnquiryPanel({ lead, card, close, mayManage, near }: { lead: OpsLead; card: EnquiryCard; close: string; mayManage: boolean; near?: string }) {
+  // The close matches "Ask the TA System" sends back in the address; a bad link just shows none.
+  let nearMatches: { id: string; name: string }[] = [];
+  try {
+    const parsed: unknown = near ? JSON.parse(near) : [];
+    if (Array.isArray(parsed)) nearMatches = parsed.filter((c) => typeof c?.id === "string" && typeof c?.name === "string");
+  } catch {}
   const flagged = lead.industryFlagged && !lead.industryConfirmedBy;
   const m = card.match;
   const why = [
@@ -103,8 +153,30 @@ export function CheckEnquiryPanel({ lead, card, close, mayManage }: { lead: OpsL
   ];
   return (
     <Panel step kicker="Check the enquiry" title={"Check the enquiry from " + lead.company} sub={["Enquiries", lead.company, sourceName(lead)].join(" > ")} closeHref={close}>
+      <PanelMsg />
       <Why lines={why} />
       <Who name={lead.company} line={[sourceName(lead), lead.contactEmail || lead.contactPhone].filter(Boolean).join(" · ")} />
+      {mayManage && nearMatches.length > 0 && (
+        <PanelSection title="Close matches in the TA System">
+          {nearMatches.map((c) => (
+            <form key={c.id} action={chooseLeadMatch} className="flex flex-wrap items-center justify-between gap-3">
+              {hidden(lead.id, close)}
+              <input type="hidden" name="taClientId" value={c.id} />
+              <span className="t-body text-ink">{c.name}</span>
+              <button type="submit" className={pillSecondary + small}>It is this one</button>
+            </form>
+          ))}
+          <form action={markLeadNewClient}>
+            {hidden(lead.id, close)}
+            <button type="submit" className={pillSecondary + small}>None of these: a new client</button>
+          </form>
+        </PanelSection>
+      )}
+      {lead.notes && (
+        <PanelSection title="What they wrote">
+          <p className="t-body whitespace-pre-wrap text-ink-2">{lead.notes}</p>
+        </PanelSection>
+      )}
       <PanelSection title="Checks">
         <ul className="t-body flex flex-col gap-3 text-ink-2">
           <li>{m ? "Same company as " + m.name + "?" : "Is it a company the TA System already has?"}</li>
@@ -225,7 +297,10 @@ export function IntroCallPanel({
   teamsOn,
   startFields,
   meId,
+  invites,
 }: {
+  /** The emails drafted for meetings, to say whether the invite went. */
+  invites: Pick<OpsMessage, "subjectId" | "state" | "note">[];
   /** The signed-in person: the intro call starts in their calendar (1 Dec). */
   meId: string;
   lead: OpsLead;
@@ -240,6 +315,7 @@ export function IntroCallPanel({
 }) {
   const intro = meetings.filter((m) => m.kind === "intro");
   const booked = intro.find((m) => m.state === "booked") ?? null;
+  const recorded = booked ?? intro.find((m) => m.state === "held") ?? null;
   const held = intro.some((m) => m.state === "held");
   const tried = intro.reduce((n, m) => Math.max(n, m.rebookCount), 0);
   const why = [
@@ -252,6 +328,7 @@ export function IntroCallPanel({
       <PanelMsg />
       <Why lines={why} />
       <Who name={lead.contactName || lead.company} line={"Contact on the enquiry" + (lead.contactPhone ? " · " + lead.contactPhone : "")} phone={lead.contactPhone} email={lead.contactEmail} />
+      {recorded && <CallRecord meeting={recorded} invite={invites.find((m) => m.subjectId === recorded.id)} leadId={lead.id} />}
       {mayManage && (
         <PanelSection title="Log it here">
           {booked && (
@@ -339,7 +416,46 @@ export function IntroCallPanel({
   );
 }
 
-/** C2 "Send the agreement" (180:425): the details, the cover email, and the send - which drafts for approval, never sends by itself. */
+/** What was said on the intro call, open to correction. */
+function CallNotes({ meeting, leadId, back, mayManage }: { meeting: OpsMeeting; leadId: string; back: string; mayManage: boolean }) {
+  const box = (name: string, label: string, value: string | null | undefined, wide = false, rows = 0) => (
+    <label className={"flex flex-col gap-1 " + (wide ? "sm:col-span-2" : "")}>
+      <span className="t-small text-ink-3">{label}</span>
+      {rows ? (
+        <textarea name={name} rows={rows} defaultValue={value ?? ""} disabled={!mayManage} className={panelInput} />
+      ) : (
+        <input name={name} defaultValue={value ?? ""} disabled={!mayManage} className={panelInput} />
+      )}
+    </label>
+  );
+  return (
+    <PanelSection title={"From the intro call · " + dayWords(meeting.heldAt ?? meeting.at)}>
+      <form action={saveCallNotes} className="flex flex-col gap-3">
+        <input type="hidden" name="meetingId" value={meeting.id} />
+        <input type="hidden" name="back" value={back} />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {box("brief", "What they said", meeting.brief, true, 2)}
+          {box("role", "Position", meeting.role)}
+          {box("packageSaid", "Package", meeting.packageSaid)}
+          {box("salaryScale", "Salary scale (optional)", meeting.salaryScale)}
+          {box("jd", "Job description (optional)", meeting.jd, false)}
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          {mayManage && (
+            <SubmitButton id={"call-notes-" + meeting.id} className={pillSecondary + small}>
+              Save call details
+            </SubmitButton>
+          )}
+          <Link href={"/leads?panel=lead-requirement&on=" + leadId} scroll={false} className="t-small text-brand hover:underline">
+            Open the requirement
+          </Link>
+        </div>
+      </form>
+    </PanelSection>
+  );
+}
+
+/** C2 "Send the agreement" (180:425): check what was said, fill in the details, send - which drafts for approval, never sends by itself. */
 export function SendAgreementPanel({
   lead,
   esa,
@@ -359,35 +475,18 @@ export function SendAgreementPanel({
 }) {
   const heldIntro = db.meetings.filter((m) => m.leadId === lead.id && m.kind === "intro" && m.state === "held").sort((a, b) => (b.heldAt ?? 0) - (a.heldAt ?? 0))[0];
   const files = esa ? db.files.filter((f) => (f.subjectType === "esa" && f.subjectId === esa.id) || f.id === esa.signedFileId || f.id === esa.countersignedFileId) : [];
-  const newest = esa ? (agreementVersions(files)[0] ?? null) : null;
   const wording = db.templates.find((t) => t.key === "esa.cover") ?? null;
   const cover = esa ? coverEmail(wording, esa.fields, esa.mode ?? "final") : null;
-  const blanks = esa ? missingFields(esa.fields, esa.mode ?? "final") : [];
-  const f = esa?.fields ?? startFields;
-  const signer = f.signatoryName || lead.contactName || lead.company;
-  const why = [
-    heldIntro?.heldAt ? "The intro call was held on " + dayWords(heldIntro.heldAt).replace(/^\w+ /, "") : "The intro call is done or not needed",
-    esa ? "The agreement draft is " + (newest ? "ready and has not been sent" : "started: " + (blanks.length ? blanks.length + " fields are still blank" : "make the draft")) : "The agreement is not started",
-    "Every day it waits delays the first role",
-  ];
   return (
     <Panel step kicker="Send the agreement" title={"Send the agreement to " + lead.company} sub={[lead.company, "Agreement v" + (esa?.version ?? 1)].join(" > ")} closeHref={close}>
-      <Why lines={why} />
-      <Who name={signer} line={"Signatory" + (f.signatoryPhone ? " · " + f.signatoryPhone : "")} phone={f.signatoryPhone} email={f.signatoryEmail}>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href={"/leads?send=send-agreement&on=" + lead.id} scroll={false} className={pillSecondary + " !px-4 !py-[7px] !text-[12px]"}>
-            <Icon name="send" size={14} />
-            Preview and send
-          </Link>
-        </div>
-        {newest && <DraftDocument file={newest.file} version={newest.version} />}
-      </Who>
+      <PanelMsg />
+      {heldIntro && <CallNotes meeting={heldIntro} leadId={lead.id} back={"/leads?panel=send-agreement&on=" + lead.id} mayManage={mayManage} />}
       {mayManage ? (
         <>
           <PanelSection title="Agreement details">
-            {!esaTemplate && <p className="t-small text-warn">The ESA template is not uploaded yet, so a draft cannot be made. Add it on Files as Agreement, drafted.</p>}
+            {!esaTemplate && <p className="t-small text-warn">Upload the agreement template first (Files, as Agreement, drafted). The details still save.</p>}
             <AgreementFieldsForm leadId={lead.id} esa={esa ?? { id: "", fields: startFields }} returnTo="intro" />
-            {esa && <AgreementVersions esa={esa} files={files} />}
+            {esa && files.length > 0 && <AgreementVersions esa={esa} files={files} />}
           </PanelSection>
           {esa && cover && (
             <PanelSection title="Cover email">
@@ -399,23 +498,21 @@ export function SendAgreementPanel({
                 edited={!!(esa.fields.coverSubject && esa.fields.coverBody)}
                 returnTo="intro"
               />
-              {!("problem" in cover) && (
-                <div>
-                  <CopyButton text={cover.body} label="Copy the email" tone="pill" />
-                </div>
-              )}
             </PanelSection>
           )}
           {esa && (
-            <PanelSection title="Log it here">
-              <form action={sendAgreement} className="flex flex-col gap-3">
+            <PanelSection title="Send">
+              <form action={sendAgreement} className="flex flex-wrap items-center gap-3">
                 <input type="hidden" name="esaId" value={esa.id} />
                 <input type="hidden" name="returnTo" value="intro" />
-                <p className="t-body text-ink-2">Makes the final PDF from these details and drafts the email with it attached, for you to approve. Nothing reaches the client until a person approves it.</p>
-                <SubmitButton id="send-esa" className={pillPrimary + " self-start"}>
+                <SubmitButton id="send-esa" className={pillPrimary}>
                   Send the agreement
                 </SubmitButton>
+                <Link href={"/leads?send=send-agreement&on=" + lead.id} scroll={false} className={pillSecondary}>
+                  Preview first
+                </Link>
               </form>
+              <p className="t-small text-ink-3">Nothing reaches the client until a person approves it.</p>
             </PanelSection>
           )}
         </>
@@ -424,12 +521,6 @@ export function SendAgreementPanel({
           <p className="t-body text-ink-2">Only somebody who manages clients can send an agreement.</p>
         </PanelSection>
       )}
-      <PanelSection title="What happens next">
-        <p className="t-body text-ink-2">The follow-up ladder starts when it goes: six steps, the first due in 2 days. Any reply from the client stops it.</p>
-        <Link href={close} scroll={false} replace className="t-body-m text-brand hover:underline">
-          Close
-        </Link>
-      </PanelSection>
     </Panel>
   );
 }

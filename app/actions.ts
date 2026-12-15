@@ -459,7 +459,7 @@ import {
   callEffects,
   missingFromHeld,
   problemWithBooking,
-  problemWithHeld,
+  problemWithHeld, requirementFromCall,
   remindersFor,
   warningAboutBooking,
 } from "@/lib/meetings";
@@ -2584,6 +2584,16 @@ export async function markMeetingHeld(formData: FormData): Promise<void> {
   );
   await cancelMeetingClocks(db, meetingId, member.id);
 
+  const already = requirementForLead(db, row.leadId);
+  const fields = already && requirementLocked(already.fields) ? null : requirementFromCall(already?.fields ?? {}, { ...notes, jd });
+  if (fields && already) await patchRequirement(already.id, { fields }, member.id, "requirement.fromCall", null);
+  else if (fields) {
+    const lead = leadIn(db, row.leadId);
+    const client = clientForLead(db, row.leadId);
+    if (lead)
+      await addRequirement({ leadId: row.leadId, clientId: client?.id ?? null, clientTaId: lead.clientTaId ?? client?.taClientId ?? "", meetingId, version: 1, fields, practical: true, reason: null, inviteBackAt: null, openedAt: null, ownerId: lead.ownerId });
+  }
+
   const hours = numberOf(db, "esa.sendHours", 2);
   if (call.startsAgreement) {
     await startTimer({
@@ -2641,6 +2651,33 @@ export async function markMeetingHeld(formData: FormData): Promise<void> {
     (missing.length ? " Still not known: " + missing.join(" and ") + "." : "");
   if (!call.startsAgreement) back(said);
   redirect(leadMoved(here, said, formData));
+}
+
+/** Correct what was written down after a held call. The requirement it filled follows, unless somebody typed over it. */
+export async function saveCallNotes(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const meetingId = String(formData.get("meetingId") ?? "");
+  const back = (msg: string) => redirect(landed(formData, "/leads", msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+  const db = await desk();
+  const meeting = meetingIn(db, meetingId);
+  if (!meeting || meeting.state !== "held") back("Only a call that was held has notes to change.");
+  const row = meeting as NonNullable<typeof meeting>;
+
+  const f = (key: string) => String(formData.get(key) ?? "").trim();
+  const notes = { brief: f("brief"), role: f("role"), packageSaid: f("packageSaid"), jd: f("jd"), salaryScale: f("salaryScale") };
+  const problem = problemWithHeld(notes);
+  if (problem) back(problem);
+  await patchMeeting(meetingId, notes, member.id, "meeting.notes", notes.brief.slice(0, 200));
+
+  const already = requirementForLead(db, row.leadId);
+  if (already && !requirementLocked(already.fields)) {
+    const fields = requirementFromCall(already.fields, notes, { brief: row.brief ?? "", role: row.role ?? "", packageSaid: row.packageSaid ?? "", jd: row.jd ?? "" });
+    if (fields) await patchRequirement(already.id, { fields }, member.id, "requirement.fromCall", null);
+  }
+  revalidatePath("/leads");
+  back("Call details saved.");
 }
 
 /**
