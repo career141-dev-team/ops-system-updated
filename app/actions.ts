@@ -450,7 +450,7 @@ import {
   problemWithStageMove,
 } from "@/lib/clients";
 import { interviewInviteEmail, reportEmail, setCoverEmail, setGroupPost, setHoles, reworded, typedOver } from "@/lib/sendDrafts";
-import { hrName } from "@/lib/contacts";
+import { countriesFrom, hrName } from "@/lib/contacts";
 import { invoiceCoverEmail } from "@/app/(money)/invoices/coverEmail";
 import { invoiceHoles, problemWithInvoiceFill } from "@/lib/invoiceDoc";
 import {
@@ -2020,6 +2020,8 @@ export async function createClient(formData: FormData): Promise<void> {
     billingEmail,
     billingAddress: f("billingAddress"),
     groupName: "",
+    industry,
+    countries: countriesFrom(f("countries")),
     contacts: [{ name: f("contactName") || company, email: contactEmail, phone: contactPhone, role: "hr" }],
     notes: [industry, f("website")].filter(Boolean).join(" · "),
     reason: null,
@@ -3724,7 +3726,7 @@ export async function saveClientDetails(formData: FormData): Promise<void> {
 
   await patchClient(
     clientId,
-    { ...details, ...(renamed ? { name: newName, nameKey: nameKey(newName) } : {}), notes: String(formData.get("notes") ?? "").trim() },
+    { ...details, ...(renamed ? { name: newName, nameKey: nameKey(newName) } : {}), notes: String(formData.get("notes") ?? "").trim(), industry: String(formData.get("industry") ?? "").trim(), countries: countriesFrom(String(formData.get("countries") ?? "")) },
     member.id,
     renamed ? "client.renamed" : "client.detailsSaved",
     null,
@@ -5607,6 +5609,8 @@ export async function saveContact(formData: FormData): Promise<void> {
     email: String(formData.get("email") ?? "").trim(),
     phone: String(formData.get("phone") ?? "").trim(),
     role: String(formData.get("role") ?? "").trim().toLowerCase() || "hr",
+    designation: String(formData.get("designation") ?? "").trim(),
+    linkedinUrl: String(formData.get("linkedinUrl") ?? "").trim(),
   };
   const problem = problemWithContact(person);
   if (problem) back(problem);
@@ -5641,6 +5645,8 @@ export async function editContact(formData: FormData): Promise<void> {
     email: String(formData.get("email") ?? "").trim(),
     phone: String(formData.get("phone") ?? "").trim(),
     role: String(formData.get("role") ?? "").trim().toLowerCase() || "hr",
+    designation: String(formData.get("designation") ?? "").trim(),
+    linkedinUrl: String(formData.get("linkedinUrl") ?? "").trim(),
   };
   const problem = problemWithContact(person);
   if (problem) back(problem);

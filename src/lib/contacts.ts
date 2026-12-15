@@ -16,14 +16,30 @@ export interface ContactRow {
   phone: string;
   /** "hr" is a standard contact who receives sets; anything else is kept and copied. */
   role: string;
+  /** Their job title. Not `role`: that decides who receives CV sets. */
+  designation?: string;
+  linkedinUrl?: string;
+}
+
+const LINKEDIN = /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/.+/i;
+
+/** "Sri Lanka, Maldives, sri lanka" to ["Sri Lanka", "Maldives"]. */
+export function countriesFrom(text: string): string[] {
+  const seen = new Map<string, string>();
+  for (const part of text.split(",")) {
+    const name = part.trim();
+    if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
+  }
+  return [...seen.values()];
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Why a contact cannot be saved, or nothing when it can. */
-export function problemWithContact(row: { name: string; email: string }): string | null {
+export function problemWithContact(row: { name: string; email: string; linkedinUrl?: string }): string | null {
   if (!row.name.trim()) return "Write the person's name.";
   if (!EMAIL.test(row.email.trim())) return "That is not an email address.";
+  if (row.linkedinUrl && !LINKEDIN.test(row.linkedinUrl.trim())) return "A LinkedIn link starts with https://www.linkedin.com/";
   return null;
 }
 

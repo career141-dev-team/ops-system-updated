@@ -456,8 +456,10 @@ export const addClient = internalMutation({
     billingEmail: v.string(),
     billingAddress: v.string(),
     groupName: v.string(),
+    industry: v.optional(v.string()),
+    countries: v.optional(v.array(v.string())),
     contacts: v.optional(
-      v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string() })),
+      v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string(), designation: v.optional(v.string()), linkedinUrl: v.optional(v.string()) })),
     ),
     notes: v.string(),
     reason: v.union(v.string(), v.null()),

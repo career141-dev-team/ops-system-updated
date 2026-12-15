@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { contactsFor, problemWithContact, setRecipients } from "@/lib/contacts";
+import { contactsFor, countriesFrom, problemWithContact, setRecipients } from "@/lib/contacts";
 
 const c = (name: string, email: string, role = "hr") => ({ name, email, phone: "", role });
 
@@ -34,4 +34,12 @@ test("a contact needs a name and a real address", () => {
   assert.equal(problemWithContact({ name: "Ann", email: "ann@client.com" }), null);
   assert.match(problemWithContact({ name: "", email: "ann@client.com" }) ?? "", /name/);
   assert.match(problemWithContact({ name: "Ann", email: "ann" }) ?? "", /email/);
+});
+
+test("countries are cleaned and a LinkedIn link must be LinkedIn", () => {
+  assert.deepEqual(countriesFrom("Sri Lanka, Maldives, sri lanka, "), ["Sri Lanka", "Maldives"]);
+  const row = { name: "A", email: "a@b.lk" };
+  assert.equal(problemWithContact({ ...row, linkedinUrl: "https://www.linkedin.com/in/a" }), null);
+  assert.ok(problemWithContact({ ...row, linkedinUrl: "javascript:alert(1)" }));
+  assert.ok(problemWithContact({ ...row, linkedinUrl: "https://evil.com/linkedin.com/" }));
 });

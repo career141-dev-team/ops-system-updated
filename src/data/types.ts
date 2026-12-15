@@ -674,7 +674,10 @@ export interface OpsClient {
   /** Their WhatsApp group, by its name: the sets and feedback go there. */
   groupName: string;
   /** The client's standard contacts, who get everything (17 Nov). Optional: older rows have none. */
-  contacts?: { name: string; email: string; phone: string; role: string }[];
+  contacts?: { name: string; email: string; phone: string; role: string; designation?: string; linkedinUrl?: string }[];
+  /** Review item 15: what they do and where they operate. Older rows have neither. */
+  industry?: string;
+  countries?: string[];
   notes: string;
   /** Why they are quiet or closed. */
   reason: string | null;
