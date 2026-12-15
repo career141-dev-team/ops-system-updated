@@ -31,7 +31,7 @@ import { colomboDateTimeInput, defaultHiringInterviewAt, hiringInterviewersFrom,
 import { FORMAT_MEANINGS, weekDays, type InterviewFormat } from "@/lib/interviews";
 import { SUMMARY_MODES, SUMMARY_STATUSES, filterSummary, summaryRows } from "@/lib/interviewSummary";
 import { closeHref, panelHref } from "@/lib/panel";
-import { can } from "@/lib/roles";
+import { can, isLeadRole } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 
 /** The card colours of the frame, one per kind. */
@@ -57,7 +57,7 @@ type CalendarEvent = CalendarEventItem;
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ weekOffset?: string; msg?: string; show?: string; who?: string; kind?: string; on?: string; panel?: string; view?: string; hiring?: string; client?: string; mode?: string; status?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ person?: string; weekOffset?: string; msg?: string; show?: string; who?: string; kind?: string; on?: string; panel?: string; view?: string; hiring?: string; client?: string; mode?: string; status?: string; from?: string; to?: string }>;
 }) {
   const me = await currentMember();
   if (!me) redirect("/sign-in");
@@ -68,8 +68,11 @@ export default async function CalendarPage({
   const kind = kindFrom(sp.kind, show);
   const mayManage = can(me, "client.manage");
   const table = sp.view === "table";
+  // One team member's week, for a Lead (review item 10). Anyone else is ignored.
+  const lead = isLeadRole(me);
+  const person = lead ? sp.person : undefined;
 
-  const here = (o: { weekOffset?: number; who?: CalendarWho; kind?: CalendarKindFilter; on?: string }) => {
+  const here = (o: { weekOffset?: number; who?: CalendarWho; kind?: CalendarKindFilter; on?: string; person?: string }) => {
     const q = new URLSearchParams();
     const w = o.weekOffset ?? offset;
     if (w) q.set("weekOffset", String(w));
@@ -77,6 +80,8 @@ export default async function CalendarPage({
     if (nextWho !== "team") q.set("who", nextWho);
     const nextKind = o.kind ?? kind;
     if (nextKind !== "all") q.set("kind", nextKind);
+    const nextPerson = o.who ? undefined : (o.person ?? person);
+    if (nextPerson) q.set("person", nextPerson);
     if (o.on) q.set("on", o.on);
     const s = q.toString();
     return "/calendar" + (s ? "?" + s : "");
@@ -92,7 +97,9 @@ export default async function CalendarPage({
   let outlookProblem: string | undefined;
   let outlook: CalendarEvent[] = [];
   if ((kind === "all" || kind === "outlook") && (teamsFake() || switchedOn(db, "switch.teamsEnabled"))) {
-    const people = who === "mine" ? [me] : db.members.filter((m) => m.active && m.email && (m.id === me.id || OPS_CALENDAR_ROLES.has(m.role)));
+    const people = person
+      ? db.members.filter((m) => m.id === person && m.email)
+      : who === "mine" ? [me] : db.members.filter((m) => m.active && m.email && (m.id === me.id || OPS_CALENDAR_ROLES.has(m.role)));
     const from = new Date(days[0].startMs).toISOString();
     const to = new Date(days[5].endMs).toISOString();
     const read = await Promise.all(people.map(async (m) => ({ memberId: m.id, name: m.name, ...(await listEvents(m.email, from, to)) })));
@@ -104,7 +111,7 @@ export default async function CalendarPage({
     ...ev,
     href: ev.kind === "client" ? here({ on: ev.id }) : ev.href,
   }));
-  const cards = filterCalendarCards(all, { who, kind }, me.id);
+  const cards = filterCalendarCards(all, { who, kind, person }, me.id);
   const booked = cards.filter((c) => c.when !== null).sort((a, b) => (a.when as number) - (b.when as number));
   const notBooked = cards.filter((c) => c.iv && c.status?.needsTime && c.when === null);
 
@@ -194,13 +201,27 @@ export default async function CalendarPage({
             <Link
               key={f.key}
               href={here({ who: f.key })}
-              aria-current={f.key === who ? "page" : undefined}
-              className={"t-label whitespace-nowrap rounded-full px-3.5 py-[7px] " + (f.key === who ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
+              aria-current={f.key === who && !person ? "page" : undefined}
+              className={"t-label whitespace-nowrap rounded-full px-3.5 py-[7px] " + (f.key === who && !person ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
             >
               {f.label}
             </Link>
           ))}
         </div>
+        {lead && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {db.members.filter((m) => m.active && m.id !== me.id && OPS_CALENDAR_ROLES.has(m.role)).map((m) => (
+              <Link
+                key={m.id}
+                href={here({ person: m.id })}
+                aria-current={m.id === person ? "page" : undefined}
+                className={"t-label whitespace-nowrap rounded-full px-3.5 py-[7px] " + (m.id === person ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
+              >
+                {m.name.split(" ")[0]}
+              </Link>
+            ))}
+          </div>
+        )}
         <span className="h-4 w-px bg-rule" aria-hidden="true" />
         <div className="flex flex-wrap items-center gap-1.5">
           {CALENDAR_CATEGORY_FILTERS.map((f) => (

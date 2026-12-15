@@ -152,3 +152,11 @@ test("Outlook events: Ops bookings drop out, a shared Teams meeting shows once w
   assert.equal(items.every((i) => i.kind === "outlook"), true);
   assert.equal(kindFrom("outlook"), "outlook");
 });
+
+test("a Lead picking one person sees only that person's cards, whoever is asking", () => {
+  const cards = [
+    { kind: "client" as const, ownerId: "me" },
+    { kind: "client" as const, ownerId: "sam" },
+  ];
+  assert.deepEqual(filterCalendarCards(cards, { who: "team", kind: "all", person: "sam" }, "me").map((c) => c.ownerId), ["sam"]);
+});

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { seed } from "../src/data/seed";
-import { teamNewsView } from "../src/lib/inboxChannels";
+import { filterNews, followFrom, teamNewsView } from "../src/lib/inboxChannels";
 import { canDeleteTeamNote, isRepeatTeamNote } from "../src/lib/panelActions";
 
 test("teamNewsView merges real team notes and milestone audit rows newest first", () => {
@@ -37,4 +37,16 @@ test("canDeleteTeamNote lets only the author delete", () => {
   assert.equal(canDeleteTeamNote({ authorId: "a" }, "a"), true);
   assert.equal(canDeleteTeamNote({ authorId: "a" }, "b"), false);
   assert.equal(canDeleteTeamNote(undefined, "a"), false);
+});
+
+test("Follow filters: my clients keeps notes and my events, placements keeps offers and joining", () => {
+  const items = [
+    { id: "n", kind: "Note", tone: "info" as const, by: "A", at: 3, text: "note", about: null, href: null, authorId: "other" },
+    { id: "m", kind: "Signed", tone: "good" as const, by: "A", at: 2, text: "mine", about: null, href: null, ownerIds: ["me"] },
+    { id: "o", kind: "Joined", tone: "good" as const, by: "A", at: 1, text: "theirs", about: null, href: null, ownerIds: ["other"] },
+  ];
+  assert.deepEqual(filterNews(items, "mine", "me").map((i) => i.id), ["n", "m"]);
+  assert.deepEqual(filterNews(items, "placements", "me").map((i) => i.id), ["o"]);
+  assert.equal(filterNews(items, "all", "me").length, 3);
+  assert.equal(followFrom("nonsense"), "mine");
 });

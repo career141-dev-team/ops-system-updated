@@ -4,7 +4,7 @@ import { deleteTeamNote, markMailDone, postTeamNote } from "@/app/actions";
 import Icon from "@/app/Icon";
 import { EmptyState, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { SubmitButton } from "@/app/ui/SubmitButton";
-import { groupByDay, type NewsItem, type WhatsAppView } from "@/lib/inboxChannels";
+import { groupByDay, type NewsFollow, type NewsItem, type WhatsAppView } from "@/lib/inboxChannels";
 import { bubbleWhen, initialsOf, shortWhen } from "@/lib/myWork";
 import { clockOf } from "@/lib/myWorkView";
 import CopyButton from "./CopyButton";
@@ -129,7 +129,7 @@ export function WhatsAppPanel({ view, now }: { view: WhatsAppView; now: number }
 const TONE = { good: "bg-bg-ok text-success", info: "bg-info-soft text-info", warn: "bg-warn-soft text-warn" } as const;
 
 /** I3 (133:384). Posted team notes merged with desk milestones; authors can delete their own note (22 Nov). */
-export function NewsPanel({ items, now, name, memberId, mayModerate = false }: { items: NewsItem[]; now: number; name: string; memberId: string; mayModerate?: boolean }) {
+export function NewsPanel({ items, now, name, memberId, follow, mayModerate = false }: { items: NewsItem[]; now: number; name: string; memberId: string; follow: NewsFollow; mayModerate?: boolean }) {
   const days = groupByDay(items);
   const dayLabel = (d: string) => {
     const today = new Date(now + 5.5 * 3_600_000).toISOString().slice(0, 10);
@@ -193,20 +193,22 @@ export function NewsPanel({ items, now, name, memberId, mayModerate = false }: {
       </div>
       <aside className="flex w-[360px] shrink-0 flex-col gap-3 rounded-[28px] inbox-item bg-surface px-6 py-[22px] max-pg-lg:w-full">
         <p className="t-micro text-ink-3">FOLLOW</p>
-        {[
-          ["My clients", "Their events show here", true],
-          ["All", "Every client and role", false],
-          ["Placements only", "Joining", false],
-        ].map(([t, sub, on]) => (
-          <div key={String(t)} className="flex items-center gap-3" title="not connected yet: the team feed is not stored">
-            <div className="min-w-0 flex-1">
-              <p className="t-body-m">{t}</p>
-              <p className="t-small text-ink-3">{sub}</p>
-            </div>
-            <span aria-hidden="true" className={"flex h-[26px] w-11 shrink-0 items-center rounded-full p-[3px] " + (on ? "justify-end bg-brand" : "border border-rule bg-sunk")}>
+        {(
+          [
+            ["mine", "My clients", "Their events and team notes"],
+            ["all", "All", "Every client and role"],
+            ["placements", "Placements only", "Offers and joining"],
+          ] as const
+        ).map(([key, t, sub]) => (
+          <Link key={key} href={"/mail?view=news&follow=" + key} replace scroll={false} aria-current={follow === key ? "true" : undefined} className="flex items-center gap-3 rounded-[14px] hover:bg-sunk">
+            <span className="min-w-0 flex-1">
+              <span className="t-body-m block">{t}</span>
+              <span className="t-small block text-ink-3">{sub}</span>
+            </span>
+            <span aria-hidden="true" className={"flex h-[26px] w-11 shrink-0 items-center rounded-full p-[3px] " + (follow === key ? "justify-end bg-brand" : "border border-rule bg-sunk")}>
               <span className="size-5 rounded-full bg-surface" />
             </span>
-          </div>
+          </Link>
         ))}
       </aside>
     </div>
