@@ -416,11 +416,11 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
           { label: "Completed", value: w.board.done.length, caption: "in the last 7 days", tone: w.board.done.length ? "ok" : "ink" },
         ]}
       />
-      <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="flex flex-col gap-[22px]">
         <Card title="Board" sub="Drag a card to another column to move it. Today holds what your Lead approved in your plan.">
           <TaskDrag className="flex gap-4 overflow-x-auto pb-2">
             {cols.map((col) => (
-              <div key={col.key} data-column={col.key} className="flex w-[calc((100%-64px)/5)] min-w-[230px] shrink-0 flex-col gap-3 self-start rounded-[18px] bg-sunk p-3">
+              <div key={col.key} data-column={col.key} className="flex w-[calc((100%-64px)/5)] min-w-[210px] shrink-0 flex-col gap-3 self-start rounded-[18px] bg-sunk p-3">
                 <p className="t-body-m flex items-center gap-2 px-1">
                   <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
                   <span className="flex-1">{col.label}</span>
@@ -491,7 +491,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             ))}
           </TaskDrag>
         </Card>
-        <div className="flex flex-col gap-5">
+        <div className="grid items-start gap-5 md:grid-cols-2">
           <StandsCard
             line={w.board.late.length || w.board.today.length ? `${w.board.late.length} to follow up, ${w.board.today.length} today.` : "Nothing is due."}
             sub={w.board.waits.length ? `Clear the Follow Up tasks first. ${w.board.waits.length} wait for someone else and need nothing from you today.` : "Clear the Follow Up tasks first."}
