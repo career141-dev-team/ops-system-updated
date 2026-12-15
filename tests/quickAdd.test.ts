@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { clientForQuickAdd, clientNamed, noteToTask, problemWithNote } from "@/lib/quickAdd";
+import { clientForQuickAdd, clientNamed, noteRecipients, noteToTask, problemWithNote } from "@/lib/quickAdd";
 
 // Tuesday 4 Nov 2026, 14:30 in Colombo (09:00 UTC).
 const TUESDAY_AFTERNOON = Date.UTC(2026, 10, 3, 9, 0);
@@ -65,4 +65,9 @@ test("a client context id wins over a name, and a stale id is refused", () => {
     client: clients[0],
     problem: null,
   });
+});
+
+test("a note goes to the people picked, once each, and to me when none are", () => {
+  assert.deepEqual(noteRecipients(["a", "b", "a", "gone"], ["a", "b", "me"], "me"), ["a", "b"]);
+  assert.deepEqual(noteRecipients([], ["me"], "me"), ["me"]);
 });

@@ -278,7 +278,7 @@ import { canChangeCall, problemWithCall, tidyPhone } from "@/lib/calls";
 import { decodeRoles, permissionSentence } from "@/lib/integrationHealth";
 import { MAX_PER_BATCH } from "@/lib/scoop";
 import { problemWithNewBackup, problemWithNewHandler } from "@/lib/clientPositionTable";
-import { type QuickKind, QUICK_KINDS, clientForQuickAdd, noteToTask, problemWithNote } from "@/lib/quickAdd";
+import { type QuickKind, QUICK_KINDS, clientForQuickAdd, noteRecipients, noteToTask, problemWithNote } from "@/lib/quickAdd";
 import { whatFirst, whatFirstKey } from "@/lib/whatFirst";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { getURLFromRedirectError } from "next/dist/client/components/redirect";
@@ -9431,22 +9431,38 @@ export async function quickAdd(formData: FormData): Promise<void> {
     const problem = problemWithNote(text);
     if (problem) said("Not saved: " + problem);
     const base = noteToTask(text, member.id, Date.now(), about);
-    await createManagedTask(
-      {
-        ...base,
-        state: "open",
-        outcome: null,
-        doneBy: null,
-        doneAt: null,
-        createdBy: member.id,
-        scope: "personal",
-        workState: "open",
-        priority: "P3",
-      },
-      member.id,
-    );
+    const picked = formData.getAll("for").map(String);
+    const people = noteRecipients(picked, db.members.filter((m) => m.active).map((m) => m.id), member.id);
+    if (people.some((id) => id !== member.id) && !can(member, "task.assign")) said("Not saved: " + refusal("task.assign"));
+    // One task each, so each person finishes their own and nothing closes for everyone at once.
+    for (const assigneeId of people) {
+      const mine = assigneeId === member.id;
+      const created = await createManagedTask(
+        {
+          ...base,
+          assigneeId,
+          state: "open",
+          outcome: null,
+          doneBy: null,
+          doneAt: null,
+          createdBy: member.id,
+          scope: mine ? "personal" : "team",
+          workState: "open",
+          priority: "P3",
+        },
+        member.id,
+      );
+      if (!mine) {
+        const { notifyMember } = await import("@/data/domains/notifications");
+        await notifyMember({ recipientId: assigneeId, type: "task.assigned", title: "New task assigned: " + base.title, body: member.name + " sent you a note.", subjectType: "task", subjectId: created.id, link: "/tasks/" + created.id, priority: "high" });
+      }
+    }
     revalidatePath("/");
-    saved("Kept as a private personal note. It is on Your day tomorrow morning." + (client ? " Filed under " + client.name + "." : ""));
+    const others = people.filter((id) => id !== member.id).length;
+    saved(
+      (others ? "Sent as a task to " + others + (others === 1 ? " person." : " people.") : "Kept as a private personal note. It is on Your day tomorrow morning.") +
+        (client ? " Filed under " + client.name + "." : ""),
+    );
   }
 
   // An enquiry: the same lead as /leads, with its two checks waiting on its page.

@@ -30,6 +30,12 @@ export function problemWithNote(text: string): string | null {
  * the body, due the next nine in the morning so it is on Your day tomorrow
  * rather than lost in a list. A note typed at eight is due at nine today.
  */
+/** Who a note is for (review item 2): the people picked who are still here, each once; nobody picked means me. */
+export function noteRecipients(picked: string[], activeIds: string[], me: string): string[] {
+  const out = [...new Set(picked)].filter((id) => activeIds.includes(id));
+  return out.length ? out : [me];
+}
+
 export function noteToTask(
   text: string,
   by: string,
