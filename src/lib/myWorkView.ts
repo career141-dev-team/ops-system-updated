@@ -124,6 +124,15 @@ export function bucketOf(t: Pick<OpsTask, "title" | "dueAt" | "workState">, now:
   return t.dueAt < dayBounds(now).end ? "today" : "later";
 }
 
+/** The board's column: a task marked Follow Up stays there whatever its date; "pending" still means past due. */
+export function boardColumn(t: Pick<OpsTask, "title" | "dueAt" | "workState" | "followUp">, now: number, inApprovedPlan = false): "late" | "today" | "waits" | "later" {
+  const bucket = bucketOf(t, now);
+  if (bucket === "waits") return bucket;
+  // What the Lead approved for today is today's work, whatever its date (owner, 15 Dec).
+  if (inApprovedPlan) return "today";
+  return t.followUp ? "late" : bucket;
+}
+
 /** The first sentence or two of a body: the line under a title. */
 export function firstLines(body: string, n = 1): string {
   const flat = (body.split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " ").trim();
@@ -206,7 +215,7 @@ export interface WorkView {
   waitsCount: number;
   calls: WorkRow[];
   doneCalls: { key: string; at: number; who: string; line: string }[];
-  board: Record<"late" | "today" | "waits" | "later", BoardCard[]>;
+  board: Record<"late" | "today" | "waits" | "later" | "done", BoardCard[]>;
   nextLater: string | null;
   meetings: { key: string; at: number; title: string; client: string | null; sub: string }[];
   timeline: { key: string; at: number; title: string; sub: string }[];
@@ -228,6 +237,8 @@ export function workView(
   now: number,
   panel: (name: string, id: string) => string,
   mail: { said: string; at: number } | null = null,
+  /** The tasks of today's approved plan, in plan order: they sit in Today. */
+  plannedToday: string[] = [],
 ): WorkView {
   const { start, end } = dayBounds(now);
   const viewer: Pick<OpsMember, "id" | "role" | "active"> =
@@ -296,17 +307,41 @@ export function workView(
     .sort((a, b) => a.at - b.at)
     .map((c) => ({ key: c.id, at: c.at, who: c.toName || c.spokeTo || c.to, line: [c.spokeTo, c.outcome].filter(Boolean).join(" · ") }));
 
-  const board: WorkView["board"] = { late: [], today: [], waits: [], later: [] };
+  const board: WorkView["board"] = { late: [], today: [], waits: [], later: [], done: [] };
+  const planned = new Set(plannedToday);
   for (const k of ["late", "today", "waits", "later"] as const)
-    board[k] = buckets[k].map((t) => ({
+    board[k] = mine.filter((t) => boardColumn(t, now, planned.has(t.id)) === k).map((t) => ({
       ...asRow(t),
       title: t.title,
       line: t.body,
       sub: taskSource(t, who(t)),
       system: isSystemTask(t),
-      due: k === "late" ? lateTag(t.dueAt, now) : k === "today" ? (t.dueAt >= start ? "Today · " + clockOf(t.dueAt) : "Today") : dayShort(t.dueAt),
+      due: k === "late" && t.dueAt < now ? lateTag(t.dueAt, now) : k === "late" ? "Due " + dayShort(t.dueAt) : k === "today" ? (t.dueAt >= start ? "Today · " + clockOf(t.dueAt) : "Today") : dayShort(t.dueAt),
     }));
-  const nextLater = buckets.later[0] ? dayShort(buckets.later[0].dueAt) : null;
+  board.today.sort((a, b) => (plannedToday.indexOf(a.key) + 1 || 1e6) - (plannedToday.indexOf(b.key) + 1 || 1e6));
+  // Finished in the last week: click one to say more about what was done.
+  board.done = db.tasks
+    .filter((t) => t.state === "done" && t.assigneeId === memberId && (t.doneAt ?? 0) >= now - 7 * 86_400_000)
+    .sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
+    .map((t) => {
+      const c = contextOf(db, t);
+      const where = [c.client, c.role].filter(Boolean).join(" · ");
+      return {
+        key: t.id,
+        tone: "ink" as const,
+        tag: "Done",
+        activity: activityOfTask(t),
+        title: t.title,
+        line: t.outcome ?? "",
+        button: null,
+        taskId: t.id,
+        at: t.doneAt ?? 0,
+        due: "Done " + dayShort(t.doneAt ?? now),
+        sub: t.outcome || where || "No note yet",
+        system: isSystemTask(t),
+      };
+    });
+  const nextLater = board.later[0] ? dayShort(board.later[0].at) : null;
 
   const meetings = db.interviews
     .filter((i) => i.at !== null && i.at >= start && i.at < end && (i.state === "booked" || i.state === "reconfirmed"))

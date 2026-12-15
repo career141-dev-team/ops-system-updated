@@ -27,7 +27,7 @@ export function WhatsAppImportPanel({
   clients,
   positions,
   aiKeyReady,
-  baseHref = "/?view=whatsapp",
+  baseHref = "/mail?view=whatsapp",
 }: {
   imports: OpsWhatsAppImport[];
   selectedId: string | null;

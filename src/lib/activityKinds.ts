@@ -20,13 +20,13 @@ export const ACTIVITY: Record<ActivityKind, { label: string; chip: string; dot: 
 
 export const DRAFT_ACTIVITY: Record<DraftKind, ActivityKind> = { chases: "followup", candidates: "message", agreements: "agreement", invoices: "invoice" };
 
-export function activityOfTask(t: Pick<OpsTask, "kind" | "title" | "subjectType">): ActivityKind {
+export function activityOfTask(t: Pick<OpsTask, "kind" | "title" | "subjectType" | "followUp">): ActivityKind {
+  if (t.followUp) return "followup";
   if (t.kind === "call") return "call";
   if (t.subjectType === "esa") return "agreement";
   if (t.subjectType === "invoice") return "invoice";
   if (t.subjectType === "interview") return "meeting";
-  if (/follow[- ]?up|chase/i.test(t.title)) return "followup";
-  return t.kind === "remind" ? "followup" : "task";
+  return /follow[- ]?up|chase/i.test(t.title) ? "followup" : "task";
 }
 
 /** The dot beside each category on Today. */

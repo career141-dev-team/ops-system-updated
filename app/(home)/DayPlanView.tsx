@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { createTaskAction } from "@/app/actions/tasks";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
+import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { saveDayPlanAction, submitDayPlanAction, submitEodSummaryAction } from "@/app/actions/dailyPlans";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
 import type { OpsDayPlan, OpsTask } from "@/data/types";
@@ -26,6 +27,7 @@ export function DayPlanView({
   nextDate,
   nextPlan,
   backHref = "/?view=plan",
+  ownDay = false,
 }: {
   date: string;
   plan: OpsDayPlan | null;
@@ -33,32 +35,32 @@ export function DayPlanView({
   nextDate: string;
   nextPlan: OpsDayPlan | null;
   backHref?: string;
+  /** A Lead planning their own day: no approval and no review (owner, 15 Dec). */
+  ownDay?: boolean;
 }) {
   const planByTask = new Map((plan?.items ?? []).map((i) => [i.taskId, i]));
   const perf = computePlanPerformance(plan, availableTasks);
   const state = plan?.state ?? "draft";
   const openTasks = availableTasks.filter((t) => t.state === "open" && t.scope !== "personal");
-  const doneTodayTasks = availableTasks.filter((t) => t.state === "done" && planByTask.has(t.id));
-
   return (
     <div className="flex flex-col gap-5">
       <Card
         title={`Plan the Day · ${date}`}
-        sub="Select and order your tasks for today, add estimates and remarks, and submit to your Ops Lead for approval."
+        sub={ownDay ? "Select and order your tasks for today, then start." : "Select and order your tasks for today, add estimates and remarks, and submit to your Ops Lead for approval."}
         right={
           <span className={"rounded-full px-3 py-1 text-[12px] font-medium " + STATE_TONE[state]}>
-            {PLAN_STATE_LABEL[state]}
-            {plan ? ` · Rev ${plan.revision}` : ""}
+            {ownDay ? (state === "approved" ? "Started" : "Not started") : PLAN_STATE_LABEL[state]}
+            {plan && !ownDay ? ` · Rev ${plan.revision}` : ""}
           </span>
         }
       >
         {state === "approved" && (
           <div role="status" className="rounded-[14px] border border-success bg-success/10 px-4 py-3 text-success">
-            <p className="t-body-m">Your plan is approved. Work through it now.</p>
+            <p className="t-body-m">{ownDay ? "Your day is started. Work through it now." : "Your plan is approved. Work through it now."}</p>
             <p className="t-small">Open a task to do it and mark it done. Anything you add from here is marked &ldquo;Added mid-day&rdquo;.</p>
           </div>
         )}
-        {state === "submitted" && (
+        {state === "submitted" && !ownDay && (
           <p role="status" className="t-small rounded-[14px] bg-warn/10 px-4 py-3 text-warn">Sent to your Ops Lead. Waiting for approval.</p>
         )}
 
@@ -76,6 +78,7 @@ export function DayPlanView({
               <span className="t-small text-ink-3">What you are going to do (paste any message here)</span>
               <textarea name="instructions" rows={3} className={panelInput} />
             </label>
+            <TaskPlacementFields inputClass={panelInput} />
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="t-small text-ink-3">Screenshots, saved emails (.eml, .msg) or documents. 25 MB at most.</span>
@@ -230,7 +233,7 @@ export function DayPlanView({
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button type="submit" className={pillPrimary}>
-                {state === "approved" ? "Send changes for approval again" : state === "revision_required" ? "Resubmit plan to Ops Lead" : "Submit plan to Ops Lead"}
+                {ownDay ? (state === "approved" ? "Update my day" : "Start my day") : state === "approved" ? "Send changes for approval again" : state === "revision_required" ? "Resubmit plan to Ops Lead" : "Submit plan to Ops Lead"}
               </button>
               <button type="submit" formAction={saveDayPlanAction} className={pillGhost}>
                 Save draft
@@ -239,27 +242,12 @@ export function DayPlanView({
           </form>
         )}
 
-        {doneTodayTasks.length > 0 && (
-          <div className="border-t border-rule pt-3">
-            <p className="t-small font-medium text-ink-3">Completed from today&apos;s plan ({doneTodayTasks.length})</p>
-            <ul className="mt-1.5 flex flex-col gap-1">
-              {doneTodayTasks.map((t) => (
-                <li key={t.id} className="t-small flex items-center justify-between text-ink-2">
-                  <Link href={"/tasks/" + t.id} className="line-through hover:underline">
-                    {t.title}
-                  </Link>
-                  <span className="text-ink-3">{t.outcome ?? "Done"}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </Card>
 
       {/* End of Day Handover & Auto-Carry-Forward */}
       <Card
-        title="End of Day summary & carry-forward"
-        sub={`Share your completed work, blockers and remarks with your Ops Lead. Unfinished tasks automatically carry into ${nextDate}'s draft plan with their original deadlines.`}
+        title={ownDay ? "Finish my day" : "End of day"}
+        sub={`${ownDay ? "Note any blockers and remarks." : "Share your completed work, blockers and remarks with your Ops Lead."} Unfinished tasks automatically carry into ${nextDate}'s draft plan with their original deadlines.`}
         right={
           plan?.eod ? (
             <span className="rounded-full bg-brand/15 px-3 py-1 text-[12px] font-medium text-brand">EOD submitted</span>
@@ -291,7 +279,7 @@ export function DayPlanView({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <button type="submit" className={pillPrimary}>
-              {plan?.eod ? "Update EOD summary" : "Share EOD with Ops Lead & carry forward"}
+              {plan?.eod ? "Send again" : "Finish day & carry forward"}
             </button>
             {nextPlan && nextPlan.items.length > 0 && (
               <span className="t-small text-ink-3">

@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 import { quickAdd } from "@/app/actions";
 import { createTaskAction } from "@/app/actions/tasks";
+import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import Icon, { type IconName } from "@/app/Icon";
 import { panelInput } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
@@ -152,14 +153,11 @@ export function AddPanel({
                 </select>
               </label>
               <label className="flex flex-col gap-1.5">
-                <span className={label}>Due date & time (Colombo)</span>
-                <input type="datetime-local" name="dueAt" className={field} />
-              </label>
-              <label className="flex flex-col gap-1.5">
                 <span className={label}>Estimated minutes</span>
                 <input type="number" name="estimatedMinutes" min={5} max={480} placeholder="30" className={field} />
               </label>
             </div>
+            <TaskPlacementFields inputClass={field} />
             <label className="flex flex-col gap-1.5">
               <span className={label}>{canAssign ? "Instructions / notes" : "Notes"}</span>
               <textarea name="instructions" rows={3} placeholder="Details, context or next step..." className={field} />

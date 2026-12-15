@@ -5,19 +5,17 @@ import Icon from "@/app/Icon";
 import { approveAllRoutine, approveAndSend, runClocksNow, snoozeTaskAction, startTestClock } from "@/app/actions";
 import CallPanel from "@/app/(home)/CallPanel";
 import { ActionCategoryCard, CategoryListDrawer } from "@/app/(home)/CategoryListDrawer";
+import TaskDrag from "@/app/(home)/TaskDrag";
 import CopyButton from "@/app/(home)/CopyButton";
 import { DayPlanView } from "@/app/(home)/DayPlanView";
 import { LeadWorkspace } from "@/app/(home)/LeadWorkspace";
-import { WhatsAppImportPanel } from "@/app/(home)/WhatsAppImportPanel";
 import { AttentionRow, RailCard, Slot, StandsCard, StatStrip, TONE_DOT } from "@/app/(home)/parts";
 import { Card, EmptyState, PageTitle } from "@/app/ui/figma";
 import PhoneToday from "@/app/ui/phone/PhoneToday";
 import { dayItems, desk, runClocks } from "@/data/desk";
 import { listPendingApprovals } from "@/data/domains/approvals";
 import { getDayPlan, listDayPlansForDate } from "@/data/domains/dailyPlans";
-import { listWhatsAppImports } from "@/data/domains/whatsappImports";
 import type { OpsTask } from "@/data/types";
-import { anyKeySet } from "@/lib/ai";
 import { testToolsShown } from "@/lib/clockPass";
 import { nextPlanDateKey, planDateKey } from "@/lib/dailyPlans";
 import { ACTIVITY, DRAFT_ACTIVITY } from "@/lib/activityKinds";
@@ -45,6 +43,8 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const member = await currentMember();
   if (!member) redirect("/sign-in");
   const sp = await searchParams;
+  // Chat uploads live in the Inbox now (owner, 15 Dec); old links follow.
+  if (sp.view === "whatsapp") redirect("/mail?view=whatsapp" + (sp.import ? "&import=" + encodeURIComponent(sp.import) : ""));
   if (sp.view === "messages") redirect("/mail");
 
   // The clocks run on every visit, so a deadline never waits for someone to press something.
@@ -58,26 +58,29 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
 
   const panel = (name: string, id?: string) => panelHref(path, sp as Record<string, string | undefined>, name, id);
   const mail = dayItems(db, member.id, now).find((i) => i.kind === "mail") ?? null;
-  const w = workView(db, member.id, now, (n, id) => panel(n, id), mail);
 
   // Two-level role routing: Ops Lead / Admin open on Lead View; Ops Person opens on Team View.
   const leadViews = new Set(["overview", "plans", "team", "approvals"]);
   const view = leadMode
-    ? sp.view === "plans" || sp.view === "team" || sp.view === "approvals" || sp.view === "today" || sp.view === "plan" || sp.view === "whatsapp" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks"
+    ? sp.view === "plans" || sp.view === "team" || sp.view === "approvals" || sp.view === "today" || sp.view === "plan" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks"
       ? sp.view
       : "overview"
-    : sp.view === "plan" || sp.view === "whatsapp" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks"
+    : sp.view === "plan" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks"
       ? sp.view
       : "today";
   const here = view === "today" || view === "overview" ? "/" : "/?view=" + view;
 
-  const [myPlan, myNextPlan, todayPlans, pendingApprovals, waImports] = await Promise.all([
+  const [myPlan, myNextPlan, todayPlans, pendingApprovals] = await Promise.all([
     getDayPlan(member.id, todayDate),
     getDayPlan(member.id, nextDate),
     leadMode ? listDayPlansForDate(todayDate) : Promise.resolve([]),
     leadMode ? listPendingApprovals(null) : Promise.resolve([]),
-    listWhatsAppImports(leadMode ? null : member.id, 30),
+    
   ]);
+
+  // Only a plan the Lead approved puts its tasks on the board (a Lead's own plan is approved when they start).
+  const plannedToday = myPlan?.state === "approved" ? [...myPlan.items].sort((a, b) => a.order - b.order).map((i) => i.taskId) : [];
+  const w = workView(db, member.id, now, (n, id) => panel(n, id), mail, plannedToday);
 
   const leadView = leadMode ? buildLeadView(db, member, todayPlans, pendingApprovals, now) : null;
   const categories = actionCategoriesFor(db, member, now, false);
@@ -98,13 +101,11 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         { key: "approvals", label: "Approvals", href: "/?view=approvals", count: leadView?.counts.taskApprovalsPending ?? 0 },
         { key: "today", label: "My own work", href: "/?view=today", count: w.counts.today },
         { key: "plan", label: "My plan", href: "/?view=plan", count: myPlan?.items.length ?? 0 },
-        { key: "whatsapp", label: "WhatsApp chats", href: "/?view=whatsapp", count: waImports.length },
         { key: "approve", label: "Drafts", href: "/?view=approve", count: w.counts.approve },
       ]
     : [
         { key: "today", label: "Today", href: "/", count: w.counts.today },
         { key: "plan", label: "Plan the Day", href: "/?view=plan", count: myPlan?.items.length ?? 0 },
-        { key: "whatsapp", label: "WhatsApp chats", href: "/?view=whatsapp", count: waImports.length },
         { key: "approve", label: "Drafts", href: "/?view=approve", count: w.counts.approve },
         { key: "calls", label: "Calls", href: "/?view=calls", count: w.counts.calls },
         { key: "tasks", label: "Tasks", href: "/?view=tasks", count: w.counts.tasks },
@@ -116,7 +117,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     approvals: "Approval queue",
     today: greetingFor(now) + ", " + firstName(member.name),
     plan: "Plan the Day",
-    whatsapp: "WhatsApp chat uploads & AI review",
     approve: "Drafts to send",
     calls: "Calls",
     tasks: "Tasks",
@@ -127,11 +127,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     team: `${leadView?.counts.teamOpenTasks ?? 0} open team tasks · ${leadView?.counts.teamOverdueTasks ?? 0} overdue · ${dayShort(now)}`,
     approvals: `${leadView?.counts.taskApprovalsPending ?? 0} task sign-off(s) awaiting your decision · ${dayShort(now)}`,
     today: `${w.counts.today} ${w.counts.today === 1 ? "thing" : "things"} today · ${w.late} pending · ${dayShort(now)}`,
-    plan: `Colombo date ${todayDate} · Submit to your Ops Lead for approval`,
-    whatsapp: `Upload-only .txt/.zip exports · Evidence-backed AI review · ${waImports.length} upload(s)`,
+    plan: `Colombo date ${todayDate}${leadMode ? "" : " · Submit to your Ops Lead for approval"}`,
     approve: `${w.counts.approve} ${w.counts.approve === 1 ? "draft waits" : "drafts wait"} for you · ${dayShort(now)}`,
     calls: `${w.counts.calls} to make · ${dayShort(now)}`,
-    tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.late} to follow up · ${dayShort(now)}`,
+    tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.board.late.length} to follow up · ${dayShort(now)}`,
   };
 
   const needs = w.doFirst.filter((r) => r.tone !== "danger").length;
@@ -403,30 +402,48 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     { key: "today", label: "Today", dot: "bg-ink-3" },
     { key: "waits", label: "Waiting for", dot: "bg-warn" },
     { key: "later", label: "Later", dot: "bg-ink-3" },
+    { key: "done", label: "Completed", dot: "bg-brand" },
   ] as const;
   const firstTask = w.board.late[0] ?? w.board.today[0];
   const tasks = (
     <>
       <StatStrip
         stats={[
-          { label: "Follow Up", value: w.board.late.length, caption: w.oldestLate ? "oldest " + w.oldestLate : "nothing to follow up", tone: w.board.late.length ? "danger" : "ink" },
+          { label: "Follow Up", value: w.board.late.length, caption: w.oldestLate ? "oldest " + w.oldestLate : w.board.late.length ? "marked Follow Up" : "nothing to follow up", tone: w.board.late.length ? "danger" : "ink" },
           { label: "Today", value: w.board.today.length, caption: w.board.today.filter((c) => c.button?.label === "Call").length + " are calls" },
           { label: "Waiting for", value: w.board.waits.length, caption: "you wait on a client, candidate or Lead", tone: w.board.waits.length ? "warn" : "ink" },
           { label: "Later", value: w.board.later.length, caption: w.nextLater ? "next one " + w.nextLater : "nothing later" },
+          { label: "Completed", value: w.board.done.length, caption: "in the last 7 days", tone: w.board.done.length ? "ok" : "ink" },
         ]}
       />
       <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card title="Board" sub="Follow Up first. Each card says where it came from.">
-          <div data-stagger className="grid gap-4 md:grid-cols-2 pg-xl:grid-cols-4">
+        <Card title="Board" sub="Drag a card to another column to move it. Today holds what your Lead approved in your plan.">
+          <TaskDrag className="flex gap-4 overflow-x-auto pb-2">
             {cols.map((col) => (
-              <div key={col.key} className="flex flex-col gap-3 rounded-[18px] bg-sunk p-3">
+              <div key={col.key} data-column={col.key} className="flex w-[260px] shrink-0 flex-col gap-3 self-start rounded-[18px] bg-sunk p-3">
                 <p className="t-body-m flex items-center gap-2 px-1">
                   <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
                   <span className="flex-1">{col.label}</span>
                   <span className="t-small text-ink-3">{w.board[col.key].length}</span>
                 </p>
-                {w.board[col.key].slice(0, 4).map((t) => (
-                  <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
+                {/* Each column scrolls under its own heading (owner, 15 Dec). */}
+                <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-3 overflow-y-auto">
+                {col.key === "done" &&
+                  w.board.done.map((t) => (
+                    <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
+                      <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
+                      <p className="t-body-m">{t.title}</p>
+                      <p className="t-small text-ink-2">{t.sub}</p>
+                      <p className="t-small text-ink-3">{t.due}</p>
+                      <div className="pt-2">
+                        <Link href={"/tasks/" + t.key} className={ghost}>
+                          Open and update
+                        </Link>
+                      </div>
+                    </article>
+                  ))}
+                {col.key !== "done" && w.board[col.key].map((t) => (
+                  <article key={t.key} data-card={t.key} draggable className="flex cursor-grab flex-col gap-1 rounded-[14px] bg-surface p-3.5 active:cursor-grabbing">
                     <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
                     <p className="t-body-m">{t.title}</p>
                     <p className="t-small text-ink-3">{t.sub}</p>
@@ -468,11 +485,11 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                     </div>
                   </article>
                 ))}
-                {w.board[col.key].length > 4 && <p className="t-small px-1 text-ink-3">{w.board[col.key].length - 4} more</p>}
+                </div>
                 {w.board[col.key].length === 0 && <p className="t-small px-1 text-ink-3">Nothing here.</p>}
               </div>
             ))}
-          </div>
+          </TaskDrag>
         </Card>
         <div className="flex flex-col gap-5">
           <StandsCard
@@ -552,14 +569,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             availableTasks={myTasksAll}
             nextDate={nextDate}
             nextPlan={myNextPlan}
-          />
-        ) : view === "whatsapp" ? (
-          <WhatsAppImportPanel
-            imports={waImports}
-            selectedId={sp.import ?? null}
-            clients={db.clients}
-            positions={db.positions}
-            aiKeyReady={anyKeySet()}
+            ownDay={leadMode}
           />
         ) : view === "today" ? (
           today

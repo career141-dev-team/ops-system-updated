@@ -738,6 +738,10 @@ export default defineSchema({
   /** The inbox is a view over these. */
   opsTasks: defineTable({
     kind: taskKind,
+    followUp: v.optional(v.boolean()),
+    reviewedBy: v.optional(v.string()),
+    reviewedAt: v.optional(v.number()),
+    reviewNote: v.optional(v.string()),
     title: v.string(),
     body: v.string(),
     assigneeId: v.string(),

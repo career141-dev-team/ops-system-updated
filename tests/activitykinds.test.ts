@@ -6,7 +6,7 @@ import { ACTIVITY, activityOfTask, DRAFT_ACTIVITY } from "../src/lib/activityKin
 test("a task's type decides its colour, and no type borrows the needs-you amber", () => {
   const t = (kind: "call" | "remind" | "check", title = "x", subjectType: string | null = null) => activityOfTask({ kind, title, subjectType });
   assert.equal(t("call"), "call");
-  assert.equal(t("remind"), "followup");
+  assert.equal(t("remind"), "task");
   assert.equal(t("check", "Chase the client"), "followup");
   assert.equal(t("check", "x", "esa"), "agreement");
   assert.equal(t("check"), "task");

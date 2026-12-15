@@ -25,14 +25,13 @@ import { chunkTranscript, extractWhatsAppText, parseWhatsAppTranscript } from "@
 
 const DEFAULT_RETENTION_DAYS = 30;
 
-function safeBase(raw: FormDataEntryValue | null): string {
-  const s = typeof raw === "string" ? raw.trim() : "";
-  if (s.startsWith("/mail?view=whatsapp")) return "/mail?view=whatsapp";
-  return "/?view=whatsapp";
+/** Every answer goes back to Inbox, WhatsApp, the only place uploads live. */
+function safeBase(_raw: FormDataEntryValue | null): string {
+  return "/mail?view=whatsapp";
 }
 
 function withMsg(href: string, msg: string): string {
-  const safe = href.startsWith("/") && !href.startsWith("//") ? href : "/?view=whatsapp";
+  const safe = href.startsWith("/") && !href.startsWith("//") ? href : "/mail?view=whatsapp";
   const sep = safe.includes("?") ? "&" : "?";
   return safe + sep + "msg=" + encodeURIComponent(msg);
 }

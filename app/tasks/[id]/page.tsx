@@ -1,4 +1,4 @@
-import { attachTaskFilesAction } from "@/app/actions/tasks";
+import { attachTaskFilesAction, reviewTaskAction, updateTaskOutcomeAction } from "@/app/actions/tasks";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -185,7 +185,33 @@ export default async function TaskPage({
                 </form>
               )
             ) : (
-              <p className="rounded-[18px] bg-sunk px-5 py-4 text-[14px] text-ink-2">{task.outcome ?? "Closed."}</p>
+              <div className="flex flex-col gap-4 border-t border-rule pt-4">
+                <p className="rounded-[18px] bg-sunk px-5 py-4 text-[14px] text-ink-2">{task.outcome ?? "Closed."}</p>
+                {task.reviewedAt && (
+                  <p role="status" className="t-small rounded-[14px] bg-brand-soft px-4 py-3 text-brand">
+                    Reviewed by {db.members.find((m) => m.id === task.reviewedBy)?.name ?? "the Ops Lead"} · {dayShort(task.reviewedAt)}
+                    {task.reviewNote ? " · " + task.reviewNote : ""}
+                  </p>
+                )}
+                {isAssignee && (
+                  <form action={updateTaskOutcomeAction} className="flex flex-col gap-2.5">
+                    <input type="hidden" name="taskId" value={task.id} />
+                    <PanelField label="What was done" hint="Add detail or correct it. The Ops Lead can see this.">
+                      <textarea name="outcome" required rows={3} defaultValue={task.outcome ?? ""} className={panelInput} />
+                    </PanelField>
+                    <button type="submit" className={pillGhost + " self-start"}>Save what was done</button>
+                  </form>
+                )}
+                {isLead && !isAssignee && (
+                  <form action={reviewTaskAction} className="flex flex-col gap-2.5">
+                    <input type="hidden" name="taskId" value={task.id} />
+                    <PanelField label={task.reviewedAt ? "Review again" : "Review this task"} hint="A note back to the person who did it (optional).">
+                      <input name="note" defaultValue={task.reviewNote ?? ""} className={panelInput} />
+                    </PanelField>
+                    <button type="submit" className={pillPrimary + " self-start"}>Mark reviewed</button>
+                  </form>
+                )}
+              </div>
             )}
           </Card>
         </div>
@@ -199,9 +225,10 @@ export default async function TaskPage({
                 <input type="hidden" name="back" value={"/tasks/" + task.id} />
                 <label className="flex flex-col gap-1">
                   <span className="t-small text-ink-3">Status</span>
-                  <select name="workState" defaultValue={task.workState ?? "open"} className={panelInput}>
+                  <select name="workState" defaultValue={task.followUp && task.workState !== "waiting" ? "followup" : (task.workState ?? "open")} className={panelInput}>
                     <option value="open">Open</option>
                     <option value="in_progress">In progress</option>
+                    <option value="followup">Follow Up</option>
                     <option value="waiting">Waiting on someone</option>
                   </select>
                 </label>
