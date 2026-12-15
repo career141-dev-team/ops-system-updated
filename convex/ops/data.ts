@@ -2466,6 +2466,17 @@ export const markInboundActioned = internalMutation({
   },
 });
 
+export const markNotEnquiry = internalMutation({
+  args: { inboundId: v.string(), reason: v.string(), by: v.string() },
+  handler: async (ctx, args) => {
+    const found = await ctx.db.get(args.inboundId as never);
+    if (!found) return { ok: false };
+    await ctx.db.patch(args.inboundId as never, { notEnquiry: args.reason });
+    await writeAudit(ctx, { actorId: args.by, action: "inbound.notEnquiry", subjectType: "inbound", subjectId: args.inboundId, reason: args.reason });
+    return { ok: true };
+  },
+});
+
 /** Takes a conversation out of its owner's mail lists (2 Dec). Nothing is erased. */
 export const removeMail = internalMutation({
   args: { inboundIds: v.array(v.string()), messageIds: v.array(v.string()), by: v.string() },

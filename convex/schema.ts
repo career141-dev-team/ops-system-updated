@@ -850,6 +850,7 @@ export default defineSchema({
     direction: v.optional(v.union(v.literal("in"), v.literal("out"))),
     to: v.optional(v.array(v.string())),
     attachments: v.optional(v.array(v.string())),
+    notEnquiry: v.optional(v.string()),
   })
     .index("by_provider", ["providerId"])
     .index("by_readState", ["readState"])

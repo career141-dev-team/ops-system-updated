@@ -127,6 +127,7 @@ import {
   removeHoliday,
   fileInbound,
   markInboundActioned,
+  markNotEnquiry,
   readTheMailboxes,
   takeInbound,
   takeClientSetReadyWith,
@@ -1100,6 +1101,17 @@ export async function removeThread(formData: FormData): Promise<void> {
   );
   revalidatePath("/mail");
   redirect(withMsg("/mail", "Conversation deleted."));
+}
+
+export async function dismissEnquiry(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  needs(member, "client.manage", "/mail");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!reason) redirect(mailBack(formData) + "msg=" + encodeURIComponent("Say why it is not an enquiry."));
+  await markNotEnquiry(String(formData.get("inboundId") ?? ""), reason, member.id);
+  revalidatePath("/mail");
+  redirect(mailBack(formData) + "msg=" + encodeURIComponent("Noted: not an enquiry."));
 }
 
 export async function markMailDone(formData: FormData): Promise<void> {
@@ -9474,15 +9486,16 @@ export async function quickAdd(formData: FormData): Promise<void> {
     contactPhone: String(formData.get("contactPhone") ?? "").trim(),
     source: String(formData.get("source") ?? "call"),
   };
+  const notes = String(formData.get("notes") ?? "").trim();
   const problem = problemWithNewLead(input);
   if (problem) said("Not saved: " + problem);
-  const flag = flagIndustry({ company: input.company, industry: "", website: "", notes: "" });
+  const flag = flagIndustry({ company: input.company, industry: "", website: "", notes });
   const lead = await addLead({
     ...input,
     nameKey: nameKey(input.company),
     industry: "",
     website: "",
-    notes: "",
+    notes,
     industryFlagged: flag.flagged,
     industryBecause: flag.because,
     industryConfirmedBy: null,
@@ -9493,6 +9506,9 @@ export async function quickAdd(formData: FormData): Promise<void> {
     ownerId: member.id,
     createdBy: member.id,
   });
+  // An enquiry made from an email keeps that email as its source.
+  const inboundId = String(formData.get("inboundId") ?? "");
+  if (inboundId) await fileInbound(inboundId, "lead", lead.id, member.id);
   revalidatePath("/leads");
   // A company we already know goes straight to the check that decides it (package D, 19 Nov).
   const known = duplicateMatch(input.company, db.clients.map((c) => ({ id: c.id, name: c.name, nameKey: c.nameKey, esaSignedAt: null })));

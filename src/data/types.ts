@@ -367,6 +367,8 @@ export interface OpsInbound {
   to?: string[];
   /** File names the email carried (16 Nov). */
   attachments?: string[];
+  /** Why somebody said this is not a new enquiry (review item 21). */
+  notEnquiry?: string;
   /** Deleted from the mailbox owner's lists (2 Dec). Kept, so the reader never brings it back in. */
   removedAt?: number;
 }

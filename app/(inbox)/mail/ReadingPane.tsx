@@ -6,6 +6,9 @@ import Icon from "@/app/Icon";
 import { filedTo } from "@/lib/aboutWhom";
 import { isHtmlMail, mailDocument, mailText } from "@/lib/mailHtml";
 import MailFrame from "./MailFrame";
+import EnquirySuggestion from "./EnquirySuggestion";
+import { looksLikeEnquiry } from "@/lib/enquiryFromMail";
+import { ourDomains } from "@/lib/graphMail";
 import { fileThisMail, finishTask, markMailDone, readInbound, replyInThread } from "@/app/actions";
 import { DeleteDraftBox, DeleteDraftButton } from "@/app/ui/DeleteDraft";
 import { pillPrimary, pillSecondary } from "@/app/ui/figma";
@@ -94,6 +97,7 @@ export default function ReadingPane({
           <MailMenu key={thread.key} threadKey={thread.key} subject={thread.subject} fullView={!standalone} mayWrite={mayWrite} mayDelete={mayDelete} />
         </div>
         <h2 className="t-h2">{thread.subject || "(no subject)"}</h2>
+        {mayWrite && lastMail && looksLikeEnquiry(lastMail, ourDomains()) && <EnquirySuggestion db={db} mail={lastMail} here={here} />}
         {shown.map((item) => (
           <div key={item.direction + item.id} className="flex flex-col gap-1.5">
             {full && (

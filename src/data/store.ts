@@ -1643,6 +1643,15 @@ export const repo = {
     save();
   },
 
+  markNotEnquiry(inboundId: Id, reason: string, by: Id): void {
+    const db = load();
+    const row = db.inbound.find((i) => i.id === inboundId);
+    if (!row) return;
+    row.notEnquiry = reason;
+    audit({ actorId: by, action: "inbound.notEnquiry", subjectType: "inbound", subjectId: inboundId, before: null, after: null, reason });
+    save();
+  },
+
   /** Takes a conversation out of its owner's mail lists (2 Dec). Nothing is erased. */
   removeMail(inboundIds: Id[], messageIds: Id[], by: Id): void {
     const db = load();
