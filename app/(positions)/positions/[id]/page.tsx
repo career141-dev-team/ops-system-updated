@@ -189,7 +189,6 @@ export default async function PositionPage({
               {tabKey === "requirement" && item("x", "Meeting not held", to("requirement", "meeting-not-held"), "md:hidden")}
               {/* The drawer lives on two tabs, so from any other it opens over Overview. */}
               {item("lock", "Hold, close or reopen", to(tabKey === "requirement" ? "requirement" : "overview", "hold-close-reopen"))}
-              {item("clients", "People, contacts and closing", `${path}?view=overview&open=admin#opening-admin`)}
               {item("pen", "Edit", panelHref(path, { view: tabKey }, "edit-position"))}
               {c.hold && item("flag", "Open the hold", `/holds/${c.hold.id}`)}
             </div>
@@ -263,17 +262,7 @@ export default async function PositionPage({
       {tabKey === "requirement" && <Requirement c={c} sp={sp} />}
       {tabKey === "history" && <History c={c} sp={sp} />}
       {sp.panel === "book" && <BookMeeting c={c} sp={sp} />}
-      {sp.panel === "edit-position" && (
-        <EditPosition
-          position={position}
-          fields={requirement?.fields ?? {}}
-          me={me}
-          msg={msg}
-          back={panelHref(path, { view: tabKey }, "edit-position")}
-          done={`${path}?view=${tabKey}`}
-          closeHref={`${path}?view=${tabKey}`}
-        />
-      )}
+      {sp.panel === "edit-position" && <EditPosition c={c} sp={sp} tab={tabKey} closeHref={`${path}?view=${tabKey}`} />}
       {sp.panel === "candidate-feedback" && !sp.on && <Testimonials c={c} sp={sp} />}
       {sp.send && <RoleSendModal send={sp.send} on={sp.on} c={c} closeHref={closeSendHref(path, sp)} />}
     </div>

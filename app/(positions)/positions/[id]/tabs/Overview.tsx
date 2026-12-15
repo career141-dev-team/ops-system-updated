@@ -1,87 +1,30 @@
 import Link from "next/link";
 
-import { updateOrderReceivedDateAction } from "@/app/actions/positions";
-import Icon from "@/app/Icon";
-import { Card, panelInput, pillSecondary } from "@/app/ui/figma";
+import { Card } from "@/app/ui/figma";
 import { panelHref } from "@/lib/panel";
-import { awaiting, unanswered } from "@/lib/setsBoard";
+import { unanswered } from "@/lib/setsBoard";
 
-import ComingUp from "./ComingUp";
 import type { TabProps } from "./ctx";
 import HoldPanel from "./overview/HoldPanel";
 import NotPracticalPanel from "./overview/NotPracticalPanel";
 import OverviewCards from "./overview/Cards";
-import OpeningAdmin from "./overview/OpeningAdmin";
+import JdPanel from "./overview/JdPanel";
 import { clock, dayKey, dayMonth, weekdayDayMonth } from "./shared/fmt";
 
 const DAY = 86_400_000;
-const smallBtn = "inline-flex shrink-0 items-center rounded-full px-3 py-[7px] text-[13px] font-medium leading-5 ";
-const dark = smallBtn + "bg-ink text-ink-inverse";
-const light = smallBtn + "border border-rule bg-surface text-ink hover:bg-sunk";
 
-type Need = { key: string; tone: "warn" | "danger"; label: string; who: string; text: string; cta: string; href: string; primary?: boolean };
 type Person = { key: string; name: string; line: string; status?: string; statusTone?: "ok" | "warn" | "danger" | "info" };
 
-/** R0, the role's overview (frame 124:89): what needs you, where each person is, the week, the latest. */
+/**
+ * The role's overview (15 Dec, owner): the cards of Pic 08 and 09, each with its own "..." to edit, and the
+ * board of where each person is. What needs the desk is answered on the cards and the other tabs now.
+ */
 export default function Overview({ c, sp }: TabProps) {
-  const { db, position, now, client, itsInterviews, itsSets, waitingSet, itsPlacements, numbers: n, history, allCandidates } = c;
+  const { db, position, now, client, itsInterviews, itsSets, itsPlacements, allCandidates } = c;
   const path = `/positions/${position.id}`;
-  const open = (view: string, panel: string, on?: string) => panelHref(path, { view }, panel, on);
   const live = itsInterviews.filter((iv) => ["slots", "agreed", "booked", "reconfirmed"].includes(iv.state));
   const today = dayKey(now);
   const missingAddress = !(client?.billingAddress ?? "").trim();
-
-  // Needs you: only what the desk can show is waiting, each with the button that does it.
-  const needs: Need[] = [];
-  for (const iv of live.filter((x) => x.at === null)) {
-    needs.push({
-      key: "t" + iv.id,
-      tone: "warn",
-      label: "Needs a time",
-      who: iv.candidateName,
-      text: `Round ${iv.round}. ${iv.slots.length ? "Times were offered, pick one and book it." : "Ask for times, then book one."}`,
-      cta: "Find a time",
-      href: open("interviews", "find-a-time", iv.id),
-      primary: true,
-    });
-  }
-  if (waitingSet) {
-    const day = waitingSet.sentAt ? Math.floor((now - waitingSet.sentAt) / DAY) + 1 : 1;
-    const silent = awaiting(waitingSet);
-    needs.push({
-      key: "s" + waitingSet.id,
-      tone: "warn",
-      label: "No answer",
-      who: `SET ${waitingSet.setNumber} · day ${day}`,
-      text: `${silent} ${silent === 1 ? "person has" : "people have"} no answer from the client.`,
-      cta: "Copy a follow-up",
-      href: open("sets", "chase-client", waitingSet.id),
-    });
-  }
-  if (missingAddress) {
-    for (const pl of itsPlacements.filter((p) => p.state === "placed")) {
-      needs.push({
-        key: "a" + pl.id,
-        tone: "danger",
-        label: "Missing",
-        who: pl.candidateName,
-        text: `The invoice address is missing.${pl.joinDate ? ` DOJ is ${dayMonth(pl.joinDate)}.` : ""}`,
-        cta: "Record the address",
-        href: open("offer", "record-address", pl.id),
-      });
-    }
-  }
-  for (const iv of live.filter((x) => x.at !== null && dayKey(x.at as number) === today && x.state === "booked")) {
-    needs.push({
-      key: "r" + iv.id,
-      tone: "warn",
-      label: "Today",
-      who: iv.candidateName,
-      text: `Round ${iv.round} ${weekdayDayMonth(iv.at as number)}, ${clock(iv.at as number)}. Not reconfirmed yet.`,
-      cta: "Reconfirmed",
-      href: open("interviews", "reconfirm", iv.id),
-    });
-  }
 
   // Where each person is now.
   const sentSetIds = new Set(itsSets.filter((s) => s.state === "sent").map((s) => s.id));
@@ -152,163 +95,43 @@ export default function Overview({ c, sp }: TabProps) {
   ];
   const toneCls = { ok: "text-brand", warn: "text-warn", danger: "text-danger", info: "text-info" };
 
-  // Latest: the newest four lines of the history, in words.
-  const latest = history.flatMap((g) => g.entries).slice(0, 4);
-
-  const standsHead = n.placed.of ? `${n.placed.done} of ${n.placed.of} placed.` : n.placed.done ? `${n.placed.done} placed.` : "Nobody placed yet.";
-  const standsBody = [
-    n.placed.of && n.placed.done < n.placed.of ? `${n.placed.of - n.placed.done} more to go.` : null,
-    waitingSet ? `SET ${waitingSet.setNumber} is on day ${waitingSet.sentAt ? Math.floor((now - waitingSet.sentAt) / DAY) + 1 : 1} with ${awaiting(waitingSet)} not answered.` : null,
-    c.step.waiting,
-  ]
-    .filter(Boolean)
-    .join(" ");
-
   return (
     <>
       <OverviewCards c={c} />
-      <div className="flex flex-col gap-[22px] pg-xl:flex-row pg-xl:items-start">
-        <div className="flex min-w-0 flex-1 flex-col gap-[22px]">
-          <Card title="Action required" sub={needs.length ? `${needs.length} ${needs.length === 1 ? "thing waits" : "things wait"} on you today.` : "Nothing waits on you today."}>
-            {needs.length === 0 ? (
-              <p className="t-body rounded-[18px] bg-sunk px-6 py-5 text-ink-3">Nothing is waiting on you for this role.</p>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {needs.map((x) => (
-                  <div key={x.key} className="flex items-center gap-4 rounded-[18px] bg-sunk px-[18px] py-4 max-md:gap-3 max-md:rounded-none max-md:bg-transparent max-md:px-0 max-md:py-3 max-md:[&:not(:first-child)]:border-t max-md:border-rule">
-                    <span className={"flex w-[120px] shrink-0 items-center gap-2 text-[13px] font-medium max-md:hidden " + (x.tone === "danger" ? "text-danger" : "text-warn")}>
-                      <span aria-hidden className={"size-2 rounded-full " + (x.tone === "danger" ? "bg-danger" : "bg-warn")} />
-                      {x.label}
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="t-body-m">{x.who}</span>
-                      <span className="t-small text-ink-2">{x.text}</span>
-                    </span>
-                    <Link scroll={false} href={x.href} className={x.primary ? dark : light}>
-                      {x.cta}
-                    </Link>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
 
-          <div className="max-md:hidden"><Card title="Where each person is now">
-            <div className="flex gap-3 overflow-x-auto pb-2">
-              {columns.map((col) => (
-                <div key={col.label} className="flex w-[220px] shrink-0 flex-col gap-2.5 self-start rounded-[18px] bg-sunk p-3">
-                  <Link href={col.href} className="flex items-center gap-2 px-1 py-0.5">
-                    <span aria-hidden className={"size-2 rounded-full " + col.dot} />
-                    <span className="t-body-m flex-1">{col.label}</span>
-                    <span className="t-small text-ink-3">{col.people.length}</span>
-                  </Link>
-                  {col.people.length === 0 ? (
-                    <p className="t-small rounded-[12px] border border-rule px-3 py-2.5 text-ink-3">None now</p>
-                  ) : (
-                    col.people.slice(0, 2).map((p) => (
-                      <div key={p.key} className="flex flex-col gap-0.5 rounded-[14px] bg-surface px-3.5 py-3">
-                        <span className="t-body-m">{p.name}</span>
-                        <span className="t-small text-ink-3">{p.line}</span>
-                        {p.status && <span className={"t-small " + toneCls[p.statusTone ?? "info"]}>{p.status}</span>}
-                      </div>
-                    ))
-                  )}
-                  {col.people.length > 2 && (
-                    <Link href={col.href} className="t-small px-1 text-ink-3 hover:text-ink">
-                      {col.people.length - 2} more
-                    </Link>
-                  )}
-                </div>
-              ))}
-            </div>
-          </Card></div>
-        </div>
-
-        <aside className="flex w-full shrink-0 flex-col gap-[18px] max-md:hidden pg-xl:w-[380px]">
-          <section className="flex flex-col gap-3 rounded-[28px] bg-ink px-6 py-[22px] text-ink-inverse shadow-card">
-            <p className="t-micro flex items-center gap-2 text-ink-faint">
-              <Icon name="sparkle" size={13} />
-              WHERE IT STANDS
-            </p>
-            <h2 className="t-h2 text-ink-inverse">{standsHead}</h2>
-            {standsBody && <p className="t-small text-ink-faint">{standsBody}</p>}
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Link href={`${path}?view=sets`} className="inline-flex rounded-full bg-surface px-3.5 py-2 text-[13px] font-medium leading-5 text-ink">
-                {waitingSet ? `Open SET ${waitingSet.setNumber}` : "Open the sets"}
+      <Card title="Where each person is now">
+        <div className="flex gap-3 overflow-x-auto pb-2">
+          {columns.map((col) => (
+            <div key={col.label} className="flex w-[220px] shrink-0 flex-col gap-2.5 self-start rounded-[18px] bg-sunk p-3">
+              <Link href={col.href} className="flex items-center gap-2 px-1 py-0.5">
+                <span aria-hidden className={"size-2 rounded-full " + col.dot} />
+                <span className="t-body-m flex-1">{col.label}</span>
+                <span className="t-small text-ink-3">{col.people.length}</span>
               </Link>
-              {waitingSet && (
-                <Link scroll={false} href={open("sets", "chase-client", waitingSet.id)} className="inline-flex rounded-full border border-ink-faint px-3.5 py-2 text-[13px] font-medium leading-5 text-ink-inverse">
-                  Copy a follow-up
+              {col.people.length === 0 ? (
+                <p className="t-small rounded-[12px] border border-rule px-3 py-2.5 text-ink-3">None now</p>
+              ) : (
+                col.people.slice(0, 2).map((p) => (
+                  <div key={p.key} className="flex flex-col gap-0.5 rounded-[14px] bg-surface px-3.5 py-3">
+                    <span className="t-body-m">{p.name}</span>
+                    <span className="t-small text-ink-3">{p.line}</span>
+                    {p.status && <span className={"t-small " + toneCls[p.statusTone ?? "info"]}>{p.status}</span>}
+                  </div>
+                ))
+              )}
+              {col.people.length > 2 && (
+                <Link href={col.href} className="t-small px-1 text-ink-3 hover:text-ink">
+                  {col.people.length - 2} more
                 </Link>
               )}
             </div>
-          </section>
-
-          <ComingUp c={c} />
-
-          <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
-            <p className="t-micro text-ink-3">ORDER & CONVERSION</p>
-            <div className="flex flex-col gap-1.5 text-[13px] text-ink-2">
-              <p>
-                Order received:{" "}
-                <strong className="text-ink">
-                  {position.receivedAt ? dayMonth(position.receivedAt) : "Not recorded"}
-                </strong>
-              </p>
-              <p>
-                Handed over: <strong className="text-ink">{dayMonth(position.handedOverAt ?? position.createdAt)}</strong>
-              </p>
-              <p>
-                Conversion: <strong className="text-ink">{c.conversion.label}</strong>
-              </p>
-              {position.orderOutcome === "impractical" && (
-                <p className="text-danger">
-                  Marked Not practical{position.impracticalReason ? `: ${position.impracticalReason}` : ""}
-                </p>
-              )}
-            </div>
-            {c.mayManage && (
-              <form action={updateOrderReceivedDateAction} className="flex items-center gap-2 pt-1">
-                <input type="hidden" name="positionId" value={position.id} />
-                <input type="hidden" name="back" value={path} />
-                <input
-                  type="date"
-                  name="receivedAt"
-                  defaultValue={position.receivedAt ? new Date(position.receivedAt + 5.5 * 3_600_000).toISOString().slice(0, 10) : ""}
-                  aria-label="Job order received on"
-                  className={panelInput + " !py-1.5 !text-[12px]"}
-                />
-                <button type="submit" className={pillSecondary + " !px-3 !py-1.5 !text-[12px] shrink-0"}>
-                  Save date
-                </button>
-              </form>
-            )}
-          </section>
-
-          <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
-            <p className="t-micro text-ink-3">LATEST</p>
-            {latest.length === 0 ? (
-              <p className="t-small text-ink-3">Nothing recorded yet.</p>
-            ) : (
-              latest.map((e) => (
-                <div key={e.id} className="flex items-baseline gap-3">
-                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-ink-faint" />
-                  <span className="t-small w-[60px] shrink-0 text-ink-3">{dayKey(e.at) === today ? clock(e.at) : dayMonth(e.at)}</span>
-                  <span className="t-small text-ink">{e.said}</span>
-                </div>
-              ))
-            )}
-            <Link href={`${path}?view=history`} className="t-small text-brand hover:underline">
-              Open the history
-            </Link>
-          </section>
-        </aside>
-      </div>
-
-      <OpeningAdmin c={c} open={sp.open === "admin"} />
+          ))}
+        </div>
+      </Card>
 
       {sp.panel === "hold-close-reopen" && <HoldPanel c={c} sp={sp} />}
       {sp.panel === "not-practical" && <NotPracticalPanel c={c} sp={sp} />}
+      {sp.panel === "jd" && <JdPanel c={c} sp={sp} />}
     </>
   );
 }

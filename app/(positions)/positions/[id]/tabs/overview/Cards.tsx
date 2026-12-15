@@ -1,7 +1,10 @@
 import Link from "next/link";
 
 import Icon from "@/app/Icon";
-import { Card, StatusChip } from "@/app/ui/figma";
+import CloseOnOutside from "@/app/ui/CloseOnOutside";
+import { Avatar, Card, StatusChip } from "@/app/ui/figma";
+import { contactsFor } from "@/lib/contacts";
+import { panelHref } from "@/lib/panel";
 import { shortlistCounts } from "@/lib/shortlistCounts";
 
 import type { RoleCtx } from "../ctx";
@@ -29,12 +32,36 @@ function Row({ label, value }: { label: string; value?: string | number | null }
   );
 }
 
+/** The three dots of a card: the Edit popup, opened on this card's group (15 Dec, owner). */
+function CardMenu({ items }: { items: { label: string; href: string }[] }) {
+  return (
+    <details className="group relative">
+      <summary aria-label="More" className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full border border-rule bg-surface text-ink hover:bg-sunk [&::-webkit-details-marker]:hidden">
+        <Icon name="more" size={16} />
+      </summary>
+      <CloseOnOutside />
+      <div className="absolute right-0 z-10 mt-2 flex w-[200px] flex-col rounded-[16px] border border-rule bg-surface p-1.5 shadow-card">
+        {items.map((i) => (
+          <Link key={i.label} scroll={false} href={i.href} className="t-body rounded-[10px] px-3 py-2 hover:bg-sunk">
+            {i.label}
+          </Link>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 const linkBtn = "t-label inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rule bg-surface px-3.5 py-2 text-ink hover:bg-sunk";
 
 /** The cards of Pic 08 and 09 that sit above the working cards of the Overview (15 Dec). */
 export default function OverviewCards({ c }: { c: RoleCtx }) {
   const { db, position, requirement, itsInterviews, itsSets, sentSets, allCandidates, itsPlacements, history, now, numbers: n } = c;
   const path = `/positions/${position.id}`;
+  const edit = (sec: string) => panelHref(path, { view: "overview" }, "edit-position", sec);
+  const menu = (sec: string, more: { label: string; href: string }[] = []) =>
+    c.mayManage ? <CardMenu items={[...more, { label: "Edit", href: edit(sec) }]} /> : undefined;
+  const contacts = contactsFor({ position: position.contacts, client: c.client?.contacts });
+  const taNames = [c.primaryTaPerson?.fullName ?? c.taName, ...(position.team ?? []).map((t) => (c.taSide.ok ? c.taSide.data : []).find((p) => p.id === t.taId)?.fullName ?? t.taId)];
   const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews });
   const firstInterviews = itsInterviews.filter((iv) => iv.round === 1).length;
   const f = requirement?.fields ?? {};
@@ -83,15 +110,35 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
               ))}
             </div>
           </Card>
-          <Card title="Position information">
+          <Card title="Position information" right={menu("position")}>
             <div className="grid gap-x-8 md:grid-cols-2">
               <Fact label="Client" value={c.clientName} />
               <Fact label="Location" value={f.locations} />
               <Fact label="Package" value={f.salary} />
               <Fact label="Days open" value={`${c.daysOpen} ${c.daysOpen === 1 ? "day" : "days"}`} />
             </div>
+            <div className="flex flex-col gap-2">
+              <span className="t-micro text-ink-3">PEOPLE ON THIS OPENING</span>
+              <ul className="flex flex-wrap gap-x-5 gap-y-2">
+                {[
+                  ...taNames.map((name, i) => ({ name, role: i === 0 ? "Primary TA" : "TA", tone: "info" as const })),
+                  ...contacts.map((x) => ({ name: x.name, role: x.role ? x.role.toUpperCase() : "Client contact", tone: "neutral" as const })),
+                ].map((x, i) => (
+                  <li key={x.name + i} className="flex items-center gap-2">
+                    <Avatar name={x.name} size="28" tone={x.tone} />
+                    <span className="t-body">{x.name}</span>
+                    <span className="t-small text-ink-3">{x.role}</span>
+                  </li>
+                ))}
+              </ul>
+              {c.mayManage && (
+                <Link scroll={false} href={edit("contacts")} className="t-small w-fit text-brand hover:underline">
+                  Add or change people
+                </Link>
+              )}
+            </div>
           </Card>
-          <Card title="Hand-over and team">
+          <Card title="Hand-over and team" right={menu("people")}>
             <div className="grid gap-x-8 md:grid-cols-2">
               <Fact label="Primary TA" value={c.primaryTaPerson?.fullName ?? c.taName} />
               <Fact label="Main Ops" value={c.opsOwner?.name} />
@@ -104,7 +151,12 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
         <div className="flex flex-col gap-[22px]">
           <Card
             title="Requirement"
-            right={<StatusChip label={requirement ? "Recorded" : "Not recorded"} tone={requirement ? "ok" : "warn"} />}
+            right={
+              <span className="flex items-center gap-2">
+                <StatusChip label={requirement ? "Recorded" : "Not recorded"} tone={requirement ? "ok" : "warn"} />
+                {menu("requirement")}
+              </span>
+            }
           >
             <div className="flex items-end justify-between gap-3">
               <p className="t-small text-ink-3">{requirement ? "The requirement is recorded on this position." : "No requirement is recorded yet."}</p>
@@ -115,16 +167,21 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
           </Card>
           <Card
             title="Job Description"
-            right={<StatusChip label={position.jdApprovedAt ? "Approved" : "Waiting"} tone={position.jdApprovedAt ? "ok" : "warn"} />}
+            right={
+              <span className="flex items-center gap-2">
+                <StatusChip label={position.jdApprovedAt ? "Approved" : "Waiting"} tone={position.jdApprovedAt ? "ok" : "warn"} />
+                {menu("requirement", [{ label: "Open the description", href: panelHref(path, { view: "overview" }, "jd") }])}
+              </span>
+            }
           >
             <div className="flex items-end justify-between gap-3">
               <p className="t-small text-ink-3">{position.jdApprovedAt ? `Approved · ${longDay(position.jdApprovedAt)}` : "Not approved yet"}</p>
-              <Link href={`${path}?view=requirement&open=jd#jd`} className={linkBtn}>
+              <Link scroll={false} href={panelHref(path, { view: "overview" }, "jd")} className={linkBtn}>
                 Open JD <Icon name="arrow-right" size={13} />
               </Link>
             </div>
           </Card>
-          <Card title="Adverts">
+          <Card title="Adverts" right={menu("adverts")}>
             <div className="flex flex-col">
               {advert("LinkedIn", position.linkedInUrl ? "Posted" : "Not posted", position.linkedInUrl ? "ok" : "neutral", position.linkedInUrl ?? undefined, "View post")}
               {advert("TopJobs", topJobs ? topJobs.state[0].toUpperCase() + topJobs.state.slice(1) : "Not ordered", topJobs?.state === "live" ? "ok" : "neutral", `${path}?view=requirement`, "View advert")}
@@ -135,7 +192,7 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
       </div>
 
       <div className="grid gap-[22px] pg-lg:grid-cols-3">
-        <Card title="Position timeline">
+        <Card title="Position timeline" right={menu("position")}>
           <div className="flex flex-col">
             <Row label="Position opened" value={longDay(position.receivedAt ?? position.createdAt)} />
             <Row label="Position handed over" value={longDay(position.handedOverAt ?? position.createdAt)} />
