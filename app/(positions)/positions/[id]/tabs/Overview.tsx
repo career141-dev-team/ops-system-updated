@@ -147,7 +147,7 @@ export default function Overview({ c, sp }: TabProps) {
     { label: "Interview 3", dot: "bg-warn", people: interview3, href: `${path}?view=interviews` },
     { label: "Offer", dot: "bg-brand", people: offer, href: `${path}?view=offer` },
     { label: "Joining", dot: "bg-info", people: joining, href: `${path}?view=offer` },
-    { label: "Guarantee", dot: "bg-brand", people: guarantee, href: `${path}?view=guarantee` },
+    { label: "Guarantee", dot: "bg-brand", people: guarantee, href: "/guarantees" },
   ];
   const toneCls = { ok: "text-brand", warn: "text-warn", danger: "text-danger", info: "text-info" };
 

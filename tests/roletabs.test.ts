@@ -13,6 +13,7 @@ test("old keys land on the new tabs", () => {
   assert.equal(resolveRoleTab("placements"), "offer");
   assert.equal(resolveRoleTab("activity"), "history");
   assert.equal(resolveRoleTab("candidates"), "sets");
+  assert.equal(resolveRoleTab("guarantee"), "overview");
 });
 
 test("old ?tab= still works and nothing known falls back to the overview", () => {

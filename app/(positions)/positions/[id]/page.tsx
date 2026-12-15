@@ -8,13 +8,13 @@ import { positionAgreementNotSigned } from "@/lib/clients";
 import { panelHref } from "@/lib/panel";
 import { closeSendHref } from "@/lib/sendModal";
 import { resolveRoleTab } from "@/lib/roleTabs";
+import { shortlistCounts } from "@/lib/shortlistCounts";
 import { currentMember } from "@/lib/session";
 
 import BookMeeting from "./tabs/BookMeeting";
 import Testimonials from "./tabs/Testimonials";
 import { clock, dayMonth, weekdayDayMonth } from "./tabs/shared/fmt";
 import { buildRoleCtx, type RoleCtx } from "./tabs/ctx";
-import Guarantee from "./tabs/Guarantee";
 import History from "./tabs/History";
 import Interviews from "./tabs/Interviews";
 import Offer from "./tabs/Offer";
@@ -74,17 +74,14 @@ export default async function PositionPage({
     [...new Set([position.primaryTaId, ...(position.team ?? []).map((t) => t.taId)].filter((x): x is string => !!x))]
       .map((taId) => (c.taSide.ok ? c.taSide.data : []).find((p) => p.id === taId)?.fullName ?? taId)
       .join(", ") || taName;
-  const contact = client?.contacts?.[0]?.name;
   // The details under the title, one tag each (30 Nov, owner). The client's opens the client.
   const tags: { icon: IconName; label: string; value: string; href?: string }[] = [
     { icon: "building" as const, label: "Client", value: clientName, href: client ? `/clients/${client.id}` : undefined },
     { icon: "pin" as const, label: "Location", value: requirement?.fields.locations ?? "" },
-    { icon: "money" as const, label: "Salary", value: requirement?.fields.salary ?? "" },
-    { icon: "user" as const, label: "Client HR", value: contact ?? "" },
-    { icon: "briefcase" as const, label: "Main Ops", value: c.opsOwnerName },
-    { icon: "shield" as const, label: "Backup Ops", value: c.backupName ?? "Unassigned" },
+    { icon: "money" as const, label: "Package", value: requirement?.fields.salary ?? "" },
     { icon: "search" as const, label: "TA", value: posTas },
-    { icon: "clock" as const, label: "Open", value: `${c.daysOpen} ${c.daysOpen === 1 ? "day" : "days"}` },
+    { icon: "briefcase" as const, label: "Ops (Main)", value: c.opsOwnerName },
+    { icon: "shield" as const, label: "Parallel Ops", value: c.backupName ?? "Unassigned" },
   ].filter((t) => t.value);
 
   // The header's own buttons per tab, as the v6 frames draw them (R1, R2, R4). Sets and Offer have no "Book an interview".
@@ -117,17 +114,19 @@ export default async function PositionPage({
     </Link>
   );
 
-  const cell = (label: string, value: number, line: string, href: string, warn = false) => (
-    <Link key={label} href={href} className="group flex min-w-0 flex-1 items-center gap-2 py-1">
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="t-micro text-ink-3">{label.toUpperCase()}</span>
-        <span className={"text-[40px] font-light leading-[48px] " + (warn ? "text-warn" : "text-ink")}>{value}</span>
-        <span className="t-small truncate text-ink-3">{line}</span>
+  const sl = shortlistCounts({ candidates: c.allCandidates, sets: c.itsSets, interviews: c.itsInterviews });
+  const cell = (icon: IconName, tile: string, label: string, value: number, line: string, href: string) => (
+    <Link key={label} href={href} className="group flex min-w-0 flex-1 items-center gap-3.5 py-1">
+      <span className={"flex size-12 shrink-0 items-center justify-center rounded-[14px] " + tile}>
+        <Icon name={icon} size={22} />
       </span>
-      <Icon name="chevron-right" size={14} className="shrink-0 text-ink-3 group-hover:text-ink" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="t-micro text-ink-3">{label.toUpperCase()}</span>
+        {line && <span className="t-small truncate text-ink-3">{line}</span>}
+        <span className="text-[36px] font-light leading-[44px] text-ink">{value}</span>
+      </span>
     </Link>
   );
-  const placedPct = n.placed.of ? Math.min(100, Math.round((n.placed.done / n.placed.of) * 100)) : 0;
 
   return (
     <div className="flex flex-col gap-[22px]">
@@ -236,24 +235,13 @@ export default async function PositionPage({
 
       {/* Numbers (R0): where the people on this opening are */}
       <section className="max-md:hidden flex flex-wrap items-center gap-x-2 gap-y-4 rounded-[28px] bg-surface px-7 py-[22px] shadow-card">
-        {cell("TA search", n.taSearch.n, n.taSearch.line, to("sets"))}
-        {cell("Ready to send", n.ready.n, n.ready.line, to("sets"))}
-        {cell("Sets", n.setsSent.n, n.setsSent.line, to("sets"))}
-        {cell("Interviews", n.interviews.n, n.interviews.line, to("interviews"), n.interviews.needsTime > 0)}
-        {cell("Offer", n.offer.n, n.offer.line, to("offer"))}
-        {cell("Joining", n.joining.n, n.joining.line, to("offer"))}
-        <div className="mx-3 hidden h-[70px] w-px bg-rule pg-lg:block" />
-        <div className="flex min-w-[200px] flex-col gap-2 py-1 pg-lg:w-[200px]">
-          <span className="t-micro text-ink-3">PLACED</span>
-          <span className="t-h2 text-brand">{n.placed.of ? `${n.placed.done} of ${n.placed.of} placed` : `${n.placed.done} placed`}</span>
-          {n.placed.of ? (
-            <span className="h-1.5 w-full rounded-[3px] bg-rule">
-              <span className="block h-1.5 rounded-[3px] bg-brand" style={{ width: placedPct + "%" }} />
-            </span>
-          ) : (
-            <span className="t-small text-ink-3">no headcount recorded</span>
-          )}
-        </div>
+        {cell("file", "bg-info-soft text-info", "Internal shortlist", sl.internal, "", to("sets"))}
+        <div className="mx-1 hidden h-[70px] w-px bg-rule pg-lg:block" />
+        {cell("clients", "bg-bg-brand text-brand", "External shortlist", sl.external, `${sl.externalSets} ${sl.externalSets === 1 ? "set" : "sets"}`, to("sets"))}
+        <div className="mx-1 hidden h-[70px] w-px bg-rule pg-lg:block" />
+        {cell("calendar", "bg-warn-soft text-warn", "Interviews", sl.interviews, "", to("interviews"))}
+        <div className="mx-1 hidden h-[70px] w-px bg-rule pg-lg:block" />
+        {cell("flag", "bg-bg-brand text-brand", "Finals", sl.finals, "", to("interviews"))}
       </section>
 
       <PillTabs
@@ -262,9 +250,8 @@ export default async function PositionPage({
           { key: "overview", label: "Overview", href: to("overview") },
           { key: "sets", label: "Sets", count: c.itsSets.length || undefined, href: to("sets") },
           { key: "interviews", label: "Interviews", count: n.interviews.n || undefined, href: to("interviews") },
-          { key: "offer", label: "Offer and joining", count: c.itsPlacements.length || undefined, href: to("offer") },
-          { key: "guarantee", label: "Guarantee", count: n.guarantee.n || undefined, href: to("guarantee") },
-          { key: "requirement", label: "Requirement and adverts", href: to("requirement") },
+          { key: "offer", label: "Offer and Joining", count: c.itsPlacements.length || undefined, href: to("offer") },
+          { key: "requirement", label: "Requirement and Adverts", href: to("requirement") },
           { key: "history", label: "History", href: to("history") },
         ]}
       />
@@ -273,7 +260,6 @@ export default async function PositionPage({
       {tabKey === "interviews" && <Interviews c={c} sp={sp} />}
       {tabKey === "sets" && <Sets c={c} sp={sp} />}
       {tabKey === "offer" && <Offer c={c} sp={sp} />}
-      {tabKey === "guarantee" && <Guarantee c={c} sp={sp} />}
       {tabKey === "requirement" && <Requirement c={c} sp={sp} />}
       {tabKey === "history" && <History c={c} sp={sp} />}
       {sp.panel === "book" && <BookMeeting c={c} sp={sp} />}

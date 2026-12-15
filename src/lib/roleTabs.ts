@@ -3,7 +3,7 @@
  * a link carries into a tab that exists. Old links keep working: they are
  * stored in tasks, mail and the action `back` fields.
  */
-export const ROLE_TABS = ["overview", "interviews", "sets", "offer", "guarantee", "requirement", "history"] as const;
+export const ROLE_TABS = ["overview", "interviews", "sets", "offer", "requirement", "history"] as const;
 export type RoleTab = (typeof ROLE_TABS)[number];
 
 const ALIASES: Record<string, RoleTab> = {
@@ -11,6 +11,8 @@ const ALIASES: Record<string, RoleTab> = {
   advertising: "requirement",
   adverts: "requirement",
   placements: "offer",
+  // Guarantee follow-up moved to Accounts (15 Dec); an old link opens the Overview.
+  guarantee: "overview",
   activity: "history",
   messages: "history",
   // The old Candidates tab is part of Sets now (manual add and ?stage= live there).
