@@ -115,7 +115,7 @@ export function ExternalInterviewForm({ clients, close }: { clients: ClientChoic
           <PanelField label="Address or link" hint="Leave empty for Teams to make the link.">
             <input name="whereOrLink" className={panelInput} />
           </PanelField>
-          <PanelField label="Interviewer emails" hint="The client's people: one a line or separated by commas.">
+          <PanelField label="Client attendees' emails" hint="The client's people: one a line or separated by commas.">
             <textarea name="interviewers" rows={2} className={panelInput} />
           </PanelField>
           <label className="t-small flex items-center gap-2 text-ink-2">
@@ -124,8 +124,8 @@ export function ExternalInterviewForm({ clients, close }: { clients: ClientChoic
         </PanelSection>
       </div>
       <PanelSection title="What happens next">
-        <p className="t-body text-ink-2">With a time: the interview is booked, the invite is drafted for your approval and the TA System is told. Without one: it opens on the role so you can collect times.</p>
-        <Buttons label="Start interview" close={close} />
+        <p className="t-body text-ink-2">With a time: the discussion is booked, the invite is drafted for your approval and the TA System is told. Without one: it opens on the role so you can collect times.</p>
+        <Buttons label="Start discussion" close={close} />
       </PanelSection>
     </form>
   );
@@ -185,7 +185,7 @@ export function InternalInterviewForm({ vacancies, interviewers, defaultAt, clos
         <PanelField label="Date and time (Colombo)">
           <input type="datetime-local" name="interviewAt" defaultValue={defaultAt} required className={panelInput} />
         </PanelField>
-        <PanelField label="Interviewer (leadership)">
+        <PanelField label="Leadership attendee">
           {interviewers.length ? (
             <select name="interviewer" defaultValue={interviewers[0]} className={panelInput}>
               {interviewers.map((p) => (
@@ -195,7 +195,7 @@ export function InternalInterviewForm({ vacancies, interviewers, defaultAt, clos
               ))}
             </select>
           ) : (
-            <input name="interviewer" placeholder="Who is interviewing?" className={panelInput} />
+            <input name="interviewer" placeholder="Who is attending?" className={panelInput} />
           )}
         </PanelField>
         <PanelField label="Place">
@@ -216,7 +216,7 @@ export function InternalInterviewForm({ vacancies, interviewers, defaultAt, clos
       </div>
       <PanelSection title="What happens next">
         <p className="t-body text-ink-2">The time goes on the Calendar under Internal interviews and the applicant moves to Interview.</p>
-        <Buttons label="Book interview" close={close} />
+        <Buttons label="Book discussion" close={close} />
       </PanelSection>
     </form>
   );

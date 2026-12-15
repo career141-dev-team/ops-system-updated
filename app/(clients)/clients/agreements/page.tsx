@@ -5,7 +5,7 @@ import Icon from "@/app/Icon";
 import { EmptyState, pillSecondary } from "@/app/ui/figma";
 import { desk } from "@/data/desk";
 import { agreementDrop, type AgreementColumn } from "@/lib/clientsBoard";
-import { type AgreementCard, agreementCards, chaseLadder, clientTotals, clientsLine } from "@/lib/clientsView";
+import { type AgreementCard, agreementCards, chaseLadder, clientTotals, clientsLine, dayWords } from "@/lib/clientsView";
 import { closeHref, panelHref } from "@/lib/panel";
 import LeadStepDrawer from "../../leads/LeadStepDrawer";
 import { closeSendHref, sendHref } from "@/lib/sendModal";
@@ -152,7 +152,12 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                               <Icon name="more" size={14} />
                             </Link>
                           </div>
-                          <p className={"t-small " + TONE_TEXT[c.state.tone]}>{c.state.text}</p>
+                          {col.key === "chasing" && c.due && (
+                            <p className={"t-label w-fit rounded-full px-3 py-1.5 " + (c.due.tone === "info" ? "bg-info-soft text-info" : "bg-danger-soft text-danger")}>
+                              Next follow-up · {dayWords(c.due.at)}
+                            </p>
+                          )}
+                          {!(col.key === "chasing" && c.due?.tone === "info") && <p className={"t-small " + TONE_TEXT[c.state.tone]}>{c.state.text}</p>}
                           {c.extra && <p className="t-small text-ink-3">{c.extra}</p>}
                           <div className="flex flex-wrap gap-1.5">
                             {col.key === "send" && (

@@ -405,7 +405,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
 
   // ── Tasks ──
   const cols = [
-    { key: "late", label: "Pending", dot: "bg-danger" },
+    { key: "late", label: "Follow Up", dot: "bg-danger" },
     { key: "today", label: "Today", dot: "bg-ink-3" },
     { key: "waits", label: "Waiting for", dot: "bg-warn" },
     { key: "later", label: "Later", dot: "bg-ink-3" },
@@ -415,14 +415,14 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     <>
       <StatStrip
         stats={[
-          { label: "Pending", value: w.board.late.length, caption: w.oldestLate ? "oldest " + w.oldestLate : "nothing pending", tone: w.board.late.length ? "danger" : "ink" },
+          { label: "Follow Up", value: w.board.late.length, caption: w.oldestLate ? "oldest " + w.oldestLate : "nothing to follow up", tone: w.board.late.length ? "danger" : "ink" },
           { label: "Today", value: w.board.today.length, caption: w.board.today.filter((c) => c.button?.label === "Call").length + " are calls" },
-          { label: "Waiting for", value: w.board.waits.length, caption: "others have to answer first", tone: w.board.waits.length ? "warn" : "ink" },
+          { label: "Waiting for", value: w.board.waits.length, caption: "you wait on a client, candidate or Lead", tone: w.board.waits.length ? "warn" : "ink" },
           { label: "Later", value: w.board.later.length, caption: w.nextLater ? "next one " + w.nextLater : "nothing later" },
         ]}
       />
       <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card title="Board" sub="Pending first. Each card says where it came from.">
+        <Card title="Board" sub="Follow Up first. Each card says where it came from.">
           <div data-stagger className="grid gap-4 md:grid-cols-2 pg-xl:grid-cols-4">
             {cols.map((col) => (
               <div key={col.key} className="flex flex-col gap-3 rounded-[18px] bg-sunk p-3">

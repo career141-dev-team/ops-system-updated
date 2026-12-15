@@ -167,7 +167,7 @@ export default function Overview({ c, sp }: TabProps) {
     <>
       <div className="flex flex-col gap-[22px] pg-xl:flex-row pg-xl:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-[22px]">
-          <Card title="Needs you" sub={needs.length ? `${needs.length} ${needs.length === 1 ? "thing waits" : "things wait"} on you today.` : "Nothing waits on you today."}>
+          <Card title="Action required" sub={needs.length ? `${needs.length} ${needs.length === 1 ? "thing waits" : "things wait"} on you today.` : "Nothing waits on you today."}>
             {needs.length === 0 ? (
               <p className="t-body rounded-[18px] bg-sunk px-6 py-5 text-ink-3">Nothing is waiting on you for this role.</p>
             ) : (

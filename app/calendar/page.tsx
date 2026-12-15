@@ -159,7 +159,7 @@ export default async function CalendarPage({
             {mayManage && (
               <Link href={panelHref("/calendar", sp, "start-interview")} scroll={false} className={pillPrimary}>
                 <Icon name="plus" size={16} />
-                Start an interview
+                Start a Discussion
               </Link>
             )}
             {!table && (
@@ -370,7 +370,7 @@ export default async function CalendarPage({
         <Panel
           boxed
           kicker="Calendar"
-          title="Start an interview"
+          title="Start a Discussion"
           sub="Say whose hiring it is, who it is for, and when."
           closeHref={closeHref("/calendar", sp)}
         >
@@ -479,7 +479,7 @@ function InterviewTable({ db, now, sp }: { db: Awaited<ReturnType<typeof desk>>;
             r.status,
           ],
         }))}
-        empty={<p className="t-body text-ink-3">No interviews match. Clear the filters, or start one with Start an interview.</p>}
+        empty={<p className="t-body text-ink-3">No interviews match. Clear the filters, or start one with Start a Discussion.</p>}
       />
     </Card>
   );
