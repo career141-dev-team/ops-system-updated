@@ -131,7 +131,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     whatsapp: `Upload-only .txt/.zip exports · Evidence-backed AI review · ${waImports.length} upload(s)`,
     approve: `${w.counts.approve} ${w.counts.approve === 1 ? "draft waits" : "drafts wait"} for you · ${dayShort(now)}`,
     calls: `${w.counts.calls} to make · ${dayShort(now)}`,
-    tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.late} pending · ${dayShort(now)}`,
+    tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.late} to follow up · ${dayShort(now)}`,
   };
 
   const needs = w.doFirst.filter((r) => r.tone !== "danger").length;
@@ -430,7 +430,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                     <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
                     <p className="t-body-m">{t.title}</p>
                     <p className="t-small text-ink-3">{t.sub}</p>
-                    <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due}</p>
+                    <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due.replace(/^Pending/, "Follow Up")}</p>
                     <div className="flex flex-wrap items-start gap-2 pt-2">
                       {/* Done opens the task: nothing closes without a line about what happened. */}
                       {col.key !== "waits" && (
@@ -476,11 +476,11 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         </Card>
         <div className="flex flex-col gap-5">
           <StandsCard
-            line={w.board.late.length || w.board.today.length ? `${w.board.late.length} pending, ${w.board.today.length} today.` : "Nothing is due."}
-            sub={w.board.waits.length ? `Clear the pending tasks first. ${w.board.waits.length} wait for someone else and need nothing from you today.` : "Clear the pending tasks first."}
+            line={w.board.late.length || w.board.today.length ? `${w.board.late.length} to follow up, ${w.board.today.length} today.` : "Nothing is due."}
+            sub={w.board.waits.length ? `Clear the Follow Up tasks first. ${w.board.waits.length} wait for someone else and need nothing from you today.` : "Clear the Follow Up tasks first."}
           />
           {firstTask && (
-            <RailCard title={firstTask.due.startsWith("Pending") ? "Oldest pending" : "Next"}>
+            <RailCard title={firstTask.due.startsWith("Pending") ? "Oldest to follow up" : "Next"}>
               <h3 className="t-h2">{firstTask.title}</h3>
               <p className="t-small whitespace-pre-line text-ink-2">{firstTask.line}</p>
             </RailCard>

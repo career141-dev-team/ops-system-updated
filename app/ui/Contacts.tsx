@@ -50,7 +50,7 @@ export function Contacts({
               {mayManage && (
                 <details className="w-full">
                   <summary className="cursor-pointer text-[13px] text-brand hover:underline">Edit</summary>
-                  <form action={editContact} className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-[1fr_1.3fr_1fr_110px_auto]">
+                  <form action={editContact} className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-3">
                     {backField}
                     <input type="hidden" name="scope" value={scope} />
                     <input type="hidden" name="id" value={id} />
@@ -73,7 +73,7 @@ export function Contacts({
         </ul>
       )}
       {mayManage && (
-        <form key={contacts.map((c) => c.email).join()} action={saveContact} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-[1fr_1.3fr_1fr_110px_auto]">
+        <form key={contacts.map((c) => c.email).join()} action={saveContact} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
           {backField}
           <input type="hidden" name="scope" value={scope} />
           <input type="hidden" name="id" value={id} />
