@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { addToSet, attachSetCv, dropFromClientSet, recordSetNationality, renameSetCandidate, startOpsSet, uploadSetCvs } from "@/app/actions";
+import { addToSet, attachSetCv, dropFromClientSet, recordSetNationality, renameSetCandidate, uploadSetCvs } from "@/app/actions";
 import Icon from "@/app/Icon";
 import { Avatar, Card, EmptyState, PillTabs, StatusChip, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { panelHref } from "@/lib/panel";
@@ -30,8 +30,6 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
   const editable = !!set && mayManage && canChangeSet(set.state);
   const inASet = new Set(itsSets.filter((s) => s.state !== "withdrawn").flatMap((s) => s.candidates.map((x) => x.applicationTaId)));
   const free = allCandidates.filter((x) => !inASet.has(x.applicationTaId) && x.level !== "out");
-  // A second unbuilt set would only split the same people in two.
-  const mayStart = mayManage && !!position.openingTaId && !itsSets.some((s) => canChangeSet(s.state));
   const filePicker = (label: string, required: boolean) => (
     <label className="flex min-w-0 flex-col gap-1">
       <span className="t-small text-ink-2">{label}</span>
@@ -39,19 +37,6 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
       <span className="t-small text-ink-3">{SET_UPLOAD_LIMITS}</span>
     </label>
   );
-  const newSet = mayStart && (
-    <details className="rounded-[18px] bg-sunk px-5 py-3.5">
-      <summary className="t-body-m cursor-pointer">New set</summary>
-      <form action={startOpsSet} className="mt-3 flex flex-col items-start gap-3">
-        <input type="hidden" name="positionId" value={position.id} />
-        {filePicker("CVs for this set (you can add them later)", false)}
-        <button type="submit" className={pillPrimary}>
-          Create the set
-        </button>
-      </form>
-    </details>
-  );
-
   const nationalityForm = (applicationTaId: string, nationality: string) => (
     <form action={recordSetNationality} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="setId" value={set?.id} />
@@ -70,7 +55,7 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
   );
 
   return (
-    <Card title="Sets" sub={summary}>
+    <Card title="Manage a set" sub={summary}>
       {!set ? (
         <EmptyState title="No CV set yet" icon="file">
           {position.openingTaId
@@ -266,7 +251,6 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
           <p className="t-small text-ink-3">The {windowDays}-day clock starts when the client gets a set.</p>
         </>
       )}
-      {newSet}
     </Card>
   );
 }
