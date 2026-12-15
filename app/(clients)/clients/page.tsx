@@ -85,9 +85,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             {CLIENT_FILTERS.map((x) => (
               <Link
                 key={x.key}
-                href={keep({ f: chipFilter(x.key, f, q) })}
-                aria-current={f === x.key || (!f && !q && x.key === "signed") ? "true" : undefined}
-                className={"t-label rounded-full px-3.5 py-1.5 " + (f === x.key || (!f && !q && x.key === "signed") ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
+                href={keep({ f: chipFilter(x.key, f) })}
+                aria-current={(f || "all") === x.key ? "true" : undefined}
+                className={"t-label rounded-full px-3.5 py-1.5 " + ((f || "all") === x.key ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
               >
                 {x.label}
               </Link>

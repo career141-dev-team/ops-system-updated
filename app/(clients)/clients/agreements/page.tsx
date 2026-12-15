@@ -5,7 +5,7 @@ import Icon from "@/app/Icon";
 import { EmptyState, pillSecondary } from "@/app/ui/figma";
 import { desk } from "@/data/desk";
 import { agreementDrop, type AgreementColumn } from "@/lib/clientsBoard";
-import { type AgreementCard, agreementCards, chaseLadder, clientTotals, clientsLine, dayWords } from "@/lib/clientsView";
+import { type AgreementCard, AGREEMENT_FILTERS, agreementCards, chaseLadder, clientTotals, clientsLine, columnShown, dayWords } from "@/lib/clientsView";
 import { closeHref, panelHref } from "@/lib/panel";
 import LeadStepDrawer from "../../leads/LeadStepDrawer";
 import { closeSendHref, sendHref } from "@/lib/sendModal";
@@ -17,7 +17,7 @@ import CopyButton from "../../CopyButton";
 import { ClientsHead, FlowStrip, Msg, RailCard, StandsCard, TILE_TONE, TONE_TEXT } from "../../parts";
 import { AgreementDeclinedPanel, ChaseAgreementPanel } from "./AgreementPanels";
 
-type SP = { msg?: string; q?: string; panel?: string; send?: string; on?: string };
+type SP = { f?: string; msg?: string; q?: string; panel?: string; send?: string; on?: string };
 
 const COLUMNS: { key: AgreementColumn; label: string; dot: string }[] = [
   { key: "send", label: "To send", dot: "bg-warn" },
@@ -32,7 +32,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   const me = await currentMember();
   if (!me) redirect("/sign-in");
   const sp = await searchParams;
-  const { msg, q = "", panel, on } = sp;
+  const { msg, q = "", f = "", panel, on } = sp;
   const db = await desk();
   const now = Date.now();
   const totals = clientTotals(db, now);
@@ -110,13 +110,25 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
             <h2 className="t-h2">Agreements</h2>
             <p className="t-small text-ink-3">Each agreement moves right: send it, follow it up, record the answer, then the Director countersigns.</p>
           </div>
+          <nav aria-label="Agreement status" className="flex flex-wrap gap-2">
+            {AGREEMENT_FILTERS.map((x) => (
+              <Link
+                key={x.key}
+                href={x.key === "all" ? "/clients/agreements" + (q ? "?q=" + encodeURIComponent(q) : "") : "/clients/agreements?f=" + x.key + (q ? "&q=" + encodeURIComponent(q) : "")}
+                aria-current={(f || "all") === x.key ? "true" : undefined}
+                className={"t-label rounded-full px-3.5 py-1.5 " + ((f || "all") === x.key ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
+              >
+                {x.label}
+              </Link>
+            ))}
+          </nav>
           {all.length === 0 ? (
             <EmptyState icon="file" title="No agreement yet">
               One appears here when an intro call is held and its agreement is drafted.
             </EmptyState>
           ) : (
             <BoardDrag moves={moves} className="flex snap-x gap-3.5 overflow-x-auto pb-2">
-              {COLUMNS.map((col) => {
+              {COLUMNS.filter((col) => columnShown(col.key, f)).map((col) => {
                 const list = inColumn(col.key);
                 return (
                   <div key={col.key} data-column={col.key} className="flex w-[calc((100%-28px)/2.5)] min-w-[220px] shrink-0 snap-start flex-col gap-2.5 self-start rounded-[20px] bg-sunk px-3 py-3.5">

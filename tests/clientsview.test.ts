@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { OpsDatabase } from "@/data/types";
-import { CLIENT_FILTERS, agreementCards, talksOf, chaseLadder, cardContacts, checkInText, chipFilter, clientCards, clientsLine, contactOf, enquiryCards, filterCards, standsClients, weekStrip } from "@/lib/clientsView";
+import { CLIENT_FILTERS, agreementCards, columnShown, talksOf, chaseLadder, cardContacts, checkInText, chipFilter, clientCards, clientsLine, contactOf, enquiryCards, filterCards, standsClients, weekStrip } from "@/lib/clientsView";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 19, 4); // Thu 19 Nov, 09:30 in Colombo
@@ -109,7 +109,7 @@ test("the talks with a client, newest first, from calls, mail and what we sent",
   assert.equal(talksOf(db, db.clients[0], 1).length, 1);
 });
 
-test("the list starts with signed clients, Not signed is its own filter, and a search looks at everyone", () => {
+test("the list starts with everyone, and signed or not is asked on the Agreements board", () => {
   const base = {
     leads: [lead({ id: "l2", company: "Hill Country Tea" }), lead({ id: "l3", company: "Ruwan Foods", nameKey: "ruwan foods" })],
     clients: [client({}), client({ id: "c2", leadId: "l3", name: "Ruwan Foods", nameKey: "ruwan foods", stage: "active" })],
@@ -117,10 +117,11 @@ test("the list starts with signed clients, Not signed is its own filter, and a s
   };
   const cards = clientCards(make(base), NOW);
   const names = (f: string, q = "") => filterCards(cards, f, q, "m1").map((c) => c.name).sort();
-  assert.deepEqual(names(""), ["Hill Country Tea"]);
-  assert.deepEqual(names("signed"), ["Hill Country Tea"]);
-  assert.deepEqual(names("notsigned"), ["Ruwan Foods"]);
+  assert.deepEqual(names(""), ["Hill Country Tea", "Ruwan Foods"]);
   assert.deepEqual(names("", "ruwan"), ["Ruwan Foods"]);
+  assert.deepEqual(["send", "chasing", "changes", "signed", "done"].filter((c) => columnShown(c as never, "signed")), ["signed", "done"]);
+  assert.deepEqual(["send", "chasing", "changes", "signed", "done"].filter((c) => columnShown(c as never, "notsigned")), ["send", "chasing", "changes"]);
+  assert.equal(columnShown("done", ""), true);
 });
 
 test("an active client with an unsigned agreement is not signed anywhere on its card; one with none is", () => {
@@ -128,19 +129,15 @@ test("an active client with an unsigned agreement is not signed anywhere on its 
   const [draft] = clientCards(make({ ...base, agreements: [esa({ state: "draft", sentAt: null })] }), NOW);
   assert.equal(draft.agreementNotSigned, true);
   assert.equal(draft.status.text, "Agreement not sent yet");
-  assert.equal(filterCards([draft], "signed", "", "m1").length, 0);
   const [onFile] = clientCards(make(base), NOW);
   assert.equal(onFile.agreementNotSigned, false);
   assert.equal(onFile.status.text, "Agreement signed");
 });
 
-test("the Signed chip applies itself when a search is on, and a lit chip clears", () => {
-  assert.equal(chipFilter("signed", "", ""), "", "the default view needs no filter");
-  assert.equal(chipFilter("signed", "", "tea"), "signed");
-  assert.equal(chipFilter("signed", "signed", "tea"), "");
-  assert.equal(chipFilter("signed", "notsigned", ""), "");
-  assert.equal(chipFilter("quiet", "", "tea"), "quiet");
-  assert.equal(chipFilter("quiet", "quiet", ""), "");
+test("All needs no filter, and a lit chip clears", () => {
+  assert.equal(chipFilter("all", "quiet"), "");
+  assert.equal(chipFilter("quiet", ""), "quiet");
+  assert.equal(chipFilter("quiet", "quiet"), "");
 });
 
 test("a card counts every position given, closed ones too, and lists the open ones", () => {
