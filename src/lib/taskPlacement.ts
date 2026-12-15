@@ -35,3 +35,25 @@ export function placeNewTask(input: { placement: string; dueAt: number | null; w
     waitingOn: input.placement === "waiting" ? waitingOn : null,
   };
 }
+
+/**
+ * Dragging a card to another column (owner, 15 Dec): what changes on the task, or why it cannot move.
+ * A task the system made keeps its deadline, so only Follow Up and Waiting for are open to it; the Move to
+ * button asks for a reason when its date has to move.
+ */
+export function moveToColumn(
+  task: { dueAt: number; subjectType: string | null; approvalState?: string; waitingOn?: string | null },
+  column: string,
+  now: number,
+): { patch: { dueAt: number; followUp: boolean; workState: "open" | "waiting"; waitingOn: string | null } } | { problem: string } {
+  const start = Math.floor((now + COLOMBO) / DAY) * DAY - COLOMBO;
+  const endOfToday = start + DAY - 60_000;
+  if (task.approvalState === "pending") return { problem: "It waits for your Ops Lead's decision, and moves when they decide." };
+  if (!["late", "today", "waits", "later"].includes(column)) return { problem: "That is not a column." };
+  if (task.subjectType !== null && (column === "today" || column === "later")) return { problem: "The system gave this task a deadline. Use Move to, and say why it moves." };
+  const keep = { dueAt: task.dueAt };
+  if (column === "late") return { patch: { ...keep, followUp: true, workState: "open", waitingOn: null } };
+  if (column === "waits") return { patch: { ...keep, followUp: false, workState: "waiting", waitingOn: task.waitingOn || "Waiting for a reply" } };
+  if (column === "today") return { patch: { dueAt: task.dueAt >= start && task.dueAt < start + DAY ? task.dueAt : endOfToday, followUp: false, workState: "open", waitingOn: null } };
+  return { patch: { dueAt: task.dueAt >= start + DAY ? task.dueAt : start + DAY + 9 * 3_600_000, followUp: false, workState: "open", waitingOn: null } };
+}

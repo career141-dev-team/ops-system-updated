@@ -5,6 +5,7 @@ import Icon from "@/app/Icon";
 import { approveAllRoutine, approveAndSend, runClocksNow, snoozeTaskAction, startTestClock } from "@/app/actions";
 import CallPanel from "@/app/(home)/CallPanel";
 import { ActionCategoryCard, CategoryListDrawer } from "@/app/(home)/CategoryListDrawer";
+import TaskDrag from "@/app/(home)/TaskDrag";
 import CopyButton from "@/app/(home)/CopyButton";
 import { DayPlanView } from "@/app/(home)/DayPlanView";
 import { LeadWorkspace } from "@/app/(home)/LeadWorkspace";
@@ -411,10 +412,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         ]}
       />
       <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card title="Board" sub="Follow Up first. Each card says where it came from.">
-          <div data-stagger className="grid gap-4 md:grid-cols-2 pg-xl:grid-cols-4">
+        <Card title="Board" sub="Follow Up first. Drag a card to another column to move it.">
+          <TaskDrag className="grid gap-4 md:grid-cols-2 pg-xl:grid-cols-4">
             {cols.map((col) => (
-              <div key={col.key} className="flex flex-col gap-3 rounded-[18px] bg-sunk p-3">
+              <div key={col.key} data-column={col.key} className="flex flex-col gap-3 rounded-[18px] bg-sunk p-3">
                 <p className="t-body-m flex items-center gap-2 px-1">
                   <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
                   <span className="flex-1">{col.label}</span>
@@ -423,7 +424,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 {/* Each column scrolls under its own heading (owner, 15 Dec). */}
                 <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-3 overflow-y-auto">
                 {w.board[col.key].map((t) => (
-                  <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
+                  <article key={t.key} data-card={t.key} draggable className="flex cursor-grab flex-col gap-1 rounded-[14px] bg-surface p-3.5 active:cursor-grabbing">
                     <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
                     <p className="t-body-m">{t.title}</p>
                     <p className="t-small text-ink-3">{t.sub}</p>
@@ -469,7 +470,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 {w.board[col.key].length === 0 && <p className="t-small px-1 text-ink-3">Nothing here.</p>}
               </div>
             ))}
-          </div>
+          </TaskDrag>
         </Card>
         <div className="flex flex-col gap-5">
           <StandsCard

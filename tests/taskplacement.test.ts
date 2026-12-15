@@ -29,3 +29,21 @@ test("the date still counts: earlier today is today, a future date is later, a p
 test("waiting needs a name", () => {
   assert.ok("problem" in placeNewTask({ placement: "waiting", dueAt: null, waitingOn: " " }, NOW));
 });
+
+import { moveToColumn } from "@/lib/taskPlacement";
+
+test("dragging a card changes only what that column means", () => {
+  const free = { dueAt: NOW - DAY, subjectType: null };
+  const to = (task: Parameters<typeof moveToColumn>[0], col: string) => moveToColumn(task, col, NOW) as Extract<ReturnType<typeof moveToColumn>, { patch: unknown }>;
+  assert.equal(boardColumn({ title: "x", ...to(free, "today").patch }, NOW), "today");
+  assert.equal(boardColumn({ title: "x", ...to(free, "later").patch }, NOW), "later");
+  assert.equal(boardColumn({ title: "x", ...to(free, "waits").patch }, NOW), "waits");
+  assert.equal(boardColumn({ title: "x", ...to({ dueAt: NOW + 5 * DAY, subjectType: null }, "late").patch }, NOW), "late");
+  assert.equal(to({ dueAt: NOW + 5 * DAY, subjectType: null }, "later").patch.dueAt, NOW + 5 * DAY, "a date already in the future is kept");
+});
+
+test("a system task keeps its deadline, and a task awaiting approval stays put", () => {
+  assert.ok("problem" in moveToColumn({ dueAt: NOW - DAY, subjectType: "esa" }, "today", NOW));
+  assert.ok("patch" in moveToColumn({ dueAt: NOW - DAY, subjectType: "esa" }, "waits", NOW));
+  assert.ok("problem" in moveToColumn({ dueAt: NOW, subjectType: null, approvalState: "pending" }, "today", NOW));
+});

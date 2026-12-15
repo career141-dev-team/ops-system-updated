@@ -1,7 +1,7 @@
 "use server";
 
 import { dayBounds } from "@/lib/myWorkView";
-import { placeNewTask, type Placed } from "@/lib/taskPlacement";
+import { moveToColumn, placeNewTask, type Placed } from "@/lib/taskPlacement";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -551,4 +551,18 @@ export async function reassignTaskAction(formData: FormData): Promise<void> {
   revalidatePath("/");
   revalidatePath("/tasks/" + taskId);
   redirect(withMsg(back, "Task reassigned to " + target.name + "."));
+}
+
+/** Drag a card to another column of the Tasks board. Answers with a sentence only when it could not move. */
+export async function moveTaskAction(taskId: string, column: string): Promise<string> {
+  const member = await currentMember();
+  if (!member) return "Sign in again.";
+  if (!can(member, "task.do")) return refusal("task.do");
+  const task = (await desk()).tasks.find((t) => t.id === taskId);
+  if (!task || task.state !== "open" || !canEditTask(member, task)) return "You cannot move this task.";
+  const moved = moveToColumn(task, column, Date.now());
+  if ("problem" in moved) return moved.problem;
+  await updateManagedTask(taskId, moved.patch, member.id, "task.moved", column);
+  revalidatePath("/");
+  return "";
 }
