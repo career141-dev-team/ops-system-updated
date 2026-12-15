@@ -168,6 +168,38 @@ export function missingFromHeld(notes: HeldNotes): string[] {
   return missing;
 }
 
+type CallWords = { brief: string; role: string; packageSaid: string; jd?: string };
+
+/** Which requirement field each thing said on a call belongs in. */
+function requirementWords(notes: CallWords): Record<string, string> {
+  const jd = (notes.jd ?? "").trim();
+  return { title: notes.role, salary: notes.packageSaid, jdNotes: jd || notes.brief, insights: jd ? notes.brief : "" };
+}
+
+/**
+ * The requirement fields a held call fills in (15 Dec, owner). Only blanks are filled: something already
+ * written in the requirement is never overwritten by a later call. Null when there is nothing new.
+ */
+export function requirementFromCall(
+  have: Record<string, string>,
+  notes: CallWords,
+  before?: CallWords,
+): Record<string, string> | null {
+  const said = requirementWords(notes);
+  const was: Record<string, string> = before ? requirementWords(before) : {};
+  const fields = { ...have };
+  let changed = false;
+  for (const [key, value] of Object.entries(said)) {
+    const now = (fields[key] ?? "").trim();
+    // Blank, or still exactly what the call wrote before this correction.
+    if (value.trim() && value.trim() !== now && (!now || now === (was[key] ?? "").trim())) {
+      fields[key] = value.trim();
+      changed = true;
+    }
+  }
+  return changed ? fields : null;
+}
+
 /**
  * What marking a call held or not held does, by its kind. Only an intro call starts the agreement clock and moves
  * the lead to "waiting on the agreement"; a requirement call leaves both alone (26 Nov, Nov 25 ops meeting).
