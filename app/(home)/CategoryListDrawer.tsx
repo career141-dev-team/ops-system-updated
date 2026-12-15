@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Card, EmptyState } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { ACTIVITY, CATEGORY_ACTIVITY } from "@/lib/activityKinds";
 import type { ActionCategory } from "@/lib/myWorkView";
 import { dayShort } from "@/lib/myWorkView";
 
@@ -41,7 +42,10 @@ export function ActionCategoryCard({
                 className="-mx-2 flex items-center justify-between gap-3 rounded-[12px] px-2 py-3 transition-colors hover:bg-sunk"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="t-body-m truncate text-ink">{cat.label}</p>
+                  <p className="t-body-m flex items-center gap-2 text-ink">
+                    <span aria-hidden="true" className={"size-2 shrink-0 rounded-full " + ACTIVITY[CATEGORY_ACTIVITY[cat.key] ?? "task"].dot} />
+                    <span className="truncate">{cat.label}</span>
+                  </p>
                   <p className="t-small truncate text-ink-3">
                     {cat.items.length === 1
                       ? `${cat.items[0].title} · ${cat.items[0].context}`

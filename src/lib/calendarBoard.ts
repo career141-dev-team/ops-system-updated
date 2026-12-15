@@ -72,11 +72,12 @@ export function filterCards<T extends { kind: CalendarKind; ownerId: string | nu
 /** Combine Mine / Team with a category filter (26 Nov, PR 8). */
 export function filterCalendarCards<T extends { kind: CalendarKind; ownerId: string | null }>(
   cards: T[],
-  filters: { who: CalendarWho; kind: CalendarKindFilter },
+  filters: { who: CalendarWho; kind: CalendarKindFilter; person?: string },
   meId: string,
 ): T[] {
   let out = cards;
-  if (filters.who === "mine") out = out.filter((c) => c.ownerId === meId);
+  if (filters.person) out = out.filter((c) => c.ownerId === filters.person);
+  else if (filters.who === "mine") out = out.filter((c) => c.ownerId === meId);
   const mapped = KIND_OF[filters.kind];
   if (mapped) out = out.filter((c) => c.kind === mapped);
   return out;

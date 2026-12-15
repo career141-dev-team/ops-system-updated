@@ -9,7 +9,7 @@ import { SubmitButton } from "@/app/ui/SubmitButton";
 import { aboutWhom } from "@/lib/aboutWhom";
 import { EmptyState, figmaField, figmaLabel, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { aiOffReason, anyKeySet } from "@/lib/ai";
-import { teamNewsView, whatsappView } from "@/lib/inboxChannels";
+import { filterNews, followFrom, teamNewsView, whatsappView } from "@/lib/inboxChannels";
 import { sampleNews } from "@/lib/inboxChannelsSample";
 import { inFolder } from "@/lib/inboxView";
 import { mailboxes, readerEnabled } from "@/lib/graphMail";
@@ -35,7 +35,7 @@ import ReadingPane from "./ReadingPane";
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; folder?: string; box?: string; import?: string; msg?: string; t?: string; compose?: string; forward?: string }>;
+  searchParams: Promise<{ follow?: string; view?: string; folder?: string; box?: string; import?: string; msg?: string; t?: string; compose?: string; forward?: string }>;
 }) {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
@@ -84,7 +84,8 @@ export default async function InboxPage({
   const waImports = view === "whatsapp" ? await listWhatsAppImports(isLeadRole(member) ? null : member.id) : [];
   const waCount = wa.replies.length + wa.ready.length;
   const real = teamNewsView(all);
-  const news = real.length === 0 && devSignInAllowed() ? sampleNews(now) : real;
+  const follow = followFrom(sp.follow);
+  const news = real.length === 0 && devSignInAllowed() ? sampleNews(now) : filterNews(real, follow, member.id);
 
   const chosen = sp.compose ? null : (threads.find((t) => t.key === sp.t) ?? listed[0] ?? null);
   const isDefaultBox = sameAddress(activeBoxKey, ownBox);
@@ -239,7 +240,7 @@ export default async function InboxPage({
           {(wa.replies.length > 0 || wa.ready.length > 0) && <WhatsAppPanel view={wa} now={now} />}
         </div>
       )}
-      {view === "news" && <NewsPanel items={news} now={now} name={firstName(member.name)} memberId={member.id} mayModerate={can(member, "task.reassign")} />}
+      {view === "news" && <NewsPanel items={news} now={now} name={firstName(member.name)} memberId={member.id} follow={follow} mayModerate={can(member, "task.reassign")} />}
       {view === "mail" && (
         <div className="flex flex-col gap-4">
           {/* Mailbox dropdown bar: switch between own email, all tracked boxes, shared functional mailboxes, or custom tracked addresses */}

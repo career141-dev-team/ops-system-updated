@@ -7,6 +7,19 @@ on screen today, not what a document says.
 **Status key:** **Done**: the screen already does it. **Partial**: some of it is there. **Missing**: not built.
 **Answer**: the reviewer asked a question, and the answer is written in section 3.
 
+## 0. Built on 15 December (branch `hdbinath/review-v1-implementation`)
+
+Items 2, 5, 7, 9, 10, 11, 12, 13, 15, 16, 18, 20 and 21 are built. Where the build differs from the plan below:
+
+- **Item 1:** no change. The TA and Ops nav links use the same font, size, weight and spacing in code. If a
+  difference is still seen, a screenshot of both bars is needed.
+- **Item 8:** no change. Inbox, WhatsApp already carries the chat upload.
+- **Item 15:** no migration. The profile falls back to the enquiry's industry.
+- **Item 21:** the suggestion is worked out when the mail is opened, not stored. Only "Not an enquiry" and its
+  reason are stored. The mailboxes are opsteam@, job@, joborders@ and hello@.
+- **Section 4:** the cards were built before the colour picture was approved (owner asked for speed). The screen
+  is the thing to approve.
+
 ## 1. Summary
 
 | # | Requirement | Status |

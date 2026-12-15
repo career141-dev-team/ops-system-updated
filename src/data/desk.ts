@@ -763,6 +763,14 @@ export async function markInboundActioned(inboundId: Id, by: Id): Promise<void> 
   repo.markInboundActioned(inboundId, by);
 }
 
+export async function markNotEnquiry(inboundId: Id, reason: string, by: Id): Promise<void> {
+  if (usingConvex()) {
+    await convexMutation("ops/data:markNotEnquiry", { inboundId, reason, by });
+    return;
+  }
+  repo.markNotEnquiry(inboundId, reason, by);
+}
+
 export async function removeMail(inboundIds: Id[], messageIds: Id[], by: Id): Promise<void> {
   if (!usingConvex()) {
     repo.removeMail(inboundIds, messageIds, by);

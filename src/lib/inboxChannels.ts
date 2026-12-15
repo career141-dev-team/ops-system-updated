@@ -75,6 +75,35 @@ export interface NewsItem {
   href: string | null;
   /** Set on team notes only: who may delete it (22 Nov). */
   authorId?: string;
+  /** Who owns the client or record behind a milestone, for "My clients". */
+  ownerIds?: string[];
+}
+
+export type NewsFollow = "mine" | "all" | "placements";
+export const followFrom = (raw: string | undefined): NewsFollow => (raw === "all" || raw === "placements" ? raw : "mine");
+
+/** Team notes are for everybody, so "My clients" keeps them alongside the events on the reader's clients. */
+export function filterNews(items: NewsItem[], follow: NewsFollow, memberId: string): NewsItem[] {
+  if (follow === "all") return items;
+  if (follow === "placements") return items.filter((n) => n.kind === "Offer" || n.kind === "Joined");
+  return items.filter((n) => n.authorId !== undefined || (n.ownerIds ?? []).includes(memberId));
+}
+
+function ownersOf(db: OpsDatabase, subjectType: string, subjectId: string): string[] {
+  const owners: (string | null | undefined)[] = [];
+  let clientId: string | null | undefined;
+  if (subjectType === "esa") {
+    const lead = db.leads?.find((l) => l.id === db.agreements?.find((a) => a.id === subjectId)?.leadId);
+    owners.push(lead?.ownerId);
+    clientId = db.clients?.find((c) => c.leadId === lead?.id)?.id;
+  } else {
+    const rows = subjectType === "interview" ? db.interviews : subjectType === "placement" ? db.placements : subjectType === "invoice" ? db.invoices : undefined;
+    const row = rows?.find((r) => r.id === subjectId);
+    owners.push(row?.ownerId);
+    clientId = row?.clientId;
+  }
+  owners.push(db.clients?.find((c) => c.id === clientId)?.ownerId);
+  return owners.filter((id): id is string => Boolean(id));
 }
 
 const MILESTONES: Record<string, { kind: string; tone: "good" | "info" | "warn"; verb: string }> = {
@@ -120,6 +149,7 @@ export function teamNewsView(db: OpsDatabase): NewsItem[] {
         text: detail ? `${meta.verb}: ${detail}` : meta.verb,
         about: a.subjectType,
         href: null,
+        ownerIds: ownersOf(db, a.subjectType, a.subjectId),
       };
     });
 

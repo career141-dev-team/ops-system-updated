@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Icon from "@/app/Icon";
 import CountUp from "@/app/ui/CountUp";
 import { Card } from "@/app/ui/figma";
+import { ACTIVITY } from "@/lib/activityKinds";
 import type { Tone, WorkButton, WorkRow } from "@/lib/myWorkView";
 
 /** The numbers strip under the tabs (W1 128:47): equal columns split by hairlines. */
@@ -65,9 +66,9 @@ export function AttentionRow({ row, children }: { row: WorkRow; children?: React
   const b = row.button;
   return (
     <div className="flex items-center gap-[18px] rounded-[18px] bg-sunk px-5 py-4 max-md:flex-wrap">
-      <p className={"t-label flex w-[150px] shrink-0 items-center gap-2 " + TONE_TEXT[row.tone]}>
-        <span aria-hidden="true" className={"size-2 rounded-full " + TONE_DOT[row.tone]} />
-        {row.tag}
+      <p className="flex w-[150px] shrink-0 flex-col items-start gap-1">
+        <span className={"t-label rounded-full px-2.5 py-1 " + ACTIVITY[row.activity].chip}>{ACTIVITY[row.activity].label}</span>
+        <span className={"t-label " + TONE_TEXT[row.tone]}>{row.tag}</span>
       </p>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="t-body-m truncate">{row.title}</p>

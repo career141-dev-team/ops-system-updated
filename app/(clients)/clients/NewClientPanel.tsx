@@ -39,6 +39,9 @@ export default function NewClientPanel({ closeHref, msg, mayAdd, refusal, call, 
             <PanelField label="Website">
               <input name="website" placeholder="els.lk" className={panelInput} />
             </PanelField>
+            <PanelField label="Countries">
+              <input name="countries" placeholder="Sri Lanka, Maldives" className={panelInput} />
+            </PanelField>
           </PanelSection>
           <PanelSection title="Who we write to">
             <p className="t-small text-ink-3">An email or a number.</p>

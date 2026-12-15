@@ -54,7 +54,7 @@ type Sp = { msg?: string; q?: string; filter?: string; tile?: string; mineOnly?:
 const FILTERS: { key: ListFilter; label: string }[] = [
   { key: "all", label: "All" },
   { key: "mine", label: "Mine" },
-  { key: "needs", label: "Needs you" },
+  { key: "needs", label: "Action required" },
   { key: "client", label: "With the client" },
   { key: "hold", label: "On hold" },
 ];
@@ -65,7 +65,7 @@ const COLOMBO = 5.5 * 3_600_000;
 /** One colour each, and the key under the filters says them (29 Nov, owner). */
 const KEY = [
   { colour: "bg-info", label: "Has people" },
-  { colour: "bg-warn", label: "Needs you" },
+  { colour: "bg-warn", label: "Action required" },
   { colour: "bg-rule", label: "Empty" },
 ];
 
@@ -638,7 +638,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                       {k.label}
                     </span>
                   ))}
-                  <span>Needs you first</span>
+                  <span>Action required first</span>
                 </span>
               </div>
 
@@ -861,7 +861,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
               WHERE IT STANDS
             </p>
             <h2 className="text-[22px] font-normal leading-[30px]">
-              {view.needsYou === 0 ? "Nothing needs you today." : `${view.needsYou} ${view.needsYou === 1 ? "role needs" : "roles need"} you today.`}
+              {view.needsYou === 0 ? "No role needs action today." : `${view.needsYou} ${view.needsYou === 1 ? "role needs" : "roles need"} action today.`}
             </h2>
             <p className="t-small opacity-70">
               {view.withClient

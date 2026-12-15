@@ -120,9 +120,17 @@ export interface ClientCard {
   agreementNotSigned: boolean;
   /** Every position this client has given us, closed ones too. */
   positionsGiven: number;
+  /** "Hospitality · Sri Lanka, Maldives", or empty. */
+  about: string;
+  placedThisYear: number;
+  /** The one chip on the card: an unsigned agreement takes the place of a quiet status (review item 13). */
+  chip: { text: string; tone: Tone };
+  /** The colour of the initial tile: open roles, an agreement out, or quiet. */
+  stageTone: "brand" | "info" | "neutral";
 }
 
 const QUIET_AFTER = 3;
+const colomboYear = (t: number): number => new Date(t + 5.5 * 3_600_000).getUTCFullYear();
 
 /** One card per client that is not closed, in the order the desk lists them. */
 export function clientCards(db: OpsDatabase, now: number): ClientCard[] {
@@ -195,32 +203,43 @@ export function clientCards(db: OpsDatabase, now: number): ClientCard[] {
         esa,
         needsYou,
         agreementNotSigned: notSigned,
+        about: [client.industry || lead?.industry, (client.countries ?? []).join(", ")].filter(Boolean).join(" · "),
+        placedThisYear: db.placements.filter((p) => p.clientId === client.id && p.state === "joined" && p.joinedAt && colomboYear(p.joinedAt) === colomboYear(now)).length,
+        chip: notSigned && status.tone === "neutral" ? { text: "Agreement not signed", tone: "warn" } : status,
+        stageTone: roles.length ? "brand" : notSigned && esa ? "info" : "neutral",
         positionsGiven: db.positions.filter((p) => p.clientId === client.id).length,
       };
     });
 }
 
-export type ClientFilter = "signed" | "notsigned" | "active" | "quiet" | "leads" | "mine";
+export type ClientFilter = "all" | "active" | "quiet" | "leads" | "mine";
 export const CLIENT_FILTERS: { key: ClientFilter; label: string }[] = [
-  { key: "signed", label: "Signed" },
-  { key: "notsigned", label: "Not signed" },
+  { key: "all", label: "All" },
   { key: "active", label: "Active" },
   { key: "quiet", label: "Quiet" },
   { key: "leads", label: "Leads" },
   { key: "mine", label: "Mine" },
 ];
 
-/**
- * The filter a chip links to: pressing the lit chip clears it. With no search, Signed is the default view, so it
- * needs no filter; with a search on, no filter means everyone, so Signed has to be asked for.
- */
-export function chipFilter(key: ClientFilter, filter: string, q: string): ClientFilter | "" {
-  return filter === key || (key === "signed" && !q) ? "" : key;
+/** The filter a chip links to: pressing the lit chip clears it, and All is the list with no filter (owner, 15 Dec). */
+export function chipFilter(key: ClientFilter, filter: string): ClientFilter | "" {
+  return key === "all" || filter === key ? "" : key;
+}
+
+/** Signed or not is asked on the Agreements board now (review item 12): the columns each choice keeps. */
+export type AgreementFilter = "all" | "signed" | "notsigned";
+export const AGREEMENT_FILTERS: { key: AgreementFilter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "signed", label: "Signed" },
+  { key: "notsigned", label: "Not signed" },
+];
+export function columnShown(column: AgreementColumn, filter: string): boolean {
+  const signed = column === "signed" || column === "done";
+  return filter === "signed" ? signed : filter === "notsigned" ? !signed : true;
 }
 
 /**
- * Narrows the cards to one filter and a search ("Client or contact"). With no filter chosen the list is the signed
- * clients (Ops lead, 25 Nov); a search with no filter looks across everyone, so a client still unsigned can be found by name.
+ * Narrows the cards to one filter and a search ("Client or contact"). With no filter chosen the list is everyone.
  */
 export function filterCards(cards: ClientCard[], filter: string, q: string, meId: string): ClientCard[] {
   const s = q.trim().toLowerCase();
@@ -228,8 +247,6 @@ export function filterCards(cards: ClientCard[], filter: string, q: string, meId
     if (s && ![c.name, c.person?.name, c.person?.email].some((v) => (v ?? "").toLowerCase().includes(s))) return false;
     // A client with an open position is in work, whatever its stage says (23 Nov: a new client's first position
     // used to stay hidden under Leads).
-    if (filter === "signed" || (!filter && !s)) return !c.agreementNotSigned;
-    if (filter === "notsigned") return c.agreementNotSigned;
     if (filter === "active") return c.stage === "active" || c.stage === "onboarding" || c.openRoles.length > 0;
     if (filter === "quiet") return c.quietDays !== null && c.quietDays > QUIET_AFTER;
     if (filter === "leads") return c.stage === "lead" && c.openRoles.length === 0;

@@ -40,12 +40,17 @@ export function Contacts({
           {contacts.map((c) => (
             <li key={c.email} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[14px]">
               <span className="text-ink">
-                {c.name} <span className="text-ink-soft">· {c.email}{c.phone ? " · " + c.phone : ""}{c.role ? " · " + c.role : ""}</span>
+                {c.name} <span className="text-ink-soft">{c.designation ? "· " + c.designation + " " : ""}· {c.email}{c.phone ? " · " + c.phone : ""}{c.role ? " · " + c.role : ""}</span>
+                {c.linkedinUrl && (
+                  <a href={c.linkedinUrl} target="_blank" rel="noreferrer" className="ml-2 text-brand hover:underline">
+                    LinkedIn
+                  </a>
+                )}
               </span>
               {mayManage && (
                 <details className="w-full">
                   <summary className="cursor-pointer text-[13px] text-brand hover:underline">Edit</summary>
-                  <form action={editContact} className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-[1fr_1.3fr_1fr_110px_auto]">
+                  <form action={editContact} className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-3">
                     {backField}
                     <input type="hidden" name="scope" value={scope} />
                     <input type="hidden" name="id" value={id} />
@@ -53,7 +58,9 @@ export function Contacts({
                     <input name="name" required defaultValue={c.name} className={figmaField} />
                     <input type="email" name="email" required defaultValue={c.email} className={figmaField} />
                     <input name="phone" defaultValue={c.phone} className={figmaField} />
-                    <input name="role" defaultValue={c.role} className={figmaField} />
+                    <input name="role" aria-label="Sends" defaultValue={c.role} className={figmaField} />
+                    <input name="designation" aria-label="Job title" placeholder="Job title" defaultValue={c.designation} className={figmaField} />
+                    <input name="linkedinUrl" type="url" aria-label="LinkedIn link" placeholder="LinkedIn link" defaultValue={c.linkedinUrl} className={figmaField} />
                     <button type="submit" className={pillSecondary}>
                       Save
                     </button>
@@ -66,14 +73,16 @@ export function Contacts({
         </ul>
       )}
       {mayManage && (
-        <form key={contacts.map((c) => c.email).join()} action={saveContact} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-[1fr_1.3fr_1fr_110px_auto]">
+        <form key={contacts.map((c) => c.email).join()} action={saveContact} className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
           {backField}
           <input type="hidden" name="scope" value={scope} />
           <input type="hidden" name="id" value={id} />
           <input name="name" required placeholder="Name" className={figmaField} />
           <input type="email" name="email" required placeholder="email@client.com" className={figmaField} />
           <input name="phone" placeholder="Phone" className={figmaField} />
-          <input name="role" placeholder="hr" defaultValue={scope === "client" ? "hr" : "other"} className={figmaField} />
+          <input name="role" aria-label="Sends" placeholder="hr" defaultValue={scope === "client" ? "hr" : "other"} className={figmaField} />
+          <input name="designation" aria-label="Job title" placeholder="Job title" className={figmaField} />
+          <input name="linkedinUrl" type="url" aria-label="LinkedIn link" placeholder="LinkedIn link" className={figmaField} />
           <button type="submit" className={pillSecondary}>
             Add
           </button>

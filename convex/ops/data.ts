@@ -456,8 +456,10 @@ export const addClient = internalMutation({
     billingEmail: v.string(),
     billingAddress: v.string(),
     groupName: v.string(),
+    industry: v.optional(v.string()),
+    countries: v.optional(v.array(v.string())),
     contacts: v.optional(
-      v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string() })),
+      v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string(), designation: v.optional(v.string()), linkedinUrl: v.optional(v.string()) })),
     ),
     notes: v.string(),
     reason: v.union(v.string(), v.null()),
@@ -2460,6 +2462,17 @@ export const markInboundActioned = internalMutation({
       before: "filed",
       after: "actioned",
     });
+    return { ok: true };
+  },
+});
+
+export const markNotEnquiry = internalMutation({
+  args: { inboundId: v.string(), reason: v.string(), by: v.string() },
+  handler: async (ctx, args) => {
+    const found = await ctx.db.get(args.inboundId as never);
+    if (!found) return { ok: false };
+    await ctx.db.patch(args.inboundId as never, { notEnquiry: args.reason });
+    await writeAudit(ctx, { actorId: args.by, action: "inbound.notEnquiry", subjectType: "inbound", subjectId: args.inboundId, reason: args.reason });
     return { ok: true };
   },
 });

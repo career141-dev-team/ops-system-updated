@@ -181,7 +181,14 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <StatusChip label={stageChip.label} tone={stageChip.tone} />
             {card.agreementNotSigned && <StatusChip label="Agreement not signed" tone="warn" />}
           </div>
-          <p className="t-small text-ink-3">{[lead?.industry, "owner " + ownerName.split(" ")[0], "client since " + since].filter(Boolean).join(" · ")}</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[client.industry || lead?.industry, ...(client.countries ?? [])].filter(Boolean).map((chip) => (
+              <span key={chip} className="t-label rounded-full bg-info-soft px-2.5 py-1 text-info">
+                {chip}
+              </span>
+            ))}
+            <p className="t-small text-ink-3">{["owner " + ownerName.split(" ")[0], "client since " + since].join(" · ")}</p>
+          </div>
         </div>
         {person?.phone && (
           <a href={"tel:" + person.phone.replace(/\s/g, "")} className={pillPrimary + " !gap-2"}>
@@ -439,6 +446,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                         ["billingEmail", "Invoice email", client.billingEmail],
                         ["billingAddress", "Billing address", client.billingAddress ?? ""],
                         ["groupName", "WhatsApp group", client.groupName],
+                        ["industry", "Industry", client.industry ?? lead?.industry ?? ""],
+                        ["countries", "Countries (separated by commas)", (client.countries ?? []).join(", ")],
                         ["notes", "Anything worth knowing", client.notes],
                       ] as const
                     ).map(([name, text, value]) => (

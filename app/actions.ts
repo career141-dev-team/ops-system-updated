@@ -127,6 +127,7 @@ import {
   removeHoliday,
   fileInbound,
   markInboundActioned,
+  markNotEnquiry,
   readTheMailboxes,
   takeInbound,
   takeClientSetReadyWith,
@@ -278,7 +279,7 @@ import { canChangeCall, problemWithCall, tidyPhone } from "@/lib/calls";
 import { decodeRoles, permissionSentence } from "@/lib/integrationHealth";
 import { MAX_PER_BATCH } from "@/lib/scoop";
 import { problemWithNewBackup, problemWithNewHandler } from "@/lib/clientPositionTable";
-import { type QuickKind, QUICK_KINDS, clientForQuickAdd, noteToTask, problemWithNote } from "@/lib/quickAdd";
+import { type QuickKind, QUICK_KINDS, clientForQuickAdd, noteRecipients, noteToTask, problemWithNote } from "@/lib/quickAdd";
 import { whatFirst, whatFirstKey } from "@/lib/whatFirst";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { getURLFromRedirectError } from "next/dist/client/components/redirect";
@@ -450,7 +451,7 @@ import {
   problemWithStageMove,
 } from "@/lib/clients";
 import { interviewInviteEmail, reportEmail, setCoverEmail, setGroupPost, setHoles, reworded, typedOver } from "@/lib/sendDrafts";
-import { hrName } from "@/lib/contacts";
+import { countriesFrom, hrName } from "@/lib/contacts";
 import { invoiceCoverEmail } from "@/app/(money)/invoices/coverEmail";
 import { invoiceHoles, problemWithInvoiceFill } from "@/lib/invoiceDoc";
 import {
@@ -1100,6 +1101,17 @@ export async function removeThread(formData: FormData): Promise<void> {
   );
   revalidatePath("/mail");
   redirect(withMsg("/mail", "Conversation deleted."));
+}
+
+export async function dismissEnquiry(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  needs(member, "client.manage", "/mail");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!reason) redirect(mailBack(formData) + "msg=" + encodeURIComponent("Say why it is not an enquiry."));
+  await markNotEnquiry(String(formData.get("inboundId") ?? ""), reason, member.id);
+  revalidatePath("/mail");
+  redirect(mailBack(formData) + "msg=" + encodeURIComponent("Noted: not an enquiry."));
 }
 
 export async function markMailDone(formData: FormData): Promise<void> {
@@ -2020,6 +2032,8 @@ export async function createClient(formData: FormData): Promise<void> {
     billingEmail,
     billingAddress: f("billingAddress"),
     groupName: "",
+    industry,
+    countries: countriesFrom(f("countries")),
     contacts: [{ name: f("contactName") || company, email: contactEmail, phone: contactPhone, role: "hr" }],
     notes: [industry, f("website")].filter(Boolean).join(" · "),
     reason: null,
@@ -3724,7 +3738,7 @@ export async function saveClientDetails(formData: FormData): Promise<void> {
 
   await patchClient(
     clientId,
-    { ...details, ...(renamed ? { name: newName, nameKey: nameKey(newName) } : {}), notes: String(formData.get("notes") ?? "").trim() },
+    { ...details, ...(renamed ? { name: newName, nameKey: nameKey(newName) } : {}), notes: String(formData.get("notes") ?? "").trim(), industry: String(formData.get("industry") ?? "").trim(), countries: countriesFrom(String(formData.get("countries") ?? "")) },
     member.id,
     renamed ? "client.renamed" : "client.detailsSaved",
     null,
@@ -5607,6 +5621,8 @@ export async function saveContact(formData: FormData): Promise<void> {
     email: String(formData.get("email") ?? "").trim(),
     phone: String(formData.get("phone") ?? "").trim(),
     role: String(formData.get("role") ?? "").trim().toLowerCase() || "hr",
+    designation: String(formData.get("designation") ?? "").trim(),
+    linkedinUrl: String(formData.get("linkedinUrl") ?? "").trim(),
   };
   const problem = problemWithContact(person);
   if (problem) back(problem);
@@ -5641,6 +5657,8 @@ export async function editContact(formData: FormData): Promise<void> {
     email: String(formData.get("email") ?? "").trim(),
     phone: String(formData.get("phone") ?? "").trim(),
     role: String(formData.get("role") ?? "").trim().toLowerCase() || "hr",
+    designation: String(formData.get("designation") ?? "").trim(),
+    linkedinUrl: String(formData.get("linkedinUrl") ?? "").trim(),
   };
   const problem = problemWithContact(person);
   if (problem) back(problem);
@@ -9425,22 +9443,38 @@ export async function quickAdd(formData: FormData): Promise<void> {
     const problem = problemWithNote(text);
     if (problem) said("Not saved: " + problem);
     const base = noteToTask(text, member.id, Date.now(), about);
-    await createManagedTask(
-      {
-        ...base,
-        state: "open",
-        outcome: null,
-        doneBy: null,
-        doneAt: null,
-        createdBy: member.id,
-        scope: "personal",
-        workState: "open",
-        priority: "P3",
-      },
-      member.id,
-    );
+    const picked = formData.getAll("for").map(String);
+    const people = noteRecipients(picked, db.members.filter((m) => m.active).map((m) => m.id), member.id);
+    if (people.some((id) => id !== member.id) && !can(member, "task.assign")) said("Not saved: " + refusal("task.assign"));
+    // One task each, so each person finishes their own and nothing closes for everyone at once.
+    for (const assigneeId of people) {
+      const mine = assigneeId === member.id;
+      const created = await createManagedTask(
+        {
+          ...base,
+          assigneeId,
+          state: "open",
+          outcome: null,
+          doneBy: null,
+          doneAt: null,
+          createdBy: member.id,
+          scope: mine ? "personal" : "team",
+          workState: "open",
+          priority: "P3",
+        },
+        member.id,
+      );
+      if (!mine) {
+        const { notifyMember } = await import("@/data/domains/notifications");
+        await notifyMember({ recipientId: assigneeId, type: "task.assigned", title: "New task assigned: " + base.title, body: member.name + " sent you a note.", subjectType: "task", subjectId: created.id, link: "/tasks/" + created.id, priority: "high" });
+      }
+    }
     revalidatePath("/");
-    saved("Kept as a private personal note. It is on Your day tomorrow morning." + (client ? " Filed under " + client.name + "." : ""));
+    const others = people.filter((id) => id !== member.id).length;
+    saved(
+      (others ? "Sent as a task to " + others + (others === 1 ? " person." : " people.") : "Kept as a private personal note. It is on Your day tomorrow morning.") +
+        (client ? " Filed under " + client.name + "." : ""),
+    );
   }
 
   // An enquiry: the same lead as /leads, with its two checks waiting on its page.
@@ -9452,15 +9486,16 @@ export async function quickAdd(formData: FormData): Promise<void> {
     contactPhone: String(formData.get("contactPhone") ?? "").trim(),
     source: String(formData.get("source") ?? "call"),
   };
+  const notes = String(formData.get("notes") ?? "").trim();
   const problem = problemWithNewLead(input);
   if (problem) said("Not saved: " + problem);
-  const flag = flagIndustry({ company: input.company, industry: "", website: "", notes: "" });
+  const flag = flagIndustry({ company: input.company, industry: "", website: "", notes });
   const lead = await addLead({
     ...input,
     nameKey: nameKey(input.company),
     industry: "",
     website: "",
-    notes: "",
+    notes,
     industryFlagged: flag.flagged,
     industryBecause: flag.because,
     industryConfirmedBy: null,
@@ -9471,6 +9506,9 @@ export async function quickAdd(formData: FormData): Promise<void> {
     ownerId: member.id,
     createdBy: member.id,
   });
+  // An enquiry made from an email keeps that email as its source.
+  const inboundId = String(formData.get("inboundId") ?? "");
+  if (inboundId) await fileInbound(inboundId, "lead", lead.id, member.id);
   revalidatePath("/leads");
   // A company we already know goes straight to the check that decides it (package D, 19 Nov).
   const known = duplicateMatch(input.company, db.clients.map((c) => ({ id: c.id, name: c.name, nameKey: c.nameKey, esaSignedAt: null })));

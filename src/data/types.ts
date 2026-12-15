@@ -367,6 +367,8 @@ export interface OpsInbound {
   to?: string[];
   /** File names the email carried (16 Nov). */
   attachments?: string[];
+  /** Why somebody said this is not a new enquiry (review item 21). */
+  notEnquiry?: string;
   /** Deleted from the mailbox owner's lists (2 Dec). Kept, so the reader never brings it back in. */
   removedAt?: number;
 }
@@ -674,7 +676,10 @@ export interface OpsClient {
   /** Their WhatsApp group, by its name: the sets and feedback go there. */
   groupName: string;
   /** The client's standard contacts, who get everything (17 Nov). Optional: older rows have none. */
-  contacts?: { name: string; email: string; phone: string; role: string }[];
+  contacts?: { name: string; email: string; phone: string; role: string; designation?: string; linkedinUrl?: string }[];
+  /** Review item 15: what they do and where they operate. Older rows have neither. */
+  industry?: string;
+  countries?: string[];
   notes: string;
   /** Why they are quiet or closed. */
   reason: string | null;

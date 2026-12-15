@@ -234,7 +234,9 @@ export default defineSchema({
     billingEmail: v.string(),
     billingAddress: v.string(),
     groupName: v.string(),
-    contacts: v.optional(v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string() }))),
+    industry: v.optional(v.string()),
+    countries: v.optional(v.array(v.string())),
+    contacts: v.optional(v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string(), designation: v.optional(v.string()), linkedinUrl: v.optional(v.string()) }))),
     notes: v.string(),
     reason: v.union(v.string(), v.null()),
     ownerId: v.string(),
@@ -351,7 +353,7 @@ export default defineSchema({
     handedOverAt: v.number(),
     closedAt: v.union(v.number(), v.null()),
     ownerId: v.string(),
-    contacts: v.optional(v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string() }))),
+    contacts: v.optional(v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string(), designation: v.optional(v.string()), linkedinUrl: v.optional(v.string()) }))),
     team: v.optional(v.array(v.object({ taId: v.string(), addedBy: v.string(), addedAt: v.number() }))),
     testimonials: v.optional(v.array(v.object({ applicationTaId: v.string(), name: v.string(), askedAt: v.optional(v.number()), askedHow: v.optional(v.string()), askedBy: v.optional(v.string()), channel: v.optional(v.string()), text: v.optional(v.string()), receivedAt: v.optional(v.number()), receivedBy: v.optional(v.string()) }))),
     manualCandidates: v.optional(
@@ -848,6 +850,7 @@ export default defineSchema({
     direction: v.optional(v.union(v.literal("in"), v.literal("out"))),
     to: v.optional(v.array(v.string())),
     attachments: v.optional(v.array(v.string())),
+    notEnquiry: v.optional(v.string()),
   })
     .index("by_provider", ["providerId"])
     .index("by_readState", ["readState"])

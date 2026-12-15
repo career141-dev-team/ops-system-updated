@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { OpsDatabase } from "@/data/types";
-import { CLIENT_FILTERS, agreementCards, talksOf, chaseLadder, cardContacts, checkInText, chipFilter, clientCards, clientsLine, contactOf, enquiryCards, filterCards, standsClients, weekStrip } from "@/lib/clientsView";
+import { CLIENT_FILTERS, agreementCards, columnShown, talksOf, chaseLadder, cardContacts, checkInText, chipFilter, clientCards, clientsLine, contactOf, enquiryCards, filterCards, standsClients, weekStrip } from "@/lib/clientsView";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 19, 4); // Thu 19 Nov, 09:30 in Colombo
 
-const empty = { members: [{ id: "m1", name: "Rushda Fernando" }], settings: [], calls: [], inbound: [], messages: [], templates: [], positions: [], meetings: [], agreements: [], leads: [], clients: [] };
+const empty = { members: [{ id: "m1", name: "Rushda Fernando" }], settings: [], calls: [], inbound: [], messages: [], templates: [], positions: [], placements: [], meetings: [], agreements: [], leads: [], clients: [] };
 const make = (extra: Record<string, unknown>) => ({ ...empty, ...extra }) as unknown as OpsDatabase;
 
 const lead = (over: Record<string, unknown>) => ({ id: "l1", company: "Pearl Dental Group", nameKey: "pearl dental group", contactName: "Anjali", contactEmail: "a@x.lk", contactPhone: "", source: "website", notes: "3 roles", industryFlagged: false, industryBecause: null, industryConfirmedBy: null, state: "new", clientTaId: null, ownerId: "m1", createdAt: NOW - DAY, ...over });
@@ -109,7 +109,7 @@ test("the talks with a client, newest first, from calls, mail and what we sent",
   assert.equal(talksOf(db, db.clients[0], 1).length, 1);
 });
 
-test("the list starts with signed clients, Not signed is its own filter, and a search looks at everyone", () => {
+test("the list starts with everyone, and signed or not is asked on the Agreements board", () => {
   const base = {
     leads: [lead({ id: "l2", company: "Hill Country Tea" }), lead({ id: "l3", company: "Ruwan Foods", nameKey: "ruwan foods" })],
     clients: [client({}), client({ id: "c2", leadId: "l3", name: "Ruwan Foods", nameKey: "ruwan foods", stage: "active" })],
@@ -117,10 +117,11 @@ test("the list starts with signed clients, Not signed is its own filter, and a s
   };
   const cards = clientCards(make(base), NOW);
   const names = (f: string, q = "") => filterCards(cards, f, q, "m1").map((c) => c.name).sort();
-  assert.deepEqual(names(""), ["Hill Country Tea"]);
-  assert.deepEqual(names("signed"), ["Hill Country Tea"]);
-  assert.deepEqual(names("notsigned"), ["Ruwan Foods"]);
+  assert.deepEqual(names(""), ["Hill Country Tea", "Ruwan Foods"]);
   assert.deepEqual(names("", "ruwan"), ["Ruwan Foods"]);
+  assert.deepEqual(["send", "chasing", "changes", "signed", "done"].filter((c) => columnShown(c as never, "signed")), ["signed", "done"]);
+  assert.deepEqual(["send", "chasing", "changes", "signed", "done"].filter((c) => columnShown(c as never, "notsigned")), ["send", "chasing", "changes"]);
+  assert.equal(columnShown("done", ""), true);
 });
 
 test("an active client with an unsigned agreement is not signed anywhere on its card; one with none is", () => {
@@ -128,19 +129,15 @@ test("an active client with an unsigned agreement is not signed anywhere on its 
   const [draft] = clientCards(make({ ...base, agreements: [esa({ state: "draft", sentAt: null })] }), NOW);
   assert.equal(draft.agreementNotSigned, true);
   assert.equal(draft.status.text, "Agreement not sent yet");
-  assert.equal(filterCards([draft], "signed", "", "m1").length, 0);
   const [onFile] = clientCards(make(base), NOW);
   assert.equal(onFile.agreementNotSigned, false);
   assert.equal(onFile.status.text, "Agreement signed");
 });
 
-test("the Signed chip applies itself when a search is on, and a lit chip clears", () => {
-  assert.equal(chipFilter("signed", "", ""), "", "the default view needs no filter");
-  assert.equal(chipFilter("signed", "", "tea"), "signed");
-  assert.equal(chipFilter("signed", "signed", "tea"), "");
-  assert.equal(chipFilter("signed", "notsigned", ""), "");
-  assert.equal(chipFilter("quiet", "", "tea"), "quiet");
-  assert.equal(chipFilter("quiet", "quiet", ""), "");
+test("All needs no filter, and a lit chip clears", () => {
+  assert.equal(chipFilter("all", "quiet"), "");
+  assert.equal(chipFilter("quiet", ""), "quiet");
+  assert.equal(chipFilter("quiet", "quiet"), "");
 });
 
 test("a card counts every position given, closed ones too, and lists the open ones", () => {
@@ -157,4 +154,19 @@ test("a card's circles are the client's own people, hr first, blank rows left ou
   const list = [row("Fin", "f@x.test", "finance"), row("", "", "hr"), row("Hana", "h@x.test", "hr"), row("", "n@x.test", "")];
   assert.deepEqual(cardContacts({ contacts: list }).map((c) => c.email), ["h@x.test", "f@x.test", "n@x.test"]);
   assert.deepEqual(cardContacts({ contacts: undefined }), []);
+});
+
+test("a card says who they are, what was placed this year, and one chip", () => {
+  const base = {
+    leads: [lead({ id: "l2", industry: "Hotels" })],
+    clients: [client({ countries: ["Sri Lanka", "Maldives"] })],
+    placements: [
+      { id: "p1", clientId: "c1", state: "joined", joinedAt: NOW - DAY },
+      { id: "p2", clientId: "c1", state: "joined", joinedAt: NOW - 800 * DAY },
+    ],
+  };
+  const [card] = clientCards(make(base), NOW);
+  assert.equal(card.about, "Hotels · Sri Lanka, Maldives");
+  assert.equal(card.placedThisYear, 1);
+  assert.equal(card.chip.text, card.agreementNotSigned && card.status.tone === "neutral" ? "Agreement not signed" : card.status.text);
 });

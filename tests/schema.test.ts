@@ -49,7 +49,9 @@ const MAY_BE_OPTIONAL = ["inReplyToProviderId", "cc", "createdBy", "removedAt", 
   // Per-member tracked mailboxes (14 Dec, P3): older member rows have none.
   "trackedMailboxes",
   // Optional HTML email body (14 Dec, P5 — T5): older messages have plain text only.
-  "htmlBody"];
+  "htmlBody",
+  // Review item 15 (15 Dec): older client rows have neither.
+  "industry", "countries", "designation", "linkedinUrl", "notEnquiry"];
 
 test("only the fields we have thought about are optional in the schema", () => {
   const optional = [...schema.matchAll(/^\s+([a-zA-Z][a-zA-Z0-9]*): v\.optional\(/gm)].map((m) => m[1]);

@@ -201,7 +201,7 @@ export function AddPanel({
   const title = which === "add-note" ? "A note" : which === "add-call" ? "A call note" : "An enquiry";
   const sub =
     which === "add-note"
-      ? "It becomes a task for you, due tomorrow morning."
+      ? canAssign ? "It becomes a task, due tomorrow morning, for you or the people you tick." : "It becomes a task for you, due tomorrow morning."
       : which === "add-call"
         ? "Write down a call you made or took."
         : "A company that has asked about us. The two checks wait on its page.";
@@ -225,6 +225,19 @@ export function AddPanel({
                 <textarea name="text" required rows={5} className={field} />
               </label>
             </PanelSection>
+            {canAssign && members.length > 0 && (
+              <PanelSection title="For">
+                <p className="t-small text-ink-3">Nobody ticked keeps it for you. Each person ticked gets their own task.</p>
+                {members.map((m) => (
+                  <label key={m.id} className="flex cursor-pointer items-center gap-2.5">
+                    <input type="checkbox" name="for" value={m.id} className="size-4 accent-ink" />
+                    <span className="t-body text-ink">
+                      {m.name} <span className="text-ink-3">· {m.role}</span>
+                    </span>
+                  </label>
+                ))}
+              </PanelSection>
+            )}
             <PanelSection title="What it is about">
               {about}
               <button type="submit" className={save}>Keep it</button>
