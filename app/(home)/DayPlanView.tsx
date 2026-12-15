@@ -87,7 +87,7 @@ export function DayPlanView({
             <p className="t-small">Open a task to do it and mark it done. Anything you add from here is marked &ldquo;Added mid-day&rdquo;.</p>
           </div>
         )}
-        {state === "submitted" && (
+        {state === "submitted" && !ownDay && (
           <p role="status" className="t-small rounded-[14px] bg-warn/10 px-4 py-3 text-warn">Sent to your Ops Lead. Waiting for approval.</p>
         )}
 
