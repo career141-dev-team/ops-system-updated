@@ -25,7 +25,7 @@ import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
-import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard } from "../parts";
+import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard, TILE_TONE } from "../parts";
 import { deleteClientAction } from "@/app/actions";
 import PopupBox from "@/app/ui/PopupBox";
 import CircleStack from "@/app/ui/CircleStack";
@@ -98,26 +98,19 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
               {cards.length === 0 ? "A client appears here when an enquiry becomes a company we work for." : "Try another filter, or clear the search."}
             </EmptyState>
           ) : (
-            <div data-stagger className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div data-stagger className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
               {visible.map((c) => (
-                <article key={c.id} className="@container relative flex flex-col gap-4 rounded-[24px] bg-surface p-5 shadow-card hover:z-10 focus-within:z-10">
-                  {/* Styled as the Positions role card (owner, 30 Nov): the name, then the contact's circle, role under it, beside the menu. */}
-                  <div className="flex items-start gap-2">
-                    <Link href={c.href} className="min-w-0 truncate pt-[3px] text-[22px] font-medium leading-[30px] after:absolute after:inset-0 after:rounded-[24px]">
-                      {c.name}
-                    </Link>
-                    <span className="flex-1" />
-                    <div className="flex shrink-0 flex-col items-center gap-1 pt-0.5">
-                      {/* Everyone written down on the client, overlapped; a + when there is nobody (1 Dec). */}
-                      <CircleStack
-                        href={panelHref("/clients", sp, "contacts", c.id)}
-                        label={c.contacts.length ? "Contacts of " + c.name + ": " + c.contacts.map((p) => p.name || p.email).join(", ") : "Add a contact for " + c.name}
-                        names={c.contacts.map((p) => p.name || p.email)}
-                        empty="Add a contact"
-                      />
-                      <span className="t-micro text-ink-3">{c.contacts[0]?.role === "hr" ? "HR" : "CONTACT"}</span>
+                <article key={c.id} className="relative flex min-h-[220px] flex-col gap-3 rounded-[20px] bg-surface p-4 shadow-card transition-shadow hover:z-10 hover:shadow-float focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20">
+                  <div className="flex items-start gap-2.5">
+                    <span aria-hidden="true" className={"t-label flex size-10 shrink-0 items-center justify-center rounded-[14px] " + TILE_TONE[c.stageTone]}>
+                      {c.tile}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <Link href={c.href} className="t-body-m line-clamp-2 after:absolute after:inset-0 after:rounded-[20px]">
+                        {c.name}
+                      </Link>
+                      {c.about && <p className="t-small truncate text-ink-3">{c.about}</p>}
                     </div>
-                    {/* The owner chip gave way to a menu (owner, 24 Nov). Above the card's link, so it opens instead of following it. */}
                     <details className="relative z-20 shrink-0 self-start open:z-30">
                       <summary aria-label={"More about " + c.name} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full text-ink-3 hover:bg-sunk hover:text-ink [&::-webkit-details-marker]:hidden">
                         <Icon name="more" size={18} />
@@ -141,38 +134,47 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                       </div>
                     </details>
                   </div>
-                  <div className="h-px bg-rule" />
-                  {/* A tag, like the status below it; the positions open in a popup (owner, 30 Nov). */}
-                  {c.openRoles.length ? (
-                    <Link href={panelHref("/clients", sp, "positions", c.id)} scroll={false} className={"relative z-10 flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 text-[15px] font-medium leading-5 hover:brightness-95 " + PILL_TONE.info}>
-                      Open positions
-                      <span>{c.openRoles.length}</span>
-                      <Icon name="chevron-right" size={16} />
-                    </Link>
-                  ) : (
-                    <p className={"flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 text-[15px] font-medium leading-5 " + PILL_TONE.neutral}>
-                      Open positions <span>0</span>
-                    </p>
-                  )}
-                  <div className="h-px bg-rule" />
-                  <div className="flex min-h-[34px] flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px] @min-[340px]:text-[15px]">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className={"whitespace-nowrap rounded-full px-3 py-1.5 font-medium leading-5 @min-[340px]:px-3.5 " + (PILL_TONE[c.status.tone] ?? PILL_TONE.neutral)}>{c.status.text}</span>
-                      {c.agreementNotSigned && <StatusChip label="Agreement not signed" tone="warn" />}
-                    </span>
-                    {c.copy ? (
-                      c.copy.kind === "checkin" ? (
-                        <Link href={panelHref("/clients", sp, "check-in", c.id)} scroll={false} className="relative z-10 ml-auto shrink-0 rounded-full bg-ink px-3.5 py-1.5 font-medium leading-5 text-ink-inverse @min-[340px]:px-4">
-                          {c.copy.label}
-                        </Link>
-                      ) : (
-                        <span className="relative z-10 ml-auto shrink-0">
-                          <CopyButton text={c.copy.text} label={c.copy.label} className="inline-flex cursor-pointer items-center rounded-full bg-ink px-3.5 py-1.5 font-medium @min-[340px]:px-4 leading-5 text-ink-inverse" />
-                        </span>
-                      )
+                  <div className="grid grid-cols-2 gap-2">
+                    {c.openRoles.length ? (
+                      <Link href={panelHref("/clients", sp, "positions", c.id)} scroll={false} className="relative z-10 rounded-[14px] bg-info-soft px-3 py-2 text-info hover:brightness-95">
+                        <span className="t-h2 block">{c.openRoles.length}</span>
+                        <span className="t-small">Open roles</span>
+                      </Link>
                     ) : (
-                      <span className="ml-auto text-right leading-[22px] text-ink-3">{c.line}</span>
+                      <div className="rounded-[14px] bg-sunk px-3 py-2 text-ink-3">
+                        <span className="t-h2 block">0</span>
+                        <span className="t-small">Open roles</span>
+                      </div>
                     )}
+                    <div className={"rounded-[14px] px-3 py-2 " + (c.placedThisYear ? "bg-bg-brand text-brand" : "bg-sunk text-ink-3")}>
+                      <span className="t-h2 block">{c.placedThisYear}</span>
+                      <span className="t-small">Placed this year</span>
+                    </div>
+                  </div>
+                  <div className="mt-auto flex flex-col gap-3">
+                    <span className={"t-label w-fit rounded-full px-3 py-1.5 " + (PILL_TONE[c.chip.tone] ?? PILL_TONE.neutral)}>{c.chip.text}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <CircleStack
+                        href={panelHref("/clients", sp, "contacts", c.id)}
+                        label={c.contacts.length ? "Contacts of " + c.name + ": " + c.contacts.map((p) => p.name || p.email).join(", ") : "Add a contact for " + c.name}
+                        names={c.contacts.map((p) => p.name || p.email)}
+                        empty="Add a contact"
+                      />
+                      {c.copy &&
+                        (c.copy.kind === "checkin" ? (
+                          <Link href={panelHref("/clients", sp, "check-in", c.id)} scroll={false} className="t-label relative z-10 shrink-0 rounded-full border border-rule bg-surface px-3 py-1.5 hover:bg-sunk">
+                            Check in
+                          </Link>
+                        ) : (
+                          <span className="relative z-10 shrink-0">
+                            <CopyButton
+                              text={c.copy.text}
+                              label={c.copy.label}
+                              className={"t-label inline-flex cursor-pointer items-center rounded-full px-3 py-1.5 " + (c.needsYou ? "bg-ink text-ink-inverse" : "border border-rule bg-surface")}
+                            />
+                          </span>
+                        ))}
+                    </div>
                   </div>
                 </article>
               ))}

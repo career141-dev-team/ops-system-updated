@@ -120,9 +120,17 @@ export interface ClientCard {
   agreementNotSigned: boolean;
   /** Every position this client has given us, closed ones too. */
   positionsGiven: number;
+  /** "Hospitality · Sri Lanka, Maldives", or empty. */
+  about: string;
+  placedThisYear: number;
+  /** The one chip on the card: an unsigned agreement takes the place of a quiet status (review item 13). */
+  chip: { text: string; tone: Tone };
+  /** The colour of the initial tile: open roles, an agreement out, or quiet. */
+  stageTone: "brand" | "info" | "neutral";
 }
 
 const QUIET_AFTER = 3;
+const colomboYear = (t: number): number => new Date(t + 5.5 * 3_600_000).getUTCFullYear();
 
 /** One card per client that is not closed, in the order the desk lists them. */
 export function clientCards(db: OpsDatabase, now: number): ClientCard[] {
@@ -195,6 +203,10 @@ export function clientCards(db: OpsDatabase, now: number): ClientCard[] {
         esa,
         needsYou,
         agreementNotSigned: notSigned,
+        about: [client.industry || lead?.industry, (client.countries ?? []).join(", ")].filter(Boolean).join(" · "),
+        placedThisYear: db.placements.filter((p) => p.clientId === client.id && p.state === "joined" && p.joinedAt && colomboYear(p.joinedAt) === colomboYear(now)).length,
+        chip: notSigned && status.tone === "neutral" ? { text: "Agreement not signed", tone: "warn" } : status,
+        stageTone: roles.length ? "brand" : notSigned && esa ? "info" : "neutral",
         positionsGiven: db.positions.filter((p) => p.clientId === client.id).length,
       };
     });

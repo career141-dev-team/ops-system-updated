@@ -7,7 +7,7 @@ import { CLIENT_FILTERS, agreementCards, columnShown, talksOf, chaseLadder, card
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 19, 4); // Thu 19 Nov, 09:30 in Colombo
 
-const empty = { members: [{ id: "m1", name: "Rushda Fernando" }], settings: [], calls: [], inbound: [], messages: [], templates: [], positions: [], meetings: [], agreements: [], leads: [], clients: [] };
+const empty = { members: [{ id: "m1", name: "Rushda Fernando" }], settings: [], calls: [], inbound: [], messages: [], templates: [], positions: [], placements: [], meetings: [], agreements: [], leads: [], clients: [] };
 const make = (extra: Record<string, unknown>) => ({ ...empty, ...extra }) as unknown as OpsDatabase;
 
 const lead = (over: Record<string, unknown>) => ({ id: "l1", company: "Pearl Dental Group", nameKey: "pearl dental group", contactName: "Anjali", contactEmail: "a@x.lk", contactPhone: "", source: "website", notes: "3 roles", industryFlagged: false, industryBecause: null, industryConfirmedBy: null, state: "new", clientTaId: null, ownerId: "m1", createdAt: NOW - DAY, ...over });
@@ -154,4 +154,19 @@ test("a card's circles are the client's own people, hr first, blank rows left ou
   const list = [row("Fin", "f@x.test", "finance"), row("", "", "hr"), row("Hana", "h@x.test", "hr"), row("", "n@x.test", "")];
   assert.deepEqual(cardContacts({ contacts: list }).map((c) => c.email), ["h@x.test", "f@x.test", "n@x.test"]);
   assert.deepEqual(cardContacts({ contacts: undefined }), []);
+});
+
+test("a card says who they are, what was placed this year, and one chip", () => {
+  const base = {
+    leads: [lead({ id: "l2", industry: "Hotels" })],
+    clients: [client({ countries: ["Sri Lanka", "Maldives"] })],
+    placements: [
+      { id: "p1", clientId: "c1", state: "joined", joinedAt: NOW - DAY },
+      { id: "p2", clientId: "c1", state: "joined", joinedAt: NOW - 800 * DAY },
+    ],
+  };
+  const [card] = clientCards(make(base), NOW);
+  assert.equal(card.about, "Hotels · Sri Lanka, Maldives");
+  assert.equal(card.placedThisYear, 1);
+  assert.equal(card.chip.text, card.agreementNotSigned && card.status.tone === "neutral" ? "Agreement not signed" : card.status.text);
 });
