@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { leadAddTaskToPlanAction, reviewDayPlanAction } from "@/app/actions/dailyPlans";
+import { leadAddTaskToPlanAction, reviewDayAction, reviewDayPlanAction } from "@/app/actions/dailyPlans";
 import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction, reassignTaskAction } from "@/app/actions/tasks";
 import { StatStrip } from "@/app/(home)/parts";
@@ -183,6 +183,7 @@ export function LeadWorkspace({
                           {row.plannedCount} planned{row.addedCount ? ` + ${row.addedCount} added` : ""} · {row.completedCount} done
                           {row.overdueCount ? ` · ${row.overdueCount} pending` : ""}
                           {row.eodSubmitted ? " · EOD shared" : ""}
+                          {row.plan?.eod?.reviewRequested && !row.plan.eod.dayReviewedAt ? " · Review requested" : ""}
                         </p>
                       </div>
                       <span className={"shrink-0 rounded-full px-3 py-1 text-[12px] font-medium " + PLAN_BADGE[st]}>
@@ -425,6 +426,16 @@ export function LeadWorkspace({
               </p>
               {reviewRow.plan.eod.blockers && <p className="t-small text-danger">Blockers: {reviewRow.plan.eod.blockers}</p>}
               {reviewRow.plan.eod.remarks && <p className="t-small text-ink-2">Remarks: {reviewRow.plan.eod.remarks}</p>}
+              {reviewRow.plan.eod.reviewRequested && (
+                <form action={reviewDayAction} className="flex flex-col gap-2 pt-2">
+                  <p className="t-body-m text-warn">{reviewRow.plan.eod.dayReviewedAt ? "You reviewed this day." : "Asked you to review these tasks."}</p>
+                  <input type="hidden" name="memberId" value={reviewRow.member.id} />
+                  <input type="hidden" name="date" value={date} />
+                  <input type="hidden" name="back" value={closeHref} />
+                  <textarea name="note" rows={2} defaultValue={reviewRow.plan.eod.dayReviewNote ?? ""} placeholder="A note back to them (optional)" className={panelInput} />
+                  <button type="submit" className={pillPrimary + " self-start"}>Mark reviewed</button>
+                </form>
+              )}
             </PanelSection>
           )}
 
