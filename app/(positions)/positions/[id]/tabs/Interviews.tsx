@@ -1,46 +1,35 @@
 import Link from "next/link";
 
-import { decideWithdrawalApprovalAction } from "@/app/actions/interviews";
-import DragBoard from "@/app/ui/DragBoard";
-import { Avatar, Card, EmptyState, pillGhost, pillPrimary } from "@/app/ui/figma";
+import { decideWithdrawalApprovalAction, requestCandidateWithdrawalAction } from "@/app/actions/interviews";
+import Icon from "@/app/Icon";
+import PopupBox from "@/app/ui/PopupBox";
+import { Card, EmptyState, pillGhost, pillPrimary, pillSecondary, figmaField } from "@/app/ui/figma";
 import { listPendingApprovals } from "@/data/domains/approvals";
 import { buildClientInterviewSchedule } from "@/lib/candidateTemplates";
-import { ROUND_DECISIONS, slotAnswerFor } from "@/lib/interviews";
-import { panelHref } from "@/lib/panel";
+import { interviewRounds } from "@/lib/interviewRounds";
+import { closeHref, panelHref } from "@/lib/panel";
 import { isLeadRole } from "@/lib/roles";
-import { sendHref } from "@/lib/sendModal";
-import {
-  COLUMN_TITLES,
-  type BoardColumn,
-  columnOf,
-  dragMoves,
-  dayWords,
-  ordinalRound,
-  reconfirmNote,
-  slotWords,
-  timesThatFit,
-} from "@/lib/roleInterviews";
+import { slotWords } from "@/lib/roleInterviews";
+import { shortlistCounts } from "@/lib/shortlistCounts";
 
-import ComingUp from "./ComingUp";
 import type { TabProps } from "./ctx";
 import InterviewPanel, { INTERVIEW_PANELS } from "./interviews/panels";
+import { RoundSection } from "./interviews/RoundTables";
 
-const DOT: Record<BoardColumn, string> = { needs: "bg-warn", booked: "bg-info", waiting: "bg-brand", done: "bg-ink-3" };
 const small = "inline-flex items-center rounded-full px-3 py-[7px] t-label";
 const solid = small + " bg-ink text-ink-inverse";
 const line = small + " border border-rule bg-surface text-ink hover:bg-sunk";
 
-/** The role page's Interviews tab (v6 R1): the board, the rail, and the six panels that open over it. */
+/**
+ * The role page's Interviews tab (Pic 05, 15 Dec): the progress strip, what needs a look (a moved interview, withdrawals
+ * waiting on the Lead), then a row of tables for each round and the finals. What a row can do is in its "..." menu.
+ */
 export default async function Interviews({ c, sp }: TabProps) {
-  const { itsInterviews, position, now, me } = c;
+  const { itsInterviews, itsSets, allCandidates, itsPlacements, position, me } = c;
   const path = `/positions/${position.id}`;
-  const open = (panel: string, on?: string) => panelHref(path, sp, panel, on);
-  const send = (kind: string, on: string) => sendHref(path, sp, kind, on);
-  const columns: Record<BoardColumn, typeof itsInterviews> = { needs: [], booked: [], waiting: [], done: [] };
-  for (const iv of itsInterviews) columns[columnOf(iv)].push(iv);
 
   const moved = itsInterviews.flatMap((iv) => (iv.reschedules ?? []).map((m) => ({ iv, m }))).sort((a, b) => b.m.at - a.m.at)[0] ?? null;
-  const needing = columns.needs.length;
+  const ackKey = moved ? moved.iv.id + "-" + moved.m.at : "";
 
   // Phase 6: Client-safe screenshot schedule + Lead-approved withdrawal requests
   const scheduleMode = sp.schedule === "client";
@@ -60,57 +49,35 @@ export default async function Interviews({ c, sp }: TabProps) {
     .filter((a) => a.kind === "withdrawal" && a.subjectType === "interview" && interviewMap.has(a.subjectId))
     .map((a) => ({ approval: a, interview: interviewMap.get(a.subjectId)! }));
 
+  const rounds = interviewRounds(
+    itsInterviews,
+    pendingWithdrawals.map((p) => ({ interviewId: p.interview.id, requestedAt: p.approval.createdAt, reason: p.approval.reason })),
+  );
+  const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews });
+  const joined = itsPlacements.filter((p) => p.state === "joined" || p.joinedAt).length;
+  const strip: [number, string, string?][] = [
+    [sl.internal, "Internal shortlist"],
+    [sl.external, "External shortlist", `${sl.externalSets} ${sl.externalSets === 1 ? "set" : "sets"}`],
+    [rounds[1].interviews.length, "1st interviews"],
+    [rounds[1].reschedules.length, "Reschedules"],
+    [rounds[1].withdrawals.length, "Withdrawals"],
+    [rounds[2].interviews.length, "2nd interviews"],
+    [rounds[2].reschedules.length, "Reschedules"],
+    [rounds[2].withdrawals.length, "Withdrawals"],
+    [rounds[3].interviews.length, "Finals"],
+    [joined, "Joined"],
+  ];
+  const shut = closeHref(path, sp);
+
   return (
     <>
-      {pendingWithdrawals.length > 0 && (
-        <div className="mb-4 flex flex-col gap-2 rounded-[20px] border border-warn/30 bg-warn/10 px-5 py-4">
-          <span className="t-micro text-warn">PENDING WITHDRAWAL APPROVALS ({pendingWithdrawals.length})</span>
-          {pendingWithdrawals.map(({ approval, interview }) => (
-            <div key={approval.id} className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="t-body-m text-ink">
-                  {interview.candidateName} — Round {interview.round}
-                </p>
-                <p className="t-small text-ink-2">
-                  Reason: {approval.reason ?? "No reason recorded"} (outreach paused until Ops Lead decides)
-                </p>
-              </div>
-              {isLeadRole(me) ? (
-                <div className="flex items-center gap-2">
-                  <form action={decideWithdrawalApprovalAction}>
-                    <input type="hidden" name="approvalId" value={approval.id} />
-                    <input type="hidden" name="interviewId" value={interview.id} />
-                    <input type="hidden" name="decision" value="approved" />
-                    <input type="hidden" name="back" value={`${path}?view=interviews`} />
-                    <button type="submit" className={pillPrimary + " !py-1.5 !text-[12px]"}>
-                      Approve withdrawal
-                    </button>
-                  </form>
-                  <form action={decideWithdrawalApprovalAction}>
-                    <input type="hidden" name="approvalId" value={approval.id} />
-                    <input type="hidden" name="interviewId" value={interview.id} />
-                    <input type="hidden" name="decision" value="rejected" />
-                    <input type="hidden" name="back" value={`${path}?view=interviews`} />
-                    <button type="submit" className={pillGhost + " !py-1.5 !text-[12px]"}>
-                      Reject
-                    </button>
-                  </form>
-                </div>
-              ) : (
-                <span className="t-small text-ink-3">Waiting for Ops Lead approval</span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
       {scheduleMode ? (
         <section className="flex flex-col gap-4 rounded-[28px] bg-surface p-7 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="t-h2 text-ink">Interview Schedule — {position.title}</h2>
               <p className="t-small text-ink-3">
-                Client-safe screenshot view · Asia/Colombo (IST) · Internal remarks, fees, and private contacts hidden
+                Client-safe screenshot view · Sri Lanka time · Internal remarks, fees, and private contacts hidden
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -148,7 +115,7 @@ export default async function Interviews({ c, sp }: TabProps) {
                     <th className="py-2.5 pr-4">Candidate</th>
                     <th className="py-2.5 pr-4">Role</th>
                     <th className="py-2.5 pr-4">Round</th>
-                    <th className="py-2.5 pr-4">Date &amp; Time (IST)</th>
+                    <th className="py-2.5 pr-4">Date &amp; Time (Sri Lanka time)</th>
                     <th className="py-2.5 pr-4">Format</th>
                     <th className="py-2.5">Status</th>
                   </tr>
@@ -174,153 +141,124 @@ export default async function Interviews({ c, sp }: TabProps) {
           )}
         </section>
       ) : (
-      <div className="flex items-start gap-[22px] max-pg-lg:flex-col">
-        <div className="flex min-w-0 flex-1 flex-col gap-[22px] max-pg-lg:w-full">
-          <Card
-            title="Interviews"
-            sub="You agree a time with the client and the candidate, then book it here."
-            right={
-              <Link href={`${path}?view=interviews&schedule=client`} className={line}>
-                Client schedule
-              </Link>
-            }
-          >
-            {itsInterviews.length === 0 ? (
+        <>
+          <Card title="Recruitment progress">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-5 pg-xl:grid-cols-10">
+              {strip.map(([value, label, sub], i) => (
+                <div key={i} className="flex flex-col">
+                  <span className="text-[28px] font-light leading-[34px]">{value}</span>
+                  <span className="t-small text-ink-2">{label}</span>
+                  {sub && <span className="t-small text-ink-3">{sub}</span>}
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          {(moved && sp.ack !== ackKey) || pendingWithdrawals.length > 0 ? (
+            <div className="grid gap-[22px] pg-lg:grid-cols-2">
+              {moved && sp.ack !== ackKey && (
+                <section className="flex flex-col gap-3 rounded-[28px] bg-warn-soft px-6 py-5">
+                  <p className="t-h3">Rescheduled interview – reminder</p>
+                  <p className="t-small text-ink-2">{moved.iv.candidateName} has been rescheduled ({moved.m.reason}).</p>
+                  <p className="t-small flex flex-wrap items-center gap-2">
+                    <span className="text-ink-2">Previous: {slotWords(moved.m.from)}</span>
+                    <Icon name="arrow-right" size={13} />
+                    <span className="rounded-full bg-bg-brand px-2.5 py-1 font-medium text-brand">New: {slotWords(moved.m.to)}</span>
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {/* shortcut: this only hides the banner for this view; remembering who acknowledged needs a field on the interview. */}
+                    <Link scroll={false} href={`${path}?view=interviews&ack=${ackKey}`} className={solid}>
+                      Acknowledge
+                    </Link>
+                    <Link href={`${path}/candidates/${encodeURIComponent(moved.iv.applicationTaId)}`} className={line}>
+                      View candidate
+                    </Link>
+                  </div>
+                </section>
+              )}
+              {pendingWithdrawals.length > 0 && (
+                <section className="flex items-center gap-4 rounded-[28px] bg-bg-brand px-6 py-5">
+                  <span className="min-w-0 flex-1">
+                    <p className="t-h3">Withdrawal approval required</p>
+                    <p className="t-small text-ink-2">Withdrawal requests need the Lead&apos;s approval. Candidates cannot be removed from the process directly.</p>
+                  </span>
+                  <Link scroll={false} href={panelHref(path, sp, "withdrawals")} className={pillSecondary + " shrink-0"}>
+                    View pending ({pendingWithdrawals.length})
+                  </Link>
+                </section>
+              )}
+            </div>
+          ) : null}
+
+          {itsInterviews.length === 0 ? (
+            <Card title="Interviews" right={<Link href={`${path}?view=interviews&schedule=client`} className={line}>Client schedule</Link>}>
               <EmptyState icon="calendar" title="Nobody has been interviewed yet">
                 An interview appears here when the client shortlists somebody from a CV set.
               </EmptyState>
-            ) : (
-              <DragBoard className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5" refusal="That card cannot move there. It goes one column forward, and a booked one only after its time.">
-                {(Object.keys(columns) as BoardColumn[]).map((col) => {
-                  const rows = columns[col];
-                  const shown = col === "done" ? rows.slice(0, 4) : rows;
-                  return (
-                    <div key={col} data-column={col} className="flex flex-col gap-2.5 rounded-[20px] bg-sunk px-3 py-3.5">
-                      <div className="flex items-center gap-2 px-1 pb-0.5">
-                        <span className={"size-2 rounded-[4px] " + DOT[col]} />
-                        <span className="t-body-m flex-1">{COLUMN_TITLES[col]}</span>
-                        <span className="t-small text-ink-3">{rows.length}</span>
-                      </div>
-                      {rows.length === 0 && <p className="t-small rounded-[14px] border border-rule p-3.5 text-ink-3">None now</p>}
-                      {shown.map((iv) => {
-                        const moves = c.mayManage ? Object.fromEntries(Object.entries(dragMoves(iv, now)).map(([to, panel]) => [to, open(panel, iv.id)])) : {};
-                        return (
-                          <div key={iv.id} draggable={c.mayManage} data-moves={JSON.stringify(moves)} className={c.mayManage ? "cursor-grab active:cursor-grabbing" : undefined}>
-                            <BoardCard iv={iv} col={col} now={now} open={open} send={send} />
-                          </div>
-                        );
-                      })}
-                      {rows.length > shown.length && <p className="t-small px-1 text-ink-3">{rows.length - shown.length} more</p>}
-                    </div>
-                  );
-                })}
-              </DragBoard>
-            )}
-            {moved && (
-              <p className="t-small text-ink-3">
-                Moved once: {moved.iv.candidateName.split(" ")[0]}, {slotWords(moved.m.from)} to {slotWords(moved.m.to)} ({moved.m.reason}).
-              </p>
-            )}
-          </Card>
-        </div>
-
-        <div className="flex w-[360px] shrink-0 flex-col gap-5 max-pg-lg:w-full">
-          <section className="flex flex-col gap-3 rounded-[28px] bg-ink p-6 text-ink-inverse">
-            <p className="t-micro text-ink-3">WHERE IT STANDS</p>
-            <p className="t-h2">{needing ? `${needing} ${needing === 1 ? "interview needs" : "interviews need"} a time.` : c.step.where + "."}</p>
-            <p className="t-small text-ink-3">{c.step.waiting}</p>
-          </section>
-
-          <ComingUp c={c} />
-        </div>
-      </div>
+            </Card>
+          ) : (
+            <>
+              <div className="flex justify-end">
+                <Link href={`${path}?view=interviews&schedule=client`} className={line}>
+                  Client schedule
+                </Link>
+              </div>
+              <RoundSection title="1st Interviews" bucket={rounds[1]} c={c} sp={sp} />
+              {(rounds[2].interviews.length > 0 || sp.all === "2nd Interviews") && <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} />}
+              {rounds[3].interviews.length > 0 && <RoundSection title="Finals" bucket={rounds[3]} c={c} sp={sp} final />}
+            </>
+          )}
+        </>
       )}
 
+      {sp.panel === "withdrawals" && (
+        <PopupBox title="Withdrawals waiting for the Lead" sub={position.title} closeHref={shut} wide>
+          {pendingWithdrawals.map(({ approval, interview }) => (
+            <div key={approval.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3 last:border-0">
+              <div className="min-w-0">
+                <p className="t-body-m text-ink">
+                  {interview.candidateName} — Round {interview.round}
+                </p>
+                <p className="t-small text-ink-2">Reason: {approval.reason ?? "No reason recorded"} (outreach paused until the Ops Lead decides)</p>
+              </div>
+              {isLeadRole(me) ? (
+                <div className="flex items-center gap-2">
+                  {(["approved", "rejected"] as const).map((decision) => (
+                    <form key={decision} action={decideWithdrawalApprovalAction}>
+                      <input type="hidden" name="approvalId" value={approval.id} />
+                      <input type="hidden" name="interviewId" value={interview.id} />
+                      <input type="hidden" name="decision" value={decision} />
+                      <input type="hidden" name="back" value={`${path}?view=interviews`} />
+                      <button type="submit" className={(decision === "approved" ? pillPrimary : pillGhost) + " !py-1.5 !text-[12px]"}>
+                        {decision === "approved" ? "Approve withdrawal" : "Reject"}
+                      </button>
+                    </form>
+                  ))}
+                </div>
+              ) : (
+                <span className="t-small text-ink-3">Waiting for Ops Lead approval</span>
+              )}
+            </div>
+          ))}
+        </PopupBox>
+      )}
+      {sp.panel === "request-withdrawal" && c.mayManage && interviewMap.has(sp.on ?? "") && (
+        <PopupBox title="Request a withdrawal" sub={interviewMap.get(sp.on!)!.candidateName} closeHref={shut}>
+          <form action={requestCandidateWithdrawalAction} className="flex flex-col gap-3">
+            <input type="hidden" name="interviewId" value={sp.on} />
+            <input type="hidden" name="back" value={`${path}?view=interviews`} />
+            <p className="t-small text-ink-3">The Ops Lead decides. Until then nothing more is sent to the candidate about this interview.</p>
+            <label className="flex flex-col gap-1.5">
+              <span className="t-small text-ink-3">Why the candidate is withdrawing</span>
+              <textarea name="reason" required minLength={4} rows={3} className={figmaField} />
+            </label>
+            <button type="submit" className={pillPrimary + " self-start"}>
+              Send for approval
+            </button>
+          </form>
+        </PopupBox>
+      )}
       {INTERVIEW_PANELS.includes(sp.panel as (typeof INTERVIEW_PANELS)[number]) && !(sp.panel === "candidate-feedback" && !sp.on) && <InterviewPanel c={c} sp={sp} />}
     </>
-  );
-}
-
-function BoardCard({ iv, col, now, open, send }: { iv: TabProps["c"]["itsInterviews"][number]; col: BoardColumn; now: number; open: (panel: string, on?: string) => string; send: (kind: string, on: string) => string }) {
-  const first = iv.candidateName.split(" ")[0];
-  const fit = timesThatFit(iv);
-  const sub =
-    col === "booked" && iv.at ? `${ordinalRound(iv.round)} · ${slotWords(iv.at)}` : col === "done" && iv.at ? `${ordinalRound(iv.round)} · ${dayWords(iv.at)}` : ordinalRound(iv.round);
-  const note =
-    col === "needs"
-      ? fit.length
-        ? `${fit.length} ${fit.length === 1 ? "time fits" : "times fit"} both`
-        : iv.slots.length
-          ? `${iv.slots.filter((at) => slotAnswerFor(iv, at) === null).length} of ${iv.slots.length} times not asked yet`
-          : iv.scheduler === "client"
-            ? "The client books this one"
-            : "No times from the client yet"
-      : col === "booked"
-        ? (reconfirmNote(iv, now) ?? (iv.state === "reconfirmed" ? "Reconfirmed" : ""))
-        : col === "waiting"
-          ? "Held, the client has not decided"
-          : iv.decision
-            ? (ROUND_DECISIONS[iv.decision] ?? iv.decision)
-            : iv.state === "withdrew"
-              ? "The candidate withdrew"
-              : iv.state === "cancelled"
-              ? "Cancelled"
-              : iv.state === "no_show"
-                ? "Nobody came"
-                : "";
-  const noteTone = col === "needs" && fit.length ? "text-brand" : note.startsWith("Reconfirm ") ? "text-warn" : "text-ink-3";
-  return (
-    <div className="flex flex-col gap-2 rounded-[16px] bg-surface p-3.5">
-      <div className="flex items-center gap-2.5">
-        <Avatar name={iv.candidateName} size="32" tone={col === "needs" ? "warn" : col === "booked" ? "info" : "neutral"} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="t-body-m truncate">{iv.candidateName}</span>
-          <span className="t-small truncate text-ink-3">{sub}</span>
-        </span>
-      </div>
-      {note && <p className={"t-small " + noteTone}>{note}</p>}
-      <div className="flex flex-wrap gap-2">
-        {col === "needs" && (
-          <Link scroll={false} href={open(iv.scheduler === "client" ? "client-books-directly" : "find-a-time", iv.id)} className={solid}>
-            {iv.scheduler === "client" ? "Record their date" : "Find a time"}
-          </Link>
-        )}
-        {col === "needs" && fit.length > 0 && (
-          <Link scroll={false} href={send("book-interview", iv.id)} className={line}>
-            Preview &amp; book
-          </Link>
-        )}
-        {col === "booked" && (
-          <>
-            <Link scroll={false} href={open("reconfirm", iv.id)} className={line}>
-              Reconfirm
-            </Link>
-            <Link scroll={false} href={send("reconfirm", iv.id)} className={line}>
-              Preview
-            </Link>
-            {iv.at !== null && iv.at < now && (
-              <Link scroll={false} href={open("add-result", iv.id)} className={solid}>
-                Add the result
-              </Link>
-            )}
-          </>
-        )}
-        {col === "waiting" && (
-          <Link scroll={false} href={open("add-result", iv.id)} className={solid}>
-            Add the result
-          </Link>
-        )}
-        {col === "done" && !iv.candidateFeedback && iv.state === "attended" && (
-          <Link scroll={false} href={open("candidate-feedback", iv.id)} className={line}>
-            {first}&apos;s feedback
-          </Link>
-        )}
-        {col === "done" && iv.candidateFeedback && iv.state === "attended" && (
-          <Link scroll={false} href={send("candidate-feedback", iv.id)} className={line}>
-            Preview
-          </Link>
-        )}
-      </div>
-    </div>
   );
 }

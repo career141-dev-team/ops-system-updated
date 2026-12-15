@@ -1,11 +1,14 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { draftInvoiceForPlacement, markJoined, requestPaymentDetails, savePlacementPhone } from "@/app/actions";
-import { Avatar, Card, EmptyState, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import Icon from "@/app/Icon";
+import CloseOnOutside from "@/app/ui/CloseOnOutside";
+import { Avatar, Card, EmptyState, StatusChip, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { statusWords } from "@/lib/accountsBoard";
 import { colomboDateInWords } from "@/lib/calendar";
 import { feeMonthsFor, isExpat, moneyWhole } from "@/lib/money";
-import { guaranteeDay, missingInWords, offerColumn, type OfferColumn } from "@/lib/offerBoard";
+import { guaranteeDay, missingInWords, offerStage } from "@/lib/offerBoard";
 import { closeHref, panelHref } from "@/lib/panel";
 import { can } from "@/lib/roles";
 
@@ -17,14 +20,43 @@ const PANELS = ["record-address", "move-doj", "offer-declined", "did-not-join", 
 const DAY = 86_400_000;
 const small = " !px-3 !py-[7px] !text-[12px] !leading-4";
 
-const COLUMNS: { key: OfferColumn; title: string; dot: string }[] = [
-  { key: "offer", title: "Offer", dot: "bg-warn" },
-  { key: "missing", title: "Details missing", dot: "bg-danger" },
-  { key: "joining", title: "Joining", dot: "bg-info" },
-  { key: "joined", title: "Joined", dot: "bg-brand" },
-  { key: "didNotJoin", title: "Did not join", dot: "bg-ink-3" },
-];
+const STAGES = ["Offered", "Accepted", "Details collection", "Pre-joining follow-up", "Joined"];
 
+function Row({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5 border-b border-rule py-2 last:border-0">
+      <span className="t-small text-ink-3">{label}</span>
+      <span className="t-body">{value || "—"}</span>
+    </div>
+  );
+}
+
+function Checklist({ title, items }: { title: string; items: [string, boolean][] }) {
+  const done = items.filter(([, ok]) => ok).length;
+  return (
+    <div className="flex flex-col gap-1.5 border-b border-rule pb-3 last:border-0">
+      <span className="t-body-m">{title}</span>
+      <span className="t-small text-ink-3">
+        {done} of {items.length} completed
+      </span>
+      <span className="h-1.5 w-full rounded-[3px] bg-rule">
+        <span className="block h-1.5 rounded-[3px] bg-brand" style={{ width: (done / items.length) * 100 + "%" }} />
+      </span>
+      {items.map(([label, ok]) => (
+        <span key={label} className={"t-small flex items-center gap-2 " + (ok ? "text-ink" : "text-ink-3")}>
+          <span className={"flex size-4 shrink-0 items-center justify-center rounded-full " + (ok ? "bg-brand text-ink-inverse" : "border border-rule")}>{ok && <Icon name="check" size={10} />}</span>
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Offer and Joining (Pic 06, 15 Dec): the five steps with how many people are at each, the people on the left and the
+ * one chosen on the right as five cards. A step shows only what the desk holds; NIC, bank details and the follow-up
+ * outcomes are not recorded yet, so they are not drawn.
+ */
 export default function Offer({ c, sp }: TabProps) {
   const { db, itsPlacements, now, client, clientName } = c;
   const path = `/positions/${c.position.id}`;
@@ -40,214 +72,239 @@ export default function Offer({ c, sp }: TabProps) {
     return {
       pl,
       known,
-      col: offerColumn(pl, known),
+      stage: offerStage(pl, known),
       problems: pl.state === "placed" ? missingInWords(pl, known) : [],
       guarantee: db.guarantees.find((g) => g.placementId === pl.id) ?? null,
       invoice: db.invoices.find((inv) => inv.placementId === pl.id) ?? null,
     };
   });
-  const byCol = (key: OfferColumn) => cards.filter((x) => x.col === key);
-  const columns = COLUMNS.filter((col) => col.key !== "didNotJoin" || byCol("didNotJoin").length > 0);
+  const sel = cards.find((x) => x.pl.id === sp.on) ?? cards.find((x) => x.pl.state === "placed") ?? cards[0] ?? null;
+  const atStage = (n: number) => cards.filter((x) => x.stage === n).length;
 
-  const waiting = cards.filter((x) => x.pl.state === "placed");
-  const noAddress = waiting.find((x) => !x.known);
   const contact = client?.contacts?.[0] ?? null;
   const contactFirst = (contact?.name ?? clientName).split(" ")[0];
-  const message = noAddress
-    ? `Hello ${contactFirst}, ${noAddress.pl.candidateName.split(" ")[0]} joins you${noAddress.pl.joinDate ? " on " + colomboDateInWords(noAddress.pl.joinDate) : ""}. Could you send us the full address the invoice should go to, and whether it needs a name or a PO number on it? Thank you.`
-    : null;
+  const message = (x: (typeof cards)[number]) =>
+    !x.known && x.pl.state === "placed"
+      ? `Hello ${contactFirst}, ${x.pl.candidateName.split(" ")[0]} joins you${x.pl.joinDate ? " on " + colomboDateInWords(x.pl.joinDate) : ""}. Could you send us the full address the invoice should go to, and whether it needs a name or a PO number on it? Thank you.`
+      : null;
 
-  const headline =
-    itsPlacements.length === 0
-      ? "Nobody has been placed yet."
-      : waiting.length === 0
-        ? "Everybody placed has joined."
-        : waiting.length === 1
-          ? "One person is about to join."
-          : waiting.length + " people are about to join.";
-  const lines = [
-    ...waiting.map((x) => {
-      const n = x.pl.candidateName.split(" ")[0];
-      if (!x.pl.offerLetterFileRef) return `${n}'s signed offer letter has not come back.`;
-      const bits = x.problems.map((p) => p.charAt(0).toLowerCase() + p.slice(1));
-      return `${n}${x.pl.joinDate ? " joins on " + shortDay(x.pl.joinDate) : " has no joining day yet"}${bits.length ? ": " + bits.join(", ") : ""}.`;
-    }),
-    ...cards
-      .filter((x) => x.pl.state === "joined" && x.guarantee)
-      .map((x) => `${x.pl.candidateName.split(" ")[0]} is on guarantee day ${guaranteeDay(x.guarantee!, now, total(x.guarantee!))} of ${total(x.guarantee!)}.`),
-  ];
-  const rail = waiting.find((x) => x.pl.joinDate) ?? waiting[0] ?? null;
+  const stageCard = (n: number, body: ReactNode) => (
+    <div key={n} className="flex min-w-0 flex-col gap-2 rounded-[20px] bg-surface-2 px-4 py-4">
+      <div className="flex items-center gap-2.5">
+        <span className={"flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] " + (sel && sel.stage > n ? "bg-brand text-ink-inverse" : sel?.stage === n ? "border-2 border-brand text-brand" : "border border-rule text-ink-3")}>
+          {sel && sel.stage > n ? <Icon name="check" size={14} /> : n}
+        </span>
+        <span className="t-body-m">{STAGES[n - 1]}</span>
+      </div>
+      {body}
+    </div>
+  );
 
   return (
     <>
       {PANELS.includes(sp.panel ?? "") && <OfferPanels c={c} sp={sp} path={path} />}
-      <div className="flex flex-col items-start gap-[22px] pg-lg:flex-row">
-        <Card title="Offer and joining" sub="From the offer to the first day. Details must be complete before the joining day." className="w-full min-w-0 flex-1">
-          {itsPlacements.length === 0 ? (
-            <EmptyState title="Nobody has been placed on this role yet">A placement appears here when the TA System places somebody.</EmptyState>
-          ) : (
-            <div className="flex flex-col gap-[14px] md:flex-row">
-              {columns.map((col) => {
-                const list = byCol(col.key);
-                return (
-                  <div key={col.key} className="flex min-w-0 flex-1 flex-col gap-2.5 rounded-[20px] bg-surface-2 px-3 py-3.5">
-                    <div className="flex items-center gap-2 px-1 pb-0.5">
-                      <span className={"size-2 rounded-[4px] " + col.dot} />
-                      <p className="t-body-m flex-1">{col.title}</p>
-                      <p className="t-small text-ink-3">{list.length}</p>
-                    </div>
-                    {list.length === 0 && <div className="t-small rounded-[14px] border border-rule p-3.5 text-ink-3">None now</div>}
-                    {list.map(({ pl, problems, guarantee, invoice, known }) => (
-                      <div key={pl.id} className="flex flex-col gap-2 rounded-[16px] bg-surface p-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <Avatar name={pl.candidateName} size="32" />
-                          <div className="min-w-0 flex-1">
-                            <p className="t-body-m">{pl.candidateName}</p>
-                            <p className="t-small text-ink-3">
-                              {pl.state === "joined"
-                                ? "Joined " + shortDay(pl.joinedAt ?? pl.joinDate ?? now)
-                                : pl.state === "no_show"
-                                  ? "Did not turn up"
-                                  : (pl.joinDate ? "DOJ " + shortDay(pl.joinDate) + " · " : "") + "placed " + shortDay(pl.createdAt)}
-                            </p>
+      <Card title="Offer and Joining" sub="Track candidates from offer to joining with follow-ups and confirmations.">
+        {cards.length === 0 || !sel ? (
+          <EmptyState title="Nobody has been placed on this role yet">A placement appears here when the TA System places somebody.</EmptyState>
+        ) : (
+          <>
+            <ol className="grid grid-cols-5 gap-2">
+              {STAGES.map((name, i) => (
+                <li key={name} className="flex flex-col items-center gap-1 text-center">
+                  <span className={"flex size-8 items-center justify-center rounded-full text-[13px] " + (atStage(i + 1) > 0 ? "bg-brand text-ink-inverse" : "border border-rule text-ink-3")}>
+                    {atStage(i + 1) > 0 ? <Icon name="check" size={15} /> : i + 1}
+                  </span>
+                  <span className="t-body-m max-md:text-[12px]">{name}</span>
+                  <span className="t-small text-ink-3">({atStage(i + 1)})</span>
+                </li>
+              ))}
+            </ol>
+
+            <div className="flex flex-col gap-[18px] pg-lg:flex-row">
+              <nav aria-label="Candidates" className="flex shrink-0 flex-col gap-2 pg-lg:w-[260px]">
+                <p className="t-body-m px-1">Candidates ({cards.length})</p>
+                {cards.map((x) => (
+                  <Link
+                    key={x.pl.id}
+                    scroll={false}
+                    href={`${path}?view=offer&on=${x.pl.id}`}
+                    aria-current={x.pl.id === sel.pl.id ? "true" : undefined}
+                    className={"flex items-center gap-3 rounded-[16px] border px-3.5 py-3 " + (x.pl.id === sel.pl.id ? "border-brand bg-bg-brand" : "border-rule hover:bg-sunk")}
+                  >
+                    <Avatar name={x.pl.candidateName} size="36" tone={x.pl.id === sel.pl.id ? "brand" : "neutral"} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="t-body-m truncate">{x.pl.candidateName}</span>
+                      <span className="t-small truncate text-ink-3">{x.stage ? STAGES[x.stage - 1] : x.pl.state === "no_show" ? "Did not join" : "Not placed"}</span>
+                    </span>
+                    <Icon name="chevron-right" size={16} className="text-ink-3" />
+                  </Link>
+                ))}
+              </nav>
+
+              <div className="flex min-w-0 flex-1 flex-col gap-3.5">
+                <div className="flex items-center gap-3">
+                  <Avatar name={sel.pl.candidateName} size="48" tone="brand" />
+                  <span className="min-w-0 flex-1">
+                    <p className="t-h3 truncate">{sel.pl.candidateName}</p>
+                    <p className="t-small text-ink-3">{c.position.title} · {clientName}</p>
+                  </span>
+                  <StatusChip label={sel.stage ? STAGES[sel.stage - 1] : "Did not join"} tone={sel.stage === 5 ? "ok" : sel.stage ? "warn" : "neutral"} />
+                  {sel.pl.state !== "joined" && mayManage && (
+                    <details className="group relative">
+                      <summary aria-label={"More for " + sel.pl.candidateName} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full border border-rule hover:bg-sunk [&::-webkit-details-marker]:hidden">
+                        <Icon name="more" size={16} />
+                      </summary>
+                      <CloseOnOutside />
+                      <div className="absolute right-0 z-10 mt-1 flex w-44 flex-col rounded-[14px] border border-rule bg-surface p-1 shadow-card">
+                        {sel.pl.state === "placed" && <Link scroll={false} className="t-small rounded-[10px] px-3 py-2 hover:bg-sunk" href={open("move-doj", sel.pl.id)}>Move the DOJ</Link>}
+                        {sel.pl.state === "placed" && <Link scroll={false} className="t-small rounded-[10px] px-3 py-2 hover:bg-sunk" href={open("offer-declined", sel.pl.id)}>Offer declined</Link>}
+                        <Link scroll={false} className="t-small rounded-[10px] px-3 py-2 hover:bg-sunk" href={open("did-not-join", sel.pl.id)}>Did not join</Link>
+                      </div>
+                    </details>
+                  )}
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2 pg-xl:grid-cols-5">
+                  {stageCard(
+                    1,
+                    <>
+                      <Row label="Offer date" value={shortDay(sel.pl.createdAt)} />
+                      <Row label="Package" value={sel.pl.monthlySalary ? moneyWhole(sel.pl.monthlySalary, sel.pl.currency) : null} />
+                      <Row label="Expected joining" value={sel.pl.joinDate ? shortDay(sel.pl.joinDate) : null} />
+                      {sel.pl.offerLetterFileRef && (
+                        <a href={`/api/files/${sel.pl.offerLetterFileRef}/view`} target="_blank" rel="noreferrer" className={pillSecondary + small + " w-fit"}>
+                          <Icon name="file" size={13} /> View the signed letter
+                        </a>
+                      )}
+                    </>,
+                  )}
+                  {stageCard(
+                    2,
+                    <>
+                      <Row label="Acceptance confirmation" value={<StatusChip label={sel.pl.offerLetterFileRef ? "Confirmed" : "Waiting"} tone={sel.pl.offerLetterFileRef ? "ok" : "warn"} />} />
+                      <Row label="Agreed package" value={sel.pl.monthlySalary ? moneyWhole(sel.pl.monthlySalary, sel.pl.currency) : null} />
+                      <Row label="Confirmed joining" value={sel.pl.joinDate ? shortDay(sel.pl.joinDate) : null} />
+                    </>,
+                  )}
+                  {stageCard(
+                    3,
+                    <>
+                      <Checklist
+                        title="Candidate details"
+                        items={[
+                          ["Phone number", Boolean(sel.pl.candidatePhone)],
+                          ["Nationality confirmed", Boolean(sel.pl.nationalityConfirmedAt && sel.pl.nationality)],
+                          ["Signed offer letter back", Boolean(sel.pl.offerLetterFileRef)],
+                        ]}
+                      />
+                      <Checklist
+                        title="Client details"
+                        items={[
+                          ["Invoice address", sel.known],
+                          ["Package recorded", Boolean(sel.pl.monthlySalary)],
+                          ["Joining day agreed", Boolean(sel.pl.joinDate)],
+                        ]}
+                      />
+                      {sel.problems.map((p, i) => (
+                        <p key={p} className={"t-small " + (i === 0 ? "text-danger" : "text-ink-3")}>{p}</p>
+                      ))}
+                      <div className="flex flex-wrap gap-2">
+                        {!sel.known && sel.pl.state === "placed" && (
+                          <Link scroll={false} href={open("record-address", sel.pl.id)} className={pillPrimary + small}>Record the address</Link>
+                        )}
+                        {message(sel) && <CopyButton text={message(sel)!} label={`Copy the message to ${contactFirst}`} className="rounded-full border border-rule px-3 py-1.5 text-[12px] font-medium text-ink" />}
+                        {mayManage && !(sel.pl.nationalityConfirmedAt && sel.pl.nationality) && (
+                          <Link scroll={false} href={open("confirm-nationality", sel.pl.id)} className={pillSecondary + small}>Confirm nationality</Link>
+                        )}
+                      </div>
+                      <form action={savePlacementPhone} className="flex gap-2 border-t border-rule pt-2.5">
+                        <input type="hidden" name="placementId" value={sel.pl.id} />
+                        <input type="hidden" name="back" value={`${path}?view=offer&on=${sel.pl.id}`} />
+                        <input name="candidatePhone" defaultValue={sel.pl.candidatePhone ?? ""} aria-label="Candidate phone" placeholder="077 123 4567" className={panelInput + " !py-1.5 !text-[13px]"} />
+                        <button type="submit" className={pillSecondary + small + " shrink-0"}>Save</button>
+                      </form>
+                    </>,
+                  )}
+                  {stageCard(
+                    4,
+                    sel.pl.joinDate ? (
+                      <>
+                        {[
+                          ["2 weeks before joining", sel.pl.joinDate - 14 * DAY],
+                          ["1 day before joining", sel.pl.joinDate - DAY],
+                        ].map(([label, at]) => (
+                          <div key={label as string} className="flex items-center gap-2 rounded-[14px] bg-surface px-3 py-2.5">
+                            <Icon name="calendar" size={16} className="text-ink-3" />
+                            <span className="flex flex-col">
+                              <span className="t-body-m">{label}</span>
+                              <span className="t-small text-ink-3">{shortDay(at as number)}</span>
+                            </span>
                           </div>
-                          {pl.state !== "joined" && (
-                            <details className="relative">
-                              <summary aria-label={"More for " + pl.candidateName} className="flex size-7 cursor-pointer list-none items-center justify-center rounded-[14px] text-ink-3 hover:bg-sunk">…</summary>
-                              <div className="absolute right-0 z-10 mt-1 flex w-44 flex-col rounded-[14px] border border-rule bg-surface p-1 shadow-card">
-                                {pl.state === "placed" && <Link scroll={false} className="t-small rounded-[10px] px-3 py-2 hover:bg-sunk" href={open("move-doj", pl.id)}>Move the DOJ</Link>}
-                                {pl.state === "placed" && <Link scroll={false} className="t-small rounded-[10px] px-3 py-2 hover:bg-sunk" href={open("offer-declined", pl.id)}>Offer declined</Link>}
-                                <Link scroll={false} className="t-small rounded-[10px] px-3 py-2 hover:bg-sunk" href={open("did-not-join", pl.id)}>Did not join</Link>
-                              </div>
-                            </details>
-                          )}
-                        </div>
-                        {problems.map((p, i) => (
-                          <p key={p} className={"t-small " + (i === 0 ? "text-danger" : "text-ink-3")}>{p}</p>
                         ))}
-                        {!known && pl.state === "placed" && (
-                          <div>
-                            <Link scroll={false} href={open("record-address", pl.id)} className={pillPrimary + small}>Record the address</Link>
-                          </div>
+                        {sel.pl.dojHistory.map((m) => (
+                          <p key={m.at} className="t-small text-ink-3">
+                            Moved {m.from ? shortDay(m.from) : "unset"} → {shortDay(m.to)}: {m.reason}
+                          </p>
+                        ))}
+                        {mayManage && sel.pl.state === "placed" && (
+                          <Link scroll={false} href={open("move-doj", sel.pl.id)} className={pillSecondary + small + " w-fit"}>Move the DOJ</Link>
                         )}
-                        {pl.state === "placed" && problems.length === 0 && mayManage && (
-                          <form action={markJoined}>
-                            <input type="hidden" name="placementId" value={pl.id} />
-                            <button className={pillSecondary + small}>They joined</button>
-                          </form>
-                        )}
-                        {pl.dojHistory.length > 0 && <p className="t-small text-ink-3">Moved {pl.dojHistory.length} time{pl.dojHistory.length === 1 ? "" : "s"}</p>}
-                        {(col.key === "joining" || col.key === "joined") && (
-                          <div className="flex flex-wrap items-center gap-2">
-                            {pl.nationalityConfirmedAt && pl.nationality ? (
-                              <p className="t-small text-ink-2">
-                                Nationality: <strong className="font-medium text-ink">{pl.nationality}</strong>{" "}
-                                ({isExpat(pl.nationality) ? `Expat · ${feeMonthsFor(pl)} mo` : `Local · ${feeMonthsFor(pl)} mo`})
-                              </p>
-                            ) : (
-                              <>
-                                <p className="t-small text-warn">
-                                  Nationality not confirmed{pl.nationalityFromCv ? ` (CV: ${pl.nationalityFromCv})` : ""}
-                                </p>
-                                {mayManage && (
-                                  <Link scroll={false} href={open("confirm-nationality", pl.id)} className={pillSecondary + small}>
-                                    Confirm nationality
-                                  </Link>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        )}
-                        {guarantee && <p className="t-small text-brand">Guarantee day {guaranteeDay(guarantee, now, total(guarantee))} of {total(guarantee)}</p>}
-                        {pl.state === "joined" && (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="t-small text-ink-3">
-                              Testimonial: candidate {pl.testimonial?.candidate ?? "pending"} · client {pl.testimonial?.client ?? "pending"}
-                            </p>
-                            {mayManage && (
-                              <Link scroll={false} href={open("testimonial", pl.id)} className={pillSecondary + small}>
-                                Testimonial
-                              </Link>
-                            )}
-                          </div>
-                        )}
-                        {pl.state === "joined" &&
-                          (invoice ? (
-                            <Link href={`/invoices/${invoice.id}`} className="t-small text-ink-2 hover:text-brand">Invoice {invoice.number} · {statusWords(invoice, now)}</Link>
-                          ) : pl.isReplacementOf ? (
+                      </>
+                    ) : (
+                      <p className="t-small text-ink-3">The follow-ups are dated from the joining day. Record it first.</p>
+                    ),
+                  )}
+                  {stageCard(
+                    5,
+                    <>
+                      <Row label="Actual joining date" value={sel.pl.state === "joined" ? shortDay(sel.pl.joinedAt ?? sel.pl.joinDate ?? now) : sel.pl.state === "no_show" ? "Did not turn up" : null} />
+                      {sel.pl.nationalityConfirmedAt && sel.pl.nationality && (
+                        <p className="t-small text-ink-2">
+                          Nationality: <strong className="font-medium text-ink">{sel.pl.nationality}</strong> ({isExpat(sel.pl.nationality) ? `Expat · ${feeMonthsFor(sel.pl)} mo` : `Local · ${feeMonthsFor(sel.pl)} mo`})
+                        </p>
+                      )}
+                      {sel.guarantee && <p className="t-small text-brand">Guarantee day {guaranteeDay(sel.guarantee, now, total(sel.guarantee))} of {total(sel.guarantee)}</p>}
+                      {sel.pl.state === "placed" && sel.problems.length === 0 && mayManage && (
+                        <form action={markJoined}>
+                          <input type="hidden" name="placementId" value={sel.pl.id} />
+                          <button className={pillPrimary + small}>They joined</button>
+                        </form>
+                      )}
+                      {sel.pl.state === "joined" && (
+                        <>
+                          <p className="t-small text-ink-3">Testimonial: candidate {sel.pl.testimonial?.candidate ?? "pending"} · client {sel.pl.testimonial?.client ?? "pending"}</p>
+                          {mayManage && <Link scroll={false} href={open("testimonial", sel.pl.id)} className={pillSecondary + small + " w-fit"}>Testimonial</Link>}
+                          {sel.invoice ? (
+                            <Link href={`/invoices/${sel.invoice.id}`} className="t-small text-ink-2 hover:text-brand">Invoice {sel.invoice.number} · {statusWords(sel.invoice, now)}</Link>
+                          ) : sel.pl.isReplacementOf ? (
                             <p className="t-small text-ink-3">A replacement: no new invoice</p>
                           ) : (
                             mayManage && (
-                              <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex flex-wrap gap-2">
                                 <form action={draftInvoiceForPlacement}>
-                                  <input type="hidden" name="placementId" value={pl.id} />
+                                  <input type="hidden" name="placementId" value={sel.pl.id} />
                                   <input type="hidden" name="back" value={back} />
                                   <button className={pillSecondary + small}>Draft the invoice</button>
                                 </form>
                                 {/* 26 Nov (PR 3 review): a client with no billing details never gets an invoice row, so ask from the placement. */}
                                 <form action={requestPaymentDetails}>
-                                  <input type="hidden" name="placementId" value={pl.id} />
+                                  <input type="hidden" name="placementId" value={sel.pl.id} />
                                   <input type="hidden" name="back" value={back} />
                                   <button className={pillSecondary + small}>Ask the client for payment details</button>
                                 </form>
                               </div>
                             )
-                          ))}
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {cards.some((x) => x.pl.dojHistory.length >= 2) && (
-            <p className="t-small text-ink-3">
-              {cards.filter((x) => x.pl.dojHistory.length >= 2).map((x) => x.pl.candidateName.split(" ")[0]).join(", ")} moved twice already: see the joining on the right.
-            </p>
-          )}
-        </Card>
-
-        <div className="flex w-full shrink-0 flex-col gap-5 pg-lg:w-[360px]">
-          <div className="flex flex-col gap-3 rounded-[28px] bg-ink p-6">
-            <p className="t-micro text-ink-3">Where it stands</p>
-            <p className="t-h2 text-ink-inverse">{headline}</p>
-            {lines.length > 0 && <p className="t-small text-ink-3">{lines.join(" ")}</p>}
-            {message && (
-              <div>
-                <CopyButton text={message} label={`Copy the message to ${contactFirst}`} className="rounded-full bg-surface px-3.5 py-2 text-[12px] font-medium text-ink" />
-              </div>
-            )}
-          </div>
-          {rail && (
-            <div className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
-              <p className="t-micro text-ink-3">{rail.pl.candidateName.split(" ")[0]}&apos;s joining</p>
-              <p className="t-small text-ink-3">
-                {rail.pl.monthlySalary ? "Offer " + moneyWhole(rail.pl.monthlySalary, rail.pl.currency) : "Package not recorded yet"} · placed {shortDay(rail.pl.createdAt)}
-              </p>
-              <p className="t-micro text-ink-3">DOJ moves</p>
-              {rail.pl.dojHistory.length === 0 && <p className="t-small text-ink-3">It has not moved.</p>}
-              {rail.pl.dojHistory.map((m) => (
-                <div key={m.at} className="flex flex-col gap-0.5">
-                  <p className="t-body-m">{m.from ? shortDay(m.from) : "unset"} → {shortDay(m.to)}</p>
-                  <p className="t-small text-ink-3">{m.reason}</p>
+                          )}
+                        </>
+                      )}
+                    </>,
+                  )}
                 </div>
-              ))}
-              <div className="flex flex-wrap gap-2">
-                <Link scroll={false} href={open("move-doj", rail.pl.id)} className={pillSecondary + small}>Move the DOJ</Link>
               </div>
-              <form action={savePlacementPhone} className="flex flex-col gap-2 border-t border-rule pt-3">
-                <input type="hidden" name="placementId" value={rail.pl.id} />
-                <input type="hidden" name="back" value={`${path}?view=offer`} />
-                <p className="t-micro text-ink-3">Candidate phone</p>
-                <div className="flex gap-2">
-                  <input name="candidatePhone" defaultValue={rail.pl.candidatePhone ?? ""} placeholder="077 123 4567" className={panelInput + " !py-1.5 !text-[13px]"} />
-                  <button type="submit" className={pillSecondary + small + " shrink-0"}>Save</button>
-                </div>
-              </form>
             </div>
-          )}
-        </div>
-      </div>
+          </>
+        )}
+      </Card>
     </>
   );
 }
