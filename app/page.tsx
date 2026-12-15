@@ -404,7 +404,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     <>
       <StatStrip
         stats={[
-          { label: "Follow Up", value: w.board.late.length, caption: w.oldestLate ? "oldest " + w.oldestLate : "nothing to follow up", tone: w.board.late.length ? "danger" : "ink" },
+          { label: "Follow Up", value: w.board.late.length, caption: w.oldestLate ? "oldest " + w.oldestLate : w.board.late.length ? "marked Follow Up" : "nothing to follow up", tone: w.board.late.length ? "danger" : "ink" },
           { label: "Today", value: w.board.today.length, caption: w.board.today.filter((c) => c.button?.label === "Call").length + " are calls" },
           { label: "Waiting for", value: w.board.waits.length, caption: "you wait on a client, candidate or Lead", tone: w.board.waits.length ? "warn" : "ink" },
           { label: "Later", value: w.board.later.length, caption: w.nextLater ? "next one " + w.nextLater : "nothing later" },

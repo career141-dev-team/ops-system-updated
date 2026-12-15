@@ -59,7 +59,7 @@ export function DayPlanView({
         {(
           [
             ["plan", "Plan the day", "/?view=plan"],
-            ["progress", "My plan" + (planned.length ? " · " + planned.filter((p) => p.task.state === "done").length + "/" + planned.length : ""), progressHref],
+            ["progress", "Track my day" + (planned.length ? " · " + planned.filter((p) => p.task.state === "done").length + "/" + planned.length : ""), progressHref],
           ] as const
         ).map(([key, label, href]) => (
           <Link key={key} href={href} aria-current={tab === key ? "page" : undefined} className={"t-label rounded-full px-3.5 py-[7px] " + (tab === key ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}>
