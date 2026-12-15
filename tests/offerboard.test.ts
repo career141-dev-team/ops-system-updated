@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { guaranteeColumn, offerColumn } from "@/lib/offerBoard";
+import { guaranteeColumn, offerColumn, offerStage } from "@/lib/offerBoard";
 
 const day = 86_400_000;
 const p = { id: "p", candidateName: "A B", state: "placed", joinDate: 5 * day, joinedAt: null, monthlySalary: 100, offerLetterFileRef: "f" };
@@ -10,6 +10,12 @@ assert.equal(offerColumn(p, true), "joining");
 assert.equal(offerColumn({ ...p, state: "joined" }, true), "joined");
 assert.equal(offerColumn({ ...p, state: "no_show" }, true), "didNotJoin");
 assert.equal(offerColumn({ ...p, state: "cancelled" }, true), null);
+assert.equal(offerStage({ ...p, joinDate: null, offerLetterFileRef: null }, true), 1);
+assert.equal(offerStage({ ...p, joinDate: null }, true), 2);
+assert.equal(offerStage(p, false), 3);
+assert.equal(offerStage(p, true), 4);
+assert.equal(offerStage({ ...p, state: "joined" }, true), 5);
+assert.equal(offerStage({ ...p, state: "no_show" }, true), 0);
 const g = { id: "g", state: "running", startsAt: 0, endsAt: 90 * day };
 assert.equal(guaranteeColumn(g, 10 * day), "in");
 assert.equal(guaranteeColumn(g, 80 * day), "call");
