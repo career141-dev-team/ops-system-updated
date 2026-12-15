@@ -199,9 +199,10 @@ export default async function TaskPage({
                 <input type="hidden" name="back" value={"/tasks/" + task.id} />
                 <label className="flex flex-col gap-1">
                   <span className="t-small text-ink-3">Status</span>
-                  <select name="workState" defaultValue={task.workState ?? "open"} className={panelInput}>
+                  <select name="workState" defaultValue={task.followUp && task.workState !== "waiting" ? "followup" : (task.workState ?? "open")} className={panelInput}>
                     <option value="open">Open</option>
                     <option value="in_progress">In progress</option>
+                    <option value="followup">Follow Up</option>
                     <option value="waiting">Waiting on someone</option>
                   </select>
                 </label>

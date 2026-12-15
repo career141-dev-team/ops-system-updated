@@ -131,7 +131,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     whatsapp: `Upload-only .txt/.zip exports · Evidence-backed AI review · ${waImports.length} upload(s)`,
     approve: `${w.counts.approve} ${w.counts.approve === 1 ? "draft waits" : "drafts wait"} for you · ${dayShort(now)}`,
     calls: `${w.counts.calls} to make · ${dayShort(now)}`,
-    tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.late} to follow up · ${dayShort(now)}`,
+    tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.board.late.length} to follow up · ${dayShort(now)}`,
   };
 
   const needs = w.doFirst.filter((r) => r.tone !== "danger").length;
@@ -425,7 +425,9 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                   <span className="flex-1">{col.label}</span>
                   <span className="t-small text-ink-3">{w.board[col.key].length}</span>
                 </p>
-                {w.board[col.key].slice(0, 4).map((t) => (
+                {/* Each column scrolls under its own heading (owner, 15 Dec). */}
+                <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-3 overflow-y-auto">
+                {w.board[col.key].map((t) => (
                   <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
                     <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
                     <p className="t-body-m">{t.title}</p>
@@ -468,7 +470,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                     </div>
                   </article>
                 ))}
-                {w.board[col.key].length > 4 && <p className="t-small px-1 text-ink-3">{w.board[col.key].length - 4} more</p>}
+                </div>
                 {w.board[col.key].length === 0 && <p className="t-small px-1 text-ink-3">Nothing here.</p>}
               </div>
             ))}

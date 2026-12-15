@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { createTaskAction } from "@/app/actions/tasks";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
+import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { saveDayPlanAction, submitDayPlanAction, submitEodSummaryAction } from "@/app/actions/dailyPlans";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
 import type { OpsDayPlan, OpsTask } from "@/data/types";
@@ -76,6 +77,7 @@ export function DayPlanView({
               <span className="t-small text-ink-3">What you are going to do (paste any message here)</span>
               <textarea name="instructions" rows={3} className={panelInput} />
             </label>
+            <TaskPlacementFields inputClass={panelInput} />
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="t-small text-ink-3">Screenshots, saved emails (.eml, .msg) or documents. 25 MB at most.</span>

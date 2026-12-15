@@ -1,5 +1,7 @@
 "use server";
 
+import { dayBounds } from "@/lib/myWorkView";
+import { placeNewTask, type Placed } from "@/lib/taskPlacement";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -80,9 +82,15 @@ export async function createTaskAction(formData: FormData): Promise<void> {
   const estimatedMinutes = Number.isFinite(estRaw) && estRaw > 0 ? Math.min(480, Math.round(estRaw)) : null;
   const subjectType = String(formData.get("subjectType") ?? "").trim() || null;
   const subjectId = String(formData.get("subjectId") ?? "").trim() || null;
-  const dueAt = parseDueAt(String(formData.get("dueAt") ?? ""), nextNineAm(Date.now()));
+  const rawDue = String(formData.get("dueAt") ?? "").trim();
+  const placed = placeNewTask(
+    { placement: String(formData.get("placement") ?? "today"), dueAt: rawDue ? parseDueAt(rawDue, Date.now()) : null, waitingOn: String(formData.get("waitingOn") ?? "") },
+    Date.now(),
+  );
 
   if (title.length < 2) redirect(withMsg(back, "Write a short title for the task."));
+  if ("problem" in placed) redirect(withMsg(back, placed.problem));
+  const { dueAt, followUp, workState, waitingOn } = placed as Placed;
   const files = uploadsIn(formData);
   // Checked before the task is made, so a bad file never leaves half a task behind.
   const fileProblem = problemWithFiles(files);
@@ -128,8 +136,9 @@ export async function createTaskAction(formData: FormData): Promise<void> {
       priority,
       estimatedMinutes,
       expectedFinishAt: null,
-      workState: "open",
-      waitingOn: null,
+      workState,
+      waitingOn,
+      followUp,
       nextCheckAt: null,
       requiresApproval: assigningToOther ? requiresApproval : false,
       approvalState: "none",
@@ -148,7 +157,8 @@ export async function createTaskAction(formData: FormData): Promise<void> {
   await saveTaskFiles(created.id, files, member.id);
 
   const planDate = String(formData.get("planDate") ?? "").trim();
-  const intoPlan = /^\d{4}-\d{2}-\d{2}$/.test(planDate) && assigneeId === member.id && scope === "team";
+  // A task for another day is not part of today's plan.
+  const intoPlan = /^\d{4}-\d{2}-\d{2}$/.test(planDate) && assigneeId === member.id && scope === "team" && dueAt < dayBounds(Date.now()).end;
   if (intoPlan) {
     const plan = await getDayPlan(member.id, planDate);
     const ids = [...(plan?.items ?? []).map((i) => i.taskId), created.id];
@@ -205,6 +215,8 @@ export async function updateTaskProgressAction(formData: FormData): Promise<void
   if (!task || !canEditTask(member, task)) redirect(withMsg(back, "You cannot update this task."));
 
   const rawState = String(formData.get("workState") ?? "open");
+  // Follow Up is a mark on an open task, not a work state of its own.
+  const followUp = rawState === "followup";
   const workState: TaskWorkState =
     rawState === "in_progress" || rawState === "waiting" || rawState === "open" ? rawState : "open";
   const waitingOn = workState === "waiting" ? String(formData.get("waitingOn") ?? "").trim() || "Client / external reply" : null;
@@ -213,7 +225,7 @@ export async function updateTaskProgressAction(formData: FormData): Promise<void
 
   await updateManagedTask(
     taskId,
-    { workState, waitingOn, nextCheckAt },
+    { workState, waitingOn, nextCheckAt, followUp },
     member.id,
     "task.progress",
     waitingOn ? "Waiting on: " + waitingOn : null,

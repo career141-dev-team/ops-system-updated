@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { leadAddTaskToPlanAction, reviewDayPlanAction } from "@/app/actions/dailyPlans";
+import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction, reassignTaskAction } from "@/app/actions/tasks";
 import { StatStrip } from "@/app/(home)/parts";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
@@ -501,14 +502,11 @@ export function LeadWorkspace({
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="flex flex-col gap-1">
-                  <span className="t-small text-ink-3">Due date & time (Colombo)</span>
-                  <input type="datetime-local" name="dueAt" className={panelInput} />
-                </label>
-                <label className="flex flex-col gap-1">
                   <span className="t-small text-ink-3">Estimated minutes</span>
                   <input type="number" name="estimatedMinutes" min={5} max={480} placeholder="30" className={panelInput} />
                 </label>
               </div>
+              <TaskPlacementFields inputClass={panelInput} />
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="flex flex-col gap-1">
                   <span className="t-small text-ink-3">Link to (optional)</span>

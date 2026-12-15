@@ -124,6 +124,12 @@ export function bucketOf(t: Pick<OpsTask, "title" | "dueAt" | "workState">, now:
   return t.dueAt < dayBounds(now).end ? "today" : "later";
 }
 
+/** The board's column: a task marked Follow Up stays there whatever its date; "pending" still means past due. */
+export function boardColumn(t: Pick<OpsTask, "title" | "dueAt" | "workState" | "followUp">, now: number): "late" | "today" | "waits" | "later" {
+  const bucket = bucketOf(t, now);
+  return t.followUp && bucket !== "waits" ? "late" : bucket;
+}
+
 /** The first sentence or two of a body: the line under a title. */
 export function firstLines(body: string, n = 1): string {
   const flat = (body.split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " ").trim();
@@ -298,15 +304,15 @@ export function workView(
 
   const board: WorkView["board"] = { late: [], today: [], waits: [], later: [] };
   for (const k of ["late", "today", "waits", "later"] as const)
-    board[k] = buckets[k].map((t) => ({
+    board[k] = mine.filter((t) => boardColumn(t, now) === k).map((t) => ({
       ...asRow(t),
       title: t.title,
       line: t.body,
       sub: taskSource(t, who(t)),
       system: isSystemTask(t),
-      due: k === "late" ? lateTag(t.dueAt, now) : k === "today" ? (t.dueAt >= start ? "Today · " + clockOf(t.dueAt) : "Today") : dayShort(t.dueAt),
+      due: k === "late" && t.dueAt < now ? lateTag(t.dueAt, now) : k === "late" ? "Due " + dayShort(t.dueAt) : k === "today" ? (t.dueAt >= start ? "Today · " + clockOf(t.dueAt) : "Today") : dayShort(t.dueAt),
     }));
-  const nextLater = buckets.later[0] ? dayShort(buckets.later[0].dueAt) : null;
+  const nextLater = board.later[0] ? dayShort(board.later[0].at) : null;
 
   const meetings = db.interviews
     .filter((i) => i.at !== null && i.at >= start && i.at < end && (i.state === "booked" || i.state === "reconfirmed"))

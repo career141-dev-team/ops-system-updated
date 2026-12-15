@@ -8,7 +8,7 @@ import { createApprovalRequest, decideApprovalRequest, listPendingApprovals } fr
 import { getDayPlan, saveDayPlan } from "@/data/domains/dailyPlans";
 import { notifyMember } from "@/data/domains/notifications";
 import { createManagedTask, updateManagedTask } from "@/data/domains/tasks";
-import { COLOMBO_OFFSET_MS, nextNineAm } from "@/lib/calendar";
+import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import {
   buildCarryForwardItems,
   computeEodSummary,
@@ -216,7 +216,8 @@ export async function leadAddTaskToPlanAction(formData: FormData): Promise<void>
       title,
       body: instructions || title,
       assigneeId: targetMemberId,
-      dueAt: nextNineAm(Date.now()),
+      // Added to a day's plan, so it is due that day.
+      dueAt: parseColomboTimeOnDate(date, "23:59") ?? Date.now(),
       state: "open",
       subjectType: null,
       subjectId: null,
