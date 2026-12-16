@@ -101,16 +101,15 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
   const readySet = itsSets.find((s) => s.state !== "sent" && s.state !== "withdrawn") ?? null;
 
   const itsInterviews = db.interviews
-    .filter((row) => row.openingTaId === openingKey(position))
+    .filter((row) => onPosition(position, row))
     .sort((a, b) => (b.at ?? b.createdAt) - (a.at ?? a.createdAt));
   const liveIv = itsInterviews.find((iv) => ["slots", "agreed", "booked", "reconfirmed"].includes(iv.state)) ?? null;
 
-  const placement =
-    db.placements.find((pl) => pl.openingTaId === position.openingTaId && pl.state !== "cancelled") ?? null;
+  const itsPlacements = db.placements.filter((pl) => onPosition(position, pl) && pl.state !== "cancelled" && pl.state !== "no_show");
+  const placement = itsPlacements[0] ?? null;
   const guarantee = placement
     ? db.guarantees.find((g) => g.placementId === placement.id) ?? null
     : null;
-  const itsPlacements = db.placements.filter((pl) => pl.openingTaId === position.openingTaId && pl.state !== "cancelled");
 
   const step = positionNextStep(
     position,

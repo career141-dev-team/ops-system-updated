@@ -64,8 +64,7 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
     c.mayManage ? <CardMenu items={[...more, { label: "Edit", href: edit(sec) }]} /> : undefined;
   const contacts = contactsFor({ position: position.contacts, client: c.client?.contacts });
   const taNames = [c.primaryTaPerson?.fullName ?? c.taName, ...(position.team ?? []).map((t) => (c.taSide.ok ? c.taSide.data : []).find((p) => p.id === t.taId)?.fullName ?? t.taId)];
-  const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews });
-  const firstInterviews = itsInterviews.filter((iv) => iv.round === 1).length;
+  const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews, placements: itsPlacements });
   const f = requirement?.fields ?? {};
 
   const lastActivity = history.flatMap((g) => g.entries)[0]?.at ?? null;
@@ -98,14 +97,23 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
       <div className="grid gap-[22px] pg-lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-[22px]">
           <Card title="Recruitment pipeline">
-            <div className="grid grid-cols-2 gap-4 rounded-[18px] bg-bg-brand px-5 py-4 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 rounded-[18px] bg-bg-brand px-5 py-4 md:grid-cols-3">
               {[
+                [sl.sets, sl.sets === 1 ? "Set" : "Sets"],
                 [sl.internal, "Internal shortlist"],
                 [sl.external, `External shortlist · ${sl.externalSets} ${sl.externalSets === 1 ? "set" : "sets"}`],
-                [firstInterviews, "1st interviews"],
-                [sl.finals, "Finals"],
+                [
+                  sl.interviews,
+                  sl.scheduledInterviews > 0
+                    ? `Interviews · ${sl.scheduledInterviews} scheduled`
+                    : sl.finals > 0
+                      ? `Interviews · ${sl.finals} final`
+                      : "Interviews",
+                ],
+                [sl.offered, "Offered / Placed"],
+                [sl.joined, "Joined"],
               ].map(([value, label]) => (
-                <div key={label} className="flex flex-col">
+                <div key={String(label)} className="flex flex-col">
                   <span className="text-[32px] font-light leading-[40px]">{value}</span>
                   <span className="t-small text-ink-2">{label}</span>
                 </div>
@@ -208,9 +216,11 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
           <div className="flex flex-col">
             <Row label="Days open" value={c.daysOpen === null ? null : `${c.daysOpen} days`} />
             <Row label="Days since last activity" value={lastActivity ? `${Math.max(0, Math.floor((now - lastActivity) / DAY))} days` : null} />
+            <Row label="Sets" value={sl.sets} />
             <Row label="Total CVs shared" value={cvsShared} />
             <Row label="Client-approved candidates" value={approved} />
-            <Row label="Placed" value={n.placed.of ? `${n.placed.done} of ${n.placed.of}` : n.placed.done} />
+            <Row label="Offered / Placed" value={n.placed.of ? `${sl.offered} of ${n.placed.of}` : sl.offered} />
+            <Row label="Joined" value={sl.joined} />
             <Row label="Conversion (shortlist to placement)" value={c.conversion.label} />
           </div>
         </Card>
