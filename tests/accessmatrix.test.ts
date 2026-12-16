@@ -71,6 +71,7 @@ test("every server action asks for a power before it writes", () => {
     "app/actions/mailboxes.ts",
     "app/actions/submissions.ts",
     "app/actions/interviews.ts",
+    "app/actions/interviewBooking.ts",
     "app/actions/setWorkflow.ts",
   ].map((f) => readFileSync(f, "utf8")).join("\n");
   const bare: string[] = [];

@@ -7,7 +7,10 @@ import Icon from "@/app/Icon";
 import PopupBox from "@/app/ui/PopupBox";
 import { Card, EmptyState, pillGhost, pillPrimary, pillSecondary, figmaField } from "@/app/ui/figma";
 import { listPendingApprovals } from "@/data/domains/approvals";
+import { switchedOn } from "@/data/desk";
 import { buildClientInterviewSchedule } from "@/lib/candidateTemplates";
+import { contactsFor } from "@/lib/contacts";
+import { teamsFake } from "@/lib/graphCalendar";
 import {
   buildClientGroupScheduleText,
   buildFeedbackGroupShortlistText,
@@ -21,6 +24,7 @@ import { isCandidateExternallyShortlisted } from "@/lib/setSubmissions";
 import { shortlistCounts } from "@/lib/shortlistCounts";
 
 import type { TabProps } from "./ctx";
+import AssignInterviewModal from "./interviews/AssignInterviewModal";
 import InterviewPanel, { INTERVIEW_PANELS } from "./interviews/panels";
 import { RoundSection } from "./interviews/RoundTables";
 
@@ -64,20 +68,46 @@ export default async function Interviews({ c, sp }: TabProps) {
   const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews });
   const joined = itsPlacements.filter((p) => p.state === "joined" || p.joinedAt).length;
 
-  // 16 Dec Ops rule: Interviews tab shows ONLY externally shortlisted candidates.
-  const externalShortlisted = itsSets
+  // Show External Shortlist by default, with toggle to also view & assign interviews for Internal Shortlist candidates.
+  const shortlistTab = sp.sl === "internal" ? "internal" : "external";
+  const allSetCandidates = itsSets
     .filter((s) => s.state !== "withdrawn")
     .flatMap((s) =>
       s.candidates
-        .filter((x) => isCandidateExternallyShortlisted(x))
-        .map((x) => ({
-          setId: s.id,
-          setNumber: s.setNumber,
-          taName: x.taName ?? s.sentByTa ?? "",
-          candidate: x,
-          hasInterview: itsInterviews.some((iv) => iv.applicationTaId === x.applicationTaId),
-        })),
+        .filter((x) => x.decision !== "rejected")
+        .map((x) => {
+          const isExt = isCandidateExternallyShortlisted(x);
+          const manualId = x.applicationTaId.startsWith("manual:") ? x.applicationTaId.slice("manual:".length) : x.applicationTaId;
+          const manualRec = (position.manualCandidates ?? []).find((m) => m.id === manualId) ?? null;
+          return {
+            setId: s.id,
+            setNumber: s.setNumber,
+            taName: x.taName ?? s.sentByTa ?? "",
+            candidate: x,
+            isExternal: isExt,
+            email: manualRec?.email ?? "",
+            phone: manualRec?.phone ?? "",
+            hasInterview: itsInterviews.some((iv) => iv.applicationTaId === x.applicationTaId),
+          };
+        }),
     );
+  const externalShortlisted = allSetCandidates.filter((x) => x.isExternal);
+  const internalShortlisted = allSetCandidates.filter((x) => !x.isExternal);
+  const shownShortlisted = shortlistTab === "internal" ? internalShortlisted : externalShortlisted;
+
+  const assignTarget =
+    sp.panel === "assign-interview" && sp.on
+      ? allSetCandidates.find((x) => x.candidate.applicationTaId === sp.on) ?? null
+      : null;
+  const clientContacts = contactsFor({ position: position.contacts, client: c.client?.contacts })
+    .filter((ct) => ct.email)
+    .map((ct) => ({ name: ct.name, email: ct.email, role: ct.role }));
+  const organisers = c.db.members
+    .filter((m) => m.active)
+    .map((m) => ({ id: m.id, name: m.name, email: m.email }));
+  const defaultAtLocal = new Date(Date.now() + 86_400_000 + 5.5 * 3_600_000)
+    .toISOString()
+    .slice(0, 10) + "T10:00";
   const taOwnerName = position.primaryTaId
     ? c.db.members.find((m) => m.taUserId === position.primaryTaId || m.id === position.primaryTaId)?.name ?? null
     : externalShortlisted[0]?.taName || null;
@@ -242,12 +272,28 @@ export default async function Interviews({ c, sp }: TabProps) {
             </div>
           ) : null}
 
-          {/* Ready to schedule: ONLY externally shortlisted candidates (16 Dec Ops meeting) */}
+          {/* Shortlisted candidates ready to assign interviews (External default | Internal toggle) */}
           <Card
-            title={`External Shortlist · Ready for Interviews (${externalShortlisted.length})`}
-            sub="Only externally shortlisted candidates appear here. Confirm by call, copy WhatsApp group texts, and book Teams meetings."
+            title={`${shortlistTab === "internal" ? "Internal Shortlist" : "External Shortlist"} · Assign Interviews (${shownShortlisted.length})`}
+            sub="Assign a Teams meeting, update Outlook calendar, and preview & send both client and candidate interview emails in one step."
             right={
               <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 rounded-full bg-sunk p-1">
+                  <Link
+                    scroll={false}
+                    href={`${path}?view=interviews`}
+                    className={"rounded-full px-3 py-1 t-small font-medium " + (shortlistTab === "external" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}
+                  >
+                    External ({externalShortlisted.length})
+                  </Link>
+                  <Link
+                    scroll={false}
+                    href={`${path}?view=interviews&sl=internal`}
+                    className={"rounded-full px-3 py-1 t-small font-medium " + (shortlistTab === "internal" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}
+                  >
+                    Internal ({internalShortlisted.length})
+                  </Link>
+                </div>
                 <CopyButton text={feedbackGroupText} label="Copy Feedback group" className={line} />
                 <CopyButton text={clientGroupText} label="Copy Client group" className={line} />
                 <CopyButton text={interviewGroupText} label="Copy Interview group" className={line} />
@@ -257,9 +303,11 @@ export default async function Interviews({ c, sp }: TabProps) {
               </div>
             }
           >
-            {externalShortlisted.length === 0 ? (
-              <EmptyState icon="calendar" title="No externally shortlisted candidates yet">
-                Mark a candidate as External Shortlist on the Sets tab to schedule their interview here.
+            {shownShortlisted.length === 0 ? (
+              <EmptyState icon="calendar" title={shortlistTab === "internal" ? "No internal shortlist candidates waiting" : "No externally shortlisted candidates yet"}>
+                {shortlistTab === "internal"
+                  ? "Candidates from approved sets appear here until moved to External Shortlist."
+                  : "Mark a candidate as External Shortlist on the Sets tab, or switch to Internal above to assign an interview directly."}
               </EmptyState>
             ) : (
               <div className="overflow-x-auto rounded-[16px] border border-rule">
@@ -275,7 +323,7 @@ export default async function Interviews({ c, sp }: TabProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-rule">
-                    {externalShortlisted.map(({ setId, setNumber, taName, candidate: x, hasInterview }) => (
+                    {shownShortlisted.map(({ setId, setNumber, taName, candidate: x, hasInterview }) => (
                       <tr key={setId + x.applicationTaId}>
                         <td className="px-3 py-2.5 font-medium text-ink">
                           <Link href={`${path}/candidates/${encodeURIComponent(x.applicationTaId)}`} className="hover:underline">
@@ -368,10 +416,10 @@ export default async function Interviews({ c, sp }: TabProps) {
                         <td className="px-3 py-2.5">
                           <Link
                             scroll={false}
-                            href={panelHref(path, sp, "book") + "&meet=candidate&by=teams"}
+                            href={panelHref(path, sp, "assign-interview", x.applicationTaId)}
                             className={hasInterview ? line : solid}
                           >
-                            {hasInterview ? "Manage Teams" : "Schedule Teams"}
+                            {hasInterview ? "Assign / Re-book" : "Assign Interview"}
                           </Link>
                         </td>
                       </tr>
@@ -390,6 +438,37 @@ export default async function Interviews({ c, sp }: TabProps) {
             </>
           )}
         </>
+      )}
+
+      {assignTarget && (
+        <AssignInterviewModal
+          positionId={position.id}
+          positionTitle={position.title}
+          clientName={c.clientName}
+          candidate={{
+            applicationTaId: assignTarget.candidate.applicationTaId,
+            setId: assignTarget.setId,
+            setNumber: assignTarget.setNumber,
+            name: assignTarget.candidate.name,
+            email: assignTarget.email,
+            phone: assignTarget.phone,
+            currentDesignation: assignTarget.candidate.currentDesignation ?? "",
+            currentCompany: assignTarget.candidate.currentCompany ?? "",
+            age: assignTarget.candidate.age ?? "",
+            notice: assignTarget.candidate.notice ?? "",
+            fileId: assignTarget.candidate.fileId ?? null,
+            shortlistStage: assignTarget.isExternal ? "external" : "internal",
+          }}
+          clientContacts={clientContacts}
+          organisers={organisers}
+          defaultOrganiserId={me.id}
+          opsPersonName={me.name}
+          teamsAvailable={teamsFake() || switchedOn(c.db, "switch.teamsEnabled")}
+          defaultRound={Math.max(1, ...itsInterviews.filter((iv) => iv.applicationTaId === assignTarget.candidate.applicationTaId).map((iv) => iv.round + 1), 1)}
+          defaultAtLocal={defaultAtLocal}
+          closeHref={shut}
+          backHref={`${path}?view=interviews${shortlistTab === "internal" ? "&sl=internal" : ""}`}
+        />
       )}
 
       {sp.panel === "withdrawals" && (
