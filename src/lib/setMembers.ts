@@ -22,7 +22,7 @@ export const roundForTa = (set: { taRoundId: string }) => (isOpsSet(set) ? null 
 /** A write to TA about a person or a round that only Ops knows: TA could only refuse it. */
 export function unknownToTa(path: string, body: Record<string, unknown>): boolean {
   const person = String(body.applicationId ?? "");
-  return isOpsPerson(person) || path.includes("/applications/manual:") || path.includes("/client-sets/" + OPS_ROUND);
+  return isOpsPerson(person) || path.includes("/manual:") || path.includes("/client-sets/" + OPS_ROUND);
 }
 
 /**

@@ -44,6 +44,9 @@ export function seed(now = Date.now()): OpsDatabase {
       // The Scoop mailbox and who sends a Scoop (23 Nov). Empty: no Scoop is read from email until they are set.
       { key: "scoop.mailbox", value: "", updatedBy: null, updatedAt: null },
       { key: "scoop.senders", value: "", updatedBy: null, updatedAt: null },
+      // Approved set-mail ingestion (16 Dec): only emails arriving in opsteam@career141.com and approved by these addresses become sets.
+      { key: "setMail.mailbox", value: "opsteam@career141.com", updatedBy: null, updatedAt: null },
+      { key: "setMail.approvers", value: "joborders@career141.com,shamra@career141.com", updatedBy: null, updatedAt: null },
       // Leadership interviewers for Scoops & vacancies (26 Nov, Nov 25 ops meeting).
       { key: "hiring.interviewers", value: "", updatedBy: null, updatedAt: null },
       // Interviews (15, Phase 5 step 19 and the owner's notice rule).

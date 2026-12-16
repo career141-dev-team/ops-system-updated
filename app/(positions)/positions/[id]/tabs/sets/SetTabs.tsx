@@ -78,6 +78,8 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
                   : columnOf(set) === "answered"
                     ? `${set.sentAt ? "Sent " + shortDay(set.sentAt) : "Not sent"} · ${answerLine(set)}`
                     : "Pulled back"}
+              {set.approvedByMail ? ` · Approved by ${set.approvedByMail}${set.sentByTa ? ` (TA: ${set.sentByTa})` : ""}` : ""}
+              {set.setVersion && set.setVersion > 1 ? ` · Rev ${set.setVersion}` : ""}
             </span>
             {columnOf(set) === "ready" && (
               <>
@@ -108,6 +110,14 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
               </Link>
             )}
           </div>
+
+          {(set.mailWarnings?.length ?? 0) > 0 && (
+            <div className="rounded-[14px] bg-warn-soft px-4 py-3 text-[13px] text-warn">
+              {set.mailWarnings!.map((w, i) => (
+                <p key={i}>⚠ {w}</p>
+              ))}
+            </div>
+          )}
 
           {editable && (
             <form action={uploadSetCvs} className="flex flex-wrap items-center gap-3 rounded-[18px] border border-rule px-5 py-3.5">

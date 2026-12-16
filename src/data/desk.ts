@@ -19,8 +19,26 @@ import { problemWithCv, problemWithCvBytes } from "@/lib/hiring";
 import { fetchWhatsAppMedia, threadFor } from "@/lib/senders";
 import { unanswered } from "@/lib/setsBoard";
 import { MAX_PER_BATCH, PER_PASS, WA_BATCH_TITLE, WA_KEEPS_MS, WA_QUEUE, WA_RETRY_GAP_MS, isDirectCv, isGroupCv, parseWaRow, waBatchId, waQueueKey, waRowOf, type WaCvRow, batchesOf, batchesOn, isScoopSender, keyOf as scoopKeyOf, newBatch, nextSummaryAt, sendersFrom, summaryOf, type ScoopBatch } from "@/lib/scoop";
-import { graphScoopSource, mailboxes, scoopProblem, type ScoopSource } from "@/lib/graphMail";
-import { allTrackedMailboxes } from "@/lib/outlookIntake";
+import { downloadMessageCvAttachments, fullMessageBody, graphScoopSource, mailboxes, ourDomains, scoopProblem, type ScoopSource } from "@/lib/graphMail";
+import { allTrackedMailboxes, classifyInboundMail } from "@/lib/outlookIntake";
+import {
+  DEFAULT_SET_APPROVERS,
+  isSetMailBox,
+  matchSetPosition,
+  parseCsvAddresses,
+  parseSetMailThread,
+} from "@/lib/setMail";
+import { canChangeSet } from "@/lib/setMembers";
+import {
+  buildInterviewDaySteps,
+  buildInterviewFeedbackSteps,
+  buildScheduleInterviewsSteps,
+  mergeScheduleInterviewsCandidates,
+  setStepDone,
+  todayDueAtColombo,
+  type StepCandidateInput,
+} from "@/lib/taskSteps";
+import { createManagedTask, updateManagedTask } from "./domains/tasks";
 import { people as fetchTaPeople, type TaPerson, type TaResult } from "@/lib/ta";
 import { TA_ROSTER_KEY, parseTaRoster, rosterWithLive } from "@/lib/taRoster";
 import { matchPhone, type GroupEvent, type WaMessage } from "@/lib/whatsapp";
@@ -717,6 +735,7 @@ export async function takeInbound(
       note: match.note,
       ...(out ? { direction: "out" as const, to: item.to ?? [] } : {}),
       ...(item.attachments?.length ? { attachments: item.attachments } : {}),
+      ...(item.conversationId ? { conversationId: item.conversationId } : {}),
     };
 
     const saved = usingConvex()
@@ -731,6 +750,25 @@ export async function takeInbound(
     if (out) continue;
     read += 1;
 
+    // Approved set-mail ingestion (16 Dec): ONLY emails arriving in opsteam@career141.com
+    // (setting setMail.mailbox) and approved by joborders@ or shamra@ become sets on the position.
+    // Off until the owner names the mailbox: a deploy alone must not start adding people to positions.
+    const setMailBox = textOf(db, "setMail.mailbox", (process.env.OPS_SET_MAILBOX ?? "").trim());
+    const cls = classifyInboundMail({ from: item.from, subject: item.subject, body: item.body }, ourDomains());
+    if (cls === "internal_shortlist" && isSetMailBox(item.mailbox, setMailBox)) {
+      // The mail is already recorded, so a failure here must not abort the batch: later replies would never be processed.
+      let setFiled = false;
+      try {
+        setFiled = await ingestApprovedSetMail(saved.id, item, by, now);
+      } catch (error) {
+        const reason = "Could not make the set: " + (error instanceof Error ? error.message : "unknown error");
+        await noteSetMail(saved.id, { status: "needs_filing", reason }, reason);
+      }
+      if (setFiled) filed += 1;
+      else waiting += 1;
+      continue;
+    }
+
     if (match.subjectId) filed += 1;
     else waiting += 1;
 
@@ -743,6 +781,319 @@ export async function takeInbound(
   // email again whenever a window overlaps, and a screen saying "read 25" when
   // nothing arrived is a screen nobody can trust (found by the run-through).
   return { ok: true, read, already, filed, waiting, chasesStopped };
+}
+
+/** Ids of the candidates a set mail brought in. They are hand-added people: TA is never asked about them. */
+const mailPersonId = (positionId: Id, name: string) =>
+  "mail-" + sha256(new TextEncoder().encode(positionId + "|" + name.trim().toLowerCase())).slice(0, 12);
+
+/** Keep why a set mail is, or is not, a set on the mail itself, where the inbox shows it. */
+async function noteSetMail(inboundId: Id, meta: NonNullable<OpsInbound["setMailMeta"]>, note: string): Promise<void> {
+  if (!usingConvex()) return repo.noteSetMail(inboundId, meta, note);
+  await convexMutation("ops/data:noteSetMail", { inboundId, meta, note });
+}
+
+/**
+ * Ingest an internal shortlist email that arrived in opsteam@career141.com (16 Dec).
+ * Only creates/updates a set on the position once approved by an authorised approver
+ * (joborders@career141.com or shamra@career141.com) and uniquely matched to one position.
+ */
+export async function ingestApprovedSetMail(
+  inboundId: Id,
+  item: InboundMail,
+  by: Id,
+  now = Date.now(),
+): Promise<boolean> {
+  const db = await desk();
+  const approvers = parseCsvAddresses(
+    String(db.settings.find((s) => s.key === "setMail.approvers")?.value ?? ""),
+    DEFAULT_SET_APPROVERS,
+  );
+
+  // A reply carries no files, so the table and CVs come from the TA's mail earlier in the same thread.
+  const thread = item.conversationId
+    ? db.inbound
+        .filter((x) => x.id !== inboundId && x.mailbox === item.mailbox && x.conversationId === item.conversationId)
+        .sort((a, b) => b.receivedAt - a.receivedAt)
+    : [];
+  const first = approvers.includes(item.from.trim().toLowerCase())
+    ? thread.find((x) => !approvers.includes(x.from.trim().toLowerCase()) && x.attachments?.length)
+    : undefined;
+  const whole = first ? await fullMessageBody(first.mailbox, first.providerId) : null;
+  const parsed = parseSetMailThread(
+    { from: item.from, subject: item.subject, body: item.body, attachments: item.attachments },
+    approvers,
+    first ? { body: whole ?? first.body, attachments: first.attachments, fromName: first.fromName, whole: !!whole } : undefined,
+  );
+
+  const hold = async (status: "needs_filing" | "partial_pending" | "waiting" | "not_approved", reason: string) => {
+    await noteSetMail(inboundId, { status, reason, setNumber: parsed.subject?.setNumber ?? null }, reason);
+    return false;
+  };
+
+  const approval = parsed.approval;
+  if (approval.kind === "waiting") return hold("waiting", "Set mail waiting for approval. " + approval.reason);
+  if (approval.kind === "partial_suggestion") return hold("partial_pending", "Approved in part: \"" + approval.line + "\". Add the set by hand.");
+  if (approval.kind === "not_approved") return hold("not_approved", "Reply read, not an approval: \"" + approval.line + "\".");
+  if (!parsed.subject || parsed.candidates.length === 0) return hold("needs_filing", "Approved, but no candidate table could be read.");
+  if (parsed.incomplete) return hold("needs_filing", "Approved, but the mail is cut off and the table may be missing rows.");
+
+  const earlier = thread.find((x) => x.subjectType === "clientSet" && x.subjectId);
+  const earlierSet = earlier?.subjectId ? clientSetIn(db, earlier.subjectId) : null;
+  const match = matchSetPosition({
+    subject: parsed.subject,
+    threadPositionId: earlierSet ? (positionForSet(db, earlierSet)?.id ?? null) : null,
+    clients: db.clients.map((c) => ({ id: c.id, name: c.name, shortCodes: c.shortCodes })),
+    positions: db.positions.map((p) => ({ id: p.id, clientId: p.clientId, title: p.title, stage: p.stage, requirementId: p.requirementId })),
+    requirements: db.requirements.map((r) => ({ id: r.id, fields: r.fields })),
+  });
+  const position = match.positionId ? db.positions.find((p) => p.id === match.positionId) : null;
+  if (!match.matched || !position) return hold("needs_filing", match.reason);
+  // The same rule as making a set by hand: every screen finds a set by its TA opening.
+  const openingTaId = position.openingTaId;
+  if (!openingTaId) return hold("needs_filing", "The TA System has not confirmed this opening yet, so a set cannot be made on it.");
+
+  const setNumber = parsed.subject.setNumber;
+  const existing = db.clientSets.find((s) => s.openingTaId === openingTaId && s.setNumber === setNumber) ?? null;
+  // Only a set this reader made, and has not gone out, is rewritten by a later mail.
+  if (existing && !(existing.taRoundId.startsWith("ops:mail:") && canChangeSet(existing.state))) {
+    return hold("needs_filing", "Set " + setNumber + " is already on this position and a mail cannot change it. Check it by hand.");
+  }
+
+  // Copy attached CV files from Graph into fileStore so links never break after mail is archived.
+  const source = first ?? item;
+  const downloaded = await downloadMessageCvAttachments(source.mailbox, source.providerId);
+  const storedByName = new Map<string, Id>();
+  for (const att of downloaded) {
+    const storageKey = keyFor("cv", "clientSet", openingTaId, att.name);
+    await putBytes(storageKey, att.bytes, att.contentType);
+    const savedFile = await addFile({
+      kind: "cv",
+      key: storageKey,
+      name: safeName(att.name),
+      size: att.bytes.byteLength,
+      mime: att.contentType || mimeFor(att.name),
+      sha256: sha256(att.bytes),
+      subjectType: "position",
+      subjectId: position.id,
+      madeFrom: "setMail:" + inboundId,
+      uploadedBy: by,
+    });
+    storedByName.set(att.name.toLowerCase(), savedFile.id);
+  }
+
+  const people = [...(position.manualCandidates ?? [])];
+  const builtCandidates = parsed.candidates.map((c) => {
+    const id = mailPersonId(position.id, c.name);
+    const prev = existing?.candidates.find((x) => x.applicationTaId === "manual:" + id);
+    const at = people.findIndex((m) => m.id === id);
+    const fileId =
+      (c.attachmentName ? storedByName.get(c.attachmentName.toLowerCase()) : null) ?? prev?.fileId ?? people[at]?.cvFileId ?? null;
+    if (at < 0) people.push({ id, name: c.name, email: "", phone: "", note: "From a set mail", cvFileId: fileId, addedBy: by, at: now });
+    else people[at] = { ...people[at], cvFileId: fileId };
+    return {
+      ...prev,
+      applicationTaId: "manual:" + id,
+      name: c.name,
+      fileId,
+      problem: fileId ? null : (prev?.problem ?? null),
+      shortlistStage: prev?.shortlistStage ?? ("internal" as const),
+      age: c.age,
+      notice: c.notice,
+      notes: c.notes,
+      currentCompany: c.currentCompany,
+      currentDesignation: c.currentDesignation,
+      currentRemuneration: c.currentRemuneration,
+      expectedRemuneration: c.expectedRemuneration,
+      taName: parsed.sentByTa ?? prev?.taName ?? "",
+      sourceAttachmentName: c.attachmentName ?? prev?.sourceAttachmentName,
+    };
+  });
+  await patchPosition(position.id, { manualCandidates: people }, by, "position.candidatesFromSetMail", "Set " + setNumber);
+
+  const client = position.clientId ? clientIn(db, position.clientId) : null;
+  const fromMail = {
+    candidates: builtCandidates,
+    sourceMailId: inboundId,
+    setVersion: parsed.subject.revision,
+    sentByTa: parsed.sentByTa,
+    approvedByMail: approval.approver,
+    approvedAtMail: item.receivedAt || now,
+    approvalStatus: "approved" as const,
+    mailWarnings: first ? parsed.warnings : [...parsed.warnings, "The TA's original mail with the CVs is not in this inbox."],
+    trackerRow: parsed.trackerRow,
+  };
+
+  let setId: Id;
+  if (existing) {
+    setId = existing.id;
+    await patchClientSet(existing.id, fromMail, by, "clientSet.updatedFromMail", `Approved by ${approval.approver} in ${item.mailbox}`);
+  } else {
+    const created = await addClientSet({
+      ...fromMail,
+      taRoundId: "ops:mail:" + inboundId,
+      openingTaId,
+      setNumber,
+      clientId: client?.id ?? position.clientId,
+      clientTaId: position.clientTaId,
+      name: setName(client?.name ?? parsed.subject.client, position.title, setNumber),
+      role: position.title,
+      state: "ready",
+      dueAt: null,
+      sentAt: null,
+      sentMessageId: null,
+      sentTo: [],
+      receivedAt: null,
+      reason: null,
+      ownerId: position.ownerId,
+    });
+    setId = created.id;
+  }
+
+  await noteSetMail(inboundId, { status: "filed", positionId: position.id, setNumber, approver: approval.approver }, match.reason);
+  await fileInbound(inboundId, "clientSet", setId, by);
+  return true;
+}
+
+/**
+ * Create or update the "Schedule interviews" task for a position (due TODAY, with subtasks)
+ * whenever one or more candidates are marked externally shortlisted (16 Dec).
+ */
+export async function ensureScheduleInterviewsTask(
+  positionId: Id,
+  candidates: StepCandidateInput[],
+  by: Id,
+  eventDate: string | null = null,
+  now = Date.now(),
+): Promise<OpsTask | null> {
+  if (candidates.length === 0) return null;
+  const db = await desk();
+  const pos = db.positions.find((p) => p.id === positionId);
+  if (!pos) return null;
+  const client = pos.clientId ? clientIn(db, pos.clientId) : null;
+  const taName = pos.primaryTaId
+    ? db.members.find((m) => m.taUserId === pos.primaryTaId || m.id === pos.primaryTaId)?.name ?? null
+    : null;
+
+  const openExisting = db.tasks.find(
+    (t) =>
+      t.state === "open" &&
+      t.subjectType === "position" &&
+      t.subjectId === positionId &&
+      t.workflowKind === "schedule_interviews",
+  );
+
+  if (openExisting) {
+    const merged = mergeScheduleInterviewsCandidates(openExisting.steps ?? [], candidates);
+    const updated = await updateManagedTask(
+      openExisting.id,
+      {
+        steps: merged,
+        ...(eventDate && !openExisting.eventDate ? { eventDate } : {}),
+      },
+      by,
+      "task.steps.merged",
+      `Added ${candidates.map((c) => c.candidateName).join(", ")}`,
+    );
+    return updated ?? openExisting;
+  }
+
+  const steps = buildScheduleInterviewsSteps({ candidates, taName });
+  const clientLabel = client?.name ?? "Client";
+  return createManagedTask(
+    {
+      kind: "call",
+      workflowKind: "schedule_interviews",
+      eventDate,
+      steps,
+      title: `Schedule interviews: ${clientLabel} · ${pos.title}`,
+      body: `Externally shortlisted: ${candidates.map((c) => c.candidateName).join(", ")}.\nCall candidates today for confirmation, update Client, Interview & Feedback groups, and send Teams invites.`,
+      assigneeId: pos.ownerId || by,
+      dueAt: todayDueAtColombo(now),
+      state: "open",
+      subjectType: "position",
+      subjectId: positionId,
+      link: `/positions/${positionId}?view=interviews`,
+      outcome: null,
+      doneBy: null,
+      doneAt: null,
+      createdBy: by,
+      scope: "team",
+      priority: "P1",
+      estimatedMinutes: 30,
+      expectedFinishAt: null,
+      workState: "open",
+      waitingOn: null,
+      nextCheckAt: null,
+      requiresApproval: false,
+      approvalState: "none",
+      approvedBy: null,
+      approvedAt: null,
+      approvalNote: null,
+      instructions: "Complete each step below. Candidate calls and Teams invites tick themselves when recorded on the Interviews tab.",
+      blockerNote: null,
+      extensionRequestedDueAt: null,
+      extensionReason: null,
+      carriedFromDate: null,
+    },
+    by,
+  );
+}
+
+/** After an interview is held: the feedback still to collect and pass on, as one task with its steps. */
+export async function addInterviewFeedbackTask(interview: OpsInterview, now = Date.now()): Promise<void> {
+  await createTask({
+    kind: "record",
+    title: "Interview feedback: " + interview.candidateName,
+    body: "Get the candidate's feedback and the client's, then update the groups.",
+    assigneeId: interview.ownerId,
+    dueAt: todayDueAtColombo(now),
+    subjectType: "interview",
+    subjectId: interview.id,
+    link: "/interviews/" + interview.id,
+    workflowKind: "interview_feedback",
+    steps: buildInterviewFeedbackSteps({ candidateId: interview.applicationTaId, candidateName: interview.candidateName }),
+  });
+}
+
+/**
+ * Automatically tick a matching subtask on any open workflow task for this position
+ * (e.g. when Ops clicks Confirmed on a candidate, sends a Teams invite, or logs feedback).
+ * If all steps become done, closes the parent task automatically.
+ */
+export async function autoTickPositionTaskStep(
+  positionId: Id,
+  autoKey: string,
+  by: Id,
+  now = Date.now(),
+): Promise<boolean> {
+  const db = await desk();
+  const itsInterviews = new Set(db.interviews.filter((i) => i.positionId === positionId).map((i) => i.id));
+  const tasks = db.tasks.filter(
+    (t) =>
+      t.state === "open" &&
+      (t.steps?.length ?? 0) > 0 &&
+      ((t.subjectType === "position" && t.subjectId === positionId) || (t.subjectType === "interview" && itsInterviews.has(t.subjectId ?? ""))),
+  );
+  let tickedAny = false;
+  for (const t of tasks) {
+    const res = setStepDone(t.steps ?? [], { autoKey }, true, by, now);
+    if (!res.changed) continue;
+    tickedAny = true;
+    await updateManagedTask(
+      t.id,
+      {
+        steps: res.steps,
+        ...(res.allDone
+          ? { state: "done", workState: "done", doneBy: by, doneAt: now, outcome: "All subtasks completed." }
+          : {}),
+      },
+      by,
+      "task.step.auto_ticked",
+      autoKey,
+    );
+  }
+  return tickedAny;
 }
 
 export async function fileInbound(inboundId: Id, subjectType: string, subjectId: Id, by: Id): Promise<number> {
@@ -3160,6 +3511,8 @@ export async function remindAboutInterview(
     subjectType: "interview",
     subjectId: interviewId,
     link: "/interviews/" + interviewId,
+    workflowKind: "interview_day",
+    steps: buildInterviewDaySteps([{ candidateId: interview.applicationTaId, candidateName: interview.candidateName }]),
   });
   return { ok: true, what: "The client's reminder is drafted and the TA has been asked. Message " + message.id };
 }

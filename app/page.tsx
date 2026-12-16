@@ -5,6 +5,7 @@ import Icon from "@/app/Icon";
 import { approveAllRoutine, approveAndSend, runClocksNow, snoozeTaskAction, startTestClock } from "@/app/actions";
 import CallPanel from "@/app/(home)/CallPanel";
 import { ActionCategoryCard, CategoryListDrawer } from "@/app/(home)/CategoryListDrawer";
+import TaskDetailPanel from "@/app/(home)/TaskDetailPanel";
 import TaskDrag from "@/app/(home)/TaskDrag";
 import CopyButton from "@/app/(home)/CopyButton";
 import { DayPlanView } from "@/app/(home)/DayPlanView";
@@ -22,6 +23,7 @@ import { ACTIVITY, DRAFT_ACTIVITY } from "@/lib/activityKinds";
 import { draftKind, DRAFT_KINDS } from "@/lib/messages";
 import { firstName, greetingFor } from "@/lib/myWork";
 import { canViewTask } from "@/lib/taskAccess";
+import { stepProgress } from "@/lib/taskSteps";
 import { actionCategoriesFor, buildLeadView, clockOf, dayBounds, dayShort, draftCounts, draftLine, standsLine, workView } from "@/lib/myWorkView";
 import { hrefForSubject } from "@/lib/notificationLink";
 import { closeHref, panelHref } from "@/lib/panel";
@@ -429,26 +431,54 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 {/* Each column scrolls under its own heading (owner, 15 Dec). */}
                 <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-3 overflow-y-auto">
                 {col.key === "done" &&
-                  w.board.done.map((t) => (
-                    <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
-                      <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
-                      <p className="t-body-m">{t.title}</p>
-                      <p className="t-small text-ink-2">{t.sub}</p>
-                      <p className="t-small text-ink-3">{t.due}</p>
-                      <div className="pt-2">
-                        <Link href={"/tasks/" + t.key} className={ghost}>
-                          Open and update
+                  w.board.done.map((t) => {
+                    const full = db.tasks.find((x) => x.id === t.key);
+                    const prog = stepProgress(full?.steps);
+                    return (
+                      <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
+                        <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
+                        <Link scroll={false} href={panel("task-detail", t.key)} className="t-body-m text-left hover:text-brand hover:underline">
+                          {t.title}
                         </Link>
-                      </div>
-                    </article>
-                  ))}
-                {col.key !== "done" && w.board[col.key].map((t) => (
+                        <p className="t-small text-ink-2">{t.sub}</p>
+                        <p className="t-small text-ink-3">{t.due}</p>
+                        {prog.total > 0 && (
+                          <span className="t-small w-fit rounded-full bg-sunk px-2.5 py-0.5 text-ink-2">
+                            {prog.done}/{prog.total} steps done
+                          </span>
+                        )}
+                        <div className="pt-2">
+                          <Link href={"/tasks/" + t.key} className={ghost}>
+                            Open and update
+                          </Link>
+                        </div>
+                      </article>
+                    );
+                  })}
+                {col.key !== "done" && w.board[col.key].map((t) => {
+                  const full = db.tasks.find((x) => x.id === t.key);
+                  const prog = stepProgress(full?.steps);
+                  return (
                   <article key={t.key} data-card={t.key} draggable className="flex cursor-grab flex-col gap-1 rounded-[14px] bg-surface p-3.5 active:cursor-grabbing">
                     <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
-                    <p className="t-body-m">{t.title}</p>
+                    <Link scroll={false} href={panel("task-detail", t.key)} className="t-body-m text-left hover:text-brand hover:underline">
+                      {t.title}
+                    </Link>
                     <p className="t-small text-ink-3">{t.sub}</p>
                     <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due.replace(/^Pending/, "Follow Up")}</p>
+                    {prog.total > 0 && (
+                      <Link
+                        scroll={false}
+                        href={panel("task-detail", t.key)}
+                        className="t-small mt-0.5 w-fit rounded-full bg-bg-brand px-2.5 py-0.5 font-medium text-brand hover:underline"
+                      >
+                        {prog.done}/{prog.total} steps · {prog.left} left
+                      </Link>
+                    )}
                     <div className="flex flex-wrap items-start gap-2 pt-2">
+                      <Link scroll={false} href={panel("task-detail", t.key)} className={ghost}>
+                        Details
+                      </Link>
                       {/* Done opens the task: nothing closes without a line about what happened. */}
                       {col.key !== "waits" && (
                         <Link href={"/tasks/" + t.key} className={ghost}>
@@ -484,7 +514,8 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                       </details>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
                 </div>
                 {w.board[col.key].length === 0 && <p className="t-small px-1 text-ink-3">Nothing here.</p>}
               </div>
@@ -516,6 +547,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     (asRole
       ? { id: "", kind: "call", title: "Call the client", body: "", assigneeId: member.id, dueAt: now, state: "open", subjectType: "position", subjectId: sp.on!, link: null, outcome: null, doneBy: null, doneAt: null, createdAt: now }
       : undefined);
+  const detailTask: OpsTask | undefined =
+    sp.panel === "task-detail" && sp.on
+      ? db.tasks.find((t) => t.id === sp.on && canViewTask(member, t))
+      : undefined;
   const open = (sp.panel === "call-client" || sp.panel === "write-result") && onTask ? sp.panel : null;
 
   return (
@@ -587,6 +622,15 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         showOwner={leadMode}
       />
       {open && onTask && <CallPanel db={db} task={onTask} mode={open} now={now} back={here} close={closeHref(path, sp as Record<string, string | undefined>)} />}
+      {detailTask && (
+        <TaskDetailPanel
+          db={db}
+          task={detailTask}
+          member={member}
+          closeHref={closeHref(path, sp as Record<string, string | undefined>)}
+          backHref={panel("task-detail", detailTask.id)}
+        />
+      )}
       {testToolsShown() && (
         <div className="hidden justify-center gap-2 md:flex">
           <form action={runClocksNow}>

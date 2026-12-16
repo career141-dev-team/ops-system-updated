@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { toggleExternalShortlistAction } from "@/app/actions/setWorkflow";
 import Icon from "@/app/Icon";
 import { Card, PillTabs, StatusChip, pillPrimary, pillSecondary, type Tone } from "@/app/ui/figma";
 import { panelHref } from "@/lib/panel";
@@ -42,6 +43,9 @@ export default function Submissions({ c, sp }: TabProps) {
       {sub && <span className="t-small text-ink-3">{sub}</span>}
     </div>
   );
+
+  const here = `${path}?${new URLSearchParams(Object.entries(keep).filter(([, v]) => v) as [string, string][])}`;
+  const consolidatedFormId = "consolidated-mail-form-" + position.id;
 
   return (
     <Card
@@ -104,21 +108,23 @@ export default function Submissions({ c, sp }: TabProps) {
         </button>
       </form>
 
-      {/* The ticked rows go to the consolidated mail drawer as ?pick=… (a plain GET, so it needs no script). */}
-      <form action={path} method="get" className="flex flex-col gap-3">
+      {/* Checkboxes bind via HTML form= so each row can have its own 1-click External Shortlist action without nesting forms. */}
+      <form id={consolidatedFormId} action={path} method="get" className="hidden">
         <input type="hidden" name="view" value="sets" />
         <input type="hidden" name="panel" value="consolidated-mail" />
+      </form>
+      <div className="flex flex-col gap-3">
         {shown.length === 0 ? (
           <p className="t-body rounded-[18px] bg-sunk px-6 py-5 text-ink-3">
-            {all.length === 0 ? "No CV has been shared yet. A set appears when the TA System says its CVs are ready." : "No CV matches this filter."}
+            {all.length === 0 ? "No CV has been shared yet. Approved sets from opsteam@career141.com or TA appear here." : "No CV matches this filter."}
           </p>
         ) : (
           <div className="overflow-x-auto rounded-[18px] border border-rule">
-            <table className="t-body w-full min-w-[820px] text-left">
+            <table className="t-body w-full min-w-[960px] text-left">
               <thead className="bg-sunk">
                 <tr className="t-small text-ink-2">
                   <th className="w-10 px-3 py-2.5" />
-                  {["Candidate name", "Date shared", "CV attachment", "CV status", "Shortlist type", "Set number", "Remarks"].map((h) => (
+                  {["Candidate", "Current role & company", "Age / Notice", "Remuneration", "CV", "Shortlist", "Set / TA", "Action"].map((h) => (
                     <th key={h} className="px-3 py-2.5 font-medium">
                       {h}
                     </th>
@@ -127,16 +133,54 @@ export default function Submissions({ c, sp }: TabProps) {
               </thead>
               <tbody className="divide-y divide-rule">
                 {shown.map((r) => (
-                  <tr key={r.key}>
+                  <tr key={r.key} className="align-top">
                     <td className="px-3 py-2.5">
-                      {mayManage && <input type="checkbox" name="pick" value={r.applicationTaId} aria-label={"Pick " + r.name} className="accent-ink" />}
+                      {mayManage && (
+                        <input
+                          type="checkbox"
+                          form={consolidatedFormId}
+                          name="pick"
+                          value={r.applicationTaId}
+                          aria-label={"Pick " + r.name}
+                          className="accent-ink"
+                        />
+                      )}
                     </td>
-                    <td className="px-3 py-2.5 font-medium">
-                      <Link href={`${path}/candidates/${encodeURIComponent(r.applicationTaId)}`} className="hover:underline">
+                    <td className="px-3 py-2.5">
+                      <Link href={`${path}/candidates/${encodeURIComponent(r.applicationTaId)}`} className="font-medium hover:underline">
                         {r.name}
                       </Link>
+                      {r.notes && (
+                        <details className="mt-1">
+                          <summary className="t-small cursor-pointer text-brand hover:underline">Notes</summary>
+                          <p className="t-small mt-1 max-w-[260px] whitespace-pre-wrap text-ink-2">{r.notes}</p>
+                        </details>
+                      )}
+                      {r.remarks && <p className="t-small mt-0.5 text-ink-3">{r.remarks}</p>}
                     </td>
-                    <td className="px-3 py-2.5 text-ink-2">{r.at ? shortDay(r.at) : "—"}</td>
+                    <td className="px-3 py-2.5 text-ink-2">
+                      {r.currentDesignation || r.currentCompany ? (
+                        <div className="flex flex-col">
+                          <span className="text-ink">{r.currentDesignation || "—"}</span>
+                          {r.currentCompany && <span className="t-small text-ink-3">{r.currentCompany}</span>}
+                        </div>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-ink-2">
+                      {r.age || r.notice ? [r.age ? `${r.age}y` : "", r.notice].filter(Boolean).join(" · ") : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-ink-2">
+                      {r.currentRemuneration || r.expectedRemuneration ? (
+                        <div className="t-small flex flex-col">
+                          {r.currentRemuneration && <span>Now: {r.currentRemuneration}</span>}
+                          {r.expectedRemuneration && <span className="font-medium text-ink">Exp: {r.expectedRemuneration}</span>}
+                        </div>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td className="px-3 py-2.5">
                       {r.fileId ? (
                         <span className="inline-flex items-center gap-2">
@@ -152,11 +196,37 @@ export default function Submissions({ c, sp }: TabProps) {
                       )}
                     </td>
                     <td className="px-3 py-2.5">
-                      <StatusChip label={r.status} tone={TONE[r.status]} />
+                      <StatusChip label={r.external ? "External" : "Internal"} tone={r.external ? "ok" : TONE[r.status]} />
                     </td>
-                    <td className="px-3 py-2.5 text-ink-2">{r.external ? "External" : "Internal"}</td>
-                    <td className="px-3 py-2.5 text-ink-2">Set {r.setNumber}</td>
-                    <td className="px-3 py-2.5 text-ink-2">{r.remarks || "—"}</td>
+                    <td className="px-3 py-2.5 text-ink-2">
+                      <div className="flex flex-col">
+                        <span>Set {r.setNumber}</span>
+                        {r.taName && <span className="t-small text-ink-3">TA: {r.taName}</span>}
+                        {r.at && <span className="t-small text-ink-3">{shortDay(r.at)}</span>}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {mayManage && (
+                        <form action={toggleExternalShortlistAction}>
+                          <input type="hidden" name="positionId" value={position.id} />
+                          <input type="hidden" name="setId" value={r.setId} />
+                          <input type="hidden" name="applicationTaId" value={r.applicationTaId} />
+                          <input type="hidden" name="target" value={r.external ? "internal" : "external"} />
+                          <input type="hidden" name="back" value={here} />
+                          <button
+                            type="submit"
+                            className={
+                              "t-small whitespace-nowrap rounded-full px-3 py-1.5 font-medium " +
+                              (r.external
+                                ? "border border-rule bg-surface text-ink-2 hover:bg-sunk"
+                                : "bg-ink text-ink-inverse hover:opacity-90")
+                            }
+                          >
+                            {r.external ? "Move to Internal" : "External Shortlist"}
+                          </button>
+                        </form>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -165,13 +235,13 @@ export default function Submissions({ c, sp }: TabProps) {
         )}
         {mayManage && all.length > 0 && (
           <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className={pillSecondary}>
+            <button type="submit" form={consolidatedFormId} className={pillSecondary}>
               <Icon name="mail" size={14} /> Share Consolidated Mail
             </button>
             <span className="t-small text-ink-3">Tick the people, or none to take every set.</span>
           </div>
         )}
-      </form>
+      </div>
     </Card>
   );
 }

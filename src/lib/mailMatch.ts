@@ -107,6 +107,33 @@ export interface HouseSubject {
   consolidated?: boolean;
 }
 
+export interface ParsedSetSubject extends HouseSubject {
+  location: string | null;
+  claimedCount: number | null;
+  revision: number;
+  ambiguous: boolean;
+}
+
+/** Count how many REVISED markers appear in the subject prefix (16 Dec). */
+export function revisionCount(subject: string): number {
+  let out = (subject ?? "").trim();
+  let revs = 0;
+  for (;;) {
+    const noReply = out.replace(/^\s*(?:re|fw|fwd|aw|antwort)\s*:\s*/i, "").trim();
+    if (noReply !== out) {
+      out = noReply;
+      continue;
+    }
+    const noRev = out.replace(/^\s*revised\s*[-–—:]\s*/i, "").trim();
+    if (noRev !== out) {
+      revs += 1;
+      out = noRev;
+      continue;
+    }
+    return revs + 1;
+  }
+}
+
 export function stripReplyPrefixes(subject: string): string {
   let out = (subject ?? "").trim();
   for (;;) {
@@ -128,7 +155,8 @@ export function sameName(a: string, b: string): boolean {
 
 const SET_PART = /^set\s*0*(\d{1,3})$/i;
 
-export function houseSubject(subject: string): HouseSubject | null {
+export function parseSetSubject(subject: string): ParsedSetSubject | null {
+  const revision = revisionCount(subject);
   const clean = stripReplyPrefixes((subject ?? "").replace(/\[C141-[^\]]*\]/gi, " ")).trim();
   if (!clean) return null;
 
@@ -139,19 +167,36 @@ export function houseSubject(subject: string): HouseSubject | null {
   if (parts.length < 3) return null;
 
   let setNumber: number | null = null;
+  let claimedCount: number | null = null;
   const rest: string[] = [];
   for (const part of parts) {
     const found = SET_PART.exec(part);
+    const cvFound = /^(\d+)\s*cvs?$/i.exec(part);
     if (found && setNumber === null) setNumber = Number(found[1]);
-    else if (!/^\d+\s*cvs?$/i.test(part)) rest.push(part);
+    else if (cvFound && claimedCount === null) claimedCount = Number(cvFound[1]);
+    else rest.push(part);
   }
-  // No set number is not a house subject. A client writing "your shortlist"
-  // must not be matched by two words that happen to look like a name.
   if (setNumber === null || rest.length < 2) return null;
 
-  const [client, position] = rest;
+  const client = rest[0];
+  let position = rest[1];
+  let location: string | null = null;
+  let ambiguous = false;
+  if (rest.length === 3) {
+    location = rest[2];
+  } else if (rest.length > 3) {
+    location = rest[rest.length - 1];
+    position = rest.slice(1, -1).join(" - ");
+    ambiguous = true;
+  }
   if (client.length < 2 || position.length < 2) return null;
-  return { client, position, setNumber };
+  return { client, position, setNumber, location, claimedCount, revision, ambiguous };
+}
+
+export function houseSubject(subject: string): HouseSubject | null {
+  const parsed = parseSetSubject(subject);
+  if (!parsed) return null;
+  return { client: parsed.client, position: parsed.position, setNumber: parsed.setNumber };
 }
 
 export function matchInbound(

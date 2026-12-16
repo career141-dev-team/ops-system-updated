@@ -234,6 +234,7 @@ export default async function InboxPage({
             selectedId={sp.import ?? null}
             clients={all.clients}
             positions={all.positions}
+            clientSets={all.clientSets}
             aiKeyReady={anyKeySet()}
             baseHref="/mail?view=whatsapp"
           />

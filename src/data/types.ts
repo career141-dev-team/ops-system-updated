@@ -69,6 +69,23 @@ export type TaskPriority = "P1" | "P2" | "P3" | "P4" | "P5";
 export type TaskWorkState = "open" | "in_progress" | "waiting" | "done" | "cancelled";
 export type TaskApprovalState = "none" | "pending" | "approved" | "revision_required";
 
+export interface OpsTaskStep {
+  id: string;
+  label: string;
+  done: boolean;
+  doneAt: number | null;
+  doneBy: Id | null;
+  /** Stable key for automatic ticking when the corresponding Ops action occurs (16 Dec). */
+  autoKey?: string | null;
+  /** Optional candidate context so Ops can call/open CV directly from My Work. */
+  candidateId?: string | null;
+  candidateName?: string | null;
+  cvFileId?: Id | null;
+  phone?: string | null;
+}
+
+export type TaskWorkflowKind = "schedule_interviews" | "interview_day" | "interview_feedback";
+
 export interface OpsTask {
   id: Id;
   kind: TaskKind;
@@ -78,6 +95,11 @@ export interface OpsTask {
   reviewedBy?: Id;
   reviewedAt?: number;
   reviewNote?: string;
+  /** Subtasks inside this task, ticked by hand or automatically on Ops actions (16 Dec). */
+  steps?: OpsTaskStep[];
+  workflowKind?: TaskWorkflowKind;
+  /** The interview/event date (YYYY-MM-DD), separate from dueAt when prep happens today (16 Dec). */
+  eventDate?: string | null;
   title: string;
   body: string;
   assigneeId: Id;
@@ -237,6 +259,8 @@ export interface OpsJob {
 }
 
 export type WhatsAppFindingCategory =
+  | "client_shortlist"
+  | "consolidated_request"
   | "commitment"
   | "interview"
   | "cv_feedback"
@@ -256,6 +280,12 @@ export interface OpsWhatsAppFinding {
   localTime: string;
   suggestedOwnerName: string | null;
   dueDate: string | null;
+  /** Short/partial candidate names extracted from the chat (16 Dec). */
+  candidateNames?: string[];
+  /** Interview round if stated (1, 2, 3) (16 Dec). */
+  round?: number | null;
+  /** Interview/event date (YYYY-MM-DD), separate from dueDate when calling happens today (16 Dec). */
+  interviewDate?: string | null;
   confidence: "high" | "medium" | "low";
   uncertainty: string | null;
   decision: "pending" | "confirmed" | "dismissed" | "linked";
@@ -375,6 +405,16 @@ export interface OpsInbound {
   attachments?: string[];
   /** Why somebody said this is not a new enquiry (review item 21). */
   notEnquiry?: string;
+  /** The mail thread it belongs to (Graph), so an approval finds the TA's original. */
+  conversationId?: string;
+  /** Set-mail parsing & filing state for emails arriving in opsteam@career141.com (16 Dec). */
+  setMailMeta?: {
+    status: "filed" | "needs_filing" | "partial_pending" | "waiting" | "not_approved";
+    reason?: string;
+    positionId?: Id | null;
+    setNumber?: number | null;
+    approver?: string | null;
+  };
   /** Deleted from the mailbox owner's lists (2 Dec). Kept, so the reader never brings it back in. */
   removedAt?: number;
 }
@@ -686,6 +726,8 @@ export interface OpsClient {
   /** Review item 15: what they do and where they operate. Older rows have neither. */
   industry?: string;
   countries?: string[];
+  /** Short codes used in email subjects, e.g. BLKT, NWD (16 Dec). */
+  shortCodes?: string[];
   notes: string;
   /** Why they are quiet or closed. */
   reason: string | null;
@@ -735,7 +777,34 @@ export interface OpsClientSet {
     decidedAt?: number | null;
     /** Our own team's interview before the CV goes (owner, 16 Nov). */
     internalInterview?: { by: string; at: number; outcome: "pass" | "hold" | "fail"; notes: string } | null;
+    /** 16 Dec Ops meeting: Internal Shortlist (approved set) vs External Shortlist (client picked for interview). */
+    shortlistStage?: "internal" | "external";
+    /** Parsed candidate table fields from approved set emails (16 Dec). */
+    age?: string;
+    notice?: string;
+    notes?: string;
+    currentCompany?: string;
+    currentDesignation?: string;
+    currentRemuneration?: string;
+    expectedRemuneration?: string;
+    taName?: string;
+    sourceAttachmentName?: string;
+    /** Calling & day-of confirmation statuses (16 Dec). */
+    callStatus?: "pending" | "confirmed" | "no_answer" | "declined";
+    callUpdatedAt?: number;
+    callUpdatedBy?: Id;
+    dayOfStatus?: "pending" | "attending" | "not_reachable" | "withdrew";
+    dayOfUpdatedAt?: number;
   }[];
+  /** Email provenance & approval details when ingested from opsteam@career141.com (16 Dec). */
+  sourceMailId?: Id | null;
+  setVersion?: number;
+  sentByTa?: string | null;
+  approvedByMail?: string | null;
+  approvedAtMail?: number | null;
+  approvalStatus?: "approved" | "partial_pending" | "waiting" | "not_approved";
+  mailWarnings?: string[];
+  trackerRow?: Record<string, string> | null;
   /** Due at the client, counted from the day the agreement was signed. */
   dueAt: number | null;
   sentAt: number | null;
