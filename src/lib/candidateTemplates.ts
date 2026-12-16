@@ -28,92 +28,127 @@ export interface CandidateTemplateSpec {
   body: string;
 }
 
+/**
+ * The owner's wording (16 Dec), word for word. A line whose value is empty is left out when the email is written:
+ * "Link" only for an online interview, "Contact point" only for one in person, the preparation line only when there is one.
+ */
+const DETAILS = `Date: {{date}}
+Time: {{time}}
+Venue: {{venue}}`;
+const MODE = `Interview Mode: {{mode}}
+Link: {{link}}
+
+Contact point: {{contactPoint}}`;
+
 export const CANDIDATE_TEMPLATES: Record<CandidateTemplateKey, CandidateTemplateSpec> = {
   "candidate.stage1_invite": {
     code: "M1",
     key: "candidate.stage1_invite",
-    version: 1,
+    version: 2,
     name: "M1 · Stage 1 interview invite",
     requiresJd: true,
     attendedOnly: false,
     requiresLeadApproval: false,
     allowBatchApprove: false,
-    subject: "Stage 1 Interview Invitation — {{role}} at {{client}}",
-    body: `Dear {{candidate}},
+    subject: "INTERVIEW INVITATION - {{role}} AT {{client}}",
+    body: `INTERVIEW - STAGE 1
 
-You have been shortlisted for a Stage 1 interview for the {{role}} position at {{client}}.
+Dear {{candidate}},
 
-Date & Time: {{when}} (Asia/Colombo)
-Format / Location: {{whereOrLink}}
-Job Description: {{jdSummary}}
+We are pleased to invite you for the first interview with {{client}} for the position of {{role}}. Please find the details below:
 
-Please reply to confirm your attendance.
+${DETAILS}
+Company Website: {{website}}
+Panel: {{panel}}
 
-Kind regards,
+${MODE}
+
+{{preparation}}
+
+Kindly confirm your availability for the interview by replying to this email. Should you require any assistance or further details, feel free to reach out to me.
+
+Looking forward to your confirmation and wishing you the best for this stage!
+
+Best regards,
 {{opsPerson}}
 Career 141`,
   },
   "candidate.stage2_invite": {
     code: "M2",
     key: "candidate.stage2_invite",
-    version: 1,
+    version: 2,
     name: "M2 · Stage 2 interview invite",
     requiresJd: false,
     attendedOnly: false,
     requiresLeadApproval: false,
     allowBatchApprove: false,
-    subject: "Stage 2 Interview Invitation — {{role}} at {{client}}",
-    body: `Dear {{candidate}},
+    subject: "INTERVIEW INVITATION - {{role}} AT {{client}}",
+    body: `INTERVIEW - STAGE 2
 
-Congratulations on progressing to Stage 2 for the {{role}} position at {{client}}.
+Dear {{candidate}},
 
-Date & Time: {{when}} (Asia/Colombo)
-Format / Location: {{whereOrLink}}
+Congratulations on progressing to the second interview for the role of {{role}} at {{client}}! Here are the details for your next meeting:
 
-Please reply to confirm your attendance.
+${DETAILS}
+Panel: {{panel}}
 
-Kind regards,
+${MODE}
+
+{{preparation}}
+
+Please confirm your availability. Should you have any questions or need any guidance before the interview, I am happy to assist.
+
+Wishing you all the best for this stage of the process!
+
+Warm regards,
 {{opsPerson}}
 Career 141`,
   },
   "candidate.final_invite": {
     code: "M3",
     key: "candidate.final_invite",
-    version: 1,
+    version: 2,
     name: "M3 · Final interview invite",
     requiresJd: false,
     attendedOnly: false,
     requiresLeadApproval: false,
     allowBatchApprove: false,
-    subject: "Final Interview Invitation — {{role}} at {{client}}",
+    subject: "Final Interview with {{client}} - {{role}}",
     body: `Dear {{candidate}},
 
-You have been invited to the Final Interview for the {{role}} position at {{client}}.
+I'm pleased to inform you that you have been shortlisted for the final round of interviews for the {{role}} role with {{client}}.
 
-Date & Time: {{when}} (Asia/Colombo)
-Format / Location: {{whereOrLink}}
+Congratulations! 🎉 The client was impressed with your profile and interview discussion and are delighted to invite you for the final interview. Please find the details below:
 
-Please reply to confirm your attendance.
+${DETAILS}
+Panel: {{panel}}
 
-Kind regards,
+${MODE}
+{{preparation}}
+
+Kindly confirm your attendance and please let us know if you have any upcoming schedule constraints so that we can plan accordingly. Looking forward to assisting you through the next step of the process.
+
+We wish you the very best and look forward to seeing you at the final stage!
+
+Best regards,
 {{opsPerson}}
 Career 141`,
   },
   "candidate.thank_you": {
     code: "M4",
     key: "candidate.thank_you",
-    version: 1,
-    name: "M4 · Post-interview thank-you acknowledgement",
+    version: 2,
+    name: "M4 · Post-interview email (appreciation of participation)",
     requiresJd: false,
     attendedOnly: true,
     requiresLeadApproval: false,
     allowBatchApprove: true,
-    subject: "Thank you for attending your interview — {{role}}",
+    subject: "Update on Your Interview with {{client}} - Appreciation of participation",
     body: `Dear {{candidate}},
 
-Thank you for taking the time to attend your interview for the {{role}} position at {{client}}.
+We want to thank you once again for taking the time to attend the interview with {{client}} for the {{role}} role. The client is currently reviewing all interviews and we expect an update from them soon.
 
-We are currently awaiting feedback from the hiring team and will update you as soon as we hear back.
+We'll be sure to keep you informed as soon as we receive feedback. Please feel free to reach out if you have any questions in the meantime.
 
 Kind regards,
 {{opsPerson}}
@@ -122,20 +157,20 @@ Career 141`,
   "candidate.non_selection": {
     code: "M5",
     key: "candidate.non_selection",
-    version: 1,
-    name: "M5 · Non-selection notice (Ops Lead approval required)",
+    version: 2,
+    name: "M5 · Rejection / not selected (Ops Lead approval required)",
     requiresJd: false,
     attendedOnly: false,
     requiresLeadApproval: true,
     allowBatchApprove: false,
-    subject: "Update on your application — {{role}} at {{client}}",
+    subject: "Update on Your Application – {{role}} at {{client}}",
     body: `Dear {{candidate}},
 
-Thank you for your time and interest in the {{role}} position at {{client}}.
+Thank you for your interest in the {{role}} role at {{client}} and for taking the time to attend the interview.
 
-After careful consideration, the client has decided not to move forward with your application for this role at this stage. With your permission, we will keep your profile in mind for other suitable openings.
+After careful consideration, the client has decided to move forward with another candidate for this position. However, we truly appreciate your time and effort, and we will keep your profile in our active database for any future opportunities that align with your skills and experience.
 
-Wishing you every success in your career.
+We wish you the very best in your career journey and look forward to staying in touch.
 
 Kind regards,
 {{opsPerson}}
@@ -144,24 +179,42 @@ Career 141`,
   "candidate.offer_issued": {
     code: "M6",
     key: "candidate.offer_issued",
-    version: 1,
-    name: "M6 · Offer issued & acceptance request",
+    version: 2,
+    name: "M6 · Offer acceptance confirmation",
     requiresJd: false,
     attendedOnly: false,
     requiresLeadApproval: false,
     allowBatchApprove: false,
-    subject: "Offer of Employment — {{role}} at {{client}}",
+    subject: "Offer for the {{role}} position at {{client}}",
     body: `Dear {{candidate}},
 
-Congratulations! {{client}} is pleased to extend an offer for the {{role}} position.
+Congratulations once again!
 
-Please review the offer details and reply to confirm your acceptance and earliest joining date so we can coordinate the next steps.
+We're glad to share that {{client}} has extended an offer for the {{role}} position. Please review the offer details and confirm your acceptance at your earliest convenience, so we can proceed with the onboarding arrangements.
 
-Kind regards,
+If you have any questions or need further clarification regarding the offer, feel free to reach out.
+
+Looking forward to your confirmation.
+
+Best regards,
 {{opsPerson}}
 Career 141`,
   },
 };
+
+/**
+ * Fills a template: each {{name}} becomes its value. A line left as only a label ("Panel:") is dropped, and so is a
+ * line that was only an empty value, so an email never shows a blank field or an instruction meant for Ops.
+ */
+export function fillTemplate(tpl: string, vars: Record<string, string>): string {
+  const lines = tpl.split("\n").flatMap((line) => {
+    if (!/\{\{\w+\}\}/.test(line)) return [line];
+    const filled = line.replace(/\{\{(\w+)\}\}/g, (_, k: string) => (vars[k] ?? "").trim());
+    // A field with nothing in it: the whole line goes, never "Panel:" on its own.
+    return filled.trim() === "" || /^[^:]{1,40}:\s*$/.test(filled) ? [] : [filled];
+  });
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
 
 export interface CandidateEmailGateContext {
   hasJd?: boolean;
@@ -191,15 +244,27 @@ export function problemWithCandidateEmail(
   return null;
 }
 
-/** Renders an M1–M6 template with plain variable substitution. */
+/** The words of a template as a person last set them on the Templates screen, or the owner's own. */
+export type TemplateWords = { subject: string; body: string };
+
+/**
+ * A stored candidate template nobody has edited carries the owner's current wording (16 Dec): the stored copy was
+ * seeded with older words and would otherwise show them. One a person edited keeps their words, and they are used.
+ */
+export function currentWording<T extends { key: string; subject: string; body: string; updatedBy: string | null }>(t: T): T {
+  const code = CANDIDATE_TEMPLATES[t.key as CandidateTemplateKey];
+  return code && !t.updatedBy ? { ...t, subject: code.subject, body: code.body } : t;
+}
+
+/** Renders an M1–M6 template with plain variable substitution, in the words given (the stored template) or the owner's. */
 export function renderCandidateTemplate(
   key: CandidateTemplateKey,
   vars: Record<string, string>,
+  words?: TemplateWords | null,
 ): { subject: string; body: string; spec: CandidateTemplateSpec } {
   const spec = CANDIDATE_TEMPLATES[key];
-  const fill = (tpl: string) =>
-    tpl.replace(/\{\{(\w+)\}\}/g, (_, k: string) => (vars[k] ?? "").trim() || "TBC");
-  return { subject: fill(spec.subject), body: fill(spec.body), spec };
+  const w = words ?? spec;
+  return { subject: fillTemplate(w.subject, vars), body: fillTemplate(w.body, vars), spec };
 }
 
 /* ── Fix F3: Single-owner sender gate ───────────────────────────────────── */

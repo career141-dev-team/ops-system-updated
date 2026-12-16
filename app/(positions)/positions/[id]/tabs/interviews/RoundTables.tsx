@@ -74,6 +74,12 @@ function RowMenu({ iv, c, sp }: { iv: Iv; c: TabProps["c"]; sp: TabProps["sp"] }
   }
   if (col === "waiting") items.push(["Add the result", open("add-result")]);
   if (col === "done" && iv.state === "attended") items.push(iv.candidateFeedback ? ["Preview the feedback", send("candidate-feedback")] : ["Candidate's feedback", open("candidate-feedback")]);
+  // The owner's emails to the candidate after an interview (16 Dec), each a draft a person approves.
+  if (c.mayManage && iv.state === "attended") {
+    if (!iv.decision) items.push(["Email: thank you for attending", open("email-thank-you")]);
+    if (iv.decision === "rejected") items.push(["Email: not selected", open("email-not-selected")]);
+    if (iv.decision === "selected") items.push(["Email: offer acceptance", open("email-offer")]);
+  }
   if (c.mayManage && !["withdrew", "cancelled", "no_show"].includes(iv.state)) items.push(["Request withdrawal", open("request-withdrawal")]);
   if (items.length === 0) return null;
   return (
@@ -97,7 +103,22 @@ function RowMenu({ iv, c, sp }: { iv: Iv; c: TabProps["c"]; sp: TabProps["sp"] }
  * One round: its interviews, the ones that moved and the withdrawals (Pic 05). Rounds 1 and 2 show three rows with "View all";
  * the finals are one wide table with the client's feedback.
  */
-export function RoundSection({ title, bucket, c, sp, final }: { title: string; bucket: RoundBucket<Iv>; c: TabProps["c"]; sp: TabProps["sp"]; final?: boolean }) {
+export function RoundSection({
+  title,
+  bucket,
+  c,
+  sp,
+  final,
+  waiting = [],
+}: {
+  title: string;
+  bucket: RoundBucket<Iv>;
+  c: TabProps["c"];
+  sp: TabProps["sp"];
+  final?: boolean;
+  /** The client wants them in this round and no interview is assigned yet (16 Dec). */
+  waiting?: { applicationTaId: string; candidateName: string }[];
+}) {
   const path = `/positions/${c.position.id}`;
   const all = sp.all === title;
   const rows = final || all ? bucket.interviews : bucket.interviews.slice(0, 3);
@@ -114,9 +135,31 @@ export function RoundSection({ title, bucket, c, sp, final }: { title: string; b
   );
 
   const interviews = (
-    <Card title={title} right={<span className="t-small rounded-full bg-sunk px-2.5 py-0.5">{bucket.interviews.length}</span>}>
+    <Card title={title} right={<span className="t-small rounded-full bg-sunk px-2.5 py-0.5">{bucket.interviews.length + waiting.length}</span>}>
       <Table head={final ? ["Candidate", "Date & time", "TA", "Client feedback", "Status", ""] : ["Candidate", "Date & time", "TA", "Status", ""]}>
-        {rows.length === 0 && <Empty cols={final ? 6 : 5} words="Nobody yet." />}
+        {waiting.map((w) => (
+          <tr key={"waiting-" + w.applicationTaId} className="bg-brand-tint/40">
+            <td className={td}>
+              <Link href={`${path}/candidates/${encodeURIComponent(w.applicationTaId)}`} className="font-medium hover:underline">
+                {w.candidateName}
+              </Link>
+            </td>
+            <td className={td + " text-ink-3"} colSpan={final ? 3 : 2}>
+              Moved on by the client: no interview yet
+            </td>
+            <td className={td}>
+              <StatusChip label="To assign" tone="warn" />
+            </td>
+            <td className={td}>
+              {c.mayManage && (
+                <Link scroll={false} href={panelHref(path, sp, "assign-interview", w.applicationTaId)} className="t-small whitespace-nowrap text-brand hover:underline">
+                  Assign interview
+                </Link>
+              )}
+            </td>
+          </tr>
+        ))}
+        {rows.length === 0 && waiting.length === 0 && <Empty cols={final ? 6 : 5} words="Nobody yet." />}
         {rows.map((iv) => (
           <tr key={iv.id}>
             <td className={td}>{who(iv)}</td>

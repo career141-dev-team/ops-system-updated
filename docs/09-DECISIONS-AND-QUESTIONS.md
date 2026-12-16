@@ -457,3 +457,10 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - Set mails approved for such a position now become sets too, instead of being held.
 - "Add candidates by hand" and Create Set open one popup: the CVs, the set (one not sent, or a new one) and the TA person on the position. Each CV is read without AI: name, email and phone from its text, the green CAREER141 box into the set row. Typed name/email/phone fields are gone; a wrong or missing detail is put right on the candidate's page.
 - Sending a set Ops made no longer tells TA about it: TA never had that round.
+
+## 16 Dec: the owner's interview emails, and three rounds at most (Binath, branch `hdbinath/interview-email-templates`)
+- The six candidate emails (M1 Stage 1, M2 Stage 2, M3 Final, M4 post-interview, M5 rejection, M6 offer acceptance) use the owner's wording, word for word, in `src/lib/candidateTemplates.ts`. A line with nothing to fill is left out: "Link" only for an online interview, "Contact point" only for one in person, the preparation line only when there is one.
+- The client gets its own email for each stage, in the same shape (`CLIENT_INTERVIEW_TEMPLATES`).
+- A stored candidate template nobody edited shows and sends this wording; one a person edited on the Templates screen keeps their words, and those are now what is sent.
+- A position has at most three interview rounds: Stage 1, Stage 2 and the Final. After the Final the client selects or rejects. A candidate the client moves on waits at the top of the next round's table until an interview is assigned.
+- M4, M5 and M6 are drafted from the interview's row menu and approved like any other draft; M5 needs the Ops Lead. The JD is not attached to the Stage 1 email automatically: Ops holds the JD as text, not a file.
