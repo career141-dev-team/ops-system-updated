@@ -185,3 +185,10 @@ export function buildCarryForwardItems(
   }
   return [...existingItems, ...added];
 }
+
+/** The tasks an approved plan holds in Today, in plan order. One moved out after the approval is let go. */
+export function pinnedToday(plan: OpsDayPlan | null, tasks: OpsTask[]): Id[] {
+  if (plan?.state !== "approved") return [];
+  const left = new Map(tasks.map((t) => [t.id, t.leftTodayAt ?? 0]));
+  return [...plan.items].sort((a, b) => a.order - b.order).map((i) => i.taskId).filter((id) => (left.get(id) ?? 0) <= (plan.reviewedAt ?? 0));
+}

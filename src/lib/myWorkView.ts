@@ -16,6 +16,7 @@ import { isLeadRole } from "./roles";
 import { unanswered } from "./setsBoard";
 import { canViewDraft, canViewTask } from "./taskAccess";
 import { lateInWords } from "./myWork";
+import { statusOf, type TaskStatus } from "./taskPlacement";
 
 const DAY_MS = 86_400_000;
 const OFFSET = 5.5 * 3_600_000;
@@ -31,6 +32,11 @@ export function dayShort(at: number): string {
 /** "09:30", in Colombo. */
 export function clockOf(at: number): string {
   return new Date(at + OFFSET).toISOString().slice(11, 16);
+}
+
+/** "Thu 19 Nov, 09:30". 23:59 is what a task with no chosen time gets, so it says so. */
+export function dueLabel(at: number): string {
+  return dayShort(at) + ", " + (clockOf(at) === "23:59" ? "end of day" : clockOf(at));
 }
 
 /** Midnight at the start of the Colombo day, and of the next one. */
@@ -58,6 +64,8 @@ export interface WorkRow {
   /** The task behind the row, when there is one. */
   taskId: string | null;
   at: number;
+  /** Rows that stand for a task carry its status. */
+  status?: TaskStatus;
 }
 export interface BoardCard extends WorkRow {
   due: string;
@@ -264,6 +272,7 @@ export function workView(
       button: buttonFor(t, ctxs.get(t.id)!, panel),
       taskId: t.id,
       at: t.dueAt,
+      status: statusOf(t),
     };
   };
 
@@ -316,7 +325,7 @@ export function workView(
       line: t.body,
       sub: taskSource(t, who(t)),
       system: isSystemTask(t),
-      due: k === "late" && t.dueAt < now ? lateTag(t.dueAt, now) : k === "late" ? "Due " + dayShort(t.dueAt) : k === "today" ? (t.dueAt >= start ? "Today · " + clockOf(t.dueAt) : "Today") : dayShort(t.dueAt),
+      due: (t.dueAt < now ? lateTag(t.dueAt, now) + " · " : "") + "Due " + dueLabel(t.dueAt),
     }));
   board.today.sort((a, b) => (plannedToday.indexOf(a.key) + 1 || 1e6) - (plannedToday.indexOf(b.key) + 1 || 1e6));
   // Finished in the last week: click one to say more about what was done.

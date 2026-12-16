@@ -55,7 +55,9 @@ const MAY_BE_OPTIONAL = ["inReplyToProviderId", "cc", "createdBy", "removedAt", 
   // Set-mail ingestion from opsteam@career141.com & task subtasks (16 Dec): older rows have none.
   "shortCodes", "conversationId", "sourceMailId", "setVersion", "sentByTa", "approvedByMail", "approvedAtMail", "approvalStatus", "mailWarnings", "trackerRow", "steps", "workflowKind", "eventDate", "setMailMeta",
   // WhatsApp shortlist extraction (16 Dec): older findings have none.
-  "candidateNames", "round", "interviewDate"];
+  "candidateNames", "round", "interviewDate",
+  // Moved out of today by hand (16 Dec test): older tasks were never moved.
+  "leftTodayAt"];
 
 test("only the fields we have thought about are optional in the schema", () => {
   const optional = [...schema.matchAll(/^\s+([a-zA-Z][a-zA-Z0-9]*): v\.optional\(/gm)].map((m) => m[1]);

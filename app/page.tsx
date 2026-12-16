@@ -8,6 +8,8 @@ import { ActionCategoryCard, CategoryListDrawer } from "@/app/(home)/CategoryLis
 import TaskDetailPanel from "@/app/(home)/TaskDetailPanel";
 import TaskDrag from "@/app/(home)/TaskDrag";
 import CopyButton from "@/app/(home)/CopyButton";
+import { DeleteTaskFields, DeleteTaskForm } from "@/app/(home)/DeleteTask";
+import { StatusSelect } from "@/app/(home)/StatusSelect";
 import { DayPlanView } from "@/app/(home)/DayPlanView";
 import { LeadWorkspace } from "@/app/(home)/LeadWorkspace";
 import { AttentionRow, RailCard, Slot, StandsCard, StatStrip, TONE_DOT } from "@/app/(home)/parts";
@@ -18,11 +20,11 @@ import { listPendingApprovals } from "@/data/domains/approvals";
 import { getDayPlan, listDayPlansForDate } from "@/data/domains/dailyPlans";
 import type { OpsTask } from "@/data/types";
 import { testToolsShown } from "@/lib/clockPass";
-import { nextPlanDateKey, PLAN_STATE_LABEL, planDateKey } from "@/lib/dailyPlans";
+import { nextPlanDateKey, pinnedToday, PLAN_STATE_LABEL, planDateKey } from "@/lib/dailyPlans";
 import { ACTIVITY, DRAFT_ACTIVITY } from "@/lib/activityKinds";
 import { draftKind, DRAFT_KINDS } from "@/lib/messages";
 import { firstName, greetingFor } from "@/lib/myWork";
-import { canViewTask } from "@/lib/taskAccess";
+import { canViewTask, problemDeletingTask } from "@/lib/taskAccess";
 import { stepProgress } from "@/lib/taskSteps";
 import { actionCategoriesFor, buildLeadView, clockOf, dayBounds, dayShort, draftCounts, draftLine, standsLine, workView } from "@/lib/myWorkView";
 import { hrefForSubject } from "@/lib/notificationLink";
@@ -81,7 +83,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   ]);
 
   // Only a plan the Lead approved puts its tasks on the board (a Lead's own plan is approved when they start).
-  const plannedToday = myPlan?.state === "approved" ? [...myPlan.items].sort((a, b) => a.order - b.order).map((i) => i.taskId) : [];
+  const plannedToday = pinnedToday(myPlan, db.tasks);
   const w = workView(db, member.id, now, (n, id) => panel(n, id), mail, plannedToday);
 
   const leadView = leadMode ? buildLeadView(db, member, todayPlans, pendingApprovals, now) : null;
@@ -172,7 +174,11 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
               A new task, a draft or an email will appear here first.
             </EmptyState>
           ) : (
-            w.doFirst.map((r) => <AttentionRow key={r.key} row={r} />)
+            w.doFirst.map((r) => (
+              <AttentionRow key={r.key} row={r}>
+                {r.taskId && r.status && <StatusSelect taskId={r.taskId} status={r.status} />}
+              </AttentionRow>
+            ))
           )}
           {w.waitsCount > 0 && (
             <p className="t-small text-ink-3">
@@ -472,6 +478,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                       {t.title}
                     </Link>
                     <p className="t-small text-ink-3">{t.sub}</p>
+                    {t.status && <StatusSelect taskId={t.key} status={t.status} />}
                     <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due.replace(/^Pending/, "Follow Up")}</p>
                     {prog.total > 0 && (
                       <Link
@@ -519,6 +526,12 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                           </button>
                         </form>
                       </details>
+                      {full && !problemDeletingTask(member, full) && (
+                        <>
+                          <DeleteTaskForm taskId={t.key} back="/?view=tasks" />
+                          <DeleteTaskFields taskId={t.key} />
+                        </>
+                      )}
                     </div>
                   </article>
                   );
@@ -609,6 +622,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             date={todayDate}
             plan={myPlan}
             availableTasks={myTasksAll}
+          member={member}
             nextDate={nextDate}
             nextPlan={myNextPlan}
             ownDay={leadMode}

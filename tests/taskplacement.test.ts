@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { boardColumn } from "@/lib/myWorkView";
-import { placeNewTask, type Placed } from "@/lib/taskPlacement";
+import { placeNewTask, setStatus, statusOf, type Placed } from "@/lib/taskPlacement";
+import { pinnedToday } from "@/lib/dailyPlans";
+import { problemDeletingTask } from "@/lib/taskAccess";
+import type { OpsDayPlan, OpsTask } from "@/data/types";
 
 // 15:00 in Colombo on 15 Dec 2026.
 const NOW = Date.UTC(2026, 11, 15, 9, 30);
@@ -20,8 +23,8 @@ test("a new task lands in the column that was picked", () => {
   assert.equal(column("later"), "later");
 });
 
-test("the date still counts: earlier today is today, a future date is later, a past day needs a follow up", () => {
-  assert.equal(column("today", NOW - 3_600_000), "today");
+test("the date still counts: earlier today is refused, a future date is later, a past day needs a follow up", () => {
+  assert.ok("problem" in placeNewTask({ placement: "today", dueAt: NOW - 3_600_000, waitingOn: "" }, NOW));
   assert.equal(column("today", NOW + 3 * DAY), "later");
   assert.equal(column("today", NOW - 2 * DAY), "late");
 });
@@ -58,4 +61,29 @@ test("a task in today's approved plan sits in Today, unless it is waiting", () =
 
 test("a card cannot be dropped on Completed: a line about what happened comes first", () => {
   assert.ok("problem" in moveToColumn({ dueAt: NOW, subjectType: null }, "done", NOW));
+});
+
+test("a task moved out of today is let go by the approved plan until the Lead approves again", () => {
+  const plan = { state: "approved", reviewedAt: NOW, items: [{ taskId: "a", order: 1 }] } as unknown as OpsDayPlan;
+  const task = (leftTodayAt: number | null) => [{ id: "a", leftTodayAt }] as unknown as OpsTask[];
+  assert.deepEqual(pinnedToday(plan, task(null)), ["a"]);
+  assert.deepEqual(pinnedToday(plan, task(NOW + 1)), []);
+  assert.deepEqual(pinnedToday({ ...plan, reviewedAt: NOW + 2 }, task(NOW + 1)), ["a"]);
+  const later = moveToColumn({ dueAt: NOW, subjectType: null, workState: "in_progress" }, "later", NOW);
+  assert.ok("patch" in later && later.patch.leftTodayAt === NOW && later.patch.workState === "in_progress");
+});
+
+test("status can be set, and a task waiting on the Lead cannot", () => {
+  const followUp = setStatus({}, "followup", "", NOW);
+  assert.ok("patch" in followUp && followUp.patch.followUp && followUp.patch.leftTodayAt === NOW);
+  assert.equal(statusOf({ state: "open", workState: "in_progress" }), "in_progress");
+  assert.ok("problem" in setStatus({ approvalState: "pending" }, "open", "", NOW));
+});
+
+test("only a task you added for yourself can be deleted", () => {
+  const me = { id: "m", role: "ops_owner" as const, active: true };
+  const mine = { createdBy: "m", assigneeId: "m", state: "open" as const, subjectType: null };
+  assert.equal(problemDeletingTask(me, mine), null);
+  assert.ok(problemDeletingTask(me, { ...mine, createdBy: "lead" }));
+  assert.ok(problemDeletingTask(me, { ...mine, subjectType: "esa" }));
 });

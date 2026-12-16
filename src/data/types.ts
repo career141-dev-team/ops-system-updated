@@ -91,6 +91,8 @@ export interface OpsTask {
   kind: TaskKind;
   /** Marked Follow Up by a person (15 Dec). Older rows have none. */
   followUp?: boolean;
+  /** When a person moved it out of today, so an approved plan stops holding it there (16 Dec). */
+  leftTodayAt?: number | null;
   /** A Lead looked over the finished task (owner, 15 Dec). */
   reviewedBy?: Id;
   reviewedAt?: number;

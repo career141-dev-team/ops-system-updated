@@ -2,14 +2,18 @@ import Link from "next/link";
 
 import { createTaskAction } from "@/app/actions/tasks";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
+import { DeleteTaskFields, DeleteTaskForm } from "@/app/(home)/DeleteTask";
+import { StatusSelect } from "@/app/(home)/StatusSelect";
 import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { saveDayPlanAction, submitDayPlanAction, submitEodSummaryAction } from "@/app/actions/dailyPlans";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
 import Panel from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
-import type { OpsDayPlan, OpsTask } from "@/data/types";
+import type { OpsDayPlan, OpsMember, OpsTask } from "@/data/types";
 import { computePlanPerformance, PLAN_STATE_LABEL } from "@/lib/dailyPlans";
-import { dayShort } from "@/lib/myWorkView";
+import { dueLabel } from "@/lib/myWorkView";
+import { problemDeletingTask } from "@/lib/taskAccess";
+import { statusOf } from "@/lib/taskPlacement";
 
 const STATE_TONE: Record<OpsDayPlan["state"], string> = {
   draft: "bg-sunk text-ink-2",
@@ -32,6 +36,7 @@ export function DayPlanView({
   ownDay = false,
   addHref,
   adding = false,
+  member,
 }: {
   date: string;
   plan: OpsDayPlan | null;
@@ -44,6 +49,7 @@ export function DayPlanView({
   /** Opens the add-a-task popup (`?panel=plan-task`). */
   addHref: string;
   adding?: boolean;
+  member: OpsMember;
 }) {
   const planByTask = new Map((plan?.items ?? []).map((i) => [i.taskId, i]));
   const perf = computePlanPerformance(plan, availableTasks);
@@ -157,7 +163,7 @@ export function DayPlanView({
                           )}
                         </span>
                         <span className="t-small block text-ink-3">
-                          Due {dayShort(t.dueAt)}
+                          Due {dueLabel(t.dueAt)}
                           {t.waitingOn ? ` · Waiting on: ${t.waitingOn}` : ""}
                         </span>
                       </span>
@@ -205,7 +211,9 @@ export function DayPlanView({
                         className={panelInput + " !w-[160px]"}
                       />
                     </div>
-                    <div className="w-full pl-7">
+                    <div className="flex w-full flex-col gap-2 pl-7">
+                      <StatusSelect taskId={t.id} status={statusOf(t)} />
+                      {!problemDeletingTask(member, t) && <DeleteTaskFields taskId={t.id} />}
                       {t.instructions && <p className="t-small whitespace-pre-wrap text-ink-2">{t.instructions}</p>}
                       <TaskFiles taskId={t.id} />
                     </div>
@@ -226,6 +234,10 @@ export function DayPlanView({
         )}
 
       </Card>
+
+      {openTasks.filter((t) => !problemDeletingTask(member, t)).map((t) => (
+        <DeleteTaskForm key={t.id} taskId={t.id} back={backHref} />
+      ))}
 
       {/* End of Day Handover & Auto-Carry-Forward */}
       <Card

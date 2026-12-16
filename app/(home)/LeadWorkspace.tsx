@@ -7,10 +7,12 @@ import { StatStrip } from "@/app/(home)/parts";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { OpsClient, OpsDayPlan, OpsMember, OpsPosition, OpsTask } from "@/data/types";
 import { PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import type { LeadView } from "@/lib/myWorkView";
-import { dayShort } from "@/lib/myWorkView";
+import { dayShort, dueLabel } from "@/lib/myWorkView";
+import { STATUS_LABEL, statusOf } from "@/lib/taskPlacement";
 
 const PLAN_BADGE: Record<OpsDayPlan["state"], string> = {
   draft: "bg-sunk text-ink-2",
@@ -236,7 +238,7 @@ export function LeadWorkspace({
                           )}
                         </div>
                         <p className="t-small text-ink-3">
-                          {memberName(t.assigneeId)} · Due {dayShort(t.dueAt)} · {t.state === "done" ? `Done: ${t.outcome ?? ""}` : (t.workState ?? "open")}
+                          {memberName(t.assigneeId)} · Due {dueLabel(t.dueAt)} · {t.state === "done" ? `Done: ${t.outcome ?? ""}` : STATUS_LABEL[statusOf(t)]}
                         </p>
                       </div>
                       <Link href={"/tasks/" + t.id} className={pillGhost}>
@@ -318,7 +320,7 @@ export function LeadWorkspace({
                       </div>
                       <p className="t-small text-ink-3">
                         Owner: {memberName(t.assigneeId)}
-                        {t.createdBy ? ` · Assigned by ${memberName(t.createdBy)}` : ""} · Due {dayShort(t.dueAt)}
+                        {t.createdBy ? ` · Assigned by ${memberName(t.createdBy)}` : ""} · Due {dueLabel(t.dueAt)}
                       </p>
                     </div>
                     <form action={reassignTaskAction} className="flex items-center gap-2">
@@ -357,7 +359,7 @@ export function LeadWorkspace({
                         {t.title}
                       </Link>
                       <p className="t-small text-ink-3">
-                        {memberName(t.assigneeId)} · Due {dayShort(t.dueAt)}
+                        {memberName(t.assigneeId)} · Due {dueLabel(t.dueAt)}
                         {t.approvalNote ? ` · Note: ${t.approvalNote}` : ""}
                       </p>
                     </div>
@@ -413,7 +415,7 @@ export function LeadWorkspace({
                       </div>
                       {task && (
                         <span className="rounded-full bg-sunk px-2.5 py-0.5 text-[11px] font-medium text-ink-2">
-                          {task.state === "done" ? "Done" : (task.workState ?? "open")}
+                          {STATUS_LABEL[statusOf(task)]}
                         </span>
                       )}
                     </div>
@@ -477,8 +479,9 @@ export function LeadWorkspace({
       {openPanel === "assign-task" && (
         <Panel title="Assign task to Ops team" sub={`Assigned by ${lead.name}`} closeHref={closeHref} boxed>
           <PanelSection title="Task details">
+            <PanelMsg />
             <form action={createTaskAction} className="flex flex-col gap-3">
-              <input type="hidden" name="back" value={closeHref} />
+              <PanelBack id="assign-task" done={closeHref} />
               <label className="flex flex-col gap-1">
                 <span className="t-small text-ink-3">Task title *</span>
                 <input name="title" required placeholder="Follow up on client shortlist feedback" className={panelInput} />
