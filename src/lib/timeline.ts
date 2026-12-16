@@ -291,6 +291,7 @@ const SAID: Record<string, Words> = {
   "position.depth.add_on": "Three or fewer waiting: the TA was sent back out.",
   "position.depth.resume": "Below five again: the search resumed.",
   "position.closed": "The position was closed.",
+  "position.boardStage": "The position's stage was changed.",
   // adverts
   "ad.requested": "An advert was requested.",
   "ad.flyerReady": "The flyer is ready.",

@@ -9,15 +9,18 @@
 import type { OpsClientSet, OpsPlacement, OpsPosition, OpsRequirement } from "@/data/types";
 import { COLOMBO_OFFSET_MS } from "./calendar";
 
-export type PositionTileKey = "priority" | "active" | "fence" | "hold" | "placed" | "lost";
+/** The six stages of the landing page. A position is in exactly one, so the tiles add up to the total. */
+export const BOARD_STAGES = ["priority", "active", "fence", "hold", "placed", "lost"] as const;
+export type PositionTileKey = (typeof BOARD_STAGES)[number];
 
 export interface PositionTileInput {
   id: string;
   stage: string;
   closed: boolean;
   onHold: boolean;
-  needsYou: boolean;
   priority: string;
+  /** The stage a person picked on the card; it wins over what the records say. */
+  boardStage?: string | null;
   openingTaId?: string | null;
   agreementPending?: boolean;
   orderOutcome?: string;
@@ -28,7 +31,7 @@ export interface PositionTileInput {
 
 export interface PositionTileCounts {
   total: number;
-  /** Overlapping attention / P1–P2 filter — never summed into total. */
+  /** Marked Priority, or an open P1 / P2. */
   priority: number;
   active: number;
   /** Awaiting TA confirmation, draft, or unsigned client agreement. */
@@ -38,8 +41,10 @@ export interface PositionTileCounts {
   lost: number;
 }
 
-/** Classifies a position into its exclusive primary bucket (active | fence | hold | placed | lost). */
-export function primaryTileOf(r: PositionTileInput): Exclude<PositionTileKey, "priority"> {
+/** The one stage a position is in. */
+export function primaryTileOf(r: PositionTileInput): PositionTileKey {
+  const picked = BOARD_STAGES.find((k) => k === r.boardStage);
+  if (picked) return picked;
   if (r.orderOutcome === "impractical") return "lost";
   if ((r.placedCount ?? 0) > 0 && r.closed) return "placed";
   if (r.closed) return "lost";
@@ -47,13 +52,8 @@ export function primaryTileOf(r: PositionTileInput): Exclude<PositionTileKey, "p
   if ((r.placedCount ?? 0) > 0 && (r.placedCount ?? 0) >= (r.headcount || 1)) return "placed";
   if (r.onHold || r.orderOutcome === "paused") return "hold";
   if (r.stage === "draft" || !r.openingTaId || r.agreementPending) return "fence";
+  if (r.priority === "P1" || r.priority === "P2") return "priority";
   return "active";
-}
-
-/** True when a row belongs to the overlapping Priority tile (open + P1/P2 or needs attention). */
-export function isPriorityTileRow(r: PositionTileInput): boolean {
-  if (r.closed || r.orderOutcome === "impractical") return false;
-  return r.priority === "P1" || r.priority === "P2" || r.needsYou;
 }
 
 export function positionTileCounts(rows: PositionTileInput[]): PositionTileCounts {
@@ -66,11 +66,7 @@ export function positionTileCounts(rows: PositionTileInput[]): PositionTileCount
     placed: 0,
     lost: 0,
   };
-  for (const r of rows) {
-    if (isPriorityTileRow(r)) counts.priority++;
-    const bucket = primaryTileOf(r);
-    counts[bucket]++;
-  }
+  for (const r of rows) counts[primaryTileOf(r)]++;
   return counts;
 }
 

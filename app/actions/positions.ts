@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { desk, patchPosition, positionIn } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
+import { BOARD_STAGES } from "@/lib/positionMetrics";
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 
@@ -93,4 +94,30 @@ export async function updateOrderReceivedDateAction(formData: FormData): Promise
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
   redirect(withMsg(back, "Job order received date saved (" + dateRaw + ")."));
+}
+
+/**
+ * Move a position to another of the six stages from its card (16 Dec, owner). "auto" hands it back to the records.
+ * Ops only: nothing is sent and the TA System is not told. On hold and Lost need a reason: nothing closes without one.
+ */
+export async function setPositionStageAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const back = String(formData.get("back") ?? "/positions");
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const picked = String(formData.get("stage") ?? "");
+  const stage = BOARD_STAGES.find((k) => k === picked) ?? null;
+  if (!stage && picked !== "auto") redirect(withMsg(back, "Pick a stage."));
+  const reason = String(formData.get("reason") ?? "").trim();
+  if ((stage === "hold" || stage === "lost") && reason.length < 4) redirect(withMsg(back, "Write why, then save: On hold and Lost need a reason."));
+
+  const db = await desk();
+  if (!positionIn(db, positionId)) redirect(withMsg("/positions", "That position is gone."));
+  await patchPosition(positionId, { boardStage: stage }, member.id, "position.boardStage", reason || null);
+
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(back, "Stage saved."));
 }

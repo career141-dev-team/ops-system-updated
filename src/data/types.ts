@@ -833,6 +833,8 @@ export interface OpsPosition {
   /** Order intake receipt date & per-order outcome (14 Dec, P2 — A4/A7). Optional: older rows have none. */
   receivedAt?: number | null;
   orderOutcome?: "open" | "impractical" | "paused" | "activated";
+  /** The stage picked on the landing page card (16 Dec); empty means read it from the records. */
+  boardStage?: "priority" | "active" | "fence" | "hold" | "placed" | "lost" | null;
   impracticalReason?: string | null;
   impracticalAt?: number | null;
   revisitAt?: number | null;

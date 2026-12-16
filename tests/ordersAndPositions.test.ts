@@ -7,7 +7,6 @@ import test from "node:test";
 import {
   csvSafeCell,
   historyCsv,
-  isPriorityTileRow,
   orderRegisterSummary,
   positionConversion,
   positionTileCounts,
@@ -15,28 +14,26 @@ import {
   type PositionTileInput,
 } from "@/lib/positionMetrics";
 
-test("P2 tiles: Priority overlaps without inflating total; Fence, Active, Hold, Placed, Lost partition all rows", () => {
+test("P2 tiles: the six stages partition all rows", () => {
   const rows: PositionTileInput[] = [
-    { id: "p1", stage: "handed_over", closed: false, onHold: false, needsYou: true, priority: "P1", openingTaId: "ta_1" },
-    { id: "p2", stage: "draft", closed: false, onHold: false, needsYou: false, priority: "P3", openingTaId: null, agreementPending: true },
-    { id: "p3", stage: "handed_over", closed: false, onHold: true, needsYou: false, priority: "P2", openingTaId: "ta_3" },
-    { id: "p4", stage: "closed", closed: true, onHold: false, needsYou: false, priority: "P3", openingTaId: "ta_4", placedCount: 1 },
-    { id: "p5", stage: "closed", closed: true, onHold: false, needsYou: false, priority: "P3", openingTaId: null, orderOutcome: "impractical" },
+    { id: "p1", stage: "handed_over", closed: false, onHold: false, priority: "P1", openingTaId: "ta_1" },
+    { id: "p2", stage: "draft", closed: false, onHold: false, priority: "P3", openingTaId: null, agreementPending: true },
+    { id: "p3", stage: "handed_over", closed: false, onHold: true, priority: "P2", openingTaId: "ta_3" },
+    { id: "p4", stage: "closed", closed: true, onHold: false, priority: "P3", openingTaId: "ta_4", placedCount: 1 },
+    { id: "p5", stage: "closed", closed: true, onHold: false, priority: "P3", openingTaId: null, orderOutcome: "impractical" },
   ];
 
-  assert.equal(primaryTileOf(rows[0]), "active");
+  assert.equal(primaryTileOf(rows[0]), "priority");
   assert.equal(primaryTileOf(rows[1]), "fence");
   assert.equal(primaryTileOf(rows[2]), "hold");
   assert.equal(primaryTileOf(rows[3]), "placed");
   assert.equal(primaryTileOf(rows[4]), "lost");
-  assert.equal(isPriorityTileRow(rows[0]), true);
-  assert.equal(isPriorityTileRow(rows[2]), true);
-  assert.equal(isPriorityTileRow(rows[4]), false);
+  assert.equal(primaryTileOf({ ...rows[0], boardStage: "lost" }), "lost", "a picked stage wins");
 
   const counts = positionTileCounts(rows);
   assert.equal(counts.total, 5);
-  assert.equal(counts.priority, 2);
-  assert.equal(counts.active + counts.fence + counts.hold + counts.placed + counts.lost, counts.total);
+  assert.equal(counts.priority, 1);
+  assert.equal(counts.priority + counts.active + counts.fence + counts.hold + counts.placed + counts.lost, counts.total);
 });
 
 test("P2 conversion: distinct placed / distinct externally submitted, Unavailable when 0 submitted", () => {
@@ -104,7 +101,7 @@ test("P2 history CSV export defuses formula injection (=, +, -, @)", () => {
 });
 
 test("a role with 1 of 3 placed stays active; all 3 placed is Placed", () => {
-  const base = { id: "p", stage: "handed_over", closed: false, onHold: false, needsYou: false, priority: "P3", openingTaId: "ta" };
+  const base = { id: "p", stage: "handed_over", closed: false, onHold: false, priority: "P3", openingTaId: "ta" };
   assert.equal(primaryTileOf({ ...base, placedCount: 1, headcount: 3 }), "active");
   assert.equal(primaryTileOf({ ...base, placedCount: 3, headcount: 3 }), "placed");
   assert.equal(primaryTileOf({ ...base, placedCount: 1 }), "placed");

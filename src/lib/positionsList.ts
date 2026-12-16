@@ -43,6 +43,8 @@ export interface PositionIn {
   openingTaId: string | null;
   title: string;
   stage: string;
+  /** The stage picked on the card (16 Dec). */
+  boardStage?: string | null;
   primaryTaId: string | null;
   jdApprovedAt: number | null;
   pendingCount: number | null;
@@ -175,8 +177,10 @@ export function dayMonth(at: number): string {
 export function roleRows(input: ListInput): RoleRow[] {
   const { now, chaseDays } = input;
   return input.positions.map((p): RoleRow => {
-    const closed = p.stage === "closed" || Boolean(p.closedAt);
-    const onHold = !closed && (input.holds.includes(p.openingTaId ?? "\0") || p.stage === "on_hold");
+    // A stage picked on the card decides both, so a role marked Lost or On hold stops asking for attention.
+    const picked = p.boardStage;
+    const closed = picked ? picked === "placed" || picked === "lost" : p.stage === "closed" || Boolean(p.closedAt);
+    const onHold = picked ? picked === "hold" : !closed && (input.holds.includes(p.openingTaId ?? "\0") || p.stage === "on_hold");
     const sets = input.sets.filter((s) => s.openingTaId === p.openingTaId);
     const sent = sets.filter((s) => s.state === "sent");
     const gotAt = (s: SetIn) => s.receivedAt ?? s.sentAt ?? null;
@@ -324,6 +328,8 @@ export interface RoleFilterOptions {
   max?: string;
   currency?: string;
   reason?: string;
+  /** The stage tiles count and show closed roles too. */
+  includeClosed?: boolean;
 }
 
 const REASON_LABELS: Partial<Record<ActionKind, string>> = {
@@ -368,7 +374,7 @@ export function filterRoleRows(
     if (q && !(r.title + " " + r.clientName).toLowerCase().includes(q)) return false;
     if (filter === "hold") {
       if (!r.onHold) return false;
-    } else if (r.closed) {
+    } else if (r.closed && !opts.includeClosed) {
       return false;
     }
     if (filter === "client" && !r.withClient) return false;
