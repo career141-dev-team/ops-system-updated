@@ -31,6 +31,11 @@ export interface TimelineEntry {
   because: string | null;
   /** What kind of thing it was about, for the small label beside the line. */
   about: string;
+  /** The audit action and what it changed, for the activity type and the expanded row (15 Dec). */
+  action: string;
+  before: string | null;
+  after: string | null;
+  actorId: string | null;
 }
 
 /** Every row's id that belongs to a client, the client itself included. */
@@ -427,6 +432,10 @@ export function timeline(
     by: nameOf(entry.actorId),
     because: entry.reason,
     about: WHAT[entry.subjectType] ?? entry.subjectType,
+    action: entry.action,
+    before: entry.before,
+    after: entry.after,
+    actorId: entry.actorId,
   }));
 }
 

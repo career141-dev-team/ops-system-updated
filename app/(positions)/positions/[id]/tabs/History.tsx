@@ -2,176 +2,211 @@ import Link from "next/link";
 
 import { recordHistoryCorrection } from "@/app/actions";
 import Icon from "@/app/Icon";
-import { Card, EmptyState, panelInput, pillSecondary } from "@/app/ui/figma";
+import { Avatar, Card, EmptyState, StatusChip, panelInput, pillPrimary, pillSecondary, type Tone } from "@/app/ui/figma";
 import PipelineHistory from "@/app/ui/PipelineHistory";
+import { HISTORY_TYPES, historyStatus, historyType, type HistoryType } from "@/lib/historyType";
 import { threadInWords } from "@/lib/mailbox";
 import { pipelineHistory } from "@/lib/pipelineHistory";
 import { subjectsOfPosition } from "@/lib/timeline";
 
 import type { TabProps } from "./ctx";
-import { clock, dayKey, dayMonth, first, weekdayDayMonth } from "./shared/fmt";
+import { clock, dayKey, dayMonth } from "./shared/fmt";
 
-type Kind = "message" | "change" | "file" | "call";
-const KINDS: { key: string; label: string; kind?: Kind }[] = [
-  { key: "all", label: "All" },
-  { key: "messages", label: "Messages", kind: "message" },
-  { key: "changes", label: "Changes", kind: "change" },
-  { key: "files", label: "Files", kind: "file" },
-  { key: "calls", label: "Calls", kind: "call" },
-];
-const KIND_STYLE: Record<Kind, { label: string; dot: string; text: string }> = {
-  message: { label: "Message", dot: "bg-info", text: "text-info" },
-  change: { label: "Change", dot: "bg-warn", text: "text-warn" },
-  file: { label: "File", dot: "bg-ink-faint", text: "text-ink-3" },
-  call: { label: "Call", dot: "bg-brand", text: "text-brand" },
-};
 const PAGE = 25;
-const DAY = 86_400_000;
+const COLS = "grid grid-cols-[140px_180px_minmax(220px,1fr)_170px_110px_20px] items-center gap-3";
 
-const kindOf = (about: string): Kind => (about === "a message" || about === "a reply" ? "message" : about === "a file" ? "file" : "change");
+const TONE: Record<HistoryType, Tone> = {
+  "Position creation": "ok",
+  "Status change": "brand",
+  "CV submission": "info",
+  "Shortlist change": "info",
+  "Interview booking": "ok",
+  "Interview reschedule": "warn",
+  "Withdrawal approval": "danger",
+  "Requirement change": "violet",
+  "Assignment & transfer": "info",
+  "Offer & joining update": "ok",
+  Message: "neutral",
+  Call: "neutral",
+  Other: "quiet",
+};
+
 const fileBadge = (name: string) => {
   const ext = (name.split(".").pop() ?? "").toLowerCase();
   return ext === "zip" ? { t: "ZIP", cls: "bg-info-soft text-info" } : { t: ext.slice(0, 4).toUpperCase() || "FILE", cls: "bg-sunk text-ink-3" };
 };
 
-/** R7, the role's history (frame 182:2): everything that happened on this role, filtered by kind, with its files beside. */
+/** Activity History (Pic 07, 15 Dec): the audit trail of this role as a table, searched, dated, filtered by type and exported. */
 export default function History({ c, sp }: TabProps) {
   const { db, position, now, history, itsThreads, myThreads } = c;
   const path = `/positions/${position.id}`;
-  const hist = (show: string, older = false) => `${path}?view=history${show ? "&show=" + show : ""}${older ? "&older=1" : ""}`;
   const subjects = subjectsOfPosition(db, position);
-  const show = KINDS.find((k) => k.key === sp.show) ?? KINDS[0];
-  const who = (id: string) => first(db.members.find((m) => m.id === id)?.name);
 
   const q = (sp.q ?? "").trim().toLowerCase();
+  const type = sp.type ?? "";
   const fromDate = (sp.from ?? "").trim();
   const toDate = (sp.to ?? "").trim();
   const fromMs = /^\d{4}-\d{2}-\d{2}$/.test(fromDate) ? Date.parse(fromDate + "T00:00:00+05:30") : null;
   const toMs = /^\d{4}-\d{2}-\d{2}$/.test(toDate) ? Date.parse(toDate + "T23:59:59+05:30") : null;
+  const person = (id: string | null) => db.members.find((m) => m.id === id) ?? null;
 
   const rows = [
-    ...history.flatMap((g) => g.entries).map((e) => ({ id: e.id, at: e.at, kind: kindOf(e.about), said: e.said, by: e.by ? first(e.by) : "System" })),
+    ...history.flatMap((g) => g.entries).map((e) => ({
+      id: e.id,
+      at: e.at,
+      type: historyType(e.action),
+      status: historyStatus(e.action),
+      said: e.said,
+      because: e.because,
+      before: e.before,
+      after: e.after,
+      by: e.by ?? "System",
+      role: person(e.actorId)?.role.replace(/_/g, " ") ?? "",
+      correctable: true,
+    })),
     ...db.calls
       .filter((x) => x.subjectId && subjects.has(x.subjectId))
-      .map((x) => ({ id: "call" + x.id, at: x.at, kind: "call" as Kind, said: `Called ${x.toName}${x.outcome ? ". " + x.outcome : ""}`, by: who(x.by) })),
+      .map((x) => ({
+        id: "call" + x.id,
+        at: x.at,
+        type: "Call" as HistoryType,
+        status: "Logged",
+        said: `Called ${x.toName}${x.outcome ? ". " + x.outcome : ""}`,
+        because: null as string | null,
+        before: null as string | null,
+        after: null as string | null,
+        by: person(x.by)?.name ?? "Ops",
+        role: person(x.by)?.role.replace(/_/g, " ") ?? "",
+        correctable: false,
+      })),
   ]
-    .filter((r) => !show.kind || r.kind === show.kind)
-    .filter((r) => !q || (r.said + " " + r.by + " " + r.kind).toLowerCase().includes(q))
+    .filter((r) => !type || r.type === type)
+    .filter((r) => !q || `${r.said} ${r.because ?? ""} ${r.by} ${r.type}`.toLowerCase().includes(q))
     .filter((r) => (fromMs === null || r.at >= fromMs) && (toMs === null || r.at <= toMs))
     .sort((a, b) => b.at - a.at);
   const shown = sp.older ? rows : rows.slice(0, PAGE);
-  const exportParams = new URLSearchParams();
-  if (sp.show) exportParams.set("show", sp.show);
-  if (sp.q) exportParams.set("q", sp.q);
-  if (fromDate) exportParams.set("from", fromDate);
-  if (toDate) exportParams.set("to", toDate);
-  const exportHref = `/api/positions/${position.id}/history${exportParams.toString() ? "?" + exportParams.toString() : ""}`;
+
+  const filters = new URLSearchParams();
+  for (const [k, v] of Object.entries({ q: sp.q, type, from: fromDate, to: toDate })) if (v) filters.set(k, v);
+  const query = filters.toString();
+  const year = (at: number) => new Date(at + 5.5 * 3_600_000).getUTCFullYear();
+  const when = (at: number) => (dayKey(at) === dayKey(now) ? "Today" : `${dayMonth(at)} ${year(at)}`) + ", " + clock(at);
 
   const files = db.files.filter((f) => f.subjectId && subjects.has(f.subjectId)).sort((a, b) => b.uploadedAt - a.uploadedAt);
 
-  const today = dayKey(now);
-  const heading = (at: number) => {
-    const d = weekdayDayMonth(at).replace(",", "").toUpperCase();
-    return dayKey(at) === today ? `TODAY · ${d}` : dayKey(at) === dayKey(now - DAY) ? `YESTERDAY · ${d}` : d;
-  };
-
-  let lastDay = "";
   return (
     <div className="flex flex-col gap-[22px]">
-      <PipelineHistory rows={pipelineHistory(db, { positionId: position.id })} showPosition={false} />
-      <div className="flex flex-col gap-[22px] pg-xl:flex-row pg-xl:items-start">
       <Card
-        title="History"
-        sub={`${rows.length} matching ${rows.length === 1 ? "entry" : "entries"} on this role`}
+        title="Activity History"
+        sub="A complete audit trail of all activities and changes for this position."
         right={
-          <a href={exportHref} className={pillSecondary}>
-            Export CSV
+          <a href={`/api/positions/${position.id}/history${query ? "?" + query : ""}`} className={pillPrimary}>
+            Export
           </a>
         }
-        className="min-w-0 flex-1"
       >
         <form action={path} method="get" className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="view" value="history" />
-          {sp.show && <input type="hidden" name="show" value={sp.show} />}
-          <input
-            type="search"
-            name="q"
-            defaultValue={sp.q ?? ""}
-            placeholder="Search activity, user or details..."
-            className={panelInput + " !w-[220px] !py-1.5 !text-[13px]"}
-          />
+          <input type="search" name="q" defaultValue={sp.q ?? ""} placeholder="Search activities, users or details" className={panelInput + " !w-[260px] !py-1.5 !text-[13px]"} />
           <input type="date" name="from" defaultValue={fromDate} aria-label="From date" className={panelInput + " !w-[140px] !py-1.5 !text-[13px]"} />
           <input type="date" name="to" defaultValue={toDate} aria-label="To date" className={panelInput + " !w-[140px] !py-1.5 !text-[13px]"} />
-          <button type="submit" className={pillSecondary + " !py-1.5 !text-[13px]"}>Filter</button>
-          {(q || fromDate || toDate) && (
-            <Link href={hist(sp.show ?? "")} className="t-small text-ink-3 underline">Clear</Link>
+          <select name="type" defaultValue={type} aria-label="Activity type" className={panelInput + " !w-auto !py-1.5 !text-[13px]"}>
+            <option value="">All Activity Types</option>
+            {HISTORY_TYPES.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+          <button type="submit" className={pillSecondary + " !py-1.5 !text-[13px]"}>
+            Apply
+          </button>
+          {query && (
+            <Link href={`${path}?view=history`} className="t-small text-ink-3 underline">
+              Clear
+            </Link>
           )}
         </form>
-        <nav className="flex flex-wrap gap-2" aria-label="Show">
-          {KINDS.map((k) => (
-            <Link
-              key={k.key}
-              href={hist(k.key === "all" ? "" : k.key)}
-              scroll={false}
-              className={"rounded-full px-3.5 py-1.5 text-[13px] font-medium leading-5 " + (k.key === show.key ? "bg-ink text-ink-inverse" : "bg-sunk text-ink hover:bg-shell")}
-            >
-              {k.label}
-            </Link>
-          ))}
-        </nav>
-        <p className="t-small -mt-1 text-ink-3">History is append-only. Use &ldquo;Add correction&rdquo; on any entry to record a follow-up note.</p>
 
         {rows.length === 0 ? (
-          <EmptyState icon="clock" title="Nothing recorded yet">
+          <EmptyState icon="clock" title="Nothing recorded">
             Events appear here as sets are sent, interviews are booked and clocks run.
           </EmptyState>
         ) : (
-          <div className="flex flex-col">
-            {shown.map((r) => {
-              const key = dayKey(r.at);
-              const head = key !== lastDay;
-              lastDay = key;
-              const st = KIND_STYLE[r.kind];
-              return (
-                <div key={r.id}>
-                  {head && <p className="t-micro border-t border-rule pb-1 pt-3.5 text-ink-3 first:border-t-0">{heading(r.at)}</p>}
-                  <div className="flex items-start gap-4 border-t border-rule py-3.5 first:border-t-0">
-                    <span className="t-small w-[46px] shrink-0 text-ink-3">{clock(r.at)}</span>
-                    <span className={"t-small flex w-[84px] shrink-0 items-center gap-2 " + st.text}>
-                      <span aria-hidden className={"size-1.5 rounded-full " + st.dot} />
-                      {st.label}
+          <div className="overflow-x-auto">
+            <div className="min-w-[860px]">
+              <div className={COLS + " t-small rounded-[12px] bg-sunk px-3 py-2.5 font-medium text-ink-2"}>
+                <span>Date &amp; time</span>
+                <span>Activity type</span>
+                <span>Activity details</span>
+                <span>User</span>
+                <span>Status</span>
+                <span />
+              </div>
+              {shown.map((r) => (
+                <details key={r.id} className="group border-b border-rule">
+                  <summary className={COLS + " cursor-pointer list-none px-3 py-3 hover:bg-sunk/50 [&::-webkit-details-marker]:hidden"}>
+                    <span className="t-small flex items-center gap-2 text-ink-2">
+                      <span aria-hidden className="size-2 shrink-0 rounded-full bg-brand" />
+                      {when(r.at)}
                     </span>
-                    <span className="t-body-m w-[84px] shrink-0">{r.by}</span>
-                    <span className="t-body min-w-0 flex-1">{r.said}</span>
-                    {(r.kind === "change" || r.kind === "message") && (
-                      <details className="shrink-0">
-                        <summary className="cursor-pointer list-none rounded-full border border-rule bg-surface px-3 py-1.5 text-[12px] font-medium leading-4 text-ink hover:bg-sunk">
-                          Add correction
-                        </summary>
-                        <form action={recordHistoryCorrection} className="mt-2 flex w-64 flex-col gap-2 rounded-[14px] border border-rule bg-surface p-3 shadow-card">
-                          <input type="hidden" name="auditId" value={r.id} />
-                          <input type="hidden" name="subjectType" value="position" />
-                          <input type="hidden" name="subjectId" value={position.id} />
-                          <input type="hidden" name="back" value={hist(sp.show ?? "")} />
-                          <input name="note" required minLength={4} placeholder="Write the correction note" className={panelInput + " !py-1.5 !text-[12px]"} />
-                          <button type="submit" className={pillSecondary + " !px-3 !py-1 !text-[12px] self-start"}>Save note</button>
-                        </form>
-                      </details>
+                    <span>
+                      <StatusChip label={r.type} tone={TONE[r.type]} />
+                    </span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="t-body-m">{r.said}</span>
+                      {r.because && <span className="t-small truncate text-ink-3">{r.because}</span>}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <Avatar name={r.by} size="28" />
+                      <span className="flex flex-col">
+                        <span className="t-small">{r.by}</span>
+                        {r.role && <span className="t-small capitalize text-ink-3">{r.role}</span>}
+                      </span>
+                    </span>
+                    <span>
+                      <StatusChip label={r.status} tone="neutral" />
+                    </span>
+                    <Icon name="chevron-down" size={16} className="text-ink-3 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="flex flex-col gap-2 bg-sunk/40 px-3 py-3 pl-[160px]">
+                    {(r.before || r.after) && (
+                      <p className="t-small text-ink-2">
+                        {r.before || "—"} → {r.after || "—"}
+                      </p>
+                    )}
+                    {r.because && <p className="t-small text-ink-2">Reason: {r.because}</p>}
+                    {r.correctable && (
+                      <form action={recordHistoryCorrection} className="flex max-w-[480px] gap-2">
+                        <input type="hidden" name="auditId" value={r.id} />
+                        <input type="hidden" name="subjectType" value="position" />
+                        <input type="hidden" name="subjectId" value={position.id} />
+                        <input type="hidden" name="back" value={`${path}?view=history`} />
+                        <input name="note" required minLength={4} placeholder="Add a correction note (history is append-only)" aria-label="Correction note" className={panelInput + " !py-1.5 !text-[12px]"} />
+                        <button type="submit" className={pillSecondary + " !px-3 !py-1 !text-[12px] shrink-0"}>
+                          Save note
+                        </button>
+                      </form>
                     )}
                   </div>
-                </div>
-              );
-            })}
-            {!sp.older && rows.length > PAGE && (
-              <Link href={hist(sp.show ?? "", true)} className="t-body-m pt-3 text-brand hover:underline">
-                Show older
-              </Link>
-            )}
+                </details>
+              ))}
+              {!sp.older && rows.length > PAGE && (
+                <Link href={`${path}?view=history&older=1${query ? "&" + query : ""}`} className="t-body-m block pt-3 text-brand hover:underline">
+                  Show older ({rows.length - PAGE} more)
+                </Link>
+              )}
+            </div>
           </div>
         )}
       </Card>
 
-      <aside className="flex w-full shrink-0 flex-col gap-[18px] pg-xl:w-[300px]">
+      <details className="rounded-[28px] bg-surface px-7 py-4 shadow-card">
+        <summary className="t-h3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">Pipeline moves</summary>
+        <div className="pt-3">
+          <PipelineHistory rows={pipelineHistory(db, { positionId: position.id })} showPosition={false} />
+        </div>
+      </details>
+
+      <div className="grid gap-[22px] pg-lg:grid-cols-2 pg-lg:items-start">
         <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
           <p className="t-micro text-ink-3">FILES</p>
           {files.length === 0 ? (
@@ -209,7 +244,6 @@ export default function History({ c, sp }: TabProps) {
             ))}
           </section>
         )}
-      </aside>
       </div>
     </div>
   );
