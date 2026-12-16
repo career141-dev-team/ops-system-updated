@@ -3,15 +3,21 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { cvText } from "@/data/cvText";
 import {
   autoTickPositionTaskStep,
   clientSetIn,
   desk,
   ensureScheduleInterviewsTask,
   patchClientSet,
+  patchPosition,
   positionIn,
+  recheckWaitingSetMails,
 } from "@/data/desk";
+import { getFileById } from "@/data/domains/files";
 import { updateManagedTask } from "@/data/domains/tasks";
+import { readBytes } from "@/data/fileStore";
+import { nationalityOf, readCv } from "@/lib/cvParse";
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { canEditTask } from "@/lib/taskAccess";
@@ -210,4 +216,187 @@ export async function toggleTaskStepAction(formData: FormData): Promise<void> {
   revalidatePath("/");
   revalidatePath(`/tasks/${taskId}`);
   redirect(withMsg(back, res.allDone ? "All subtasks complete — task marked done." : done ? "Subtask ticked." : "Subtask reopened."));
+}
+
+/**
+ * Update candidate details (age, notice, company, designation, current/expected pay, notes, phone, email)
+ * from inside the Candidate Profile page (16 Dec).
+ */
+export async function updateSetCandidateDetailsAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const setId = String(formData.get("setId") ?? "").trim();
+  const applicationTaId = String(formData.get("applicationTaId") ?? "").trim();
+  const back = safeBack(formData.get("back"), `/positions/${positionId}/candidates/${encodeURIComponent(applicationTaId)}`);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const db = await desk();
+  const set = clientSetIn(db, setId);
+  if (!set) redirect(withMsg(back, "That set could not be found."));
+  const existing = set.candidates.find((c) => c.applicationTaId === applicationTaId);
+  if (!existing) redirect(withMsg(back, "That candidate is not in this set."));
+
+  const clean = (key: string) => {
+    const v = String(formData.get(key) ?? "").trim();
+    return v ? v : undefined;
+  };
+
+  const patch = {
+    age: clean("age"),
+    notice: clean("notice"),
+    currentCompany: clean("currentCompany"),
+    currentDesignation: clean("currentDesignation"),
+    currentRemuneration: clean("currentRemuneration"),
+    expectedRemuneration: clean("expectedRemuneration"),
+    notes: clean("notes"),
+    ...(formData.has("nationality") ? { nationality: String(formData.get("nationality") ?? "").trim() } : {}),
+  };
+
+  const updatedCandidates = set.candidates.map((c) =>
+    c.applicationTaId === applicationTaId ? { ...c, ...patch } : c,
+  );
+  await patchClientSet(
+    set.id,
+    { candidates: updatedCandidates },
+    member.id,
+    "clientSet.candidate.detailsUpdated",
+    existing.name,
+  );
+
+  // Also update email / phone on manualCandidates when this is an Ops-managed candidate
+  const email = String(formData.get("email") ?? "").trim();
+  const phone = String(formData.get("phone") ?? "").trim();
+  const pos = positionId ? positionIn(db, positionId) : null;
+  if (pos && (formData.has("email") || formData.has("phone"))) {
+    const manualId = applicationTaId.startsWith("manual:") ? applicationTaId.slice("manual:".length) : applicationTaId;
+    const hasManual = (pos.manualCandidates ?? []).some((m) => m.id === manualId);
+    if (hasManual) {
+      await patchPosition(
+        pos.id,
+        {
+          manualCandidates: (pos.manualCandidates ?? []).map((m) =>
+            m.id === manualId ? { ...m, email, phone } : m,
+          ),
+        },
+        member.id,
+        "position.candidateContactUpdated",
+        existing.name,
+      );
+    }
+  }
+
+  revalidatePath(`/positions/${positionId}`);
+  revalidatePath(`/positions/${positionId}/candidates/${encodeURIComponent(applicationTaId)}`);
+  redirect(withMsg(back, `Saved candidate details for ${existing.name}.`));
+}
+
+/**
+ * Fast local (zero-AI) CV extraction for a single candidate inside their profile (16 Dec).
+ * Only fills blank fields; never overwrites details already captured from email or manual editing.
+ */
+export async function extractSetCandidateCvAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const setId = String(formData.get("setId") ?? "").trim();
+  const applicationTaId = String(formData.get("applicationTaId") ?? "").trim();
+  const back = safeBack(formData.get("back"), `/positions/${positionId}/candidates/${encodeURIComponent(applicationTaId)}`);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const db = await desk();
+  const set = clientSetIn(db, setId);
+  if (!set) redirect(withMsg(back, "That set could not be found."));
+  const existing = set.candidates.find((c) => c.applicationTaId === applicationTaId);
+  if (!existing || !existing.fileId) redirect(withMsg(back, "No CV file is attached to this candidate yet."));
+
+  const meta = await getFileById(existing.fileId);
+  const bytes = meta?.key ? await readBytes(meta.key) : null;
+  if (!meta || !bytes) redirect(withMsg(back, "The stored CV file could not be read."));
+
+  const { text } = await cvText(bytes, meta.name);
+  if (!text || text.trim().length < 40) {
+    redirect(withMsg(back, "This CV looks like a scanned image — update the details manually below."));
+  }
+
+  const parsed = readCv(text);
+  const nat = nationalityOf(text);
+  const found: string[] = [];
+
+  const nextCand = { ...existing };
+  if (!nextCand.currentDesignation && parsed.fields.targetPosition) {
+    nextCand.currentDesignation = parsed.fields.targetPosition;
+    found.push("designation");
+  }
+  if (!nextCand.nationality && nat) {
+    nextCand.nationality = nat;
+    found.push("nationality");
+  }
+
+  if (found.length > 0) {
+    await patchClientSet(
+      set.id,
+      { candidates: set.candidates.map((c) => (c.applicationTaId === applicationTaId ? nextCand : c)) },
+      member.id,
+      "clientSet.candidate.cvExtracted",
+      found.join(", "),
+    );
+  }
+
+  const pos = positionId ? positionIn(db, positionId) : null;
+  if (pos && (parsed.fields.email || parsed.fields.phone)) {
+    const manualId = applicationTaId.startsWith("manual:") ? applicationTaId.slice("manual:".length) : applicationTaId;
+    const match = (pos.manualCandidates ?? []).find((m) => m.id === manualId);
+    if (match) {
+      const nextEmail = match.email || parsed.fields.email;
+      const nextPhone = match.phone || parsed.fields.phone;
+      if (nextEmail !== match.email) found.push("email");
+      if (nextPhone !== match.phone) found.push("phone");
+      if (nextEmail !== match.email || nextPhone !== match.phone) {
+        await patchPosition(
+          pos.id,
+          {
+            manualCandidates: (pos.manualCandidates ?? []).map((m) =>
+              m.id === manualId ? { ...m, email: nextEmail, phone: nextPhone } : m,
+            ),
+          },
+          member.id,
+          "position.candidateContactExtracted",
+          existing.name,
+        );
+      }
+    }
+  }
+
+  revalidatePath(`/positions/${positionId}/candidates/${encodeURIComponent(applicationTaId)}`);
+  redirect(
+    withMsg(
+      back,
+      found.length > 0
+        ? `Extracted ${found.join(", ")} from the CV. Any other missing details can be updated below.`
+        : "No additional readable details found in this CV — you can update them manually below.",
+    ),
+  );
+}
+
+/**
+ * Re-check unfiled approved set emails in the inbox for a newly created/confirmed position (16 Dec).
+ */
+export async function recheckSetMailsAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const back = safeBack(formData.get("back"), positionId ? `/positions/${positionId}?view=sets` : "/positions");
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const res = await recheckWaitingSetMails(member.id);
+  if (positionId) revalidatePath(`/positions/${positionId}`);
+  revalidatePath("/mail");
+  const msg =
+    res.filed > 0
+      ? `Matched ${res.filed} approved set email${res.filed === 1 ? "" : "s"} from the inbox.`
+      : res.checked > 0
+        ? `Checked ${res.checked} waiting set email${res.checked === 1 ? "" : "s"} — none matched yet (check that TA has confirmed this opening and the email is approved by joborders@ or shamra@).`
+        : "No waiting set emails found in the configured set-mail inbox.";
+  redirect(withMsg(back, msg));
 }

@@ -626,6 +626,9 @@ export async function readTheMailboxes(
     allTrackedMailboxes(db.members),
   );
   const taken = await takeInbound(mail, by, now);
+  // Re-check any earlier waiting set mails (e.g. an approved set mail arrived before the position was created).
+  const backfilled = await recheckWaitingSetMails(by, now);
+  taken.filed += backfilled.filed;
   // Only after the mail is recorded: a pass that fails part-way must read the
   // same page again rather than skip it.
   for (const [box, cursor] of Object.entries(reached)) {
@@ -953,6 +956,61 @@ export async function ingestApprovedSetMail(
   await noteSetMail(inboundId, { status: "filed", positionId: position.id, setNumber, approver: approval.approver }, match.reason);
   await fileInbound(inboundId, "clientSet", setId, by);
   return true;
+}
+
+/**
+ * Re-run approved set-mail matching against any unfiled internal-shortlist emails already in `db.inbound`
+ * (16 Dec). Fixes the case where a TA + Director approved a set in the morning and Ops creates the
+ * position (or TA confirms the opening) later in the day.
+ */
+export async function recheckWaitingSetMails(
+  by: Id,
+  now = Date.now(),
+): Promise<{ checked: number; filed: number }> {
+  const db = await desk();
+  const setMailBox = textOf(db, "setMail.mailbox", (process.env.OPS_SET_MAILBOX ?? "").trim());
+  if (!setMailBox) return { checked: 0, filed: 0 };
+
+  const candidates = db.inbound
+    .filter(
+      (i) =>
+        !i.removedAt &&
+        i.channel === "email" &&
+        i.direction !== "out" &&
+        isSetMailBox(i.mailbox, setMailBox) &&
+        i.subjectType !== "clientSet" &&
+        i.setMailMeta?.status !== "filed" &&
+        classifyInboundMail({ from: i.from, subject: i.subject, body: i.body }, ourDomains()) === "internal_shortlist",
+    )
+    .sort((a, b) => a.receivedAt - b.receivedAt);
+
+  let filed = 0;
+  for (const row of candidates) {
+    try {
+      const ok = await ingestApprovedSetMail(
+        row.id,
+        {
+          providerId: row.providerId,
+          mailbox: row.mailbox,
+          from: row.from,
+          fromName: row.fromName,
+          to: row.to,
+          subject: row.subject,
+          body: row.body,
+          receivedAt: row.receivedAt,
+          inReplyTo: row.inReplyTo,
+          conversationId: row.conversationId,
+          attachments: row.attachments,
+        },
+        by,
+        now,
+      );
+      if (ok) filed += 1;
+    } catch {
+      // One bad mail must not block checking the rest.
+    }
+  }
+  return { checked: candidates.length, filed };
 }
 
 /**

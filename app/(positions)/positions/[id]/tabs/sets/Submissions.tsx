@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { toggleExternalShortlistAction } from "@/app/actions/setWorkflow";
+import { recheckSetMailsAction, toggleExternalShortlistAction } from "@/app/actions/setWorkflow";
 import Icon from "@/app/Icon";
 import { Card, PillTabs, StatusChip, pillPrimary, pillSecondary, type Tone } from "@/app/ui/figma";
 import { panelHref } from "@/lib/panel";
@@ -52,11 +52,22 @@ export default function Submissions({ c, sp }: TabProps) {
       title="Sets & CV Submissions"
       sub="Track all CVs shared by the TA team, including internal and external shortlists, set-wise."
       right={
-        // A second unbuilt set would only split the same people in two.
-        mayManage && position.openingTaId && !itsSets.some((s) => canChangeSet(s.state)) ? (
-          <Link scroll={false} href={panelHref(path, { view: "sets" }, "new-set")} className={pillPrimary}>
-            <Icon name="plus" size={14} /> Create Set
-          </Link>
+        mayManage ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <form action={recheckSetMailsAction}>
+              <input type="hidden" name="positionId" value={position.id} />
+              <input type="hidden" name="back" value={here} />
+              <button type="submit" className={pillSecondary + " !px-3.5 !py-2 !text-[13px]"}>
+                Check inbox for sets
+              </button>
+            </form>
+            {/* A second unbuilt set would only split the same people in two. */}
+            {position.openingTaId && !itsSets.some((s) => canChangeSet(s.state)) && (
+              <Link scroll={false} href={panelHref(path, { view: "sets" }, "new-set")} className={pillPrimary}>
+                <Icon name="plus" size={14} /> Create Set
+              </Link>
+            )}
+          </div>
         ) : undefined
       }
     >
@@ -120,11 +131,11 @@ export default function Submissions({ c, sp }: TabProps) {
           </p>
         ) : (
           <div className="overflow-x-auto rounded-[18px] border border-rule">
-            <table className="t-body w-full min-w-[960px] text-left">
+            <table className="t-body w-full min-w-[680px] text-left">
               <thead className="bg-sunk">
                 <tr className="t-small text-ink-2">
                   <th className="w-10 px-3 py-2.5" />
-                  {["Candidate", "Current role & company", "Age / Notice", "Remuneration", "CV", "Shortlist", "Set / TA", "Action"].map((h) => (
+                  {["Candidate", "CV", "Shortlist", "Set / TA", "Action"].map((h) => (
                     <th key={h} className="px-3 py-2.5 font-medium">
                       {h}
                     </th>
@@ -133,7 +144,7 @@ export default function Submissions({ c, sp }: TabProps) {
               </thead>
               <tbody className="divide-y divide-rule">
                 {shown.map((r) => (
-                  <tr key={r.key} className="align-top">
+                  <tr key={r.key} className="align-middle">
                     <td className="px-3 py-2.5">
                       {mayManage && (
                         <input
@@ -147,39 +158,10 @@ export default function Submissions({ c, sp }: TabProps) {
                       )}
                     </td>
                     <td className="px-3 py-2.5">
-                      <Link href={`${path}/candidates/${encodeURIComponent(r.applicationTaId)}`} className="font-medium hover:underline">
+                      <Link href={`${path}/candidates/${encodeURIComponent(r.applicationTaId)}`} className="font-medium text-ink hover:text-brand hover:underline">
                         {r.name}
                       </Link>
-                      {r.notes && (
-                        <details className="mt-1">
-                          <summary className="t-small cursor-pointer text-brand hover:underline">Notes</summary>
-                          <p className="t-small mt-1 max-w-[260px] whitespace-pre-wrap text-ink-2">{r.notes}</p>
-                        </details>
-                      )}
                       {r.remarks && <p className="t-small mt-0.5 text-ink-3">{r.remarks}</p>}
-                    </td>
-                    <td className="px-3 py-2.5 text-ink-2">
-                      {r.currentDesignation || r.currentCompany ? (
-                        <div className="flex flex-col">
-                          <span className="text-ink">{r.currentDesignation || "—"}</span>
-                          {r.currentCompany && <span className="t-small text-ink-3">{r.currentCompany}</span>}
-                        </div>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-ink-2">
-                      {r.age || r.notice ? [r.age ? `${r.age}y` : "", r.notice].filter(Boolean).join(" · ") : "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-ink-2">
-                      {r.currentRemuneration || r.expectedRemuneration ? (
-                        <div className="t-small flex flex-col">
-                          {r.currentRemuneration && <span>Now: {r.currentRemuneration}</span>}
-                          {r.expectedRemuneration && <span className="font-medium text-ink">Exp: {r.expectedRemuneration}</span>}
-                        </div>
-                      ) : (
-                        "—"
-                      )}
                     </td>
                     <td className="px-3 py-2.5">
                       {r.fileId ? (
