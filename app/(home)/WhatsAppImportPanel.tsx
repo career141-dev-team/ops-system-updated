@@ -7,6 +7,7 @@ import {
   purgeWhatsAppImportAction,
   uploadWhatsAppExportAction,
 } from "@/app/actions/whatsappImports";
+import FilePicker from "@/app/ui/FilePicker";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
 import type { OpsClient, OpsClientSet, OpsPosition, OpsWhatsAppImport } from "@/data/types";
 import { buildInternalCandidatePool, matchShortNamesToInternalShortlist } from "@/lib/whatsappMatcher";
@@ -63,7 +64,7 @@ export function WhatsAppImportPanel({
           <input type="hidden" name="back" value={baseHref} />
           <label className="flex flex-col gap-1 md:col-span-2">
             <span className="t-small text-ink-3">WhatsApp export file (.txt or .zip, max 25 MB) *</span>
-            <input type="file" name="file" accept=".txt,.zip" required className={panelInput} />
+            <FilePicker name="file" accept=".txt,.zip" required />
           </label>
           <label className="flex flex-col gap-1">
             <span className="t-small text-ink-3">Chat label</span>
