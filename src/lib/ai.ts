@@ -110,11 +110,16 @@ export function providerFor(task: AiTask, keys: { claude: boolean; deepseek: boo
   return "none";
 }
 
+/**
+ * The one Claude model Ops calls, for every task, WhatsApp extraction and Aura included (owner, 16 Dec): Claude
+ * Haiku 5.5. No other Claude model is ever used, whatever a setting or a caller names.
+ */
+export const CLAUDE_MODEL = "claude-haiku-5-5";
+
 export const MODELS: Record<Exclude<Provider, "none">, string> = {
   // Cheap and good enough for the plain work.
   deepseek: "deepseek-chat",
-  // Judgment, and the one that costs: used where being wrong matters.
-  claude: "claude-sonnet-5-5",
+  claude: CLAUDE_MODEL,
 };
 
 /**
@@ -166,7 +171,8 @@ export function deepseekRoute(env: Record<string, string | undefined> = process.
  */
 export const PRICE_PER_MTOK: Record<Exclude<Provider, "none">, { in: number; out: number }> = {
   deepseek: { in: 90, out: 270 },
-  claude: { in: 900, out: 4_500 },
+  // Claude Haiku 5.5: $0.10 in / $0.50 out at about LKR 300 to the dollar.
+  claude: { in: 30, out: 150 },
 };
 
 export function costOf(provider: Provider, tokensIn: number, tokensOut: number): number {
@@ -339,7 +345,7 @@ export async function ask<T>(input: AskModel): Promise<Proposal<T>> {
   const model = route
     ? route.model
     : provider === "claude"
-      ? (process.env.ANTHROPIC_MODEL ?? "").trim() || MODELS.claude
+      ? CLAUDE_MODEL
       : MODELS[provider];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), limits?.timeoutMs ?? TIMEOUT_MS);
@@ -351,6 +357,8 @@ export async function ask<T>(input: AskModel): Promise<Proposal<T>> {
         ? {
             model,
             max_tokens: maxTokens,
+            // Haiku 5.5 thinks by default and thinking counts toward max_tokens: low effort keeps the answer whole.
+            output_config: { effort: "low" },
             system: input.system,
             messages: [{ role: "user", content: prompt }],
           }
@@ -440,12 +448,11 @@ export async function ask<T>(input: AskModel): Promise<Proposal<T>> {
 
 /**
  * Claude Haiku 5.5 through the Messages API with tools. Price per million
- * tokens in rupees: the published $0.10 in / $0.50 out at about LKR 300 to the
- * dollar. A cache read is billed at a tenth of the input price. The ledger
- * still says "claude".
+ * tokens in rupees, the same as every other Claude call. A cache read is
+ * billed at a tenth of the input price. The ledger still says "claude".
  */
-export const AGENT_MODEL = "claude-haiku-5-5";
-export const AGENT_PRICE_PER_MTOK = { in: 30, out: 150 };
+export const AGENT_MODEL = CLAUDE_MODEL;
+export const AGENT_PRICE_PER_MTOK = PRICE_PER_MTOK.claude;
 export const CACHE_READ_FACTOR = 0.1;
 
 /** `tokensIn` is everything read at full price; `cached` is what came from the prompt cache. */
@@ -524,7 +531,6 @@ export interface AskWithTools {
   runTool: (name: string, input: Record<string, unknown>) => Promise<ToolRun> | ToolRun;
   maxRounds?: number;
   deadlineMs?: number;
-  model?: string;
   /**
    * Why the layer may not run another round (switches, daily budget); null to go on. Checked before every
    * round and given what this chat has cost so far, so the daily cap holds inside a long loop too.
@@ -560,7 +566,8 @@ export interface AskWithToolsResult {
  * effort is set low and the ceiling is generous.
  */
 export async function askWithTools(input: AskWithTools): Promise<AskWithToolsResult> {
-  const model = input.model || (process.env.ANTHROPIC_AGENT_MODEL ?? "").trim() || AGENT_MODEL;
+  // Never another model, whatever a caller or a setting names (owner, 16 Dec).
+  const model = CLAUDE_MODEL;
   const maxRounds = input.maxRounds ?? 6;
   const now = input.now ?? Date.now;
   const doFetch = input.fetch ?? fetch;
