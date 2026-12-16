@@ -3,22 +3,20 @@ import { NextResponse } from "next/server";
 import { cvText } from "@/data/cvText";
 import { addFile, clientSetIn, desk, patchClientSet, patchPosition } from "@/data/desk";
 import { putBytes } from "@/data/fileStore";
-import { nationalityOf, readCv } from "@/lib/cvParse";
+import { boxToSetFields, nationalityOf, readHandCv } from "@/lib/cvParse";
 import { mimeFor, safeName, setCvKey, sha256 } from "@/lib/files";
 import { problemWithCv, problemWithCvBytes } from "@/lib/hiring";
 import { candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
-import { canChangeSet, MAX_SET_CVS, planCvUpload } from "@/lib/setMembers";
+import { canChangeSet, MAX_SET_CVS, planCvUpload, openingKey } from "@/lib/setMembers";
 
 /**
  * Chunked bulk CV upload endpoint for manual sets (16 Dec — supports 50–100 CVs per set).
  *
- * Accepts one batch of PDF/DOC/DOCX files + `extractRelevant` ("1" | "0"):
- * - When `extractRelevant === "1"`: runs fast, zero-AI local extraction (`cvText` + `readCv`)
- *   for relevant contact/nationality fields when readable, never failing on scanned PDFs.
- * - When `extractRelevant === "0"`: skips extraction completely (fast mode for 50+ CVs);
- *   names come from filenames and Ops can edit any missing detail inside the candidate profile.
+ * Accepts one batch of PDF/DOC/DOCX files and `ta` (the TA person working on the position). Every CV is read
+ * (no AI): the name, email and phone from its own text, and the green CAREER141 box's details into the set row.
+ * A scanned CV has no text, so its name comes from the file name and the rest is typed on the candidate's page.
  */
 export async function POST(
   request: Request,
@@ -41,13 +39,13 @@ export async function POST(
     );
   }
 
-  const position = db.positions.find((p) => p.openingTaId === set.openingTaId);
+  const position = db.positions.find((p) => openingKey(p) === set.openingTaId);
   if (!position) {
     return NextResponse.json({ ok: false, error: "The position for this set could not be found." }, { status: 404 });
   }
 
   const formData = await request.formData();
-  const extractRelevant = String(formData.get("extractRelevant") ?? "0") === "1";
+  const ta = String(formData.get("ta") ?? "").trim().slice(0, 80);
   const uploads = formData
     .getAll("cvs")
     .filter((entry): entry is File => entry instanceof File && entry.size > 0);
@@ -64,6 +62,8 @@ export async function POST(
 
   const sets = db.clientSets.filter((s) => s.openingTaId === set.openingTaId);
   const people = candidatesForPosition(db, position, sets, await taApplicationsFor(position.openingTaId));
+  // A name read from a CV can be somebody already here even when the file name was not.
+  const taken = new Set(people.map((p) => p.name.toLowerCase()));
   const kept = new Set([
     ...sets.flatMap((s) => s.candidates.map((c) => c.fileId)),
     ...(position.manualCandidates ?? []).map((m) => m.cvFileId),
@@ -98,27 +98,26 @@ export async function POST(
       let email = "";
       let phone = "";
       let nationality = "";
-      let currentDesignation = "";
-
-      if (extractRelevant) {
-        try {
-          const { text } = await cvText(file.bytes, file.name);
-          if (text && text.trim().length >= 40) {
-            const parsed = readCv(text);
-            if (parsed.fields.email) email = parsed.fields.email;
-            if (parsed.fields.phone) phone = parsed.fields.phone;
-            if (parsed.fields.targetPosition) currentDesignation = parsed.fields.targetPosition;
-            const nat = nationalityOf(text);
-            if (nat) nationality = nat;
-            if (parsed.fields.name && parsed.fields.name.length >= 3 && personName.length < 3) {
-              personName = parsed.fields.name;
-            }
-            if (email || phone || nationality || currentDesignation) extractedCount++;
-          }
-        } catch {
-          // Scanned or unreadable CV never blocks upload; missing details can be edited in the profile.
+      let fromBox: ReturnType<typeof boxToSetFields> = {};
+      try {
+        const { text } = await cvText(file.bytes, file.name);
+        const read = readHandCv(text);
+        if (!read.scanned) {
+          if (read.name.length >= 3) personName = read.name;
+          email = read.email;
+          phone = read.phone;
+          nationality = nationalityOf(text);
+          fromBox = boxToSetFields(read.box);
+          extractedCount++;
         }
+      } catch {
+        // A CV that cannot be read is still kept; its details are typed on the candidate's page.
       }
+      if (taken.has(personName.toLowerCase())) {
+        skipped.push({ name: file.name, why: personName + " is already on this position" });
+        continue;
+      }
+      taken.add(personName.toLowerCase());
 
       const fileName = safeName(personName + " - " + file.name);
       const key = setCvKey(position, set.setNumber, fileName, Date.now() + i);
@@ -154,7 +153,8 @@ export async function POST(
         problem: null,
         shortlistStage: "internal",
         ...(nationality ? { nationality } : {}),
-        ...(currentDesignation ? { currentDesignation } : {}),
+        ...fromBox,
+        ...(ta ? { taName: ta } : {}),
       });
     } catch (error) {
       console.error("Batch CV upload failed for", file.name, error);
@@ -165,7 +165,7 @@ export async function POST(
   const added = candidates.length - set.candidates.length;
   if (added > 0) {
     await patchPosition(position.id, { manualCandidates: manual }, member.id, "position.candidateAddedByHand", added + " from CVs");
-    await patchClientSet(set.id, { candidates }, member.id, "clientSet.candidateAdded", added + " CVs uploaded");
+    await patchClientSet(set.id, { candidates, ...(ta && !set.sentByTa ? { sentByTa: ta } : {}) }, member.id, "clientSet.candidateAdded", added + " CVs uploaded");
   }
 
   return NextResponse.json({

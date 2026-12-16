@@ -8,7 +8,7 @@ import { spreadSampleOwners } from "@/lib/sampleOwners";
 import { fillSamplePositions } from "@/lib/sampleFill";
 import { repo } from "./store";
 import { seed } from "./seed";
-import { OPS_ROUND, isOpsSet, placeTaRound } from "@/lib/setMembers";
+import { OPS_ROUND, isOpsSet, placeTaRound, openingKey, OPS_OPENING } from "@/lib/setMembers";
 import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
 import { cvText } from "./cvText";
 import { putBytes, readBytes } from "./fileStore";
@@ -860,9 +860,8 @@ export async function ingestApprovedSetMail(
   });
   const position = match.positionId ? db.positions.find((p) => p.id === match.positionId) : null;
   if (!match.matched || !position) return hold("needs_filing", match.reason);
-  // The same rule as making a set by hand: every screen finds a set by its TA opening.
-  const openingTaId = position.openingTaId;
-  if (!openingTaId) return hold("needs_filing", "The TA System has not confirmed this opening yet, so a set cannot be made on it.");
+  // The same key as a set made by hand: TA's opening once confirmed, else Ops' own (16 Dec, owner).
+  const openingTaId = openingKey(position);
 
   const setNumber = parsed.subject.setNumber;
   const existing = db.clientSets.find((s) => s.openingTaId === openingTaId && s.setNumber === setNumber) ?? null;
@@ -1662,6 +1661,10 @@ export async function takeOpeningCreated(data: Record<string, unknown>, now = Da
       "position.openingConfirmed",
       "TA created opening " + openingTaId,
     );
+    // Sets Ops made before TA confirmed it move to TA's opening, so they stay on the position.
+    for (const set of db.clientSets.filter((x) => x.openingTaId === OPS_OPENING + waiting.id)) {
+      await patchClientSet(set.id, { openingTaId }, null, "clientSet.openingConfirmed", "TA opening " + openingTaId);
+    }
     await createTask({
       kind: "check",
       title: "The opening is live in TA: " + (title || waiting.title),
@@ -4081,7 +4084,7 @@ export async function evaluateDepth(
 
 /** The position behind a set, when TA has confirmed its opening. */
 export function positionForSet(db: OpsDatabase, set: OpsClientSet): OpsPosition | null {
-  return db.positions.find((p) => p.openingTaId === set.openingTaId) ?? null;
+  return db.positions.find((p) => openingKey(p) === set.openingTaId) ?? null;
 }
 
 /* ── Client sets: what the client is sent (15, Phase 4) ───────── */
@@ -4116,7 +4119,7 @@ export function clientSetsNewestFirst(db: OpsDatabase): OpsClientSet[] {
 /** An empty set Ops fills itself (30 Nov, owner), numbered after the ones already on the opening. */
 export async function startSetByHand(position: OpsPosition, by: Id, now = Date.now()): Promise<OpsClientSet> {
   const db = await desk();
-  const openingTaId = position.openingTaId as string;
+  const openingTaId = openingKey(position);
   const setNumber = Math.max(0, ...db.clientSets.filter((r) => r.openingTaId === openingTaId).map((r) => r.setNumber)) + 1;
   const client = position.clientId ? clientIn(db, position.clientId) : null;
   const esa = client?.leadId ? agreementForLead(db, client.leadId) : null;

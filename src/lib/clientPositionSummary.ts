@@ -9,6 +9,7 @@ import type { OpsDatabase, OpsPosition } from "@/data/types";
 import { countItems, type CountKind } from "@/lib/positionCounts";
 import { isCandidateExternallyShortlisted } from "@/lib/setSubmissions";
 import { setCounts } from "@/lib/setTracking";
+import { openingKey } from "@/lib/setMembers";
 
 export interface PositionSummary {
   setsSent: number;
@@ -69,7 +70,7 @@ export interface ClientPositionDetailSummary extends PositionSummary {
  */
 export function positionSummary(db: OpsDatabase, position: Pick<OpsPosition, "id" | "openingTaId">): PositionSummary {
   const n = (k: CountKind) => countItems(db, position.id, k).length;
-  const sets = position.openingTaId ? db.clientSets.filter((s) => s.openingTaId === position.openingTaId) : [];
+  const sets = db.clientSets.filter((s) => s.openingTaId === openingKey(position));
   return {
     setsSent: n("sets"),
     shortlisted: setCounts(sets).reduce((sum, c) => sum + c.shortlisted, 0),

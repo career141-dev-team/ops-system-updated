@@ -7,6 +7,7 @@
  * Pure: no database, nothing sent, so every case is testable.
  */
 import type { OpsDatabase } from "@/data/types";
+import { openingKey } from "@/lib/setMembers";
 
 export interface WaReply {
   id: string;
@@ -41,7 +42,7 @@ export function whatsappView(db: OpsDatabase): WhatsAppView {
     .sort((a, b) => b.receivedAt - a.receivedAt)
     .map((i): WaReply => {
       const set = i.subjectType === "clientSet" ? db.clientSets.find((s) => s.id === i.subjectId) : undefined;
-      const position = set ? db.positions.find((p) => p.openingTaId === set.openingTaId) : undefined;
+      const position = set ? db.positions.find((p) => openingKey(p) === set.openingTaId) : undefined;
       const applicant = i.subjectType === "applicant" ? db.applicants.find((a) => a.id === i.subjectId) : undefined;
       const vacancy = applicant ? db.vacancies.find((v) => v.id === applicant.vacancyId) : undefined;
       const client = i.subjectType === "client" ? db.clients.find((c) => c.id === i.subjectId) : undefined;

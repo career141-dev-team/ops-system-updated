@@ -7,6 +7,7 @@
  * The outcome is the furthest the candidate got, read from the end backwards, the same way a position is.
  */
 import type { OpsDatabase } from "@/data/types";
+import { openingKey } from "@/lib/setMembers";
 
 export type Outcome =
   | "Placed"
@@ -41,7 +42,7 @@ export interface HistoryRow {
 export function pipelineHistory(db: OpsDatabase, scope: { positionId?: string; clientId?: string }): HistoryRow[] {
   const rows: HistoryRow[] = [];
   for (const set of db.clientSets) {
-    const position = db.positions.find((p) => p.openingTaId === set.openingTaId) ?? null;
+    const position = db.positions.find((p) => openingKey(p) === set.openingTaId) ?? null;
     const clientId = set.clientId ?? position?.clientId ?? null;
     if (scope.positionId && position?.id !== scope.positionId) continue;
     if (scope.clientId && clientId !== scope.clientId) continue;

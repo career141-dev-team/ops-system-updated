@@ -3,165 +3,141 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { pillPrimary } from "@/app/ui/figma";
+import { panelInput, pillPrimary } from "@/app/ui/figma";
 import { batchFilesForUpload, MAX_SET_CVS, SET_UPLOAD_LIMITS } from "@/lib/setMembers";
 
 /**
- * Client-side batched CV uploader for manual sets (16 Dec — supports 50–100 CVs per set).
- * Splits large selections into safe sequential batches (<= 8 files / <= 15 MB each) so uploads
- * never hit the 26 MB request limit, with optional fast local extraction for relevant details.
+ * Uploads CVs into a set (16 Dec, owner): pick the files, the set (one not sent, or a new one) and the TA person
+ * working on the position. Every CV is read on the server: name, email, phone and the green CAREER141 box.
+ * Large selections go in sequential batches (<= 8 files / <= 15 MB each) so no request passes the 26 MB limit.
  */
 export default function BulkCvUpload({
-  setId,
-  setNumber,
-  currentCount,
+  positionId,
+  sets,
+  allowNew,
+  nextSet,
+  taPeople,
+  defaultTa,
+  startNew = false,
 }: {
-  setId: string;
-  setNumber: number;
-  currentCount: number;
+  positionId: string;
+  /** The sets it may go into: not sent, not withdrawn. */
+  sets: { id: string; setNumber: number; count: number }[];
+  allowNew: boolean;
+  nextSet: number;
+  taPeople: string[];
+  defaultTa: string;
+  /** Open with "A new set" chosen (the Create Set button). */
+  startNew?: boolean;
 }) {
   const router = useRouter();
   const [files, setFiles] = useState<File[]>([]);
-  const [extractRelevant, setExtractRelevant] = useState(true);
+  const [setChoice, setSetChoice] = useState(startNew && allowNew ? "new" : (sets[0]?.id ?? "new"));
+  const [ta, setTa] = useState(defaultTa);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
-  const [result, setResult] = useState<{ added: number; skipped: { name: string; why: string }[]; error?: string } | null>(null);
+  const [result, setResult] = useState<{ added: number; setNumber: number | null; skipped: { name: string; why: string }[]; error?: string } | null>(null);
 
-  const remaining = Math.max(0, MAX_SET_CVS - currentCount);
-
-  const onPick = (list: FileList | null) => {
-    const picked = list ? Array.from(list) : [];
-    setFiles(picked);
-    setResult(null);
-    // Fast mode by default for large sets (>15 CVs) so 50+ CVs upload in seconds without heavy parsing.
-    setExtractRelevant(picked.length > 0 && picked.length <= 15);
-  };
+  const chosen = sets.find((s) => s.id === setChoice) ?? null;
+  const remaining = Math.max(0, MAX_SET_CVS - (chosen?.count ?? 0));
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!files.length || busy) return;
     if (files.length > remaining) {
-      setResult({
-        added: 0,
-        skipped: [],
-        error: `You selected ${files.length} files, but this set has room for ${remaining} more (max ${MAX_SET_CVS}).`,
-      });
+      setResult({ added: 0, setNumber: chosen?.setNumber ?? null, skipped: [], error: `You chose ${files.length} files, but the set has room for ${remaining} more (at most ${MAX_SET_CVS}).` });
       return;
     }
-
     setBusy(true);
     setResult(null);
-    const batches = batchFilesForUpload(files);
-    let totalAdded = 0;
-    const allSkipped: { name: string; why: string }[] = [];
-    let processed = 0;
-
+    let added = 0;
+    const skipped: { name: string; why: string }[] = [];
+    let setId = chosen?.id ?? null;
+    let setNumber = chosen?.setNumber ?? null;
     try {
-      for (let i = 0; i < batches.length; i++) {
-        const batch = batches[i];
-        setProgress(
-          `Uploading batch ${i + 1} of ${batches.length} (${processed} / ${files.length} CVs)…`,
-        );
-        const fd = new FormData();
-        fd.set("extractRelevant", extractRelevant ? "1" : "0");
-        for (const f of batch) fd.append("cvs", f);
-
-        const res = await fetch(`/api/sets/${encodeURIComponent(setId)}/upload-cvs`, {
-          method: "POST",
-          body: fd,
-        });
-        const data = (await res.json()) as {
-          ok?: boolean;
-          added?: number;
-          skipped?: { name: string; why: string }[];
-          error?: string;
-        };
-        if (!res.ok || !data.ok) {
-          setResult({
-            added: totalAdded,
-            skipped: allSkipped,
-            error: data.error ?? `Upload failed on batch ${i + 1} (${res.status}).`,
-          });
-          setBusy(false);
-          setProgress(null);
-          if (totalAdded > 0) router.refresh();
+      if (!setId) {
+        setProgress("Making the new set…");
+        const made = (await (await fetch(`/api/positions/${encodeURIComponent(positionId)}/sets`, { method: "POST" })).json()) as { ok?: boolean; id?: string; setNumber?: number; error?: string };
+        if (!made.ok || !made.id) {
+          setResult({ added: 0, setNumber: null, skipped: [], error: made.error ?? "The new set could not be made." });
           return;
         }
-        totalAdded += data.added ?? 0;
-        if (Array.isArray(data.skipped)) allSkipped.push(...data.skipped);
+        [setId, setNumber] = [made.id, made.setNumber ?? null];
+      }
+      const batches = batchFilesForUpload(files);
+      let processed = 0;
+      for (const [i, batch] of batches.entries()) {
+        setProgress(`Reading and saving batch ${i + 1} of ${batches.length} (${processed} of ${files.length} CVs)…`);
+        const fd = new FormData();
+        fd.set("ta", ta);
+        for (const f of batch) fd.append("cvs", f);
+        const res = await fetch(`/api/sets/${encodeURIComponent(setId)}/upload-cvs`, { method: "POST", body: fd });
+        const data = (await res.json()) as { ok?: boolean; added?: number; skipped?: { name: string; why: string }[]; error?: string };
+        if (!res.ok || !data.ok) {
+          setResult({ added, setNumber, skipped, error: data.error ?? `Batch ${i + 1} could not be saved (${res.status}). The batches before it were saved.` });
+          return;
+        }
+        added += data.added ?? 0;
+        skipped.push(...(data.skipped ?? []));
         processed += batch.length;
       }
-
       setFiles([]);
-      setResult({ added: totalAdded, skipped: allSkipped });
-      router.refresh();
+      setResult({ added, setNumber, skipped });
+      // Straight to the set, where the CVs now are.
+      router.push(`/positions/${encodeURIComponent(positionId)}?view=sets&set=${setNumber ?? ""}`);
     } catch {
-      setResult({
-        added: totalAdded,
-        skipped: allSkipped,
-        error: "Network error while uploading CVs. Any completed batches were saved.",
-      });
-      if (totalAdded > 0) router.refresh();
+      setResult({ added, setNumber, skipped, error: "The connection dropped while uploading. The batches already sent were saved." });
     } finally {
       setBusy(false);
       setProgress(null);
+      router.refresh();
     }
   };
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3 rounded-[18px] border border-rule px-5 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="t-small font-medium text-ink">
-            Upload CVs to Set {setNumber} {files.length > 0 ? `(${files.length} selected)` : ""}
-          </span>
-          <input
-            type="file"
-            multiple
-            accept=".pdf,.doc,.docx"
-            disabled={busy}
-            onChange={(e) => onPick(e.target.files)}
-            className="t-small"
-          />
-          <span className="t-small text-ink-3">{SET_UPLOAD_LIMITS}</span>
-        </label>
-        <button type="submit" disabled={busy || files.length === 0} className={pillPrimary + (busy || files.length === 0 ? " opacity-50" : "")}>
-          {busy ? "Uploading…" : files.length > 0 ? `Upload ${files.length} CV${files.length === 1 ? "" : "s"}` : "Upload"}
-        </button>
-      </div>
-
-      <label className="inline-flex cursor-pointer items-center gap-2 t-small text-ink-2">
-        <input
-          type="checkbox"
-          checked={extractRelevant}
-          disabled={busy}
-          onChange={(e) => setExtractRelevant(e.target.checked)}
-          className="accent-ink"
-        />
-        <span>
-          Extract basic details (email, phone, role, nationality) from CVs — auto-off above 15 CVs for speed; missing details can always be edited in the candidate profile
-        </span>
+    <form onSubmit={onSubmit} className="flex flex-col gap-3">
+      <label className="flex flex-col gap-1">
+        <span className="t-small text-ink-2">CVs {files.length > 0 ? `(${files.length} chosen)` : ""}</span>
+        <input type="file" multiple required accept=".pdf,.doc,.docx" disabled={busy} onChange={(e) => (setFiles(e.target.files ? Array.from(e.target.files) : []), setResult(null))} className="t-small" />
+        <span className="t-small text-ink-3">{SET_UPLOAD_LIMITS} Each CV is read for the name, email, phone and the green CAREER141 box.</span>
       </label>
-
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          <span className="t-small text-ink-2">Set</span>
+          <select value={setChoice} onChange={(e) => setSetChoice(e.target.value)} disabled={busy} className={panelInput}>
+            {sets.map((s) => (
+              <option key={s.id} value={s.id}>
+                Set {s.setNumber} ({s.count} CV{s.count === 1 ? "" : "s"})
+              </option>
+            ))}
+            {allowNew && <option value="new">A new set (set {nextSet})</option>}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="t-small text-ink-2">TA person on this position</span>
+          <select value={ta} onChange={(e) => setTa(e.target.value)} disabled={busy} className={panelInput}>
+            <option value="">Not recorded</option>
+            {[...new Set([defaultTa, ...taPeople].filter(Boolean))].map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <button type="submit" disabled={busy || files.length === 0} className={pillPrimary + " self-start" + (busy || files.length === 0 ? " opacity-50" : "")}>
+        {busy ? "Uploading…" : files.length ? `Upload ${files.length} CV${files.length === 1 ? "" : "s"}` : "Upload CVs"}
+      </button>
       {progress && (
         <p role="status" className="t-small rounded-[12px] bg-sunk px-3 py-2 text-ink">
           {progress}
         </p>
       )}
-
       {result && (
-        <div className={"t-small rounded-[12px] px-3 py-2 " + (result.error ? "bg-danger/10 text-danger" : "bg-brand-tint text-ink")}>
-          {result.error ? (
-            <p>{result.error}</p>
-          ) : (
-            <p>
-              Added {result.added} CV{result.added === 1 ? "" : "s"} to Set {setNumber}. Click any candidate to view or edit their details.
-            </p>
-          )}
+        <div role="status" className={"t-small rounded-[12px] px-3 py-2 " + (result.error ? "bg-danger/10 text-danger" : "bg-brand-tint text-ink")}>
+          <p>{result.error ?? `Added ${result.added} CV${result.added === 1 ? "" : "s"} to set ${result.setNumber}. Check each one: the details are read from the CV.`}</p>
           {result.skipped.length > 0 && (
             <p className="mt-1 text-ink-2">
-              Skipped {result.skipped.length}: {result.skipped.slice(0, 5).map((s) => `${s.name} (${s.why})`).join("; ")}
-              {result.skipped.length > 5 ? ` +${result.skipped.length - 5} more` : ""}
+              Not added: {result.skipped.slice(0, 5).map((s) => `${s.name} (${s.why})`).join("; ")}
+              {result.skipped.length > 5 ? `, and ${result.skipped.length - 5} more` : ""}
             </p>
           )}
         </div>

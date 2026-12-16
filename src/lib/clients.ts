@@ -13,6 +13,7 @@
  * Nothing here touches a database or sends anything.
  */
 import type { OpsClient, OpsDatabase, OpsEsa, OpsPosition } from "@/data/types";
+import { openingKey } from "@/lib/setMembers";
 
 export type ClientStage = "lead" | "onboarding" | "active" | "dormant" | "closed";
 
@@ -262,7 +263,7 @@ export function clientDeletionTargets(db: OpsDatabase, clientId: string): Client
 
   const positions = db.positions.filter((p) => p.clientId === clientId);
   const positionIds = new Set(positions.map((p) => p.id));
-  const openingTaIds = new Set(positions.map((p) => p.openingTaId).filter((id): id is string => !!id));
+  const openingTaIds = new Set(positions.map((p) => openingKey(p)));
 
   const leadIds = new Set<string>();
   if (client.leadId && !db.clients.some((c) => c.id !== clientId && c.leadId === client.leadId)) {

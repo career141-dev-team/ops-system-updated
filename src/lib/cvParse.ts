@@ -325,3 +325,26 @@ export function readHandCv(text: string): { name: string; email: string; phone: 
   const read = readCv(body);
   return { name: read.fields.name, email: read.fields.email, phone: read.fields.phone || findIntlPhone(body), box: found?.box ?? null, scanned: read.scanned };
 }
+
+/** The set row's own fields from a CV's green box; a value the box left out is left out here too. */
+export function boxToSetFields(box: Career141Box | null): {
+  currentDesignation?: string;
+  currentCompany?: string;
+  currentRemuneration?: string;
+  expectedRemuneration?: string;
+  notice?: string;
+  age?: string;
+  notes?: string;
+} {
+  if (!box) return {};
+  const all = {
+    currentDesignation: box.designation,
+    currentCompany: box.company,
+    currentRemuneration: box.currentSalary,
+    expectedRemuneration: box.expectedSalary,
+    notice: box.notice,
+    age: box.age,
+    notes: box.notes.join("; "),
+  };
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => v));
+}

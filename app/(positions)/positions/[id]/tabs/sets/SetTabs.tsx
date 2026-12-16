@@ -52,9 +52,7 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
     <Card title="Manage a set" sub={summary}>
       {!set ? (
         <EmptyState title="No CV set yet" icon="file">
-          {position.openingTaId
-            ? "A set appears when the TA System says its CVs are ready, or make one below."
-            : "A set can be made once the TA System has confirmed this opening."}
+          A set appears when the TA System or an approved set mail sends CVs, or press Create Set and upload them.
         </EmptyState>
       ) : (
         <>
@@ -114,7 +112,14 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
           )}
 
           {editable && (
-            <BulkCvUpload setId={set.id} setNumber={set.setNumber} currentCount={set.candidates.length} />
+            <BulkCvUpload
+              positionId={position.id}
+              sets={[{ id: set.id, setNumber: set.setNumber, count: set.candidates.length }]}
+              allowNew={false}
+              nextSet={set.setNumber}
+              taPeople={c.taPeopleList.map((p) => p.fullName)}
+              defaultTa={c.primaryTaPerson?.fullName ?? ""}
+            />
           )}
 
           {set.candidates.length === 0 ? (

@@ -6,6 +6,7 @@
  */
 import type { OpsDatabase, OpsFile, OpsMember, OpsMessage, OpsTask } from "@/data/types";
 import { can, isLeadRole } from "./roles";
+import { openingKey } from "@/lib/setMembers";
 
 type Viewer = Pick<OpsMember, "id" | "role" | "active">;
 
@@ -98,7 +99,7 @@ export function canViewDraft(member: Viewer, draft: OpsMessage, db: OpsDatabase)
   if (draft.subjectType === "clientSet") {
     const set = db.clientSets.find((s) => s.id === id);
     if (!set) return false;
-    const p = db.positions.find((x) => x.openingTaId === set.openingTaId || (set.clientId && x.clientId === set.clientId && x.title === set.role));
+    const p = db.positions.find((x) => openingKey(x) === set.openingTaId || (set.clientId && x.clientId === set.clientId && x.title === set.role));
     if (p && (p.ownerId === member.id || p.backupOwnerId === member.id || p.backupOwnerIds?.includes(member.id))) return true;
     return Boolean(set.clientId && db.clients.some((c) => c.id === set.clientId && c.ownerId === member.id));
   }

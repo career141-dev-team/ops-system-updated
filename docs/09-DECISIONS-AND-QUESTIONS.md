@@ -451,3 +451,9 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - Several sets can be open at once (set 1, set 2, set 3). The rule of one unsent set at a time (30 Nov) is dropped, and Create Set is always shown on a confirmed opening.
 - A CV uploaded to a set by hand is kept at `positions/<title>-<position id>/set-<n>/` in the file store (R2 on the server). CVs uploaded before this keep their old place.
 - The same CV file cannot be added twice to one position.
+
+## 16 Dec: sets on any position, and CVs uploaded by hand are read (Binath, branch `hdbinath/hand-upload-cvs-to-sets`)
+- A position the TA System has not confirmed can have sets. Its sets carry `ops:position:<position id>` as their opening key (`openingKey` in `src/lib/setMembers.ts`); every screen finds a position's sets by that key. When TA confirms the position (`takeOpeningCreated`), its sets move to TA's opening id. The key is never sent to TA, and the position's own `openingTaId` stays empty until TA confirms it.
+- Set mails approved for such a position now become sets too, instead of being held.
+- "Add candidates by hand" and Create Set open one popup: the CVs, the set (one not sent, or a new one) and the TA person on the position. Each CV is read without AI: name, email and phone from its text, the green CAREER141 box into the set row. Typed name/email/phone fields are gone; a wrong or missing detail is put right on the candidate's page.
+- Sending a set Ops made no longer tells TA about it: TA never had that round.

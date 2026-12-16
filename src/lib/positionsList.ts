@@ -9,6 +9,7 @@
 import { backupsOf } from "./positionPeople";
 import { LIVE_INTERVIEW, type CountKind } from "./positionCounts";
 import { unanswered } from "./setsBoard";
+import { openingKey } from "@/lib/setMembers";
 
 const DAY = 86_400_000;
 const COLOMBO = 5.5 * 3_600_000;
@@ -181,7 +182,7 @@ export function roleRows(input: ListInput): RoleRow[] {
     const picked = p.boardStage;
     const closed = picked ? picked === "placed" || picked === "lost" : p.stage === "closed" || Boolean(p.closedAt);
     const onHold = picked ? picked === "hold" : !closed && (input.holds.includes(p.openingTaId ?? "\0") || p.stage === "on_hold");
-    const sets = input.sets.filter((s) => s.openingTaId === p.openingTaId);
+    const sets = input.sets.filter((s) => s.openingTaId === openingKey(p));
     const sent = sets.filter((s) => s.state === "sent");
     const gotAt = (s: SetIn) => s.receivedAt ?? s.sentAt ?? null;
     // The set the client has sat on longest.

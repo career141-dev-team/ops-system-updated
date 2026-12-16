@@ -19,6 +19,14 @@ export const canChangeSet = (state: string) => state !== "sent" && state !== "wi
 /** The round id a write to TA may carry: none for a set Ops made, since TA never made that round. */
 export const roundForTa = (set: { taRoundId: string }) => (isOpsSet(set) ? null : set.taRoundId);
 
+/** The opening key of a position Ops holds sets for before TA confirms it (16 Dec, owner). Never sent to TA. */
+export const OPS_OPENING = "ops:position:";
+/**
+ * The key a position's sets carry: TA's opening id once TA has confirmed it, else one Ops makes from the position,
+ * so a set can be made and filled by hand on any position. TA's id replaces it when TA confirms (takeOpeningCreated).
+ */
+export const openingKey = (position: { id: string; openingTaId: string | null }) => position.openingTaId ?? OPS_OPENING + position.id;
+
 /** A write to TA about a person or a round that only Ops knows: TA could only refuse it. */
 export function unknownToTa(path: string, body: Record<string, unknown>): boolean {
   const person = String(body.applicationId ?? "");
@@ -60,7 +68,7 @@ export function candidateNationality(
   const placed = db.placements.find((p) => onPosition(position, p) && p.applicationTaId === applicationTaId && p.state !== "cancelled" && p.nationality);
   if (placed?.nationality) return { nationality: placed.nationality, confirmed: true };
   const typed = db.clientSets
-    .filter((s: OpsClientSet) => s.openingTaId === position.openingTaId)
+    .filter((s: OpsClientSet) => s.openingTaId === openingKey(position))
     .flatMap((s) => s.candidates)
     .find((c) => c.applicationTaId === applicationTaId && c.nationality)?.nationality;
   return { nationality: typed ?? "", confirmed: false };
