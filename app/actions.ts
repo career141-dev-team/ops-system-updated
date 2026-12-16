@@ -992,7 +992,8 @@ export async function replyInThread(formData: FormData): Promise<void> {
     templateKey: null,
     subjectType: (thread as Thread).about?.type ?? null,
     subjectId: (thread as Thread).about?.id ?? null,
-    inReplyToProviderId: answering?.providerId ?? null,
+    // Nobody has written back yet: carry on from our own last sent mail, so it stays one conversation.
+    inReplyToProviderId: answering?.providerId ?? [...(thread as Thread).items].reverse().find((item) => item.providerId)?.providerId ?? null,
     createdBy: member.id,
   });
 
