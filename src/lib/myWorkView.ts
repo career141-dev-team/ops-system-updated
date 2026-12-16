@@ -17,6 +17,7 @@ import { unanswered } from "./setsBoard";
 import { addedByLead, canViewDraft, canViewTask } from "./taskAccess";
 import { lateInWords } from "./myWork";
 import { statusOf, type TaskStatus } from "./taskPlacement";
+import { openingKey } from "@/lib/setMembers";
 
 const DAY_MS = 86_400_000;
 const OFFSET = 5.5 * 3_600_000;
@@ -98,7 +99,7 @@ export function contextOf(db: OpsDatabase, t: { subjectType: string | null; subj
   }
   if (t.subjectType === "clientSet") {
     const set = db.clientSets.find((s) => s.id === id) ?? null;
-    const position = set ? (db.positions.find((p) => p.openingTaId === set.openingTaId) ?? null) : null;
+    const position = set ? (db.positions.find((p) => openingKey(p) === set.openingTaId) ?? null) : null;
     const clientRow = clientNamed(set?.clientId ?? position?.clientId ?? null);
     return { ...none, set, position, clientRow, client: clientRow?.name ?? set?.name.split(">")[0]?.trim() ?? null, role: set?.role ?? position?.title ?? null };
   }

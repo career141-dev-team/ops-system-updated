@@ -7,7 +7,7 @@ import type { TrackRow } from "@/lib/stageTable";
 import type { OpsDatabase, OpsPosition } from "@/data/types";
 import { LEVEL_LABELS, type CandidateLevel } from "@/lib/positionCandidates";
 import { onPosition } from "@/lib/positionCounts";
-import { candidateNationality, nationalityWords } from "@/lib/setMembers";
+import { candidateNationality, nationalityWords, openingKey } from "@/lib/setMembers";
 import { awaiting } from "@/lib/setsBoard";
 
 export interface TrackSet {
@@ -116,7 +116,7 @@ export function trackingRows(candidates: TrackCandidate[], sets: TrackSet[], int
 
 /** Everything the Sets tab and the CSV need for one position, from the desk as it stands and its candidate list. */
 export function trackingForPosition(db: OpsDatabase, position: OpsPosition, candidates: TrackCandidate[]) {
-  const sets = db.clientSets.filter((s) => s.openingTaId === position.openingTaId).sort((a, b) => a.setNumber - b.setNumber);
+  const sets = db.clientSets.filter((s) => s.openingTaId === openingKey(position)).sort((a, b) => a.setNumber - b.setNumber);
   const interviews = db.interviews.filter((i) => onPosition(position, i));
   const counts = setCounts(sets);
   return { counts, summary: summaryLine(counts), rows: withNationality(db, position, trackingRows(candidates, sets, interviews), candidates) };
@@ -133,7 +133,7 @@ function withNationality(db: OpsDatabase, position: OpsPosition, rows: TrackRow[
 export function setRows(db: OpsDatabase, position: OpsPosition, candidates: TrackCandidate[], setNumber: number | "all"): TrackRow[] {
   const interviews = db.interviews.filter((i) => onPosition(position, i));
   return db.clientSets
-    .filter((s) => s.openingTaId === position.openingTaId && (setNumber === "all" ? s.state !== "withdrawn" : s.setNumber === setNumber))
+    .filter((s) => s.openingTaId === openingKey(position) && (setNumber === "all" ? s.state !== "withdrawn" : s.setNumber === setNumber))
     .sort((a, b) => a.setNumber - b.setNumber)
     .flatMap((set) => {
       const people = set.candidates.map((x) => ({

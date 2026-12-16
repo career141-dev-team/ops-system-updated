@@ -2,6 +2,7 @@ import { desk, positionIn } from "@/data/desk";
 import { candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
 import { currentMember } from "@/lib/session";
 import { setRows, stageRowsCsv, stageRowsWithout, trackingForPosition } from "@/lib/setTracking";
+import { openingKey } from "@/lib/setMembers";
 
 /**
  * Where each candidate stands on one position, as a CSV (Ops lead, 25 Nov). `?skip=id,id` leaves out the rows
@@ -17,7 +18,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!position) return new Response("There is no such position.", { status: 404 });
 
   const skip = new Set((new URL(request.url).searchParams.get("skip") ?? "").split(",").filter(Boolean));
-  const sets = db.clientSets.filter((s) => s.openingTaId === position.openingTaId);
+  const sets = db.clientSets.filter((s) => s.openingTaId === openingKey(position));
   const candidates = candidatesForPosition(db, position, sets, await taApplicationsFor(position.openingTaId));
   // `?set=2` or `?set=all`: everybody in that set, or in every set, sent or not (30 Nov).
   const asked = new URL(request.url).searchParams.get("set");

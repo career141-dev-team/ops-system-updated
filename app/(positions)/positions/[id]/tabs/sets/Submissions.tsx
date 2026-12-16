@@ -65,12 +65,10 @@ export default function Submissions({ c, sp }: TabProps) {
                 Check inbox for sets
               </button>
             </form>
-            {/* Several sets can be open at once (16 Dec, owner). */}
-            {position.openingTaId && (
-              <Link scroll={false} href={panelHref(path, { view: "sets" }, "new-set")} className={pillPrimary}>
-                <Icon name="plus" size={14} /> Create Set
-              </Link>
-            )}
+            {/* Several sets can be open at once, on any position, confirmed by TA or not (16 Dec, owner). */}
+            <Link scroll={false} href={panelHref(path, { view: "sets" }, "new-set")} className={pillPrimary}>
+              <Icon name="plus" size={14} /> Create Set
+            </Link>
           </div>
         ) : undefined
       }

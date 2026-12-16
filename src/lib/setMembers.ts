@@ -6,7 +6,7 @@
  */
 import type { OpsClientSet, OpsDatabase, OpsPosition } from "@/data/types";
 import { isExpat } from "@/lib/money";
-import { onPosition } from "@/lib/positionCounts";
+import { onPosition, openingKey } from "@/lib/positionCounts";
 
 /** The round id of a set Ops made. */
 export const OPS_ROUND = "ops:";
@@ -18,6 +18,9 @@ export const canChangeSet = (state: string) => state !== "sent" && state !== "wi
 
 /** The round id a write to TA may carry: none for a set Ops made, since TA never made that round. */
 export const roundForTa = (set: { taRoundId: string }) => (isOpsSet(set) ? null : set.taRoundId);
+
+// The opening key lives with onPosition (positionCounts imports nothing of ours), so both can use it.
+export { OPS_OPENING, openingKey } from "@/lib/positionCounts";
 
 /** A write to TA about a person or a round that only Ops knows: TA could only refuse it. */
 export function unknownToTa(path: string, body: Record<string, unknown>): boolean {
@@ -60,7 +63,7 @@ export function candidateNationality(
   const placed = db.placements.find((p) => onPosition(position, p) && p.applicationTaId === applicationTaId && p.state !== "cancelled" && p.nationality);
   if (placed?.nationality) return { nationality: placed.nationality, confirmed: true };
   const typed = db.clientSets
-    .filter((s: OpsClientSet) => s.openingTaId === position.openingTaId)
+    .filter((s: OpsClientSet) => s.openingTaId === openingKey(position))
     .flatMap((s) => s.candidates)
     .find((c) => c.applicationTaId === applicationTaId && c.nationality)?.nationality;
   return { nationality: typed ?? "", confirmed: false };
@@ -110,13 +113,16 @@ export function nameFromCvFile(fileName: string): string {
   const words = base
     .replace(/\(\d+\)/g, " ")
     .replace(/[_\-.+]+/g, " ")
-    .replace(/\b(cv|resume|résumé|curriculum vitae|updated?|latest|final)\b/gi, " ")
+    .replace(/\b(cv|resume|résumé|curriculum vitae|updated?|latest|final|career\s*141)\b/gi, " ")
     .replace(/\b\d+\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (words.length < 2) return base.trim() || fileName;
   return words === words.toLowerCase() || words === words.toUpperCase() ? words.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase()) : words;
 }
+
+/** A name read from a CV that looks like a person's: two to five words of letters, nothing else. */
+export const looksLikeName = (name: string) => /^[A-Za-z][A-Za-z.'-]*(\s+[A-Za-z][A-Za-z.'-]*){1,4}$/.test(name.trim());
 
 /**
  * Which uploaded files become people. A file already here, or a name already on the position, is listed

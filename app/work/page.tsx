@@ -22,6 +22,7 @@ import { MIN_CVS } from "@/lib/clientSets";
 import { depthInWords } from "@/lib/depth";
 import { currentMember } from "@/lib/session";
 import { unanswered } from "@/lib/setsBoard";
+import { openingKey } from "@/lib/setMembers";
 
 /**
  * The work, by where it is (24, section 12).
@@ -81,7 +82,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   // Positions: everything after the hand-over, to the close.
   for (const position of positionsNewestFirst(db)) {
     const client = position.clientId ? clientIn(db, position.clientId) : null;
-    const sets = db.clientSets.filter((set) => set.openingTaId === position.openingTaId);
+    const sets = db.clientSets.filter((set) => set.openingTaId === openingKey(position));
     const sent = sets.filter((set) => set.state === "sent");
     const waitingSet = sent.find((set) => set.candidates.some(unanswered)) ?? null;
     const hold = position.openingTaId ? liveHoldFor(db, position.openingTaId) : null;
@@ -134,7 +135,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   // thing a board must never do.
   const onBoard = new Set(rows.map((row) => row.id));
   for (const set of db.clientSets) {
-    const position = db.positions.find((row) => row.openingTaId === set.openingTaId);
+    const position = db.positions.find((row) => openingKey(row) === set.openingTaId);
     if (position && onBoard.has(position.id)) continue;
     if (set.state === "withdrawn") continue;
     const step = setNextStep(

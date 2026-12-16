@@ -30,6 +30,7 @@ import { LEVEL_LABELS, candidatesForPosition, taApplicationsFor } from "@/lib/po
 import { can } from "@/lib/roles";
 import { feedbackLog } from "@/lib/timeline";
 import { currentMember } from "@/lib/session";
+import { openingKey } from "@/lib/setMembers";
 
 /**
  * Frame 1:2433 — OP · Application — [Candidate] for [Position].
@@ -57,7 +58,7 @@ export default async function PositionCandidatePage({
   const clientName = client?.name ?? (position.clientTaId || "Client");
 
   const itsSets = db.clientSets
-    .filter((row) => row.openingTaId === position.openingTaId)
+    .filter((row) => row.openingTaId === openingKey(position))
     .sort((a, b) => a.setNumber - b.setNumber);
 
   const candidates = candidatesForPosition(db, position, itsSets, await taApplicationsFor(position.openingTaId));
@@ -75,7 +76,7 @@ export default async function PositionCandidatePage({
   const reference = referenceForApplication(db, candidate.applicationTaId);
   const feedback = feedbackLog(
     db,
-    { applicationTaId: candidate.applicationTaId, name: candidate.name, openingTaId: position.openingTaId ?? "" },
+    { applicationTaId: candidate.applicationTaId, name: candidate.name, openingTaId: openingKey(position) },
     (actorId) => (actorId ? memberIn(db, actorId)?.name ?? null : null),
   );
   const mayManage = can(me, "client.manage");

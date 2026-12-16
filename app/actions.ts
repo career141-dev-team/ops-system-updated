@@ -36,6 +36,7 @@ import {
   clientSetIn,
   holdIn,
   patchClientSet,
+  startSetByHand,
   patchHold,
   patchIssue,
   patchPosition,
@@ -47,7 +48,6 @@ import {
   addClient,
   addInterview,
   interviewForApplication,
-  startSetByHand,
   addMember,
   patchMember,
   addInvoice,
@@ -218,7 +218,6 @@ import { agentSystemPrompt, AGENT_TOOLS, runAgentTool, withTaNames } from "@/lib
 import { answerGroupJoinRequest, clientIdForMessage, createWhatsAppGroup, getGroupInviteLink, graphToken, senderMailbox, groupPostIsManual, outreachLiveInEnv, emailAllowed, sendEmail, sendWhatsApp, sendingEnabled, subjectWithReference, threadFor } from "@/lib/senders";
 import { problemWith } from "@/lib/templates";
 import { fakeArrival } from "@/lib/graphMail";
-import { cvText } from "@/data/cvText";
 import { fileStoreInWords, putBytes, readBytes } from "@/data/fileStore";
 import { fillDocx, problemWithFill } from "@/lib/docxFill";
 import {
@@ -367,9 +366,9 @@ import {
   problemWithSlots,
 } from "@/lib/interviews";
 import { candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
-import { duplicateOf, readHandCv } from "@/lib/cvParse";
+import { duplicateOf } from "@/lib/cvParse";
 import { onPosition } from "@/lib/positionCounts";
-import { MAX_SET_CVS, SET_UPLOAD_LIMITS, canChangeSet, candidateNationality, isOpsPerson, nationalityWords, planCvUpload, roundForTa } from "@/lib/setMembers";
+import { canChangeSet, candidateNationality, isOpsPerson, isOpsSet, nationalityWords, openingKey, roundForTa } from "@/lib/setMembers";
 import { candidateMeetingStep } from "@/lib/roleInterviews";
 import { parseHolidayLines } from "@/lib/holidays";
 import {
@@ -4215,7 +4214,8 @@ export async function sendClientSet(formData: FormData): Promise<void> {
     });
   }
 
-  await queueTaWrite(
+  // TA is never told about a round it did not make: a set Ops made by hand stays in Ops.
+  if (!isOpsSet(row)) await queueTaWrite(
     "/integrations/v1/client-sets/" + row.taRoundId + "/sent",
     { sentAt: now, receivedAt: now, sentTo: to },
     { type: "clientSet", id: setId },
@@ -5254,70 +5254,6 @@ export async function createPosition(formData: FormData): Promise<void> {
   redirect("/positions/" + position.id + "?msg=" + encodeURIComponent(statusMsg));
 }
 
-/** The files a set form carried. */
-const cvsIn = (formData: FormData) => formData.getAll("cvs").filter((f): f is File => f instanceof File && f.size > 0);
-
-/**
- * Keeps many CVs on a set that has not gone, one person for each (30 Nov, owner). The bytes go to the file
- * store (R2 when it is configured). Nothing is read from them. Says what was added and why each other was not.
- */
-async function addCvsToSet(set: OpsClientSet, position: OpsPosition, uploads: File[], by: string): Promise<string> {
-  if (uploads.length > MAX_SET_CVS) return "That is " + uploads.length + " files. " + SET_UPLOAD_LIMITS;
-  const db = await desk();
-  const sets = db.clientSets.filter((s) => s.openingTaId === set.openingTaId);
-  const people = candidatesForPosition(db, position, sets, await taApplicationsFor(position.openingTaId));
-  const kept = new Set([...sets.flatMap((s) => s.candidates.map((c) => c.fileId)), ...(position.manualCandidates ?? []).map((m) => m.cvFileId)]);
-  const files = await Promise.all(
-    uploads.map(async (f) => {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      return { name: f.name, bytes, hash: sha256(bytes), problem: problemWithCv(f) ?? problemWithCvBytes(bytes) };
-    }),
-  );
-  const plan = planCvUpload(files, { names: people.map((p) => p.name), hashes: db.files.filter((f) => kept.has(f.id)).map((f) => f.sha256) });
-  const skipped = [...plan.skipped];
-
-  const manual = [...(position.manualCandidates ?? [])];
-  const candidates = [...set.candidates];
-  const stamp = Date.now().toString(36);
-  for (const [i, file] of plan.add.entries()) {
-    try {
-      const fileName = safeName(file.person + " - " + file.name);
-      const key = setCvKey(position, set.setNumber, fileName, Date.now() + i);
-      const mime = mimeFor(file.name);
-      await putBytes(key, file.bytes, mime);
-      const row = await addFile({ kind: "cv", key, name: fileName, size: file.bytes.byteLength, mime, sha256: file.hash, subjectType: "clientSet", subjectId: set.id, madeFrom: null, uploadedBy: by });
-      const id = "mc_" + stamp + "_" + i;
-      manual.push({ id, name: file.person, email: "", phone: "", note: "", cvFileId: row.id, addedBy: by, at: Date.now() });
-      candidates.push({ applicationTaId: "manual:" + id, name: file.person, fileId: row.id, problem: null });
-    } catch (error) {
-      // One file the store would not take must not lose the ones it did.
-      console.error("Set CV upload failed", error);
-      skipped.push({ name: file.name, why: "the file store would not keep it" });
-    }
-  }
-
-  const added = candidates.length - set.candidates.length;
-  if (added) {
-    await patchPosition(position.id, { manualCandidates: manual }, by, "position.candidateAddedByHand", added + " from CVs");
-    await patchClientSet(set.id, { candidates }, by, "clientSet.candidateAdded", added + " CVs uploaded");
-  }
-  return (
-    added + (added === 1 ? " CV" : " CVs") + " added to set " + set.setNumber + ". Check each name: it is taken from the file." +
-    (skipped.length ? " Not added: " + skipped.map((s) => s.name + " (" + s.why + ")").join("; ") + "." : "")
-  );
-}
-
-/** Many CVs onto one set. */
-export async function uploadSetCvs(formData: FormData): Promise<void> {
-  const { member, set, position, here, back } = await setFromForm(formData);
-  if (!canChangeSet(set.state)) back("That set has gone already; it is the record of what the client got.");
-  const uploads = cvsIn(formData);
-  if (!uploads.length) back("Choose the CVs first. " + SET_UPLOAD_LIMITS);
-  const said = await addCvsToSet(set, position, uploads, member.id);
-  revalidatePath("/positions/" + position.id);
-  redirect(withMsg(here, said));
-}
-
 /** The name taken from a file, put right. Only for somebody Ops added, on a set not sent. */
 export async function renameSetCandidate(formData: FormData): Promise<void> {
   const { member, set, position, here, back } = await setFromForm(formData);
@@ -5332,28 +5268,6 @@ export async function renameSetCandidate(formData: FormData): Promise<void> {
   redirect(withMsg(here, "Saved: " + name + "."));
 }
 
-/** A set Ops can fill and send (30 Nov, owner). Several can be open at once: set 1, set 2, set 3 (16 Dec, owner). */
-export async function startOpsSet(formData: FormData): Promise<void> {
-  const member = await currentMember();
-  if (!member) redirect("/sign-in");
-  const positionId = String(formData.get("positionId") ?? "");
-  const here = "/positions/" + positionId + "?view=sets";
-  const back = (msg: string) => redirect(withMsg(here, msg));
-  if (!can(member, "client.manage")) back(refusal("client.manage"));
-  const db = await desk();
-  const position = positionIn(db, positionId);
-  if (!position) redirect("/positions?msg=" + encodeURIComponent("That position is gone."));
-  const row = position as NonNullable<typeof position>;
-  if (!row.openingTaId) back("The TA System has not confirmed this opening yet, so a set cannot be made on it.");
-  const uploads = cvsIn(formData);
-  // Refused before the set exists, so a too-large pick leaves no empty set behind.
-  if (uploads.length > MAX_SET_CVS) back("That is " + uploads.length + " files. " + SET_UPLOAD_LIMITS);
-  const set = await startSetByHand(row, member.id);
-  const said = uploads.length ? await addCvsToSet(set, row, uploads, member.id) : "Add people to it.";
-  revalidatePath("/positions/" + positionId);
-  redirect(withMsg(here + "&set=" + set.setNumber, "Set " + set.setNumber + " made. " + said));
-}
-
 /** The set a form is about and the position it belongs to, or the refusal every set form shares. */
 async function setFromForm(formData: FormData) {
   const member = await currentMember();
@@ -5363,7 +5277,7 @@ async function setFromForm(formData: FormData) {
   if (!can(member, "client.manage")) back(refusal("client.manage"));
   const db = await desk();
   const set = clientSetIn(db, String(formData.get("setId") ?? "")) ?? back("That set is gone.");
-  const position = db.positions.find((p) => p.openingTaId === set.openingTaId) ?? back("That position is gone.");
+  const position = db.positions.find((p) => openingKey(p) === set.openingTaId) ?? back("That position is gone.");
   return { member, db, set, position, here, back };
 }
 
@@ -5463,86 +5377,28 @@ export async function recordSetNationality(formData: FormData): Promise<void> {
 }
 
 /**
- * Adds a candidate by hand to a position (17 Nov, supervisor review), for when the TA link is down or the person is
- * not in the TA System. They stay in Ops only, shown as "added by hand, not in TA"; nothing is sent to TA for them.
- * Since 16 Dec (owner) it starts from their CV: name, email and phone are read from it, the green CAREER141 box's
- * details too, and they go into the set chosen, so they show in All CVs. A person can always type over what was read.
+ * Somebody added by hand before sets could hold them (16 Dec, owner) goes into a set, with the CV kept for them,
+ * so they show in All CVs. Into the newest set not sent, else a new one.
  */
-export async function addManualCandidate(formData: FormData): Promise<void> {
+export async function putHandAddedInSet(formData: FormData): Promise<void> {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
   const positionId = String(formData.get("positionId") ?? "");
-  // A refusal opens the popup again, so the person can correct it there.
-  const here = "/positions/" + positionId + "?view=sets&panel=add-manual";
+  const here = "/positions/" + positionId + "?view=sets";
   const back = (msg: string): never => redirect(withMsg(here, msg));
   if (!can(member, "client.manage")) back(refusal("client.manage"));
-
   const db = await desk();
-  const row = positionIn(db, positionId) ?? redirect("/positions?msg=" + encodeURIComponent("That position is gone."));
-
-  const upload = formData.get("cv");
-  if (!(upload instanceof File) || upload.size === 0) back("Choose their CV first. A PDF or Word file.");
-  const file = upload as File;
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const problem = problemWithCv(file) ?? problemWithCvBytes(bytes);
-  if (problem) back(problem);
-
-  // What a person typed wins; a blank is filled from the CV.
-  const { text, why } = await cvText(bytes, file.name);
-  const read = readHandCv(text);
-  const typed = (k: string) => String(formData.get(k) ?? "").trim();
-  const name = typed("name") || read.name;
-  const email = typed("email") || read.email;
-  const phone = typed("phone") || read.phone;
-  const unread = why ?? (read.scanned ? "It looks like a scan, so no text could be read from it." : "");
-  if (name.length < 2) back("Their name could not be read from the CV. " + unread + " Type it and choose the CV again.");
-  if (!email && !phone) back("No email or phone number could be read from the CV. Type one and choose the CV again.");
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back(email + " is not an email address. Correct it and choose the CV again.");
-
-  // The set they go in: one not sent, or a new one. A sent set is the record of what the client got.
-  const sets = row.openingTaId ? db.clientSets.filter((s) => s.openingTaId === row.openingTaId) : [];
-  const choice = typed("set");
-  const picked = row.openingTaId && choice !== "new" ? (sets.find((s) => s.id === choice) ?? back("Choose the set they go in.")) : null;
-  if (picked && !canChangeSet(picked.state)) back("Set " + picked.setNumber + " has gone to the client; it stays as they got it. Choose another set or a new one.");
-  const people = candidatesForPosition(db, row, sets, await taApplicationsFor(row.openingTaId));
-  if (people.some((p) => p.name.toLowerCase() === name.toLowerCase())) back(name + " is already on this position.");
-  // The same file under another name is the same person twice, as the bulk upload refuses it (30 Nov).
-  const hash = sha256(bytes);
-  const twin = people.find((p) => p.fileId && fileIn(db, p.fileId)?.sha256 === hash);
-  if (twin) back("This CV is already on this position, for " + twin.name + ".");
-
-  // The file first, then a new set: a store that refuses it must not leave an empty set behind.
-  // The new set's number is worked out as startSetByHand does.
-  const setNumber = picked?.setNumber ?? (row.openingTaId ? Math.max(0, ...sets.map((s) => s.setNumber)) + 1 : null);
-  const fileName = safeName(name + " - " + file.name);
-  const key = setCvKey(row, setNumber, fileName);
-  const mime = mimeFor(file.name);
-  await putBytes(key, bytes, mime);
-  const set = picked ?? (row.openingTaId ? await startSetByHand(row, member.id) : null);
-  const kept = await addFile({ kind: "cv", key, name: fileName, size: bytes.byteLength, mime, sha256: hash, subjectType: set ? "clientSet" : "position", subjectId: set?.id ?? row.id, madeFrom: null, uploadedBy: member.id });
-
-  const manualId = "mc_" + Date.now().toString(36);
-  const box = read.box;
-  const note = typed("note") || [box?.designation, box?.company].filter(Boolean).join(", ");
-  await patchPosition(row.id, { manualCandidates: [...(row.manualCandidates ?? []), { id: manualId, name, email, phone, note, cvFileId: kept.id, addedBy: member.id, at: Date.now() }] }, member.id, "position.candidateAddedByHand", name);
-  if (set) {
-    const fromBox = Object.fromEntries(
-      Object.entries({
-        currentDesignation: box?.designation,
-        currentCompany: box?.company,
-        currentRemuneration: box?.currentSalary,
-        expectedRemuneration: box?.expectedSalary,
-        notice: box?.notice,
-        age: box?.age,
-        notes: box?.notes.join("; "),
-      }).filter(([, v]) => v),
-    );
-    await patchClientSet(set.id, { candidates: [...set.candidates, { applicationTaId: "manual:" + manualId, name, fileId: kept.id, problem: null, ...fromBox }] }, member.id, "clientSet.candidateAdded", name);
-  }
-  revalidatePath("/positions/" + row.id);
-  const where = set ? " is in set " + set.setNumber + "." : " is on the position. The TA System has not confirmed this opening, so there is no set to put them in yet.";
-  const fromCv = box ? " Their details were read from the CV and its CAREER141 box: check them." : " Their details were read from the CV, which has no CAREER141 box: check them and add the salaries.";
-  redirect(withMsg("/positions/" + row.id + "/candidates/" + encodeURIComponent("manual:" + manualId), name + where + fromCv));
+  const row = positionIn(db, positionId) ?? back("That position is gone.");
+  const person = (row.manualCandidates ?? []).find((m) => m.id === String(formData.get("candidateId") ?? "")) ?? back("They are not on this position.");
+  const applicationTaId = "manual:" + person.id;
+  const sets = db.clientSets.filter((s) => s.openingTaId === openingKey(row) && s.state !== "withdrawn");
+  if (sets.some((s) => s.candidates.some((c) => c.applicationTaId === applicationTaId))) back(person.name + " is in a set already.");
+  const open = sets.filter((s) => canChangeSet(s.state)).sort((a, b) => b.setNumber - a.setNumber)[0];
+  const set = open ?? (await startSetByHand(row, member.id));
+  const fileId = person.cvFileId && fileIn(db, person.cvFileId) ? person.cvFileId : null;
+  await patchClientSet(set.id, { candidates: [...set.candidates, { applicationTaId, name: person.name, fileId, problem: fileId ? null : "No CV yet.", shortlistStage: "internal" }] }, member.id, "clientSet.candidateAdded", person.name);
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(here + "&set=" + set.setNumber, person.name + " is in set " + set.setNumber + "." + (fileId ? "" : " Attach their CV before the set goes.")));
 }
 
 export async function removeManualCandidate(formData: FormData): Promise<void> {
@@ -7737,7 +7593,7 @@ export async function logCandidateTestimonial(formData: FormData): Promise<void>
   const row = position as NonNullable<typeof position>;
   const applicationTaId = String(formData.get("applicationTaId") ?? "");
   const placement = db.placements.find((p) => onPosition(row, p) && p.applicationTaId === applicationTaId && p.state !== "cancelled") ?? null;
-  const sets = db.clientSets.filter((s) => s.openingTaId === row.openingTaId);
+  const sets = db.clientSets.filter((s) => s.openingTaId === openingKey(row));
   const name = placement?.candidateName ?? candidatesForPosition(db, row, sets, await taApplicationsFor(row.openingTaId)).find((c) => c.applicationTaId === applicationTaId)?.name;
   if (!name) back("That candidate is not on this position.");
 

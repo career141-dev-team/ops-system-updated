@@ -6,7 +6,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import {
-  addManualCandidate,
   addStrategy,
   approvePositionJd,
   openCloseByHand,
@@ -66,6 +65,7 @@ import { can } from "@/lib/roles";
 import { currentMember, devSignInAllowed } from "@/lib/session";
 import { TA_STRATEGIES, resolveStrategyOwner, taOwnerId } from "@/lib/strategies";
 import { byDay, subjectsOfPosition, timeline } from "@/lib/timeline";
+import { openingKey } from "@/lib/setMembers";
 
 
 /** Everything a tab of the role page reads, computed once by the loader. */
@@ -94,14 +94,14 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
   const checklist = position.openingTaId ? openChecklistFor(db, position.openingTaId) : null;
 
   const itsSets = db.clientSets
-    .filter((row) => row.openingTaId === position.openingTaId)
+    .filter((row) => row.openingTaId === openingKey(position))
     .sort((a, b) => a.setNumber - b.setNumber);
   const sentSets = itsSets.filter((s) => s.state === "sent");
   const waitingSet = sentSets.find((s) => s.candidates.some(unanswered)) ?? null;
   const readySet = itsSets.find((s) => s.state !== "sent" && s.state !== "withdrawn") ?? null;
 
   const itsInterviews = db.interviews
-    .filter((row) => row.openingTaId === position.openingTaId)
+    .filter((row) => row.openingTaId === openingKey(position))
     .sort((a, b) => (b.at ?? b.createdAt) - (a.at ?? a.createdAt));
   const liveIv = itsInterviews.find((iv) => ["slots", "agreed", "booked", "reconfirmed"].includes(iv.state)) ?? null;
 

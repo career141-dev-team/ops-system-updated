@@ -88,3 +88,13 @@ test("a re-stamped CV: the newer box is read, the old one under it is not", () =
   assert.deepEqual(got?.box.notes, ["Open to travel to Colombo", "Prefers hybrid work, two days at home"]);
   assert.equal(readHandCv([...old, ...BOX, "", ...BODY].join("\n")).name, "Kamal Test Perera");
 });
+
+test("the box's details land in the set row's own fields, blanks left out", async () => {
+  const { boxToSetFields } = await import("@/lib/cvParse");
+  assert.deepEqual(boxToSetFields(readCareer141Box(["CAREER141 CANDIDATE", "CURRENT SALARY - LKR 1", "AGE - 30", "NOTE:-", "- a", "- b"].join("\n"))!.box), {
+    currentRemuneration: "LKR 1",
+    age: "30",
+    notes: "a; b",
+  });
+  assert.deepEqual(boxToSetFields(null), {});
+});
