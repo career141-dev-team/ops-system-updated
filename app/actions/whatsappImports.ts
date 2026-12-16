@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { desk } from "@/data/desk";
+import { clientSetIn, desk, ensureScheduleInterviewsTask, patchClientSet, positionIn } from "@/data/desk";
 import { createBackgroundJob, updateBackgroundJob } from "@/data/domains/jobs";
 import { notifyMember } from "@/data/domains/notifications";
 import { createManagedTask } from "@/data/domains/tasks";
@@ -22,6 +22,7 @@ import { can, isLeadRole, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { buildWhatsAppExtractionPrompt, validateAndReconcileFindings, type RawAiWhatsAppResponse } from "@/lib/whatsappAi";
 import { chunkTranscript, extractWhatsAppText, parseWhatsAppTranscript } from "@/lib/whatsappParser";
+import { todayDueAtColombo } from "@/lib/taskSteps";
 
 const DEFAULT_RETENTION_DAYS = 30;
 
@@ -300,9 +301,12 @@ export async function applyWhatsAppFindingAction(formData: FormData): Promise<vo
 
   const editedTitle = String(formData.get("title") ?? "").trim() || finding.title;
   const dueRaw = String(formData.get("dueDate") ?? finding.dueDate ?? "").trim();
-  const dueAt = /^\d{4}-\d{2}-\d{2}$/.test(dueRaw)
-    ? Date.UTC(Number(dueRaw.slice(0, 4)), Number(dueRaw.slice(5, 7)) - 1, Number(dueRaw.slice(8, 10)), 17, 0) - COLOMBO_OFFSET_MS
-    : nextNineAm(Date.now());
+  const dueAt =
+    finding.category === "client_shortlist"
+      ? todayDueAtColombo()
+      : /^\d{4}-\d{2}-\d{2}$/.test(dueRaw)
+        ? Date.UTC(Number(dueRaw.slice(0, 4)), Number(dueRaw.slice(5, 7)) - 1, Number(dueRaw.slice(8, 10)), 17, 0) - COLOMBO_OFFSET_MS
+        : nextNineAm(Date.now());
 
   const isWithdrawal = finding.category === "withdrawal";
   const createdTask = await createManagedTask(
@@ -375,4 +379,110 @@ export async function purgeWhatsAppImportAction(formData: FormData): Promise<voi
   revalidatePath("/");
   revalidatePath("/mail");
   redirect(withMsg(back, "Raw WhatsApp export bytes permanently purged."));
+}
+
+/**
+ * Workstream 4 (16 Dec Ops meeting): Confirm matched candidates from a `client_shortlist` WhatsApp finding.
+ * Marks each confirmed candidate External Shortlist on their set and creates/updates the position's
+ * "Schedule interviews" task due TODAY with its 5 fixed steps (never guesses ambiguous matches).
+ */
+export async function confirmWhatsAppShortlistAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const importId = String(formData.get("importId") ?? "").trim();
+  const findingId = String(formData.get("findingId") ?? "").trim();
+  const base = safeBase(formData.get("back"));
+  const back = base + "&import=" + importId;
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const item = await getWhatsAppImport(importId);
+  if (!item || (item.uploaderId !== member.id && !isLeadRole(member))) {
+    redirect(withMsg(base, "You cannot modify this WhatsApp import."));
+  }
+  const finding = item.findings.find((f) => f.id === findingId);
+  if (!finding) redirect(withMsg(back, "That finding no longer exists."));
+  if (finding.decision !== "pending") redirect(withMsg(back, "That finding has already been reviewed."));
+
+  const picks = formData
+    .getAll("pick")
+    .map((v) => String(v).trim())
+    .filter((v) => v.includes("|"));
+  if (picks.length === 0) {
+    redirect(withMsg(back, "Select at least one matched candidate before marking externally shortlisted."));
+  }
+
+  const db = await desk();
+  const now = Date.now();
+  const byPosition = new Map<
+    string,
+    { candidateId: string; candidateName: string; cvFileId: string | null; phone: string | null }[]
+  >();
+  let markedCount = 0;
+
+  for (const rawPick of picks) {
+    const [positionId, setId, applicationTaId] = rawPick.split("|");
+    if (!positionId || !setId || !applicationTaId) continue;
+    const set = clientSetIn(db, setId);
+    if (!set) continue;
+    const cand = set.candidates.find((c) => c.applicationTaId === applicationTaId);
+    if (!cand) continue;
+
+    const updatedCandidates = set.candidates.map((c) =>
+      c.applicationTaId === applicationTaId
+        ? {
+            ...c,
+            shortlistStage: "external" as const,
+            decision: "shortlisted" as const,
+            decidedAt: now,
+          }
+        : c,
+    );
+    await patchClientSet(
+      set.id,
+      { candidates: updatedCandidates },
+      member.id,
+      "clientSet.shortlist.external",
+      `Marked external from WhatsApp chat "${item.chatLabel}"`,
+    );
+    markedCount++;
+
+    const pos = positionIn(db, positionId);
+    const manual = pos?.manualCandidates?.find((m) => m.id === applicationTaId);
+    const list = byPosition.get(positionId) ?? [];
+    if (!list.some((x) => x.candidateId === applicationTaId)) {
+      list.push({
+        candidateId: applicationTaId,
+        candidateName: cand.name,
+        cvFileId: cand.fileId ?? manual?.cvFileId ?? null,
+        phone: manual?.phone ?? null,
+      });
+      byPosition.set(positionId, list);
+    }
+  }
+
+  if (markedCount === 0) {
+    redirect(withMsg(back, "None of the selected candidates could be found in their sets."));
+  }
+
+  const interviewDate = String(formData.get("interviewDate") ?? "").trim() || finding.interviewDate || null;
+  let firstTaskId: string | null = null;
+  for (const [positionId, candidates] of byPosition.entries()) {
+    const task = await ensureScheduleInterviewsTask(positionId, candidates, member.id, interviewDate, now);
+    if (task && !firstTaskId) firstTaskId = task.id;
+    revalidatePath(`/positions/${positionId}`);
+  }
+
+  const updatedFindings = item.findings.map((f) =>
+    f.id === findingId ? { ...f, decision: "confirmed" as const, resultingTaskId: firstTaskId } : f,
+  );
+  await patchWhatsAppImport(item.id, { findings: updatedFindings }, member.id, "whatsappImport.shortlist_confirmed");
+
+  revalidatePath("/");
+  revalidatePath("/mail");
+  redirect(
+    withMsg(
+      back,
+      `Marked ${markedCount} candidate${markedCount === 1 ? "" : "s"} External Shortlist and created the Schedule interviews task (due today).`,
+    ),
+  );
 }

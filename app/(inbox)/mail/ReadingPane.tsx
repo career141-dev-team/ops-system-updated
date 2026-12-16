@@ -97,6 +97,9 @@ export default function ReadingPane({
           <MailMenu key={thread.key} threadKey={thread.key} subject={thread.subject} fullView={!standalone} mayWrite={mayWrite} mayDelete={mayDelete} />
         </div>
         <h2 className="t-h2">{thread.subject || "(no subject)"}</h2>
+        {lastMail?.setMailMeta && lastMail.setMailMeta.status !== "filed" && (
+          <p className="rounded-[14px] bg-sunk px-3.5 py-2 t-small text-ink">Not yet a set: {lastMail.setMailMeta.reason}</p>
+        )}
         {mayWrite && lastMail && looksLikeEnquiry(lastMail, ourDomains()) && <EnquirySuggestion db={db} mail={lastMail} here={here} />}
         {shown.map((item) => (
           <div key={item.direction + item.id} className="flex flex-col gap-1.5">

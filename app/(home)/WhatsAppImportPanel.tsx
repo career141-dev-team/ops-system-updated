@@ -3,11 +3,13 @@ import Link from "next/link";
 import {
   analyseWhatsAppImportAction,
   applyWhatsAppFindingAction,
+  confirmWhatsAppShortlistAction,
   purgeWhatsAppImportAction,
   uploadWhatsAppExportAction,
 } from "@/app/actions/whatsappImports";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
-import type { OpsClient, OpsPosition, OpsWhatsAppImport } from "@/data/types";
+import type { OpsClient, OpsClientSet, OpsPosition, OpsWhatsAppImport } from "@/data/types";
+import { buildInternalCandidatePool, matchShortNamesToInternalShortlist } from "@/lib/whatsappMatcher";
 
 const STATUS_BADGE: Record<OpsWhatsAppImport["status"], string> = {
   previewed: "bg-info/15 text-info",
@@ -26,6 +28,7 @@ export function WhatsAppImportPanel({
   selectedId,
   clients,
   positions,
+  clientSets = [],
   aiKeyReady,
   baseHref = "/mail?view=whatsapp",
 }: {
@@ -33,10 +36,17 @@ export function WhatsAppImportPanel({
   selectedId: string | null;
   clients: OpsClient[];
   positions: OpsPosition[];
+  clientSets?: OpsClientSet[];
   aiKeyReady: boolean;
   baseHref?: string;
 }) {
   const active = (selectedId ? imports.find((i) => i.id === selectedId) : imports[0]) ?? null;
+  const candidatePool = active
+    ? buildInternalCandidatePool(
+        { positions, clientSets },
+        { clientId: active.clientId, positionId: active.positionId },
+      )
+    : [];
 
   return (
     <div className="flex flex-col gap-5">
@@ -239,28 +249,112 @@ export function WhatsAppImportPanel({
                       {f.uncertainty && <p className="t-small text-warn">Uncertainty: {f.uncertainty}</p>}
 
                       {f.decision === "pending" ? (
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <form action={applyWhatsAppFindingAction} className="flex flex-wrap items-center gap-2">
-                            <input type="hidden" name="importId" value={active.id} />
-                            <input type="hidden" name="findingId" value={f.id} />
-                            <input type="hidden" name="decision" value="confirmed" />
-                            <input type="hidden" name="back" value={baseHref} />
-                            <input name="title" defaultValue={f.title} className={panelInput + " !w-[240px] !py-1.5 !text-[12px]"} />
-                            <input type="date" name="dueDate" defaultValue={f.dueDate ?? ""} className={panelInput + " !w-[136px] !py-1.5 !text-[12px]"} />
-                            <button type="submit" className={pillPrimary + " !py-1.5 !text-[12px]"}>
-                              Create task
-                            </button>
-                          </form>
-                          <form action={applyWhatsAppFindingAction} className="flex items-center gap-2">
-                            <input type="hidden" name="importId" value={active.id} />
-                            <input type="hidden" name="findingId" value={f.id} />
-                            <input type="hidden" name="decision" value="dismissed" />
-                            <input type="hidden" name="back" value={baseHref} />
-                            <input name="reason" placeholder="Dismiss reason" className={panelInput + " !w-[150px] !py-1.5 !text-[12px]"} />
-                            <button type="submit" className={pillGhost + " !py-1.5 !text-[12px]"}>
-                              Dismiss
-                            </button>
-                          </form>
+                        <div className="flex flex-col gap-2.5 pt-1">
+                          {f.category === "client_shortlist" && (f.candidateNames?.length ?? 0) > 0 && candidatePool.length > 0 && (
+                            <form
+                              action={confirmWhatsAppShortlistAction}
+                              className="flex flex-col gap-2.5 rounded-[14px] border border-brand/25 bg-brand-tint/40 p-3.5"
+                            >
+                              <input type="hidden" name="importId" value={active.id} />
+                              <input type="hidden" name="findingId" value={f.id} />
+                              <input type="hidden" name="back" value={baseHref} />
+                              <input type="hidden" name="interviewDate" value={f.interviewDate ?? ""} />
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="t-micro text-brand">
+                                  SHORTLIST NAME MATCHING · {f.round ? `ROUND ${f.round}` : "INTERVIEW"}
+                                  {f.interviewDate ? ` · ${f.interviewDate}` : ""}
+                                </span>
+                                <span className="t-small text-ink-3">Due today (calling happens today)</span>
+                              </div>
+                              <div className="flex flex-col gap-2">
+                                {matchShortNamesToInternalShortlist(f.candidateNames ?? [], candidatePool).map((m) => (
+                                  <div key={m.query} className="flex flex-wrap items-center gap-2 rounded-[10px] bg-surface px-3 py-2 t-small">
+                                    <span className="font-medium text-ink">&ldquo;{m.query}&rdquo; →</span>
+                                    {m.status === "exact" ? (
+                                      <>
+                                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-ink">
+                                          <input
+                                            type="checkbox"
+                                            name="pick"
+                                            value={`${m.match.positionId}|${m.match.setId}|${m.match.applicationTaId}`}
+                                            defaultChecked
+                                            className="accent-ink"
+                                          />
+                                          <strong>{m.match.fullName}</strong>
+                                          <span className="text-ink-3">
+                                            (SET {m.match.setNumber} · {m.match.positionTitle})
+                                          </span>
+                                        </label>
+                                        {m.match.fileId && (
+                                          <a
+                                            href={`/api/files/${m.match.fileId}/view`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="rounded-full bg-sunk px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
+                                          >
+                                            Open CV
+                                          </a>
+                                        )}
+                                        {m.match.phone && (
+                                          <a
+                                            href={`tel:${m.match.phone.replace(/\s+/g, "")}`}
+                                            className="rounded-full bg-sunk px-2 py-0.5 text-[11px] font-medium text-ink hover:underline"
+                                          >
+                                            Call {m.match.phone}
+                                          </a>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <>
+                                        <span className="text-warn">
+                                          {m.status === "ambiguous" ? "Multiple matches — pick one:" : "Not found — pick manually:"}
+                                        </span>
+                                        <select name="pick" defaultValue="" className={panelInput + " !w-auto !py-1 !text-[12px]"}>
+                                          <option value="">Skip</option>
+                                          {(m.status === "ambiguous" ? m.options : candidatePool).map((opt) => (
+                                            <option
+                                              key={`${opt.positionId}|${opt.setId}|${opt.applicationTaId}`}
+                                              value={`${opt.positionId}|${opt.setId}|${opt.applicationTaId}`}
+                                            >
+                                              {opt.fullName} (SET {opt.setNumber} · {opt.positionTitle})
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                              <div>
+                                <button type="submit" className={pillPrimary + " !py-1.5 !text-[12px]"}>
+                                  Mark externally shortlisted &amp; create Schedule interviews task
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <form action={applyWhatsAppFindingAction} className="flex flex-wrap items-center gap-2">
+                              <input type="hidden" name="importId" value={active.id} />
+                              <input type="hidden" name="findingId" value={f.id} />
+                              <input type="hidden" name="decision" value="confirmed" />
+                              <input type="hidden" name="back" value={baseHref} />
+                              <input name="title" defaultValue={f.title} className={panelInput + " !w-[240px] !py-1.5 !text-[12px]"} />
+                              <input type="date" name="dueDate" defaultValue={f.dueDate ?? ""} className={panelInput + " !w-[136px] !py-1.5 !text-[12px]"} />
+                              <button type="submit" className={pillPrimary + " !py-1.5 !text-[12px]"}>
+                                Create task
+                              </button>
+                            </form>
+                            <form action={applyWhatsAppFindingAction} className="flex items-center gap-2">
+                              <input type="hidden" name="importId" value={active.id} />
+                              <input type="hidden" name="findingId" value={f.id} />
+                              <input type="hidden" name="decision" value="dismissed" />
+                              <input type="hidden" name="back" value={baseHref} />
+                              <input name="reason" placeholder="Dismiss reason" className={panelInput + " !w-[150px] !py-1.5 !text-[12px]"} />
+                              <button type="submit" className={pillGhost + " !py-1.5 !text-[12px]"}>
+                                Dismiss
+                              </button>
+                            </form>
+                          </div>
                         </div>
                       ) : f.resultingTaskId ? (
                         <Link href={`/tasks/${f.resultingTaskId}`} className="t-small text-brand underline">

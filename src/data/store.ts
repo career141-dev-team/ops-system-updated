@@ -1595,6 +1595,14 @@ export const repo = {
    * same mailbox must never record the same email twice, which is the bug the
    * TA System fixed by hand after a candidate was answered twice (2 Oct).
    */
+  noteSetMail(inboundId: Id, meta: NonNullable<OpsInbound["setMailMeta"]>, note: string): void {
+    const row = load().inbound.find((i) => i.id === inboundId);
+    if (!row) return;
+    row.setMailMeta = meta;
+    row.note = note;
+    save();
+  },
+
   recordInbound(mail: Omit<OpsInbound, "id" | "readState">): { id: Id; already: boolean } {
     const db = load();
     const seen = db.inbound.find((i) => i.providerId === mail.providerId);

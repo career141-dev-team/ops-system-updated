@@ -1,15 +1,23 @@
 import Link from "next/link";
 
 import { decideWithdrawalApprovalAction, requestCandidateWithdrawalAction } from "@/app/actions/interviews";
+import { updateCandidateCallStatusAction, updateCandidateDayOfStatusAction } from "@/app/actions/setWorkflow";
+import CopyButton from "@/app/(home)/CopyButton";
 import Icon from "@/app/Icon";
 import PopupBox from "@/app/ui/PopupBox";
 import { Card, EmptyState, pillGhost, pillPrimary, pillSecondary, figmaField } from "@/app/ui/figma";
 import { listPendingApprovals } from "@/data/domains/approvals";
 import { buildClientInterviewSchedule } from "@/lib/candidateTemplates";
+import {
+  buildClientGroupScheduleText,
+  buildFeedbackGroupShortlistText,
+  buildInterviewGroupPostText,
+} from "@/lib/interviewComms";
 import { interviewRounds } from "@/lib/interviewRounds";
 import { closeHref, panelHref } from "@/lib/panel";
 import { isLeadRole } from "@/lib/roles";
 import { slotWords } from "@/lib/roleInterviews";
+import { isCandidateExternallyShortlisted } from "@/lib/setSubmissions";
 import { shortlistCounts } from "@/lib/shortlistCounts";
 
 import type { TabProps } from "./ctx";
@@ -55,6 +63,50 @@ export default async function Interviews({ c, sp }: TabProps) {
   );
   const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews });
   const joined = itsPlacements.filter((p) => p.state === "joined" || p.joinedAt).length;
+
+  // 16 Dec Ops rule: Interviews tab shows ONLY externally shortlisted candidates.
+  const externalShortlisted = itsSets
+    .filter((s) => s.state !== "withdrawn")
+    .flatMap((s) =>
+      s.candidates
+        .filter((x) => isCandidateExternallyShortlisted(x))
+        .map((x) => ({
+          setId: s.id,
+          setNumber: s.setNumber,
+          taName: x.taName ?? s.sentByTa ?? "",
+          candidate: x,
+          hasInterview: itsInterviews.some((iv) => iv.applicationTaId === x.applicationTaId),
+        })),
+    );
+  const taOwnerName = position.primaryTaId
+    ? c.db.members.find((m) => m.taUserId === position.primaryTaId || m.id === position.primaryTaId)?.name ?? null
+    : externalShortlisted[0]?.taName || null;
+  const scheduleRows = itsInterviews
+    .filter((iv) => !["withdrew", "cancelled", "no_show"].includes(iv.state))
+    .map((iv) => ({
+      candidateName: iv.candidateName,
+      round: iv.round,
+      at: iv.at,
+      format: iv.format,
+      whereOrLink: iv.whereOrLink,
+    }));
+  const clientGroupText = buildClientGroupScheduleText({
+    clientName: c.clientName,
+    positionTitle: position.title,
+    rows: scheduleRows,
+  });
+  const interviewGroupText = buildInterviewGroupPostText({
+    clientName: c.clientName,
+    positionTitle: position.title,
+    taName: taOwnerName,
+    rows: scheduleRows,
+  });
+  const feedbackGroupText = buildFeedbackGroupShortlistText({
+    clientName: c.clientName,
+    positionTitle: position.title,
+    round: 1,
+    candidateNames: externalShortlisted.map((x) => x.candidate.name),
+  });
   const strip: [number, string, string?][] = [
     [sl.internal, "Internal shortlist"],
     [sl.external, "External shortlist", `${sl.externalSets} ${sl.externalSets === 1 ? "set" : "sets"}`],
@@ -190,19 +242,148 @@ export default async function Interviews({ c, sp }: TabProps) {
             </div>
           ) : null}
 
-          {itsInterviews.length === 0 ? (
-            <Card title="Interviews" right={<Link href={`${path}?view=interviews&schedule=client`} className={line}>Client schedule</Link>}>
-              <EmptyState icon="calendar" title="Nobody has been interviewed yet">
-                An interview appears here when the client shortlists somebody from a CV set.
-              </EmptyState>
-            </Card>
-          ) : (
-            <>
-              <div className="flex justify-end">
+          {/* Ready to schedule: ONLY externally shortlisted candidates (16 Dec Ops meeting) */}
+          <Card
+            title={`External Shortlist · Ready for Interviews (${externalShortlisted.length})`}
+            sub="Only externally shortlisted candidates appear here. Confirm by call, copy WhatsApp group texts, and book Teams meetings."
+            right={
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyButton text={feedbackGroupText} label="Copy Feedback group" className={line} />
+                <CopyButton text={clientGroupText} label="Copy Client group" className={line} />
+                <CopyButton text={interviewGroupText} label="Copy Interview group" className={line} />
                 <Link href={`${path}?view=interviews&schedule=client`} className={line}>
-                  Client schedule
+                  Client schedule view
                 </Link>
               </div>
+            }
+          >
+            {externalShortlisted.length === 0 ? (
+              <EmptyState icon="calendar" title="No externally shortlisted candidates yet">
+                Mark a candidate as External Shortlist on the Sets tab to schedule their interview here.
+              </EmptyState>
+            ) : (
+              <div className="overflow-x-auto rounded-[16px] border border-rule">
+                <table className="t-small w-full min-w-[780px] text-left">
+                  <thead className="bg-sunk text-ink-2">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Candidate</th>
+                      <th className="px-3 py-2 font-medium">Set / TA</th>
+                      <th className="px-3 py-2 font-medium">CV</th>
+                      <th className="px-3 py-2 font-medium">Call confirmation</th>
+                      <th className="px-3 py-2 font-medium">Day-of</th>
+                      <th className="px-3 py-2 font-medium">Teams &amp; invite</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-rule">
+                    {externalShortlisted.map(({ setId, setNumber, taName, candidate: x, hasInterview }) => (
+                      <tr key={setId + x.applicationTaId}>
+                        <td className="px-3 py-2.5 font-medium text-ink">
+                          <Link href={`${path}/candidates/${encodeURIComponent(x.applicationTaId)}`} className="hover:underline">
+                            {x.name}
+                          </Link>
+                        </td>
+                        <td className="px-3 py-2.5 text-ink-2">
+                          Set {setNumber}
+                          {taName ? ` · ${taName}` : ""}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {x.fileId ? (
+                            <span className="inline-flex items-center gap-2">
+                              <a href={`/api/files/${x.fileId}/view`} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                                View CV
+                              </a>
+                            </span>
+                          ) : (
+                            <span className="text-ink-3">No CV</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {c.mayManage ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {(
+                                [
+                                  ["confirmed", "Confirmed"],
+                                  ["no_answer", "No answer"],
+                                  ["declined", "Declined"],
+                                ] as const
+                              ).map(([val, lbl]) => (
+                                <form key={val} action={updateCandidateCallStatusAction}>
+                                  <input type="hidden" name="positionId" value={position.id} />
+                                  <input type="hidden" name="setId" value={setId} />
+                                  <input type="hidden" name="applicationTaId" value={x.applicationTaId} />
+                                  <input type="hidden" name="callStatus" value={val} />
+                                  <input type="hidden" name="back" value={`${path}?view=interviews`} />
+                                  <button
+                                    type="submit"
+                                    className={
+                                      "rounded-full px-2.5 py-1 text-[11px] font-medium " +
+                                      (x.callStatus === val
+                                        ? "bg-ink text-ink-inverse"
+                                        : "border border-rule bg-surface text-ink-2 hover:bg-sunk")
+                                    }
+                                  >
+                                    {lbl}
+                                  </button>
+                                </form>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-ink-2">{x.callStatus ?? "pending"}</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {c.mayManage ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {(
+                                [
+                                  ["attending", "Attending"],
+                                  ["not_reachable", "Not reachable"],
+                                  ["withdrew", "Withdrew"],
+                                ] as const
+                              ).map(([val, lbl]) => (
+                                <form key={val} action={updateCandidateDayOfStatusAction}>
+                                  <input type="hidden" name="positionId" value={position.id} />
+                                  <input type="hidden" name="setId" value={setId} />
+                                  <input type="hidden" name="applicationTaId" value={x.applicationTaId} />
+                                  <input type="hidden" name="dayOfStatus" value={val} />
+                                  <input type="hidden" name="back" value={`${path}?view=interviews`} />
+                                  <button
+                                    type="submit"
+                                    className={
+                                      "rounded-full px-2.5 py-1 text-[11px] font-medium " +
+                                      (x.dayOfStatus === val
+                                        ? "bg-brand text-ink-inverse"
+                                        : "border border-rule bg-surface text-ink-2 hover:bg-sunk")
+                                    }
+                                  >
+                                    {lbl}
+                                  </button>
+                                </form>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-ink-2">{x.dayOfStatus ?? "pending"}</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Link
+                            scroll={false}
+                            href={panelHref(path, sp, "book") + "&meet=candidate&by=teams"}
+                            className={hasInterview ? line : solid}
+                          >
+                            {hasInterview ? "Manage Teams" : "Schedule Teams"}
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          {itsInterviews.length === 0 ? null : (
+            <>
               <RoundSection title="1st Interviews" bucket={rounds[1]} c={c} sp={sp} />
               {(rounds[2].interviews.length > 0 || sp.all === "2nd Interviews") && <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} />}
               {rounds[3].interviews.length > 0 && <RoundSection title="Finals" bucket={rounds[3]} c={c} sp={sp} final />}

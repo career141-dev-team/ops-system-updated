@@ -1,4 +1,6 @@
+import { toggleTaskStepAction } from "@/app/actions/setWorkflow";
 import { attachTaskFilesAction, reviewTaskAction, updateTaskOutcomeAction } from "@/app/actions/tasks";
+import Icon from "@/app/Icon";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -19,6 +21,7 @@ import { contextOf, dayShort, firstLines } from "@/lib/myWorkView";
 import { can, isLeadRole } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { canEditTask, canViewTask, problemCompletingTask } from "@/lib/taskAccess";
+import { stepProgress } from "@/lib/taskSteps";
 import { timeLeft } from "@/lib/timers";
 
 /** One task, on its own page: role-scoped privacy, progress, approvals, extensions, blockers & completion. */
@@ -100,6 +103,73 @@ export default async function TaskPage({
                 <p className="t-body mt-0.5 whitespace-pre-wrap text-ink">{task.instructions}</p>
               </div>
             )}
+            {(task.steps?.length ?? 0) > 0 && (() => {
+              const prog = stepProgress(task.steps);
+              const editable = canEditTask(member, task);
+              return (
+                <div className="flex flex-col gap-2.5 rounded-[16px] border border-rule p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="t-body-m text-ink">Subtasks — what needs to be completed</p>
+                    <span className="t-small rounded-full bg-sunk px-2.5 py-0.5 font-medium text-ink-2">
+                      {prog.done}/{prog.total} done · {prog.left} left
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {task.steps!.map((step) => (
+                      <div
+                        key={step.id}
+                        className={
+                          "flex items-start gap-3 rounded-[12px] px-3 py-2 " +
+                          (step.done ? "bg-sunk/60 opacity-75" : "bg-sunk/30")
+                        }
+                      >
+                        {editable ? (
+                          <form action={toggleTaskStepAction} className="pt-0.5">
+                            <input type="hidden" name="taskId" value={task.id} />
+                            <input type="hidden" name="stepId" value={step.id} />
+                            <input type="hidden" name="done" value={step.done ? "false" : "true"} />
+                            <input type="hidden" name="back" value={"/tasks/" + task.id} />
+                            <button
+                              type="submit"
+                              aria-label={(step.done ? "Reopen: " : "Complete: ") + step.label}
+                              className={
+                                "flex size-5 items-center justify-center rounded-md border text-[11px] font-bold " +
+                                (step.done
+                                  ? "border-brand bg-brand text-ink-inverse"
+                                  : "border-ink-3 bg-surface text-transparent hover:border-ink")
+                              }
+                            >
+                              ✓
+                            </button>
+                          </form>
+                        ) : (
+                          <span className="pt-0.5 text-[12px] text-ink-3">{step.done ? "✓" : "○"}</span>
+                        )}
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className={"t-body " + (step.done ? "line-through text-ink-3" : "text-ink")}>
+                            {step.label}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-3 text-[12px] text-ink-3">
+                            {step.candidateName && <span className="font-medium text-ink-2">{step.candidateName}</span>}
+                            {step.phone && (
+                              <a href={`tel:${step.phone}`} className="inline-flex items-center gap-1 text-brand hover:underline">
+                                <Icon name="phone" size={12} /> {step.phone}
+                              </a>
+                            )}
+                            {step.cvFileId && (
+                              <a href={`/api/files/${step.cvFileId}/view`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand hover:underline">
+                                <Icon name="eye" size={12} /> View CV
+                              </a>
+                            )}
+                            {step.done && step.doneAt && <span>Done · {dayShort(step.doneAt)}</span>}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
             {task.body && task.body !== task.instructions && (
               <p className="t-body whitespace-pre-wrap text-ink-2">{task.body}</p>
             )}

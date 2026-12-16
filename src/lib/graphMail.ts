@@ -52,6 +52,7 @@ export interface InboundMail {
   subject: string;
   body: string;
   inReplyTo: string | null;
+  conversationId?: string;
   /**
    * "out" is our own mail read back from Sent Items (16 Nov): it is filed into
    * its thread for reading and never counts as a client answering.
@@ -183,6 +184,7 @@ type GraphMessage = {
   bodyPreview?: string;
   body?: { content?: string };
   internetMessageHeaders?: { name: string; value: string }[];
+  conversationId?: string;
   from?: { emailAddress?: { address?: string; name?: string } };
   toRecipients?: { emailAddress?: { address?: string } }[];
   hasAttachments?: boolean;
@@ -243,7 +245,7 @@ export async function readOneMailbox(
       BATCH +
       "&$orderby=receivedDateTime asc&$filter=receivedDateTime ge " +
       new Date(since).toISOString() +
-      "&$select=id,subject,receivedDateTime,bodyPreview,body,from,toRecipients,hasAttachments,internetMessageHeaders";
+      "&$select=id,subject,receivedDateTime,bodyPreview,body,from,toRecipients,hasAttachments,internetMessageHeaders,conversationId";
 
     const response = await fetch(url, { headers: { authorization: "Bearer " + access }, signal: stop });
     if (!response.ok) {
@@ -297,6 +299,7 @@ export async function readOneMailbox(
         receivedAt: m.receivedDateTime ? Date.parse(m.receivedDateTime) : Date.now(),
         subject: m.subject ?? "",
         body: (m.body?.content ?? m.bodyPreview ?? "").slice(0, 20_000),
+        ...(m.conversationId ? { conversationId: m.conversationId } : {}),
         inReplyTo:
           m.internetMessageHeaders?.find((h) => h.name.toLowerCase() === "in-reply-to")?.value ?? null,
         ...(sent
@@ -336,6 +339,77 @@ async function attachmentNames(address: string, id: string, access: string, sign
     if (!response.ok) return [];
     const json = (await response.json()) as { value?: { name?: string; isInline?: boolean }[] };
     return (json.value ?? []).filter((a) => a.name && !a.isInline).map((a) => String(a.name).slice(0, 200));
+  } catch {
+    return [];
+  }
+}
+
+/** One message's whole body: the stored copy is cut at 20,000 characters, which a set table can exceed. Null when it cannot be read. */
+export async function fullMessageBody(address: string, providerId: string): Promise<string | null> {
+  if (!readerEnabled() || !graphReady() || !address || !providerId) return null;
+  try {
+    const access = await token();
+    if (!access) return null;
+    const res = await fetch(
+      "https://graph.microsoft.com/v1.0/users/" + encodeURIComponent(address) + "/messages/" + encodeURIComponent(providerId) + "?$select=body",
+      { headers: { authorization: "Bearer " + access }, signal: AbortSignal.timeout(20_000) },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as { body?: { content?: string } };
+    return json.body?.content ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Download non-inline CV file attachments from a Graph message (16 Dec, approved set-mail ingestion).
+ * Returns [] cleanly when Graph is off or credentials are absent (local dev / tests).
+ */
+export async function downloadMessageCvAttachments(
+  address: string,
+  providerId: string,
+): Promise<{ name: string; contentType: string; bytes: Uint8Array }[]> {
+  if (!readerEnabled() || !graphReady() || !address || !providerId) return [];
+  try {
+    const access = await token();
+    if (!access) return [];
+    const signal = AbortSignal.timeout(20_000);
+    const listRes = await fetch(
+      "https://graph.microsoft.com/v1.0/users/" +
+        encodeURIComponent(address) +
+        "/messages/" +
+        encodeURIComponent(providerId) +
+        "/attachments?$select=id,name,contentType,isInline,size",
+      { headers: { authorization: "Bearer " + access }, signal },
+    );
+    if (!listRes.ok) return [];
+    const json = (await listRes.json()) as {
+      value?: { id: string; name?: string; contentType?: string; isInline?: boolean; size?: number }[];
+    };
+    const items = (json.value ?? []).filter(
+      (a) => a.name && !a.isInline && /\.(pdf|docx?)$/i.test(a.name) && (a.size ?? 0) <= 15 * 1024 * 1024,
+    );
+    const out: { name: string; contentType: string; bytes: Uint8Array }[] = [];
+    for (const a of items) {
+      const r = await fetch(
+        "https://graph.microsoft.com/v1.0/users/" +
+          encodeURIComponent(address) +
+          "/messages/" +
+          encodeURIComponent(providerId) +
+          "/attachments/" +
+          encodeURIComponent(a.id) +
+          "/$value",
+        { headers: { authorization: "Bearer " + access }, signal },
+      );
+      if (!r.ok) continue;
+      out.push({
+        name: String(a.name).slice(0, 200),
+        contentType: a.contentType || "application/octet-stream",
+        bytes: new Uint8Array(await r.arrayBuffer()),
+      });
+    }
+    return out;
   } catch {
     return [];
   }

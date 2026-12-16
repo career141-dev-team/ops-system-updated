@@ -9,6 +9,8 @@ import { redirect } from "next/navigation";
 
 import {
   addAgreement,
+  addInterviewFeedbackTask,
+  autoTickPositionTaskStep,
   addBaseline,
   cancelClocksFor,
   addFile,
@@ -6297,7 +6299,7 @@ export async function startCandidateMeeting(formData: FormData): Promise<void> {
   const applicationTaId = String(formData.get("applicationTaId") ?? "");
   const sets = db.clientSets.filter((s) => s.openingTaId === openingTaId);
   const candidate = candidatesForPosition(db, row, sets, await taApplicationsFor(openingTaId)).find((c) => c.applicationTaId === applicationTaId);
-  if (!candidate || candidate.manual || candidate.level === "out") back("Pick a candidate who is in the TA System and still in the process.");
+  if (!candidate || candidate.level === "out" || (candidate.manual && candidate.level === "found")) back("Pick a candidate the client has shortlisted.");
   const at = Date.parse(String(formData.get("at") ?? "") + ":00+05:30");
   if (!Number.isFinite(at) || at < Date.now()) back("Give a day and time that is still to come.");
 
@@ -6688,6 +6690,11 @@ export async function bookInterview(formData: FormData): Promise<void> {
     "interview.booked",
     null,
   );
+  // Auto-tick the candidate's Teams invite subtask on any open "Schedule interviews" task (16 Dec).
+  const bookedPos = db.positions.find((p) => p.openingTaId === row.openingTaId);
+  if (bookedPos) {
+    await autoTickPositionTaskStep(bookedPos.id, `invite:${row.applicationTaId}`, member.id, Date.now());
+  }
   // TA keeps its own interview row and invites the candidate; we never do.
   await queueTaWrite(
     "/integrations/v1/interviews",
@@ -6740,6 +6747,7 @@ export async function recordCandidateFeedbackByHand(formData: FormData): Promise
   const said = String(formData.get("feedback") ?? "").trim();
   if (said.length < 10) back("Write what the candidate said, in a sentence or two.");
   const done = await draftCandidateFeedback(interviewId, said);
+  if (done.ok && row.positionId) await autoTickPositionTaskStep(row.positionId, `cand_fb:${row.applicationTaId}`, member.id);
   revalidatePath("/interviews/" + interviewId);
   if (done.ok) shutPanel(formData);
   back(done.ok ? "Saved. The message to the client is drafted; read it and approve it." : done.what);
@@ -6775,6 +6783,7 @@ export async function markInterviewAttendance(formData: FormData): Promise<void>
     reason || null,
   );
   await cancelClocksFor(db, "interview", interviewId, member.id, "The interview has happened.", null);
+  if (came === "attended") await addInterviewFeedbackTask(row, now);
   await queueTaWrite(
     "/integrations/v1/interviews/" + (row.interviewTaId ?? row.applicationTaId) + "/attendance",
     { outcome: came, reason: reason || null, markedAt: now },
@@ -7041,6 +7050,16 @@ export async function recordRoundDecision(formData: FormData): Promise<void> {
     "interview.decision." + decision,
     reason || null,
   );
+  // shortcut: call and day-of answers live on the set row, not per round; they are cleared when a round is decided. Move them onto the interview if their history is wanted.
+  for (const set of db.clientSets.filter((x) => x.openingTaId === row.openingTaId && x.candidates.some((y) => y.applicationTaId === row.applicationTaId))) {
+    const candidates = set.candidates.map((y) => (y.applicationTaId === row.applicationTaId ? { ...y, callStatus: "pending" as const, dayOfStatus: "pending" as const } : y));
+    await patchClientSet(set.id, { candidates }, member.id, "clientSet.roundOver", row.candidateName);
+  }
+  // Auto-tick the client-feedback subtask on any open "Interview feedback" task (16 Dec).
+  const decPos = db.positions.find((p) => p.openingTaId === row.openingTaId);
+  if (decPos) {
+    await autoTickPositionTaskStep(decPos.id, `client_fb:${row.applicationTaId}`, member.id, now);
+  }
   await queueTaWrite(
     "/integrations/v1/interviews/" + (row.interviewTaId ?? row.applicationTaId) + "/client-decision",
     { decision, reason: reason || null, decidedAt: now },

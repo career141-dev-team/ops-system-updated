@@ -464,6 +464,7 @@ export const addClient = internalMutation({
     notes: v.string(),
     reason: v.union(v.string(), v.null()),
     ownerId: v.string(),
+    shortCodes: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -673,6 +674,15 @@ export const addClientSet = internalMutation({
     receivedAt: v.union(v.number(), v.null()),
     reason: v.union(v.string(), v.null()),
     ownerId: v.string(),
+    // 16 Dec: where a set read from the mail came from. Same as the schema.
+    sourceMailId: v.optional(v.union(v.string(), v.null())),
+    setVersion: v.optional(v.number()),
+    sentByTa: v.optional(v.union(v.string(), v.null())),
+    approvedByMail: v.optional(v.union(v.string(), v.null())),
+    approvedAtMail: v.optional(v.union(v.number(), v.null())),
+    approvalStatus: v.optional(v.union(v.literal("approved"), v.literal("partial_pending"), v.literal("waiting"), v.literal("not_approved"))),
+    mailWarnings: v.optional(v.array(v.string())),
+    trackerRow: v.optional(v.any()),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -2144,6 +2154,8 @@ export const createTask = internalMutation({
     subjectId: v.union(v.string(), v.null()),
     link: v.union(v.string(), v.null()),
     scope: v.optional(v.literal("personal")),
+    steps: v.optional(v.any()),
+    workflowKind: v.optional(v.union(v.literal("schedule_interviews"), v.literal("interview_day"), v.literal("interview_feedback"))),
   },
   handler: async (ctx, args) => {
     const id = await ctx.db.insert("opsTasks", {
@@ -2399,6 +2411,7 @@ export const recordInbound = internalMutation({
     direction: v.optional(v.union(v.literal("in"), v.literal("out"))),
     to: v.optional(v.array(v.string())),
     attachments: v.optional(v.array(v.string())),
+    conversationId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const seen = await ctx.db
@@ -2420,6 +2433,17 @@ export const recordInbound = internalMutation({
       reason: args.note,
     });
     return { id: id as string, already: false };
+  },
+});
+
+/** Why a set mail did or did not become a set: kept on the mail, where a person reads it. */
+export const noteSetMail = internalMutation({
+  args: { inboundId: v.string(), meta: v.any(), note: v.string() },
+  handler: async (ctx, args) => {
+    const found = await ctx.db.get(args.inboundId as never);
+    if (!found) return { ok: false };
+    await ctx.db.patch(args.inboundId as never, { setMailMeta: args.meta, note: args.note } as never);
+    return { ok: true };
   },
 });
 

@@ -10,7 +10,7 @@ import { MeetingBookingForm } from "@/app/(clients)/leads/[id]/MeetingBookingFor
 import { teamsFake } from "@/lib/graphCalendar";
 import { AgreementVersions, DraftDocument } from "@/app/ui/AgreementVersions";
 import { Contacts } from "@/app/ui/Contacts";
-import { positionSummary } from "@/lib/clientPositionSummary";
+import { clientPositionDetailSummary } from "@/lib/clientPositionSummary";
 import { esaDocument } from "@/lib/esaDocument";
 import EsaDocument from "./EsaDocument";
 import AgreementView from "./AgreementView";
@@ -92,13 +92,17 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const person = card.person;
   const talk = lastTalkAt(db, client);
   const roles = db.positions.filter((p) => p.clientId === client.id && p.stage !== "closed");
-  // Every position, open first and then the closed ones newest first, each with where it stands (Ops lead, 25 Nov).
+  const taSide = (view === "overview" || sp.panel === "requirement-call") ? await taRosterPeople(db) : null;
+  const taById = new Map((taSide?.ok ? taSide.data : []).map((t) => [t.id, t.fullName]));
+  const taNameOf = (taId: string) => taById.get(taId) ?? null;
+
+  // Every position, open first and then the closed ones newest first, each with full auto client summary (Workstream 5).
   const allPositions = db.positions
     .filter((p) => p.clientId === client.id)
     .sort((a, b) => Number(a.stage === "closed") - Number(b.stage === "closed") || b.handedOverAt - a.handedOverAt)
     .map((p) => ({
       p,
-      sum: positionSummary(db, p),
+      sum: clientPositionDetailSummary(db, p, taNameOf),
     }));
   const summary: Summary | null = summaryJson ? (JSON.parse(summaryJson) as Summary) : null;
   const aiOn = anyKeySet() && aiSwitches(db).on;
@@ -122,7 +126,6 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // The one call this client's page offers: intro for a new client, requirement for a new role (23 Nov).
   const calls = client.leadId ? meetingsForLead(db, client.leadId) : [];
   const callKind = callKindFor({ stage: client.stage, hasPosition: db.positions.some((p) => p.clientId === client.id), heldCall: calls.some((m) => m.heldAt !== null) });
-  const taSide = (view === "overview" || sp.panel === "requirement-call") && mayManage ? await taRosterPeople(db) : null;
   const teamsOn = teamsFake() || switchedOn(db, "switch.teamsEnabled");
   // A requirement call opened from a position's tab is that position's call (26 Nov, Nov 25 ops meeting): its TA's calendar is the default.
   const forPosition = sp.position ? (roles.find((p) => p.id === sp.position) ?? null) : null;
@@ -356,6 +359,90 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                               </span>
                             ))}
                           </div>
+                          {/* Workstream 5: automatic Client Summary (replaces Excel sheet) */}
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 t-small text-ink-2">
+                            <span>
+                              Ratio: <strong className="text-ink">{sum.ratio.label}</strong>
+                            </span>
+                            {sum.taNames.length > 0 && (
+                              <span>
+                                TA: <strong className="text-ink">{sum.taNames.join(", ")}</strong>
+                              </span>
+                            )}
+                            {sum.notReviewedLine && (
+                              <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[12px] font-medium text-warn">
+                                {sum.notReviewedLine}
+                              </span>
+                            )}
+                          </div>
+                          {(sum.sets.length > 0 || sum.externalShortlist.length > 0 || sum.interviewsList.length > 0) && (
+                            <details className="rounded-[14px] bg-sunk/70 px-3.5 py-2.5 t-small">
+                              <summary className="cursor-pointer font-medium text-ink">
+                                Breakdown · {sum.sets.length} set{sum.sets.length === 1 ? "" : "s"} · {sum.internalShortlist.length} internal · {sum.externalShortlist.length} external
+                              </summary>
+                              <div className="mt-2.5 flex flex-col gap-3">
+                                {sum.sets.length > 0 && (
+                                  <div>
+                                    <p className="t-micro text-ink-3">SETS</p>
+                                    <div className="mt-1 flex flex-wrap gap-2">
+                                      {sum.sets.map((s) => (
+                                        <span
+                                          key={s.setId}
+                                          className={
+                                            "rounded-full px-2.5 py-1 text-[12px] " +
+                                            (s.unreviewed ? "bg-warn/15 text-warn font-medium" : "bg-surface text-ink-2")
+                                          }
+                                        >
+                                          Set {s.setNumber} · {s.cvCount} CV{s.cvCount === 1 ? "" : "s"}
+                                          {s.sentAt ? ` · ${dayOf(s.sentAt)}` : ""}
+                                          {s.unreviewed ? " · Not reviewed" : s.pickedCount > 0 ? ` · ${s.pickedCount} picked` : ""}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                                {sum.externalShortlist.length > 0 && (
+                                  <div>
+                                    <p className="t-micro text-ink-3">EXTERNAL SHORTLIST &amp; OUTCOMES</p>
+                                    <ul className="mt-1 flex flex-col gap-1">
+                                      {sum.externalShortlist.map((c) => (
+                                        <li key={c.applicationTaId} className="flex flex-wrap items-center gap-2 text-ink-2">
+                                          <strong className="text-ink">{c.name}</strong>
+                                          <span>Set {c.setNumber}</span>
+                                          {c.taName && <span>· TA: {c.taName}</span>}
+                                          <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink">
+                                            {c.outcome}
+                                            {c.rejectionReason ? ` — ${c.rejectionReason}` : ""}
+                                          </span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+                                {sum.interviewsList.length > 0 && (
+                                  <div>
+                                    <p className="t-micro text-ink-3">INTERVIEWS</p>
+                                    <ul className="mt-1 flex flex-col gap-1">
+                                      {sum.interviewsList.map((iv) => (
+                                        <li key={iv.interviewId} className="flex flex-wrap items-center gap-2 text-ink-2">
+                                          <strong className="text-ink">{iv.candidateName}</strong>
+                                          <span>Round {iv.round}</span>
+                                          <span>{iv.at ? dayOf(iv.at) : "Date TBC"}</span>
+                                          <span>· {iv.attended ? "Attended" : iv.state}</span>
+                                          {iv.decision && (
+                                            <span>
+                                              · {iv.decision.replace(/_/g, " ")}
+                                              {iv.reason ? ` (${iv.reason})` : ""}
+                                            </span>
+                                          )}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+                              </div>
+                            </details>
+                          )}
                         </li>
                       ))}
                     </ul>

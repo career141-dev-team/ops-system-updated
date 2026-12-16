@@ -75,7 +75,7 @@ export default function BookMeeting({ c, sp }: TabProps) {
   const contacts = contactsFor({ position: c.position.contacts, client: c.client?.contacts });
   const people = positionPeople(c).filter((p) => p.level !== "out");
   // A first interview is only for somebody the client has shortlisted; the save refuses anyone else.
-  const bookable = people.filter((p) => !p.manual && (c.itsInterviews.some((iv) => iv.applicationTaId === p.applicationTaId) || p.level === "external"));
+  const bookable = people.filter((p) => (c.itsInterviews.some((iv) => iv.applicationTaId === p.applicationTaId) || p.level === "external"));
   const calls = c.db.calls
     .filter((x) => x.subjectType === "position" && x.subjectId === c.position.id)
     .sort((a, b) => b.at - a.at)
