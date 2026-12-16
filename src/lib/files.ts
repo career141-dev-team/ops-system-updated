@@ -136,6 +136,15 @@ export function keyFor(
   return [kind, where, now + "-" + safeName(name)].join("/");
 }
 
+/**
+ * Where a CV uploaded to a set is kept (16 Dec, owner): one folder per position and one inside it per set, so the
+ * store reads positions/<title>-<id>/set-2/<candidate> - <file>. The id keeps two positions with one title apart.
+ */
+export function setCvKey(position: { id: string; title: string }, setNumber: number | null, name: string, now = Date.now()): string {
+  const folder = (position.title.trim() ? safeName(position.title).toLowerCase().slice(0, 60).replace(/^[-.]+|[-.]+$/g, "") : "") || "position";
+  return ["positions", folder + "-" + position.id, setNumber ? "set-" + setNumber : "no-set", now + "-" + safeName(name)].join("/");
+}
+
 export function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }

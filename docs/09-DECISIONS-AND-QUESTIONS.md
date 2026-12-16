@@ -445,3 +445,9 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - A quick **Note** is private to its writer (`scope: "personal"`). Notes saved before this have no scope and stay visible to leads until a migration (with `dryRun`) marks them.
 - The theme is the TA System's new UI (`apps/new-ui`, 14 Dec): Poppins, its type scale, its top bar, and 1rem that follows the window on a desk screen. This replaces the system font tried earlier the same day.
 - Open: tasks and templates already saved keep "chase" in their names. Should the whole team see assigned tasks? Today: assignee, creator and leads.
+
+## 16 Dec: a candidate added by hand starts from their CV, and a position can have several open sets (Binath, branch `hdbinath/hand-added-candidate-cv`)
+- "Add a candidate by hand" asks for the CV and which set they go in. Name, email and phone are read from the CV's own text; current designation, company, salaries, notice, age and notes from the green CAREER141 box the TA System prints on it (format: TA's `boxItems`). Anything typed in the form is kept instead. A sent set cannot be picked; "A new set" makes the next one. They then show in All CVs and Manage a set.
+- Several sets can be open at once (set 1, set 2, set 3). The rule of one unsent set at a time (30 Nov) is dropped, and Create Set is always shown on a confirmed opening.
+- A CV uploaded to a set by hand is kept at `positions/<title>-<position id>/set-<n>/` in the file store (R2 on the server). CVs uploaded before this keep their old place.
+- The same CV file cannot be added twice to one position.

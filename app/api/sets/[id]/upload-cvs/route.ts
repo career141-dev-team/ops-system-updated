@@ -4,7 +4,7 @@ import { cvText } from "@/data/cvText";
 import { addFile, clientSetIn, desk, patchClientSet, patchPosition } from "@/data/desk";
 import { putBytes } from "@/data/fileStore";
 import { nationalityOf, readCv } from "@/lib/cvParse";
-import { keyFor, mimeFor, safeName, sha256 } from "@/lib/files";
+import { mimeFor, safeName, setCvKey, sha256 } from "@/lib/files";
 import { problemWithCv, problemWithCvBytes } from "@/lib/hiring";
 import { candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
 import { can, refusal } from "@/lib/roles";
@@ -121,7 +121,7 @@ export async function POST(
       }
 
       const fileName = safeName(personName + " - " + file.name);
-      const key = keyFor("cv", "clientSet", set.id, fileName, Date.now() + i);
+      const key = setCvKey(position, set.setNumber, fileName, Date.now() + i);
       const mime = mimeFor(file.name);
       await putBytes(key, file.bytes, mime);
       const row = await addFile({

@@ -4,7 +4,6 @@ import { recheckSetMailsAction, toggleExternalShortlistAction } from "@/app/acti
 import Icon from "@/app/Icon";
 import { Card, PillTabs, StatusChip, pillPrimary, pillSecondary, type Tone } from "@/app/ui/figma";
 import { panelHref } from "@/lib/panel";
-import { canChangeSet } from "@/lib/setMembers";
 import { filterSubmissions, submissionRows, type SubmissionRow, type SubmissionStatus } from "@/lib/setSubmissions";
 import { shortDay } from "@/lib/setsBoard";
 
@@ -36,6 +35,11 @@ export default function Submissions({ c, sp }: TabProps) {
     return `${path}?${p}`;
   };
 
+  const setTab = (n: string) => {
+    const p = new URLSearchParams(Object.entries({ ...keep, fs: n || undefined }).filter(([, v]) => v) as [string, string][]);
+    return `${path}?${p}`;
+  };
+
   const stat = (value: number, label: string, sub?: string, tint = "") => (
     <div key={label} className={"flex min-w-[120px] flex-1 flex-col rounded-[16px] px-4 py-3 " + tint}>
       <span className="text-[28px] font-light leading-[34px]">{value}</span>
@@ -61,8 +65,8 @@ export default function Submissions({ c, sp }: TabProps) {
                 Check inbox for sets
               </button>
             </form>
-            {/* A second unbuilt set would only split the same people in two. */}
-            {position.openingTaId && !itsSets.some((s) => canChangeSet(s.state)) && (
+            {/* Several sets can be open at once (16 Dec, owner). */}
+            {position.openingTaId && (
               <Link scroll={false} href={panelHref(path, { view: "sets" }, "new-set")} className={pillPrimary}>
                 <Icon name="plus" size={14} /> Create Set
               </Link>
@@ -93,6 +97,19 @@ export default function Submissions({ c, sp }: TabProps) {
         </span>
       </div>
 
+      {/* One set at a time, in one click (16 Dec, owner): set 1's CVs only, set 2's only. */}
+      {live.length > 1 && (
+        <PillTabs
+          active={fs || "all"}
+          items={[
+            { key: "all", label: "All sets", count: all.length, href: setTab("") },
+            ...[...live]
+              .sort((a, b) => a.setNumber - b.setNumber)
+              .map((s) => ({ key: String(s.setNumber), label: "Set " + s.setNumber, count: count((r) => r.setNumber === s.setNumber), href: setTab(String(s.setNumber)) })),
+          ]}
+        />
+      )}
+
       <form action={path} method="get" className="flex flex-wrap items-center gap-2.5">
         <input type="hidden" name="view" value="sets" />
         {kind !== "all" && <input type="hidden" name="kind" value={kind} />}
@@ -100,14 +117,7 @@ export default function Submissions({ c, sp }: TabProps) {
           <Icon name="find" size={15} className="text-ink-faint" />
           <input name="q" defaultValue={sp.q ?? ""} placeholder="Search candidate name" className="t-body w-full bg-transparent outline-none placeholder:text-ink-faint" />
         </label>
-        <select name="fs" defaultValue={fs} aria-label="Set" className={sel}>
-          <option value="">Set: All</option>
-          {live.map((s) => (
-            <option key={s.id} value={s.setNumber}>
-              Set {s.setNumber}
-            </option>
-          ))}
-        </select>
+        {fs && <input type="hidden" name="fs" value={fs} />}
         <select name="status" defaultValue={status} aria-label="CV status" className={sel}>
           <option value="">CV Status: All</option>
           <option>Shared</option>
