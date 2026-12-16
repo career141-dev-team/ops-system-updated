@@ -125,11 +125,95 @@ export function splitReplyThread(body: string): { topText: string; quotedHtmlOrT
   };
 }
 
+/** Typo-tolerant shortlist/approval words commonly typed in quick replies (e.g. "Shortlsited"). */
+const SHORTLIST_RE = /\b(?:short\s*list(?:ed|d)?|shortlsit(?:ed)?|shrotlist(?:ed)?|shorlist(?:ed)?|shortlsted|shortlited)\b/i;
+const APPROVE_WORD_RE = /\b(?:approv(?:ed|e)|ok(?:ay)?|good|go\s+ahead|proceed|select(?:ed)?)\b/i;
+
+/** Stop before sign-offs and email signatures so office addresses (e.g. "#35/1") never pollute the decision line. */
+const GREETING_LINE_RE = /^(?:dear|hi|hello|good\s+(?:morning|afternoon|evening))\b/i;
+const SIGNOFF_LINE_RE = /^(?:thank\s*you|thanks|regards|best\s+regards|kind\s+regards|warm\s+regards|best\b|br\s*,?|cheers|sent\s+from|from\s*:|[lmtw]\s*:|_{3,}|-{3,})/i;
+
+/** Extract the meaningful reply lines above the sign-off/signature. */
+function extractDecisionLines(topText: string): string {
+  const rawLines = topText.split(/\r?\n/).map((l) => l.trim());
+  const kept: string[] = [];
+  for (const line of rawLines) {
+    if (!line) continue;
+    if (kept.length === 0 && GREETING_LINE_RE.test(line)) continue;
+    if (SIGNOFF_LINE_RE.test(line)) break;
+    kept.push(line);
+    if (kept.length >= 4) break;
+  }
+  return kept.join(" ").trim();
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function nameTokens(name: string): string[] {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 3);
+}
+
+/** Match candidate names mentioned in a partial approval reply to their table row numbers. */
+function matchCandidateNamesInReply(
+  lowerDecision: string,
+  candidates: ParsedSetCandidate[],
+): { suggested: number[]; dropped: number[] } {
+  if (candidates.length === 0) return { suggested: [], dropped: [] };
+
+  // Count how many candidates share each name token so we never guess on a shared first/last name.
+  const tokenCounts = new Map<string, number>();
+  const candTokens = candidates.map((c) => {
+    const tokens = [...new Set(nameTokens(c.name))];
+    for (const t of tokens) tokenCounts.set(t, (tokenCounts.get(t) ?? 0) + 1);
+    return { no: c.no, full: c.name.toLowerCase().replace(/[^a-z0-9\s]+/g, " ").replace(/\s+/g, " ").trim(), tokens };
+  });
+
+  const suggested: number[] = [];
+  const dropped: number[] = [];
+
+  for (const c of candTokens) {
+    // Find the best unambiguous token/phrase for this candidate that appears as a whole word in the reply.
+    let hitToken: string | null = null;
+    if (c.full.length >= 3 && new RegExp(`\\b${escapeRegExp(c.full)}\\b`, "i").test(lowerDecision)) {
+      hitToken = c.full;
+    } else {
+      const matchedTokens = c.tokens.filter((t) => new RegExp(`\\b${escapeRegExp(t)}\\b`, "i").test(lowerDecision));
+      if (matchedTokens.length >= 2) {
+        hitToken = matchedTokens[0];
+      } else if (matchedTokens.length === 1 && tokenCounts.get(matchedTokens[0]) === 1) {
+        hitToken = matchedTokens[0];
+      }
+    }
+    if (!hitToken) continue;
+
+    // Check if the candidate is preceded by an exclusion word (e.g. "except Salinda", "drop Salinda").
+    const negRe = new RegExp(`\\b(?:except|drop|reject(?:ed)?|exclude|remove|without|not|hold)\\b[^.,;\\n]{0,30}\\b${escapeRegExp(hitToken)}\\b`, "i");
+    const posAfterDropRe = new RegExp(`\\b${escapeRegExp(hitToken)}\\b[^.,;\\n]{0,20}\\b(?:drop(?:ped)?|reject(?:ed)?|not\\s+suitable|hold)\\b`, "i");
+    if (negRe.test(lowerDecision) || posAfterDropRe.test(lowerDecision)) {
+      dropped.push(c.no);
+    } else {
+      suggested.push(c.no);
+    }
+  }
+
+  return {
+    suggested: [...new Set(suggested)],
+    dropped: [...new Set(dropped)],
+  };
+}
+
 /** Interpret the top reply from an approver (or mark waiting if sender is not an approver). */
 export function parseApprovalDecision(
   fromAddress: string,
   topText: string,
   approvers: string[] = DEFAULT_SET_APPROVERS,
+  candidates: ParsedSetCandidate[] = [],
 ): SetApprovalDecision {
   const sender = (fromAddress ?? "").trim().toLowerCase();
   const allowed = approvers.map((a) => a.trim().toLowerCase()).filter(Boolean);
@@ -137,54 +221,84 @@ export function parseApprovalDecision(
     return { kind: "waiting", reason: `Sender ${sender || "unknown"} is not an authorised set approver.` };
   }
 
-  // Strip greeting and signature lines to find the meaningful decision line(s).
-  const lines = topText
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !/^(dear|hi|hello|thank|thanks|regards|best|kind regards|br,|sent from)/i.test(l));
-  const decisionText = lines.slice(0, 4).join(" ").trim();
+  const decisionText = extractDecisionLines(topText);
   const lower = decisionText.toLowerCase();
 
   if (!decisionText) {
     return { kind: "not_approved", approver: sender, line: "Empty reply from approver." };
   }
 
+  const hasExclusion = /\b(except|drop|reject|hold|not\s+suitable|only|without|exclude)\b/i.test(lower);
+  const hasShortlistOrApprove = SHORTLIST_RE.test(lower) || APPROVE_WORD_RE.test(lower);
+
   // Explicit "All Shortlisted" / "All approved" / "Shortlisted all" (without exclusions like "except" / "drop").
   if (
-    /\b(all\s+(?:are\s+)?(?:shortlisted|approved|ok|okay|good)|shortlisted\s+all|approved\s+all)\b/i.test(lower) &&
-    !/\b(except|drop|reject|hold|not\s+suitable|only)\b/i.test(lower)
+    !hasExclusion &&
+    ((/\ball\b/i.test(lower) && hasShortlistOrApprove) ||
+      /^(?:short\s*list(?:ed|d)?|shortlsit(?:ed)?|shrotlist(?:ed)?|shorlist(?:ed)?|approv(?:ed|e)|ok(?:ay)?)\s*[.!]*$/i.test(lower))
   ) {
     return { kind: "approved_all", approver: sender, line: decisionText };
   }
 
-  // Partial picks: "1 and 3 only", "Shortlisted: 1, 3", "Drop 2", "Approved 1,2,4"
-  const dropMatch = /\b(?:drop|reject|exclude|remove|not)\s+(?:no\.?\s*)?([\d,\s&and]+)/i.exec(lower);
-  const pickMatch = /\b(?:shortlist(?:ed)?|approve(?:d)?|only|select(?:ed)?)\s*:?\s*(?:no\.?\s*)?([\d,\s&and]+)/i.exec(lower);
-  const leadingNums = /^([\d,\s&and]+)\s*(?:only|shortlisted|approved)\b/i.exec(lower);
+  // Partial picks by number: "1 and 3 only", "Shortlisted: 1, 3", "Drop 2", "Approved 1,2,4"
+  const dropMatch = /\b(?:drop|reject|exclude|remove|except|without|not)\s+(?:no\.?\s*)?([\d,\s&and]+)/i.exec(lower);
+  const pickMatch = new RegExp(`(?:${SHORTLIST_RE.source}|\\b(?:approve(?:d)?|only|select(?:ed)?)\\b)\\s*:?\\s*(?:no\\.?\\s*)?([\\d,\\s&and]+)`, "i").exec(lower);
+  const leadingNums = new RegExp(`^([\\d,\\s&and]+)\\s*(?:only|approved|${SHORTLIST_RE.source})`, "i").exec(lower);
 
   const extractNums = (s: string) =>
     [...new Set((s.match(/\b\d{1,2}\b/g) ?? []).map(Number).filter((n) => n >= 1 && n <= 50))];
 
-  if (dropMatch || pickMatch || leadingNums) {
-    const droppedNumbers = dropMatch ? extractNums(dropMatch[1]) : [];
-    const suggestedNumbers = pickMatch
-      ? extractNums(pickMatch[1])
-      : leadingNums
-        ? extractNums(leadingNums[1])
-        : [];
-    if (suggestedNumbers.length > 0 || droppedNumbers.length > 0) {
-      return {
-        kind: "partial_suggestion",
-        approver: sender,
-        line: decisionText,
-        suggestedNumbers,
-        droppedNumbers,
-      };
-    }
+  const droppedNumbers = dropMatch ? extractNums(dropMatch[1]) : [];
+  const suggestedNumbers = pickMatch
+    ? extractNums(pickMatch[1])
+    : leadingNums
+      ? extractNums(leadingNums[1])
+      : [];
+
+  // Partial picks by candidate name (e.g. "Tharindu Shortlsited", "Only Tharindu", "All shortlisted except Salinda")
+  const byName =
+    hasShortlistOrApprove || /\b(?:only|except|drop|reject|exclude|without)\b/i.test(lower)
+      ? matchCandidateNamesInReply(lower, candidates)
+      : { suggested: [], dropped: [] };
+
+  const allSuggested = [...new Set([...suggestedNumbers, ...byName.suggested])];
+  const allDropped = [...new Set([...droppedNumbers, ...byName.dropped])];
+
+  if (allSuggested.length > 0 || allDropped.length > 0) {
+    return {
+      kind: "partial_suggestion",
+      approver: sender,
+      line: decisionText,
+      suggestedNumbers: allSuggested,
+      droppedNumbers: allDropped,
+    };
   }
 
   // Hold / Not suitable / anything else unreadable
   return { kind: "not_approved", approver: sender, line: decisionText };
+}
+
+/** Filter parsed table candidates according to an approved_all or partial_suggestion decision. */
+export function selectApprovedCandidates(
+  candidates: ParsedSetCandidate[],
+  approval: SetApprovalDecision,
+): { selected: ParsedSetCandidate[]; excluded: ParsedSetCandidate[] } {
+  if (approval.kind === "approved_all") {
+    return { selected: candidates, excluded: [] };
+  }
+  if (approval.kind !== "partial_suggestion") {
+    return { selected: [], excluded: candidates };
+  }
+  const droppedSet = new Set(approval.droppedNumbers);
+  const suggestedSet = new Set(approval.suggestedNumbers);
+  const selected = candidates.filter((c) => {
+    if (droppedSet.has(c.no)) return false;
+    if (suggestedSet.size > 0) return suggestedSet.has(c.no);
+    return true;
+  });
+  const selectedNos = new Set(selected.map((c) => c.no));
+  const excluded = candidates.filter((c) => !selectedNos.has(c.no));
+  return { selected, excluded };
 }
 
 /** Extract HTML <table> blocks into 2D string grids. */
@@ -295,9 +409,9 @@ export function parseSetMailThread(
   }
 
   const { topText, quotedHtmlOrText, quotedFrom } = splitReplyThread(rawBody);
-  const approval = parseApprovalDecision(mail.from, topText, approvers);
 
-  // Extract tables from full body (HTML first, plain-text pipe fallback).
+  // Extract tables from full body (HTML first, plain-text pipe fallback) before reading approval so
+  // partial approvals by candidate name (e.g. "Tharindu Shortlsited") can match table rows.
   const htmlTables = extractHtmlTables(tableBody);
   const tables = htmlTables.length > 0 ? htmlTables : extractPipeTables(decodeHtml(tableBody));
 
@@ -348,6 +462,8 @@ export function parseSetMailThread(
       trackerRow = map;
     }
   }
+
+  const approval = parseApprovalDecision(mail.from, topText, approvers, candidates);
 
   // Count cross-checks (table rows always win, discrepancies become warnings).
   if (subject?.claimedCount != null && candidates.length > 0 && subject.claimedCount !== candidates.length) {

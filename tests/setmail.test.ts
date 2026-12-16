@@ -12,6 +12,7 @@ import {
   matchAttachmentToCandidate,
   matchSetPosition,
   parseSetMailThread,
+  selectApprovedCandidates,
 } from "@/lib/setMail";
 
 const SAMPLE_HTML_THREAD = `
@@ -359,4 +360,145 @@ test("recheckWaitingSetMails backfills an approved set email that arrived before
   assert.equal(sets.length, 1);
   assert.equal(sets[0].setNumber, 2);
   assert.equal(sets[0].candidates.length, 2);
+});
+
+test("parseSetMailThread strips signature, tolerates Shortlsited typo, and matches candidate name in partial approval", () => {
+  const realReply = `
+<div>
+  <p>Dear Sanduni</p>
+  <p>Tharindu Shortlsited</p>
+  <p>Thank You<br/>Best Regards,</p>
+  <p>Azeemusham Ansarideen<br/>Director Strategic Recruitment</p>
+  <p>L : #35/1, Stubbs Place, Dr. Lester James Peries Mawatha,Sri Lanka</p>
+</div>
+<hr/>
+<div>On 16 Dec 2026, at 12:10 PM, Sanduni Abesekara &lt;Sanduni@career141.com&gt; wrote:</div>
+<table>
+  <tr><th>NO</th><th>NAME</th><th>AGE</th><th>NOTICE</th><th>NOTES</th><th>CURRENT COMPANY</th><th>CURRENT DESIGNATION</th><th>CURRENT REMUNERATION</th><th>EXPECTED REMUNERATION</th></tr>
+  <tr><td>1</td><td>Salinda Pathirana</td><td>39</td><td>1.5 Month</td><td>Total Experience - 18yr</td><td>JK Garments (Pvt) Ltd</td><td>General Manager - Merchandising &amp; Marketing</td><td>LKR 1 Million ( Gross )</td><td>7000 USD</td></tr>
+  <tr><td>2</td><td>Tharindu Perera</td><td>37</td><td>1 Month</td><td>Total Experience - 14yr</td><td>Apex Textiles</td><td>Head of Marketing</td><td>LKR 850K</td><td>6000 USD</td></tr>
+</table>`;
+
+  const parsed = parseSetMailThread({
+    from: "joborders@career141.com",
+    subject: "RE: SET 1 - DOREEN - GM MARKETING - 2 CVs",
+    body: realReply,
+    attachments: ["Salinda Pathirana CV.pdf", "Tharindu Perera CV.pdf"],
+  });
+  assert.equal(parsed.approval.kind, "partial_suggestion");
+  if (parsed.approval.kind === "partial_suggestion") {
+    assert.equal(parsed.approval.line, "Tharindu Shortlsited");
+    assert.deepEqual(parsed.approval.suggestedNumbers, [2]);
+    assert.deepEqual(parsed.approval.droppedNumbers, []);
+  }
+  const { selected, excluded } = selectApprovedCandidates(parsed.candidates, parsed.approval);
+  assert.deepEqual(selected.map((c) => c.name), ["Tharindu Perera"]);
+  assert.deepEqual(excluded.map((c) => c.name), ["Salinda Pathirana"]);
+
+  // "All shortlisted except Salinda" should also select only Tharindu.
+  const exceptParsed = parseSetMailThread({
+    from: "joborders@career141.com",
+    subject: "RE: SET 1 - DOREEN - GM MARKETING - 2 CVs",
+    body: realReply.replace("Tharindu Shortlsited", "All shortlisted except Salinda"),
+  });
+  assert.equal(exceptParsed.approval.kind, "partial_suggestion");
+  const exceptRes = selectApprovedCandidates(exceptParsed.candidates, exceptParsed.approval);
+  assert.deepEqual(exceptRes.selected.map((c) => c.name), ["Tharindu Perera"]);
+  assert.deepEqual(exceptRes.excluded.map((c) => c.name), ["Salinda Pathirana"]);
+});
+
+test("takeInbound auto-creates a draft set with only the approved candidate(s) on partial approval (Option A)", async () => {
+  process.env.OPS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "ops-setmail-partial-"));
+  process.env.OPS_STORE = "json";
+  process.env.OPS_SET_MAILBOX = "opsteam@career141.com";
+  const { repo } = await import("@/data/store");
+  const { addClient, addPosition, desk, takeInbound } = await import("@/data/desk");
+  repo.reset();
+  const db0 = await desk();
+  const actor = db0.members[0].id;
+
+  const client = await addClient({
+    leadId: null,
+    taClientId: "ta_doreen",
+    name: "Doreen",
+    nameKey: "doreen",
+    shortCodes: ["DOREEN"],
+    stage: "active",
+    billingName: "Doreen",
+    billingEmail: "hr@doreen.test",
+    billingAddress: "Colombo",
+    groupName: "",
+    notes: "",
+    reason: null,
+    ownerId: actor,
+  });
+  const pos = await addPosition({
+    requirementId: null,
+    clientId: client.id,
+    clientTaId: "ta_doreen",
+    openingTaId: "ta_open_doreen_gm",
+    title: "GM MARKETING",
+    stage: "searching",
+    primaryTaId: null,
+    hundredPercentDay: null,
+    taStatus: "open",
+    jdApprovedAt: null,
+    linkedInUrl: null,
+    linkedInPostedAt: null,
+    depthStage: null,
+    shortlistedTotal: null,
+    pendingCount: null,
+    depthCheckedAt: null,
+    handedOverAt: Date.now(),
+    closedAt: null,
+    ownerId: actor,
+  });
+
+  const taBody = `<table>
+    <tr><th>NO</th><th>NAME</th><th>AGE</th><th>NOTICE</th><th>CURRENT COMPANY</th></tr>
+    <tr><td>1</td><td>Salinda Pathirana</td><td>39</td><td>1.5 Month</td><td>JK Garments</td></tr>
+    <tr><td>2</td><td>Tharindu Perera</td><td>37</td><td>1 Month</td><td>Apex Textiles</td></tr>
+  </table>`;
+  const now = Date.now();
+  await takeInbound(
+    [
+      {
+        providerId: "m_doreen_ta",
+        mailbox: "opsteam@career141.com",
+        from: "sanduni@career141.com",
+        fromName: "Sanduni",
+        to: ["opsteam@career141.com"],
+        subject: "SET 1 - DOREEN - GM MARKETING - 2 CVs",
+        body: taBody,
+        receivedAt: now - 60_000,
+        inReplyTo: null,
+        conversationId: "conv_doreen_1",
+        attachments: ["Salinda Pathirana CV.pdf", "Tharindu Perera CV.pdf"],
+      },
+      {
+        providerId: "m_doreen_ok",
+        mailbox: "opsteam@career141.com",
+        from: "joborders@career141.com",
+        fromName: "job orders",
+        to: ["sanduni@career141.com"],
+        subject: "RE: SET 1 - DOREEN - GM MARKETING - 2 CVs",
+        body: "<div><p>Dear Sanduni</p><p>Tharindu Shortlsited</p><p>Thank You<br/>Best Regards,</p><p>Azeemusham Ansarideen</p><p>L : #35/1, Stubbs Place</p></div>",
+        receivedAt: now,
+        inReplyTo: "m_doreen_ta",
+        conversationId: "conv_doreen_1",
+        attachments: [],
+      },
+    ],
+    actor,
+    now,
+  );
+
+  const sets = (await desk()).clientSets.filter((s) => s.openingTaId === pos.openingTaId);
+  assert.equal(sets.length, 1);
+  assert.equal(sets[0].setNumber, 1);
+  assert.deepEqual(
+    sets[0].candidates.map((c) => c.name),
+    ["Tharindu Perera"],
+  );
+  assert.ok(sets[0].mailWarnings?.some((w) => w.includes("Approved in part") && w.includes("Salinda Pathirana")));
 });
