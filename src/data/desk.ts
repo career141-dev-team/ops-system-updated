@@ -28,6 +28,7 @@ import {
   matchSetPosition,
   parseCsvAddresses,
   parseSetMailThread,
+  selectApprovedCandidates,
 } from "@/lib/setMail";
 import { canChangeSet } from "@/lib/setMembers";
 import {
@@ -836,10 +837,17 @@ export async function ingestApprovedSetMail(
 
   const approval = parsed.approval;
   if (approval.kind === "waiting") return hold("waiting", "Set mail waiting for approval. " + approval.reason);
-  if (approval.kind === "partial_suggestion") return hold("partial_pending", "Approved in part: \"" + approval.line + "\". Add the set by hand.");
   if (approval.kind === "not_approved") return hold("not_approved", "Reply read, not an approval: \"" + approval.line + "\".");
   if (!parsed.subject || parsed.candidates.length === 0) return hold("needs_filing", "Approved, but no candidate table could be read.");
   if (parsed.incomplete) return hold("needs_filing", "Approved, but the mail is cut off and the table may be missing rows.");
+
+  const { selected: approvedCandidates, excluded: excludedCandidates } = selectApprovedCandidates(parsed.candidates, approval);
+  if (approvedCandidates.length === 0) {
+    return hold(
+      "partial_pending",
+      "Approved in part: \"" + approval.line + "\". Could not match the approved candidate(s) in the table — add the set by hand.",
+    );
+  }
 
   const earlier = thread.find((x) => x.subjectType === "clientSet" && x.subjectId);
   const earlierSet = earlier?.subjectId ? clientSetIn(db, earlier.subjectId) : null;
@@ -886,7 +894,7 @@ export async function ingestApprovedSetMail(
   }
 
   const people = [...(position.manualCandidates ?? [])];
-  const builtCandidates = parsed.candidates.map((c) => {
+  const builtCandidates = approvedCandidates.map((c) => {
     const id = mailPersonId(position.id, c.name);
     const prev = existing?.candidates.find((x) => x.applicationTaId === "manual:" + id);
     const at = people.findIndex((m) => m.id === id);
@@ -914,6 +922,14 @@ export async function ingestApprovedSetMail(
   });
   await patchPosition(position.id, { manualCandidates: people }, by, "position.candidatesFromSetMail", "Set " + setNumber);
 
+  const partialWarning =
+    approval.kind === "partial_suggestion"
+      ? [
+          `Approved in part by ${approval.approver}: "${approval.line}" — included ${approvedCandidates.length} of ${parsed.candidates.length} candidate(s)` +
+            (excludedCandidates.length > 0 ? ` (excluded: ${excludedCandidates.map((c) => c.name).join(", ")})` : "") +
+            ".",
+        ]
+      : [];
   const client = position.clientId ? clientIn(db, position.clientId) : null;
   const fromMail = {
     candidates: builtCandidates,
@@ -923,7 +939,10 @@ export async function ingestApprovedSetMail(
     approvedByMail: approval.approver,
     approvedAtMail: item.receivedAt || now,
     approvalStatus: "approved" as const,
-    mailWarnings: first ? parsed.warnings : [...parsed.warnings, "The TA's original mail with the CVs is not in this inbox."],
+    mailWarnings: [
+      ...partialWarning,
+      ...(first ? parsed.warnings : [...parsed.warnings, "The TA's original mail with the CVs is not in this inbox."]),
+    ],
     trackerRow: parsed.trackerRow,
   };
 
