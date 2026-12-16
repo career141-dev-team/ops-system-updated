@@ -204,7 +204,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 <p className="t-small text-ink-3">{t.sub}</p>
                 {t.byLead && <ByLeadBadge />}
                 {t.status && <StatusSelect taskId={t.key} status={t.status} />}
-                <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due.replace(/^Pending/, "Follow Up")}</p>
+                <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due}</p>
                 {finishOf(t.key)}
                 {prog.total > 0 && (
                   <Link
@@ -564,7 +564,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             sub={w.board.waits.length ? `Clear the Follow Up tasks first. ${w.board.waits.length} wait for someone else and need nothing from you today.` : "Clear the Follow Up tasks first."}
           />
           {firstTask && (
-            <RailCard title={firstTask.due.startsWith("Pending") ? "Oldest to follow up" : "Next"}>
+            <RailCard title={firstTask.due.startsWith("Pending") ? "Oldest pending" : "Next"}>
               <h3 className="t-h2">{firstTask.title}</h3>
               <p className="t-small whitespace-pre-line text-ink-2">{firstTask.line}</p>
             </RailCard>
