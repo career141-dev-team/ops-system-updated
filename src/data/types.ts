@@ -835,6 +835,8 @@ export interface OpsPosition {
   orderOutcome?: "open" | "impractical" | "paused" | "activated";
   /** The stage picked on the landing page card (16 Dec); empty means read it from the records. */
   boardStage?: "priority" | "active" | "fence" | "hold" | "placed" | "lost" | null;
+  /** The day it was held, placed or lost, as typed with the stage (the sheets record one per event). */
+  boardStageAt?: number | null;
   impracticalReason?: string | null;
   impracticalAt?: number | null;
   revisitAt?: number | null;

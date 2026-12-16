@@ -52,6 +52,7 @@ import {
 } from "@/data/desk";
 import { getAuditBySubject } from "@/data/domains/files";
 import { positionConversion } from "@/lib/positionMetrics";
+import { positionDates } from "@/lib/positionDates";
 import { OWNERSHIP_WORKING_DAYS, ownershipWindow } from "@/lib/clientFeedback";
 import { depthInWords } from "@/lib/depth";
 import { relatedWork } from "@/data/journeyOf";
@@ -177,8 +178,9 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
 
 
   const addressMissing = Boolean(client) && !(client?.billingAddress ?? "").trim();
-  const daysOpen = Math.max(1, Math.floor((now - (position.handedOverAt ?? position.createdAt)) / 86_400_000));
-  return { stage, me, db, position, now, mayManage, mayAdvert, client, clientName, requirement, queued, taSide, taPeopleList, primaryTaPerson, taName, opsOwner, opsOwnerName, backupName, ad, hold, checklist, itsSets, sentSets, waitingSet, readySet, itsInterviews, liveIv, placement, guarantee, itsPlacements, step, allCandidates, related, whenDateOf, waitingOn, history, conversion, whenLocal, whenDate, itsThreads, myThreads, daysOpen, numbers, addressMissing };
+  const dates = positionDates(position, itsPlacements, position.boardStage === "placed" || (!position.boardStage && itsPlacements.length > 0 && position.stage === "closed"), now);
+  const daysOpen = dates.days;
+  return { stage, me, db, position, now, mayManage, mayAdvert, client, clientName, requirement, queued, taSide, taPeopleList, primaryTaPerson, taName, opsOwner, opsOwnerName, backupName, ad, hold, checklist, itsSets, sentSets, waitingSet, readySet, itsInterviews, liveIv, placement, guarantee, itsPlacements, step, allCandidates, related, whenDateOf, waitingOn, history, conversion, whenLocal, whenDate, itsThreads, myThreads, daysOpen, numbers, addressMissing, dates };
 }
 
 export type RoleCtx = NonNullable<Awaited<ReturnType<typeof buildRoleCtx>>>;

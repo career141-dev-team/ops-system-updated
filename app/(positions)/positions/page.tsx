@@ -23,6 +23,7 @@ import { PRIORITIES, isPriority } from "@/lib/priority";
 import { backupsOf } from "@/lib/positionPeople";
 import { can } from "@/lib/roles";
 import { colomboIsoWeek } from "@/lib/weekNumber";
+import { dateWords, positionDates } from "@/lib/positionDates";
 import { closeHref, panelHref } from "@/lib/panel";
 import { closeSendHref } from "@/lib/sendModal";
 import {
@@ -227,6 +228,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const filtersOn = [ops, type, priority, min || max].filter(Boolean).length;
   const mine = openRows.filter((r) => r.ownerId === me.id || r.backupOwnerIds.includes(me.id)).length;
   const week = colomboIsoWeek(now);
+  const today = new Date(now + COLOMBO).toISOString().slice(0, 10);
 
   const state: Record<string, string> = {
       filter,
@@ -686,7 +688,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                 const statusKey = ti ? primaryTileOf(ti) : "active";
                 const status = STATUS_PILL[statusKey];
                 const salary = req?.fields.salary?.trim() || (pos.salaryMonthly ? moneyText(pos.salaryMonthly, pos.salaryCurrency ?? "") : "—");
-                const days = Math.max(1, Math.floor((now - (pos.handedOverAt ?? pos.createdAt)) / DAY));
+                const dates = positionDates(pos, db.placements.filter((x) => x.openingTaId === pos.openingTaId && pos.openingTaId !== null), statusKey === "placed", now);
                 return (
                   <article key={r.id} className="flex flex-col gap-3 rounded-[24px] bg-surface p-5 shadow-card">
                     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -716,6 +718,10 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                                       {k === "auto" ? "Automatic (from the records)" : STATUS_PILL[k].label}
                                     </label>
                                   ))}
+                                  <label className="t-small flex flex-col gap-1 text-ink-3">
+                                    Day it happened (On hold, Placed, Lost)
+                                    <input type="date" name="on" defaultValue={today} max={today} className="rounded-[10px] bg-sunk px-3 py-2 text-ink outline-none" />
+                                  </label>
                                   <input name="reason" aria-label="Reason" placeholder="Reason (On hold and Lost)" className="t-small w-full rounded-[10px] bg-sunk px-3 py-2 text-ink outline-none" />
                                   <button type="submit" className={pillPrimary + " !px-4 !py-2 !text-[13px]"}>
                                     Save stage
@@ -765,7 +771,9 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                         <span className="t-small flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2">
                           <span>Salary: {salary}</span>
                           <span>Headcount: {req?.fields.headcount?.trim() || "—"}</span>
-                          <span>Open: {days} {days === 1 ? "day" : "days"}</span>
+                          <span>Created: {dateWords(dates.created)}</span>
+                          {statusKey === "placed" && <span>Placed: {dateWords(dates.placed)}</span>}
+                          <span>Open: {dates.days === null ? "—" : `${dates.days} ${dates.days === 1 ? "day" : "days"}`}</span>
                         </span>
                         <Link href={`/positions/${r.id}?view=overview`} className={pillSecondary + " !px-4 !py-2"}>
                           Open position <Icon name="arrow-right" size={14} />

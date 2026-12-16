@@ -113,9 +113,15 @@ export async function setPositionStageAction(formData: FormData): Promise<void> 
   const reason = String(formData.get("reason") ?? "").trim();
   if ((stage === "hold" || stage === "lost") && reason.length < 4) redirect(withMsg(back, "Write why, then save: On hold and Lost need a reason."));
 
+  // The sheets keep the day of each hold, placement and loss; the other stages have none.
+  const dated = stage === "hold" || stage === "placed" || stage === "lost";
+  const on = String(formData.get("on") ?? "").trim();
+  const at = !dated ? null : on ? parseColomboDate(on) : Date.now();
+  if (dated && (at === null || at > Date.now() + 86_400_000)) redirect(withMsg(back, "Pick the day it happened; it cannot be in the future."));
+
   const db = await desk();
   if (!positionIn(db, positionId)) redirect(withMsg("/positions", "That position is gone."));
-  await patchPosition(positionId, { boardStage: stage }, member.id, "position.boardStage", reason || null);
+  await patchPosition(positionId, { boardStage: stage, boardStageAt: at }, member.id, "position.boardStage", reason || null);
 
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
