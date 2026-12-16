@@ -19,7 +19,7 @@ import {
   type AiSwitches,
   type AiTask,
   DAILY_BUDGET,
-  HAIKU_3_5_MODEL,
+  CLAUDE_MODEL,
   MODELS,
   deepseekRoute,
   aiOffReason,
@@ -29,7 +29,7 @@ import {
   problemWithRunning,
   providerFor,
   readJson,
-  resolveClaudeModel,
+  askWithTools,
   trimForModel,
 } from "@/lib/ai";
 import {
@@ -67,13 +67,34 @@ test("judgment goes to Claude, the plain work to DeepSeek, and with no key nowhe
   for (const task of Object.keys(AI_TASKS)) {
     assert(AI_TASKS[task as AiTask].reads.length > 4, task + " does not say what it reads");
   }
-  assert.equal(MODELS.claude, HAIKU_3_5_MODEL);
-  assert.equal(AGENT_MODEL, HAIKU_3_5_MODEL);
-  assert.equal(resolveClaudeModel("whatsapp.extract", "claude-sonnet-4-5"), HAIKU_3_5_MODEL);
-  assert.equal(resolveClaudeModel("whatsapp.extract", "claude-haiku-4-5"), HAIKU_3_5_MODEL);
-  assert.equal(resolveClaudeModel("inbound.read", "claude-sonnet-4-5"), HAIKU_3_5_MODEL);
-  assert.equal(resolveClaudeModel("inbound.read", ""), HAIKU_3_5_MODEL);
+  // One Claude model for everything, never Sonnet or any other (owner, 16 Dec).
+  assert.equal(CLAUDE_MODEL, "claude-haiku-5-5");
+  assert.equal(MODELS.claude, CLAUDE_MODEL);
+  assert.equal(AGENT_MODEL, CLAUDE_MODEL);
   assert(MODELS.deepseek.startsWith("deepseek-"));
+});
+
+test("Aura sends Claude Haiku 5.5 even when a setting names another model", async () => {
+  const before = process.env.ANTHROPIC_AGENT_MODEL;
+  process.env.ANTHROPIC_AGENT_MODEL = "claude-sonnet-5-5";
+  const bodies: string[] = [];
+  try {
+    await askWithTools({
+      system: "s",
+      messages: [{ role: "user", content: "go" }],
+      tools: [],
+      apiKey: "k",
+      runTool: () => "rows",
+      fetch: (async (_u: string, init: { body: string }) => {
+        bodies.push(init.body);
+        return new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }], stop_reason: "end_turn" }), { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+  } finally {
+    if (before === undefined) delete process.env.ANTHROPIC_AGENT_MODEL;
+    else process.env.ANTHROPIC_AGENT_MODEL = before;
+  }
+  assert.equal(JSON.parse(bodies[0]).model, "claude-haiku-5-5");
 });
 
 test("every refusal is a sentence a screen can show", () => {
