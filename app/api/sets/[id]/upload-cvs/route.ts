@@ -22,7 +22,7 @@ import { canChangeSet, MAX_SET_CVS, planCvUpload } from "@/lib/setMembers";
  */
 export async function POST(
   request: Request,
-  context: { params: Promise<{ setId: string }> },
+  context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   const member = await currentMember();
   if (!member) return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
@@ -30,7 +30,7 @@ export async function POST(
     return NextResponse.json({ ok: false, error: refusal("client.manage") }, { status: 403 });
   }
 
-  const { setId } = await context.params;
+  const { id: setId } = await context.params;
   const db = await desk();
   const set = clientSetIn(db, setId);
   if (!set) return NextResponse.json({ ok: false, error: "That set could not be found." }, { status: 404 });
