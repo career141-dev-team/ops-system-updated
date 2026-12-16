@@ -14,10 +14,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  AGENT_MODEL,
   AI_TASKS,
   type AiSwitches,
   type AiTask,
   DAILY_BUDGET,
+  HAIKU_3_5_MODEL,
   MODELS,
   deepseekRoute,
   aiOffReason,
@@ -27,6 +29,7 @@ import {
   problemWithRunning,
   providerFor,
   readJson,
+  resolveClaudeModel,
   trimForModel,
 } from "@/lib/ai";
 import {
@@ -64,7 +67,12 @@ test("judgment goes to Claude, the plain work to DeepSeek, and with no key nowhe
   for (const task of Object.keys(AI_TASKS)) {
     assert(AI_TASKS[task as AiTask].reads.length > 4, task + " does not say what it reads");
   }
-  assert(MODELS.claude.startsWith("claude-"));
+  assert.equal(MODELS.claude, HAIKU_3_5_MODEL);
+  assert.equal(AGENT_MODEL, HAIKU_3_5_MODEL);
+  assert.equal(resolveClaudeModel("whatsapp.extract", "claude-sonnet-4-5"), HAIKU_3_5_MODEL);
+  assert.equal(resolveClaudeModel("whatsapp.extract", "claude-haiku-4-5"), HAIKU_3_5_MODEL);
+  assert.equal(resolveClaudeModel("inbound.read", "claude-sonnet-4-5"), HAIKU_3_5_MODEL);
+  assert.equal(resolveClaudeModel("inbound.read", ""), HAIKU_3_5_MODEL);
   assert(MODELS.deepseek.startsWith("deepseek-"));
 });
 

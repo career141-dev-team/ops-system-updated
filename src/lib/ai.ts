@@ -110,12 +110,23 @@ export function providerFor(task: AiTask, keys: { claude: boolean; deepseek: boo
   return "none";
 }
 
+/** The single Claude model used across Ops (including WhatsApp extraction): Haiku 3.5 only, never Sonnet. */
+export const HAIKU_3_5_MODEL = "claude-3-5-haiku-20241022";
+
 export const MODELS: Record<Exclude<Provider, "none">, string> = {
   // Cheap and good enough for the plain work.
   deepseek: "deepseek-chat",
-  // Judgment, and the one that costs: used where being wrong matters.
-  claude: "claude-sonnet-5-5",
+  // Haiku 3.5 across the project — never Sonnet.
+  claude: HAIKU_3_5_MODEL,
 };
+
+/** Resolve the Claude model for a task: always Haiku 3.5 for WhatsApp extraction, and never Sonnet anywhere. */
+export function resolveClaudeModel(task: AiTask, override?: string | null): string {
+  if (task === "whatsapp.extract") return HAIKU_3_5_MODEL;
+  const trimmed = (override ?? "").trim();
+  if (!trimmed || /sonnet/i.test(trimmed)) return HAIKU_3_5_MODEL;
+  return trimmed;
+}
 
 /**
  * Where DeepSeek is reached, and as which model (7 Nov).
@@ -339,7 +350,7 @@ export async function ask<T>(input: AskModel): Promise<Proposal<T>> {
   const model = route
     ? route.model
     : provider === "claude"
-      ? (process.env.ANTHROPIC_MODEL ?? "").trim() || MODELS.claude
+      ? resolveClaudeModel(input.task, process.env.ANTHROPIC_MODEL)
       : MODELS[provider];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), limits?.timeoutMs ?? TIMEOUT_MS);
@@ -439,12 +450,11 @@ export async function ask<T>(input: AskModel): Promise<Proposal<T>> {
 /* ── Aura: a model that looks things up, then proposes ─────────────────────── */
 
 /**
- * Claude Haiku 5.5 through the Messages API with tools. Price per million
- * tokens in rupees: the published $0.10 in / $0.50 out at about LKR 300 to the
- * dollar. A cache read is billed at a tenth of the input price. The ledger
- * still says "claude".
+ * Claude Haiku 3.5 through the Messages API with tools. Price per million
+ * tokens in rupees. A cache read is billed at a tenth of the input price.
+ * The ledger still says "claude".
  */
-export const AGENT_MODEL = "claude-haiku-5-5";
+export const AGENT_MODEL = HAIKU_3_5_MODEL;
 export const AGENT_PRICE_PER_MTOK = { in: 30, out: 150 };
 export const CACHE_READ_FACTOR = 0.1;
 
@@ -560,7 +570,7 @@ export interface AskWithToolsResult {
  * effort is set low and the ceiling is generous.
  */
 export async function askWithTools(input: AskWithTools): Promise<AskWithToolsResult> {
-  const model = input.model || (process.env.ANTHROPIC_AGENT_MODEL ?? "").trim() || AGENT_MODEL;
+  const model = resolveClaudeModel("agent", input.model || process.env.ANTHROPIC_AGENT_MODEL);
   const maxRounds = input.maxRounds ?? 6;
   const now = input.now ?? Date.now;
   const doFetch = input.fetch ?? fetch;
