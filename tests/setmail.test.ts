@@ -260,3 +260,103 @@ test("TA is never written about somebody who came from a set mail", async () => 
   assert.equal(unknownToTa("/integrations/v1/interviews", { applicationId: "manual:mail-abc" }), true);
   assert.equal(unknownToTa("/integrations/v1/interviews/manual:mail-abc/attendance", {}), true);
 });
+
+test("recheckWaitingSetMails backfills an approved set email that arrived before the position was created", async () => {
+  process.env.OPS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "ops-setmail-backfill-"));
+  process.env.OPS_STORE = "json";
+  process.env.OPS_SET_MAILBOX = "opsteam@career141.com";
+  const { repo } = await import("@/data/store");
+  const { addClient, addPosition, desk, recheckWaitingSetMails, takeInbound } = await import("@/data/desk");
+  repo.reset();
+  const db0 = await desk();
+  const actor = db0.members[0].id;
+
+  const client = await addClient(
+    {
+      leadId: null,
+      taClientId: "ta_ckdl",
+      name: "CKDL",
+      nameKey: "ckdl",
+      shortCodes: ["CKDL"],
+      stage: "active",
+      billingName: "CKDL",
+      billingEmail: "hr@ckdl.test",
+      billingAddress: "Colombo",
+      groupName: "",
+      notes: "",
+      reason: null,
+      ownerId: actor,
+    },
+  );
+
+  // 1) TA sends set mail + joborders@ approves BEFORE the position exists.
+  const taTable = SAMPLE_HTML_THREAD.slice(SAMPLE_HTML_THREAD.indexOf("<p>Please find"));
+  const now = Date.now();
+  await takeInbound(
+    [
+      {
+        providerId: "m_ta_early",
+        mailbox: "opsteam@career141.com",
+        from: "sanduni@career141.com",
+        fromName: "Sanduni",
+        to: ["opsteam@career141.com"],
+        subject: "SET 2 – CKDL – GENERAL MANAGER OPERATIONS – BANGLADESH – 2 CVs",
+        body: taTable,
+        receivedAt: now - 3_600_000,
+        inReplyTo: null,
+        conversationId: "conv_ckdl_2",
+        attachments: ["Kasun Fernando CV.pdf", "Ruwan Silva CV.pdf"],
+      },
+      {
+        providerId: "m_ok_early",
+        mailbox: "opsteam@career141.com",
+        from: "joborders@career141.com",
+        fromName: "job orders",
+        to: ["sanduni@career141.com"],
+        subject: "Re: SET 2 – CKDL – GENERAL MANAGER OPERATIONS – BANGLADESH – 2 CVs",
+        body: "<div>Dear Sanduni<br/>All Shortlisted</div>",
+        receivedAt: now - 1_800_000,
+        inReplyTo: "m_ta_early",
+        conversationId: "conv_ckdl_2",
+        attachments: [],
+      },
+    ],
+    actor,
+    now,
+  );
+  // Waiting because position does not exist yet
+  assert.equal((await desk()).inbound.find((x) => x.providerId === "m_ok_early")?.setMailMeta?.status, "needs_filing");
+
+  // 2) Position is created later with TA opening confirmed.
+  const pos = await addPosition(
+    {
+      requirementId: null,
+      clientId: client.id,
+      clientTaId: "ta_ckdl",
+      openingTaId: "ta_open_ckdl_gm",
+      title: "GENERAL MANAGER OPERATIONS",
+      stage: "searching",
+      primaryTaId: null,
+      hundredPercentDay: null,
+      taStatus: "open",
+      jdApprovedAt: null,
+      linkedInUrl: null,
+      linkedInPostedAt: null,
+      depthStage: null,
+      shortlistedTotal: null,
+      pendingCount: null,
+      depthCheckedAt: null,
+      handedOverAt: now,
+      closedAt: null,
+      ownerId: actor,
+    },
+  );
+
+  // 3) Re-check inbox picks up the earlier approved mail and creates Set 2 with all candidates!
+  const res = await recheckWaitingSetMails(actor, now);
+  assert.equal(res.filed, 1);
+  const sets = (await desk()).clientSets.filter((s) => s.openingTaId === pos.openingTaId);
+  assert.equal(sets.length, 1);
+  assert.equal(sets[0].setNumber, 2);
+  assert.equal(sets[0].candidates.length, 2);
+});

@@ -1,15 +1,16 @@
 import Link from "next/link";
 
-import { addToSet, attachSetCv, dropFromClientSet, recordSetNationality, renameSetCandidate, uploadSetCvs } from "@/app/actions";
+import { addToSet, attachSetCv, dropFromClientSet, recordSetNationality, renameSetCandidate } from "@/app/actions";
 import Icon from "@/app/Icon";
 import { Avatar, Card, EmptyState, PillTabs, StatusChip, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { panelHref } from "@/lib/panel";
 import { sendHref } from "@/lib/sendModal";
-import { SET_UPLOAD_LIMITS, candidateNationality, canChangeSet, isOpsPerson, nationalityWords } from "@/lib/setMembers";
+import { candidateNationality, canChangeSet, isOpsPerson, nationalityWords } from "@/lib/setMembers";
 import { setRows } from "@/lib/setTracking";
 import { answerLine, awaiting, columnOf, sentLine, shortDay } from "@/lib/setsBoard";
 
 import type { TabProps } from "../ctx";
+import BulkCvUpload from "./BulkCvUpload";
 import { chipBtn, chipInk } from "./shared";
 
 /** One tab for each CV set: who is in it, where each stands, and where they are from (30 Nov, owner). */
@@ -30,13 +31,6 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
   const editable = !!set && mayManage && canChangeSet(set.state);
   const inASet = new Set(itsSets.filter((s) => s.state !== "withdrawn").flatMap((s) => s.candidates.map((x) => x.applicationTaId)));
   const free = allCandidates.filter((x) => !inASet.has(x.applicationTaId) && x.level !== "out");
-  const filePicker = (label: string, required: boolean) => (
-    <label className="flex min-w-0 flex-col gap-1">
-      <span className="t-small text-ink-2">{label}</span>
-      <input type="file" name="cvs" multiple required={required} accept=".pdf,.doc,.docx" className="t-small" />
-      <span className="t-small text-ink-3">{SET_UPLOAD_LIMITS}</span>
-    </label>
-  );
   const nationalityForm = (applicationTaId: string, nationality: string) => (
     <form action={recordSetNationality} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="setId" value={set?.id} />
@@ -120,14 +114,7 @@ export default function SetTabs({ c, sp, windowDays, summary }: TabProps & { win
           )}
 
           {editable && (
-            <form action={uploadSetCvs} className="flex flex-wrap items-center gap-3 rounded-[18px] border border-rule px-5 py-3.5">
-              <input type="hidden" name="setId" value={set.id} />
-              <input type="hidden" name="back" value={here} />
-              {filePicker("Upload CVs to set " + set.setNumber, true)}
-              <button type="submit" className={pillPrimary + " ml-auto"}>
-                Upload
-              </button>
-            </form>
+            <BulkCvUpload setId={set.id} setNumber={set.setNumber} currentCount={set.candidates.length} />
           )}
 
           {set.candidates.length === 0 ? (

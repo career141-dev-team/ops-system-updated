@@ -67,11 +67,42 @@ export function candidateNationality(
 }
 
 /**
- * Many CVs at once (30 Nov, owner). Nothing is read from them yet (plan 35), so each person is named from
- * the file until somebody corrects it. The whole upload must fit the app's 26 MB request limit.
+ * Many CVs at once (30 Nov, owner; expanded 16 Dec for 50+ CV manual sets).
+ * Supports up to 100 CVs per set, uploaded in safe client-side batches so large sets
+ * never hit the 26 MB single-request limit.
  */
-export const MAX_SET_CVS = 20;
-export const SET_UPLOAD_LIMITS = `Up to ${MAX_SET_CVS} PDF or Word files at once, 25 MB together.`;
+export const MAX_SET_CVS = 100;
+export const DEFAULT_BATCH_FILES = 8;
+export const DEFAULT_BATCH_BYTES = 15 * 1024 * 1024;
+export const SET_UPLOAD_LIMITS = `Up to ${MAX_SET_CVS} PDF or Word files at once (uploaded automatically in safe batches).`;
+
+/**
+ * Split a large CV file list (e.g. 50–100 CVs) into sequential upload batches that each stay
+ * under `maxFilesPerBatch` and `maxBytesPerBatch`, never dropping any file.
+ */
+export function batchFilesForUpload<T extends { size: number }>(
+  files: T[],
+  opts: { maxFilesPerBatch?: number; maxBytesPerBatch?: number } = {},
+): T[][] {
+  const maxFiles = Math.max(1, opts.maxFilesPerBatch ?? DEFAULT_BATCH_FILES);
+  const maxBytes = Math.max(1, opts.maxBytesPerBatch ?? DEFAULT_BATCH_BYTES);
+  const batches: T[][] = [];
+  let current: T[] = [];
+  let currentBytes = 0;
+
+  for (const f of files) {
+    const sz = Math.max(0, f.size || 0);
+    if (current.length > 0 && (current.length >= maxFiles || currentBytes + sz > maxBytes)) {
+      batches.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(f);
+    currentBytes += sz;
+  }
+  if (current.length > 0) batches.push(current);
+  return batches;
+}
 
 /** "nimal_perera-CV (2).pdf" is "Nimal Perera". A name that is only "CV" stays as the file is called. */
 export function nameFromCvFile(fileName: string): string {

@@ -5,7 +5,8 @@ import Icon from "@/app/Icon";
 import {
   BackBar,
   FoldRow,
-  NextStepCard,
+  NextStepCard,
+
   StatTile,
   StatusChip,
   ViewPills,
@@ -15,6 +16,7 @@ import {
   pillSecondary,
 } from "@/app/ui/figma";
 import { recordCandidateFeedbackByHand, recordInternalInterview } from "@/app/actions";
+import { extractSetCandidateCvAction, updateSetCandidateDetailsAction } from "@/app/actions/setWorkflow";
 import {
   clientIn,
   desk,
@@ -80,6 +82,8 @@ export default async function PositionCandidatePage({
   // The set that really holds them (the demo pipeline names a set for people who are not in it).
   const inSetRow = candidate.setId ? itsSets.find((s) => s.id === candidate.setId) ?? null : null;
   const inSet = inSetRow?.candidates.find((c) => c.applicationTaId === candidate.applicationTaId) ?? null;
+  const manualId = candidate.applicationTaId.startsWith("manual:") ? candidate.applicationTaId.slice("manual:".length) : candidate.applicationTaId;
+  const manualRec = (position.manualCandidates ?? []).find((m) => m.id === manualId) ?? null;
   const cvFile = candidate.fileId ? fileIn(db, candidate.fileId) : null;
   const firstName = candidate.name.split(" ")[0] || candidate.name;
   const baseHref = `/positions/${position.id}/candidates/${encodeURIComponent(candidate.id)}`;
@@ -175,6 +179,144 @@ export default async function PositionCandidatePage({
             <FoldRow title="Contact details" summary={candidate.contactSummary}>
               <p className="text-[14px] text-ink-soft">{candidate.contactSummary}</p>
             </FoldRow>
+          )}
+
+          {/* Candidate details from set email / CV extraction / manual editing (16 Dec) */}
+          {inSet && inSetRow && (
+            <section className="flex flex-col gap-4 rounded-[24px] bg-sunk p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className={figmaLabel}>CANDIDATE DETAILS</p>
+                  <p className="text-[13px] text-ink-faint">
+                    {inSetRow.sourceMailId
+                      ? `Mapped from Set ${inSetRow.setNumber} email${inSetRow.sentByTa ? ` (TA: ${inSetRow.sentByTa})` : ""}`
+                      : `Set ${inSetRow.setNumber} · Ops record`}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {cvFile && (
+                    <>
+                      <a
+                        href={`/api/files/${cvFile.id}/view`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={pillSecondary + " !px-3.5 !py-1.5 !text-[12px]"}
+                      >
+                        View CV
+                      </a>
+                      <a
+                        href={`/api/files/${cvFile.id}`}
+                        className={pillSecondary + " !px-3.5 !py-1.5 !text-[12px]"}
+                      >
+                        Download CV
+                      </a>
+                    </>
+                  )}
+                  {mayManage && cvFile && (
+                    <form action={extractSetCandidateCvAction}>
+                      <input type="hidden" name="positionId" value={position.id} />
+                      <input type="hidden" name="setId" value={inSetRow.id} />
+                      <input type="hidden" name="applicationTaId" value={inSet.applicationTaId} />
+                      <input type="hidden" name="back" value={`${baseHref}?tab=summary`} />
+                      <button type="submit" className={pillSecondary + " !px-3.5 !py-1.5 !text-[12px]"}>
+                        Extract from CV
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </div>
+
+              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  ["Age", inSet.age],
+                  ["Notice Period", inSet.notice],
+                  ["Current Company", inSet.currentCompany],
+                  ["Current Designation", inSet.currentDesignation],
+                  ["Current Remuneration", inSet.currentRemuneration],
+                  ["Expected Remuneration", inSet.expectedRemuneration],
+                  ["Nationality", inSet.nationality],
+                  ["Phone", manualRec?.phone],
+                  ["Email", manualRec?.email],
+                ].map(([label, val]) => (
+                  <div key={label} className="rounded-[16px] bg-surface px-4 py-3">
+                    <dt className="text-[11px] font-medium uppercase tracking-[0.5px] text-ink-faint">{label}</dt>
+                    <dd className="mt-1 text-[14px] text-ink">{val?.trim() || "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div className="rounded-[16px] bg-surface px-4 py-3.5">
+                <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-ink-faint">Notes &amp; Highlights</p>
+                {inSet.notes?.trim() ? (
+                  <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-relaxed text-ink">{inSet.notes}</p>
+                ) : (
+                  <p className="mt-1 text-[13px] text-ink-faint">No notes recorded yet.</p>
+                )}
+              </div>
+
+              {mayManage && (
+                <details className="rounded-[16px] border border-rule bg-surface px-4 py-3">
+                  <summary className="cursor-pointer text-[14px] font-medium text-ink">
+                    Edit candidate details
+                  </summary>
+                  <form action={updateSetCandidateDetailsAction} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <input type="hidden" name="positionId" value={position.id} />
+                    <input type="hidden" name="setId" value={inSetRow.id} />
+                    <input type="hidden" name="applicationTaId" value={inSet.applicationTaId} />
+                    <input type="hidden" name="back" value={`${baseHref}?tab=summary`} />
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
+                      Age
+                      <input name="age" defaultValue={inSet.age ?? ""} placeholder="e.g. 42" className={figmaField} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
+                      Notice Period
+                      <input name="notice" defaultValue={inSet.notice ?? ""} placeholder="e.g. 1 Month / Immediate" className={figmaField} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
+                      Current Company
+                      <input name="currentCompany" defaultValue={inSet.currentCompany ?? ""} placeholder="Company name" className={figmaField} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
+                      Current Designation
+                      <input name="currentDesignation" defaultValue={inSet.currentDesignation ?? ""} placeholder="Current role title" className={figmaField} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
+                      Current Remuneration
+                      <input name="currentRemuneration" defaultValue={inSet.currentRemuneration ?? ""} placeholder="e.g. Roughly 150K Gross" className={figmaField} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
+                      Expected Remuneration
+                      <input name="expectedRemuneration" defaultValue={inSet.expectedRemuneration ?? ""} placeholder="e.g. Above 150K gross" className={figmaField} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
+                      Nationality
+                      <input name="nationality" defaultValue={inSet.nationality ?? ""} placeholder="e.g. Sri Lankan" className={figmaField} />
+                    </label>
+                    {manualRec && (
+                      <>
+                        <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
+                          Phone
+                          <input name="phone" defaultValue={manualRec.phone ?? ""} placeholder="e.g. 077 123 4567" className={figmaField} />
+                        </label>
+                        <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft sm:col-span-2">
+                          Email
+                          <input name="email" type="email" defaultValue={manualRec.email ?? ""} placeholder="candidate@example.com" className={figmaField} />
+                        </label>
+                      </>
+                    )}
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft sm:col-span-2">
+                      Notes &amp; Highlights
+                      <textarea name="notes" rows={5} defaultValue={inSet.notes ?? ""} placeholder="Experience summary, industries, location…" className={figmaField} />
+                    </label>
+                    <div className="sm:col-span-2">
+                      <button type="submit" className={pillPrimary}>
+                        Save candidate details
+                      </button>
+                    </div>
+                  </form>
+                </details>
+              )}
+            </section>
           )}
         </div>
       )}
@@ -315,7 +457,7 @@ export default async function PositionCandidatePage({
                     <p className="text-[14px] text-ink">
                       {iv.decision
                         ? (iv.decision === "selected" ? "Selected" : iv.decision === "next" ? "Through to the next round" : "Not shortlisted") +
-                          (iv.decisionReason ? " · “" + iv.decisionReason + "”" : "")
+                        (iv.decisionReason ? " · “" + iv.decisionReason + "”" : "")
                         : "Not decided yet."}
                     </p>
                   </div>
