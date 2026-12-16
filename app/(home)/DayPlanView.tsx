@@ -12,7 +12,7 @@ import Panel from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { OpsDayPlan, OpsMember, OpsTask } from "@/data/types";
 import { computePlanPerformance, PLAN_STATE_LABEL } from "@/lib/dailyPlans";
-import { dueLabel } from "@/lib/myWorkView";
+import { clockOf, dueLabel } from "@/lib/myWorkView";
 import { addedByLead, problemDeletingTask } from "@/lib/taskAccess";
 import { statusOf } from "@/lib/taskPlacement";
 
@@ -171,6 +171,7 @@ export function DayPlanView({
                         </span>
                         <span className="t-small block text-ink-3">
                           Due {dueLabel(t.dueAt)}
+                          {item?.expectedFinishAt ? ` · Expected finish ${clockOf(item.expectedFinishAt)}` : ""}
                           {t.waitingOn ? ` · Waiting on: ${t.waitingOn}` : ""}
                         </span>
                       </span>

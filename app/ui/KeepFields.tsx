@@ -41,6 +41,8 @@ export function KeepFields({ id }: { id: string }) {
 
     const restore = () => {
       try {
+        // `saved=1`: the message says it worked, so the form starts empty.
+        if (new URLSearchParams(search).has("saved")) return sessionStorage.removeItem(PREFIX + id);
         const raw = search.includes("msg=") ? sessionStorage.getItem(PREFIX + id) : null;
         if (raw) {
           sessionStorage.removeItem(PREFIX + id);

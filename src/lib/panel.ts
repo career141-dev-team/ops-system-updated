@@ -28,7 +28,7 @@ const link = (path: string, query: URLSearchParams) => {
 
 /** One-time banners ride on the address they redirect to; a link to the same page must not carry them. */
 // `meet` and `by` are the steps of one drawer (Book a meeting), so they leave with it too.
-const spent = ["msg", "did", "at", "meet", "by"];
+const spent = ["msg", "did", "at", "meet", "by", "saved"];
 
 /** The link that opens `panel` on this page, about the record `on` if there is one. */
 export function panelHref(path: string, params: Params, panel: string, on?: string): string {

@@ -84,6 +84,11 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
 
   // Only a plan the Lead approved puts its tasks on the board (a Lead's own plan is approved when they start).
   const plannedToday = pinnedToday(myPlan, db.tasks);
+  const finishes = new Map((myPlan?.items ?? []).map((i) => [i.taskId, i.expectedFinishAt]));
+  const finishOf = (taskId: string) => {
+    const at = finishes.get(taskId);
+    return at ? <span className="t-small shrink-0 text-ink-2">Expected finish {clockOf(at)}</span> : null;
+  };
   const w = workView(db, member.id, now, (n, id) => panel(n, id), mail, plannedToday);
 
   const leadView = leadMode ? buildLeadView(db, member, todayPlans, pendingApprovals, now) : null;
@@ -176,6 +181,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
           ) : (
             w.doFirst.map((r) => (
               <AttentionRow key={r.key} row={r}>
+                {r.taskId && finishOf(r.taskId)}
                 {r.byLead && <ByLeadBadge />}
                 {r.taskId && r.status && <StatusSelect taskId={r.taskId} status={r.status} />}
               </AttentionRow>
@@ -482,6 +488,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                     {t.byLead && <ByLeadBadge />}
                     {t.status && <StatusSelect taskId={t.key} status={t.status} />}
                     <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due.replace(/^Pending/, "Follow Up")}</p>
+                    {finishOf(t.key)}
                     {prog.total > 0 && (
                       <Link
                         scroll={false}

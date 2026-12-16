@@ -11,7 +11,7 @@ import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { OpsClient, OpsDayPlan, OpsMember, OpsPosition, OpsTask } from "@/data/types";
 import { PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import type { LeadView } from "@/lib/myWorkView";
-import { dayShort, dueLabel } from "@/lib/myWorkView";
+import { clockOf, dayShort, dueLabel } from "@/lib/myWorkView";
 import { STATUS_LABEL, statusOf } from "@/lib/taskPlacement";
 
 const PLAN_BADGE: Record<OpsDayPlan["state"], string> = {
@@ -411,6 +411,7 @@ export function LeadWorkspace({
                           {item.planned ? "Planned" : "Added mid-day"}
                           {item.estimatedMinutes ? ` · ${item.estimatedMinutes} min` : ""}
                           {task ? ` · ${task.priority ?? "P3"} · Due ${dueLabel(task.dueAt)}` : ""}
+                          {item.expectedFinishAt ? ` · Expected finish ${clockOf(item.expectedFinishAt)}` : ""}
                           {item.remarks ? ` · ${item.remarks}` : ""}
                         </p>
                       </div>

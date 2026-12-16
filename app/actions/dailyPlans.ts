@@ -291,7 +291,7 @@ export async function leadAddTaskToPlanAction(formData: FormData): Promise<void>
 
   revalidatePath("/");
   revalidatePath("/notifications");
-  redirect(withMsg(back, "Task added to member's plan."));
+  redirect(withMsg(back, "Task added to member's plan.") + "&saved=1");
 }
 
 /**
