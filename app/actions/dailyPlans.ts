@@ -71,7 +71,7 @@ export async function saveDayPlanAction(formData: FormData): Promise<void> {
   await saveDayPlan(member.id, date, { items }, member.id, "dayPlan.saved", null);
 
   revalidatePath("/");
-  redirect(withMsg(back, "Plan saved."));
+  redirect(withMsg("/?view=approve", "Plan saved."));
 }
 
 /** Submit (or resubmit after revision) the member's Daily Plan to the Ops Lead for approval. */

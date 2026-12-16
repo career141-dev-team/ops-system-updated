@@ -5,6 +5,8 @@ import { TaskFiles } from "@/app/(home)/TaskFiles";
 import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { saveDayPlanAction, submitDayPlanAction, submitEodSummaryAction } from "@/app/actions/dailyPlans";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
+import Panel from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { OpsDayPlan, OpsTask } from "@/data/types";
 import { computePlanPerformance, PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import { dayShort } from "@/lib/myWorkView";
@@ -28,6 +30,8 @@ export function DayPlanView({
   nextPlan,
   backHref = "/?view=plan",
   ownDay = false,
+  addHref,
+  adding = false,
 }: {
   date: string;
   plan: OpsDayPlan | null;
@@ -37,6 +41,9 @@ export function DayPlanView({
   backHref?: string;
   /** A Lead planning their own day: no approval and no review (owner, 15 Dec). */
   ownDay?: boolean;
+  /** Opens the add-a-task popup (`?panel=plan-task`). */
+  addHref: string;
+  adding?: boolean;
 }) {
   const planByTask = new Map((plan?.items ?? []).map((i) => [i.taskId, i]));
   const perf = computePlanPerformance(plan, availableTasks);
@@ -48,10 +55,15 @@ export function DayPlanView({
         title={`Plan the Day · ${date}`}
         sub={ownDay ? "Select and order your tasks for today, then start." : "Select and order your tasks for today, add estimates and remarks, and submit to your Ops Lead for approval."}
         right={
-          <span className={"rounded-full px-3 py-1 text-[12px] font-medium " + STATE_TONE[state]}>
-            {ownDay ? (state === "approved" ? "Started" : "Not started") : PLAN_STATE_LABEL[state]}
-            {plan && !ownDay ? ` · Rev ${plan.revision}` : ""}
-          </span>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <span className={"rounded-full px-3 py-1 text-[12px] font-medium " + STATE_TONE[state]}>
+              {ownDay ? (state === "approved" ? "Started" : "Not started") : PLAN_STATE_LABEL[state]}
+              {plan && !ownDay ? ` · Rev ${plan.revision}` : ""}
+            </span>
+            <Link href={addHref} scroll={false} className="rounded-full bg-success px-4 py-2 text-[13px] font-medium text-white">
+              + Add a task
+            </Link>
+          </div>
         }
       >
         {state === "approved" && (
@@ -63,35 +75,6 @@ export function DayPlanView({
         {state === "submitted" && !ownDay && (
           <p role="status" className="t-small rounded-[14px] bg-warn/10 px-4 py-3 text-warn">Sent to your Ops Lead. Waiting for approval.</p>
         )}
-
-        <details className="rounded-[16px] border border-rule p-3.5" open={openTasks.length === 0}>
-          <summary className="t-body-m cursor-pointer text-ink">+ Add a task to this plan</summary>
-          <form action={createTaskAction} className="mt-3 flex flex-col gap-3">
-            <input type="hidden" name="planDate" value={date} />
-            <input type="hidden" name="back" value={backHref} />
-            <input type="hidden" name="scope" value="team" />
-            <label className="flex flex-col gap-1">
-              <span className="t-small text-ink-3">Task</span>
-              <input name="title" required minLength={2} className={panelInput} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="t-small text-ink-3">What you are going to do (paste any message here)</span>
-              <textarea name="instructions" rows={3} className={panelInput} />
-            </label>
-            <TaskPlacementFields inputClass={panelInput} />
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="t-small text-ink-3">Screenshots, saved emails (.eml, .msg) or documents. 25 MB at most.</span>
-                <input type="file" name="files" multiple accept=".pdf,.doc,.docx,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.eml,.msg" className="t-small" />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="t-small text-ink-3">Minutes</span>
-                <input type="number" name="estimatedMinutes" min={5} max={480} className={panelInput + " !w-[86px]"} />
-              </label>
-              <button type="submit" className={pillPrimary}>Add task</button>
-            </div>
-          </form>
-        </details>
 
         {plan?.reviewComment && (
           <div
@@ -128,7 +111,7 @@ export function DayPlanView({
 
         {openTasks.length === 0 ? (
           <EmptyState icon="check" title="No open team tasks to plan.">
-            Add your first task above, or wait for one from your Ops Lead.
+            Add your first task with the button above, or wait for one from your Ops Lead.
           </EmptyState>
         ) : (
           <form action={submitDayPlanAction} className="flex flex-col gap-3">
@@ -289,6 +272,47 @@ export function DayPlanView({
           </div>
         </form>
       </Card>
+
+      {adding && (
+        <Panel title="Add a task to this plan" sub={date} closeHref={backHref} centred>
+          <PanelMsg />
+          <form action={createTaskAction} className="flex flex-col gap-3">
+            <PanelBack id="plan-task" done={backHref} />
+            <input type="hidden" name="planDate" value={date} />
+            <input type="hidden" name="scope" value="team" />
+            <label className="flex flex-col gap-1">
+              <span className="t-small text-ink-3">Task</span>
+              <input name="title" required minLength={2} className={panelInput} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="t-small text-ink-3">What you are going to do (paste any message here)</span>
+              <textarea name="instructions" rows={3} className={panelInput} />
+            </label>
+            <TaskPlacementFields inputClass={panelInput} />
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="flex flex-col gap-1">
+                <span className="t-small text-ink-3">Priority</span>
+                <select name="priority" defaultValue="P3" className={panelInput}>
+                  <option value="P1">P1 · Urgent</option>
+                  <option value="P2">P2 · High</option>
+                  <option value="P3">P3 · Normal</option>
+                  <option value="P4">P4 · Low</option>
+                  <option value="P5">P5 · Later</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="t-small text-ink-3">Expected Mins</span>
+                <input type="number" name="estimatedMinutes" min={5} max={480} className={panelInput} />
+              </label>
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="t-small text-ink-3">Screenshots, saved emails (.eml, .msg) or documents. 25 MB at most.</span>
+              <input type="file" name="files" multiple accept=".pdf,.doc,.docx,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.eml,.msg" className="t-small" />
+            </label>
+            <button type="submit" className={pillPrimary + " self-start"}>Add task</button>
+          </form>
+        </Panel>
+      )}
     </div>
   );
 }

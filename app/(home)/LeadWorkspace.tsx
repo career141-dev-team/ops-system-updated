@@ -507,7 +507,7 @@ export function LeadWorkspace({
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="flex flex-col gap-1">
-                  <span className="t-small text-ink-3">Estimated minutes</span>
+                  <span className="t-small text-ink-3">Expected Mins</span>
                   <input type="number" name="estimatedMinutes" min={5} max={480} placeholder="30" className={panelInput} />
                 </label>
               </div>

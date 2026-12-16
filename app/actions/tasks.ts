@@ -181,7 +181,7 @@ export async function createTaskAction(formData: FormData): Promise<void> {
 
   revalidatePath("/");
   revalidatePath("/notifications");
-  redirect(withMsg(back, assigningToOther ? "Task assigned." : intoPlan ? "Task added to your plan." : "Task added."));
+  redirect(withMsg(String(formData.get("done") ?? back), assigningToOther ? "Task assigned." : intoPlan ? "Task added to your plan." : "Task added."));
 }
 
 /** Attach files (screenshots, saved emails, messages) to a task that already exists. */

@@ -18,7 +18,7 @@ import { listPendingApprovals } from "@/data/domains/approvals";
 import { getDayPlan, listDayPlansForDate } from "@/data/domains/dailyPlans";
 import type { OpsTask } from "@/data/types";
 import { testToolsShown } from "@/lib/clockPass";
-import { nextPlanDateKey, planDateKey } from "@/lib/dailyPlans";
+import { nextPlanDateKey, PLAN_STATE_LABEL, planDateKey } from "@/lib/dailyPlans";
 import { ACTIVITY, DRAFT_ACTIVITY } from "@/lib/activityKinds";
 import { draftKind, DRAFT_KINDS } from "@/lib/messages";
 import { firstName, greetingFor } from "@/lib/myWork";
@@ -107,10 +107,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
       ]
     : [
         { key: "today", label: "Today", href: "/", count: w.counts.today },
+        { key: "tasks", label: "Tasks", href: "/?view=tasks", count: w.counts.tasks },
         { key: "plan", label: "Plan the Day", href: "/?view=plan", count: myPlan?.items.length ?? 0 },
         { key: "approve", label: "Drafts", href: "/?view=approve", count: w.counts.approve },
         { key: "calls", label: "Calls", href: "/?view=calls", count: w.counts.calls },
-        { key: "tasks", label: "Tasks", href: "/?view=tasks", count: w.counts.tasks },
       ];
   const titles: Record<string, string> = {
     overview: greetingFor(now) + ", " + firstName(member.name),
@@ -252,6 +252,13 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const approve = (
     <>
       <StatStrip stats={counts.map((k) => ({ label: k.what, value: k.count, caption: k.caption, tone: k.key === "chases" && k.count ? ("warn" as const) : ("ink" as const) }))} />
+      {myPlan && myPlan.items.length > 0 && (
+        <Card
+          title={(myPlan.state === "draft" ? "Day plan draft" : "Day plan") + " · " + todayDate}
+          sub={myPlan.items.length + (myPlan.items.length === 1 ? " task" : " tasks") + " · " + PLAN_STATE_LABEL[myPlan.state]}
+          right={<Link href="/?view=plan" className={ghost}>Edit plan</Link>}
+        />
+      )}
       <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card
           title="Waiting for you"
@@ -605,6 +612,8 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             nextDate={nextDate}
             nextPlan={myNextPlan}
             ownDay={leadMode}
+          addHref={panel("plan-task")}
+          adding={sp.panel === "plan-task"}
           />
         ) : view === "today" ? (
           today
