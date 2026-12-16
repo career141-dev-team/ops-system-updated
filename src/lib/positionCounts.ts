@@ -12,8 +12,8 @@
  *    not also in its round, so the four columns add up to the interviews that stand or were held.
  *  - Offered is every placement for the position that is not cancelled or a no-show: a placement is
  *    created when the candidate accepts, so "Offered" here means "offer made and taken". Joined is the
- *    placements in state joined. Joined is a subset of Offered.
- *  - Sets counts sets in state "sent", matched on the TA opening.
+ *    placements in state joined (or with joinedAt recorded). Joined is a subset of Offered.
+ *  - Sets counts every active (non-withdrawn) set on the position, matched on openingKey(position).
  *  - Live ("Interv." on the roles list) is the interviews still to come: being arranged or booked.
  */
 import type { OpsDatabase } from "@/data/types";
@@ -22,7 +22,7 @@ export const COUNT_KINDS = ["sets", "i1", "i2", "ifinal", "dropout", "offered", 
 export type CountKind = (typeof COUNT_KINDS)[number];
 
 export const COUNT_TITLES: Record<CountKind, string> = {
-  sets: "Sets sent",
+  sets: "Sets",
   i1: "1st interviews",
   i2: "2nd interviews",
   ifinal: "Final interviews",
@@ -66,7 +66,9 @@ export function onPosition(
   position: { id: string; openingTaId?: string | null },
   x: { positionId?: string | null; openingTaId?: string | null },
 ): boolean {
-  return x.positionId === position.id || (!x.positionId && !!position.openingTaId && x.openingTaId === position.openingTaId);
+  if (x.positionId) return x.positionId === position.id;
+  const key = openingKey({ id: position.id, openingTaId: position.openingTaId ?? null });
+  return Boolean(x.openingTaId && x.openingTaId === key);
 }
 
 export function countItems(db: OpsDatabase, positionId: string, k: CountKind): CountItem[] {
@@ -75,16 +77,21 @@ export function countItems(db: OpsDatabase, positionId: string, k: CountKind): C
 
   if (k === "sets") {
     return db.clientSets
-      .filter((s) => s.openingTaId === openingKey(position) && s.state === "sent")
+      .filter((s) => s.openingTaId === openingKey(position) && s.state !== "withdrawn")
+      .sort((a, b) => a.setNumber - b.setNumber)
       .map((s) => {
         const names = s.candidates.map((c) => (c.name ?? "").trim()).filter(Boolean);
         const preview = names.length
           ? " — " + names.slice(0, 4).join(", ") + (names.length > 4 ? ` +${names.length - 4} more` : "")
           : "";
+        const statusLabel =
+          s.state === "sent"
+            ? "Sent " + day(s.sentAt)
+            : s.state.charAt(0).toUpperCase() + s.state.slice(1).replace(/_/g, " ");
         return {
           id: s.id,
           title: "Set " + s.setNumber,
-          line: "Sent " + day(s.sentAt) + " · " + s.candidates.length + (s.candidates.length === 1 ? " candidate" : " candidates") + preview,
+          line: statusLabel + " · " + s.candidates.length + (s.candidates.length === 1 ? " candidate" : " candidates") + preview,
           href: "/positions/" + positionId + "?view=sets",
         };
       });
@@ -99,11 +106,14 @@ export function countItems(db: OpsDatabase, positionId: string, k: CountKind): C
 
   if (k === "offered" || k === "joined") {
     return db.placements
-      .filter((x) => onPosition(position, x) &&(k === "joined" ? x.state === "joined" : x.state !== "cancelled" && x.state !== "no_show"))
+      .filter((x) => {
+        if (!onPosition(position, x) || x.state === "cancelled" || x.state === "no_show") return false;
+        return k === "joined" ? x.state === "joined" || Boolean(x.joinedAt) : true;
+      })
       .map((x) => ({
         id: x.id,
         title: x.candidateName,
-        line: about(x.applicationTaId, "").set + (x.state === "joined" ? "Joined" : "Placed") + " · " + day(x.joinedAt ?? x.createdAt),
+        line: about(x.applicationTaId, "").set + (x.state === "joined" || x.joinedAt ? "Joined" : "Offered") + " · " + day(x.joinedAt ?? x.createdAt),
         href: about(x.applicationTaId, "/placements/" + x.id).href,
       }));
   }

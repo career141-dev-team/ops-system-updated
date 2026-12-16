@@ -19,6 +19,7 @@ const db = {
   clientSets: [
     { id: "s1", openingTaId: "o1", state: "sent", setNumber: 1, sentAt: 1_700_000_000_000, candidates: [{ applicationTaId: "app-a" }, {}] },
     { id: "s2", openingTaId: "o1", state: "ready", setNumber: 2, sentAt: null, candidates: [{}] },
+    { id: "s2w", openingTaId: "o1", state: "withdrawn", setNumber: 3, sentAt: null, candidates: [{}] },
     { id: "s3", openingTaId: "other", state: "sent", setNumber: 1, sentAt: 1, candidates: [] },
   ],
   interviews: [iv("a", 1, "attended"), iv("b", 2, "booked"), iv("c", 3, "attended"), iv("d", 1, "cancelled"), iv("e", 2, "withdrew"), iv("f", 1, "no_show")],
@@ -30,9 +31,9 @@ const db = {
   ],
 } as unknown as OpsDatabase;
 
-test("each list holds exactly what its count says, and cancelled counts nowhere", () => {
+test("each list holds exactly what its count says, and cancelled/withdrawn counts nowhere", () => {
   const ids = (k: (typeof COUNT_KINDS)[number]) => countItems(db, "p1", k).map((i) => i.id).sort();
-  assert.deepEqual(ids("sets"), ["s1"]);
+  assert.deepEqual(ids("sets"), ["s1", "s2"]);
   assert.deepEqual(ids("i1"), ["a"]);
   assert.deepEqual(ids("i2"), ["b"]);
   assert.deepEqual(ids("ifinal"), ["c"]);
@@ -77,4 +78,26 @@ test("records with no positionId belong by opening, and a no-show is not joining
   const list = candidatesForPosition(desk, position, []);
   assert.deepEqual(list.map((c) => c.level), ["interview", "joining", "found"]);
   assert.equal(trackingForPosition(desk, position, list).rows[0].feedback, "Interview 1: Next round");
+});
+
+test("positions without a TA opening id still count sets, scheduled interviews, offered, and joined", () => {
+  const localDb = {
+    ...db,
+    positions: [{ id: "p2", clientId: "c1", clientTaId: "", openingTaId: null, title: "GM Marketing", requirementId: null, ownerId: "m1", stage: "searching" }],
+    clientSets: [
+      { id: "ls1", openingTaId: "ops:position:p2", state: "ready", setNumber: 1, sentAt: null, candidates: [{ applicationTaId: "m1", name: "Tharindu" }] },
+      { id: "ls2", openingTaId: "ops:position:p2", state: "sent", setNumber: 2, sentAt: 1_700_000_000_000, candidates: [{ applicationTaId: "m2", name: "Salinda" }] },
+    ],
+    interviews: [
+      { id: "liv1", positionId: null, openingTaId: "ops:position:p2", applicationTaId: "m1", candidateName: "Tharindu", round: 1, state: "booked", at: 1_700_000_000_000 },
+    ],
+    placements: [
+      { id: "lpl1", positionId: null, openingTaId: "ops:position:p2", applicationTaId: "m1", candidateName: "Tharindu", package: "", state: "placed", joinedAt: null, createdAt: 1 },
+      { id: "lpl2", positionId: null, openingTaId: "ops:position:p2", applicationTaId: "m2", candidateName: "Salinda", package: "", state: "joined", joinedAt: 2, createdAt: 1 },
+    ],
+  } as unknown as OpsDatabase;
+  assert.equal(countItems(localDb, "p2", "sets").length, 2);
+  assert.equal(countItems(localDb, "p2", "live").length, 1);
+  assert.equal(countItems(localDb, "p2", "offered").length, 2);
+  assert.equal(countItems(localDb, "p2", "joined").length, 1);
 });

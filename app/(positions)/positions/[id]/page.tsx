@@ -125,7 +125,7 @@ export default async function PositionPage({
     </Link>
   );
 
-  const sl = shortlistCounts({ candidates: c.allCandidates, sets: c.itsSets, interviews: c.itsInterviews });
+  const sl = shortlistCounts({ candidates: c.allCandidates, sets: c.itsSets, interviews: c.itsInterviews, placements: c.itsPlacements });
   const cell = (icon: IconName, tile: string, label: string, value: number, line: string, href: string) => (
     <Link key={label} href={href} className="group flex min-w-0 flex-1 items-center gap-3.5 py-1">
       <span className={"flex size-12 shrink-0 items-center justify-center rounded-[14px] " + tile}>
@@ -245,22 +245,29 @@ export default async function PositionPage({
 
       {/* Numbers (R0): where the people on this opening are */}
       <section className="max-md:hidden flex flex-wrap items-center gap-x-2 gap-y-4 rounded-[28px] bg-surface px-7 py-[22px] shadow-card">
-        {cell("file", "bg-info-soft text-info", "Internal shortlist", sl.internal, "", to("sets"))}
+        {cell("file", "bg-info-soft text-info", "Internal shortlist", sl.internal, `${sl.sets} ${sl.sets === 1 ? "set" : "sets"}`, to("sets"))}
         <div className="mx-1 hidden h-[70px] w-px bg-rule pg-lg:block" />
         {cell("clients", "bg-bg-brand text-brand", "External shortlist", sl.external, `${sl.externalSets} ${sl.externalSets === 1 ? "set" : "sets"}`, to("sets"))}
         <div className="mx-1 hidden h-[70px] w-px bg-rule pg-lg:block" />
-        {cell("calendar", "bg-warn-soft text-warn", "Interviews", sl.interviews, "", to("interviews"))}
+        {cell(
+          "calendar",
+          "bg-warn-soft text-warn",
+          "Interviews",
+          sl.interviews,
+          sl.finals > 0 ? `${sl.scheduledInterviews} scheduled · ${sl.finals} final` : sl.scheduledInterviews > 0 ? `${sl.scheduledInterviews} scheduled` : "",
+          to("interviews"),
+        )}
         <div className="mx-1 hidden h-[70px] w-px bg-rule pg-lg:block" />
-        {cell("flag", "bg-bg-brand text-brand", "Finals", sl.finals, "", to("interviews"))}
+        {cell("flag", "bg-bg-brand text-brand", "Offered", sl.offered, `${sl.joined} joined`, to("offer"))}
       </section>
 
       <PillTabs
         active={tabKey}
         items={[
           { key: "overview", label: "Overview", href: to("overview") },
-          { key: "sets", label: "Sets", count: c.itsSets.length || undefined, href: to("sets") },
-          { key: "interviews", label: "Interviews", count: n.interviews.n || undefined, href: to("interviews") },
-          { key: "offer", label: "Offer and Joining", count: c.itsPlacements.length || undefined, href: to("offer") },
+          { key: "sets", label: "Sets", count: sl.sets || undefined, href: to("sets") },
+          { key: "interviews", label: "Interviews", count: sl.interviews || undefined, href: to("interviews") },
+          { key: "offer", label: "Offer and Joining", count: sl.offered || undefined, href: to("offer") },
           { key: "requirement", label: "Requirement and Adverts", href: to("requirement") },
           { key: "history", label: "History", href: to("history") },
         ]}

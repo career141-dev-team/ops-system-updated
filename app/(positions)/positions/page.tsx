@@ -18,7 +18,7 @@ import { moneyText } from "@/lib/clientPositionTable";
 import { agreementToChase, positionAgreementNotSigned, positionValue } from "@/lib/clients";
 import { contactsFor } from "@/lib/contacts";
 import { BOARD_STAGES, orderRegisterSummary, positionTileCounts, primaryTileOf, type PositionTileInput, type PositionTileKey } from "@/lib/positionMetrics";
-import { COUNT_TITLES, countItems, isCountKind, type CountItem } from "@/lib/positionCounts";
+import { COUNT_TITLES, countItems, isCountKind, onPosition, type CountItem } from "@/lib/positionCounts";
 import { PRIORITIES, isPriority } from "@/lib/priority";
 import { backupsOf } from "@/lib/positionPeople";
 import { can } from "@/lib/roles";
@@ -176,8 +176,8 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const tileInputById = new Map<string, PositionTileInput>();
   for (const r of view.rows) {
     const pos = byId.get(r.id);
-    const placedCount = pos?.openingTaId
-      ? db.placements.filter((pl) => pl.openingTaId === pos.openingTaId && pl.state !== "cancelled" && pl.state !== "no_show").length
+    const placedCount = pos
+      ? db.placements.filter((pl) => onPosition(pos, pl) && pl.state !== "cancelled" && pl.state !== "no_show").length
       : 0;
     tileInputById.set(r.id, {
       id: r.id,
