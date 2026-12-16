@@ -137,7 +137,7 @@ Panel: {{panel}}
 Interview Mode: {{mode}}
 Link: {{link}}
 
-The candidate's CV and a calendar invitation are attached. Kindly let us know if anything needs to change.
+A calendar invitation is attached. Kindly let us know if anything needs to change.
 
 Best regards,
 {{opsPerson}}

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { cancelClocksFor, clientIn, desk, draftMessage, interviewIn, noticeCandidateOut, positionIn, requirementIn } from "@/data/desk";
 import { createApprovalRequest, decideApprovalRequest, listPendingApprovals } from "@/data/domains/approvals";
-import { claimDispatch, dispatchEventKey, getDispatchByEventKey } from "@/data/domains/dispatches";
+import { claimDispatch, dispatchEventKey, getDispatchByEventKey, updateDispatch } from "@/data/domains/dispatches";
 import { notifyMember } from "@/data/domains/notifications";
 import {
   problemWithCandidateEmail,
@@ -180,10 +180,16 @@ export async function draftCandidateEmailAction(formData: FormData): Promise<voi
   // Fix F3: Single-owner sender check
   const eventKey = dispatchEventKey(templateKey, iv?.id ?? position?.id ?? toEmail, 1, "candidate");
   const existingDispatch = await getDispatchByEventKey(eventKey);
+  // A draft deleted before it went holds nothing back: the email can be drafted again (16 Dec).
+  const draftGone = existingDispatch?.state === "pending_review" && !db.messages.some((m) => m.id === existingDispatch.messageId);
+  // Drafted already and still waiting: open that draft rather than refuse in words nobody uses.
+  if (existingDispatch?.state === "pending_review" && !draftGone && existingDispatch.messageId) {
+    redirect(`/messages/${existingDispatch.messageId}?msg=${encodeURIComponent("This email is drafted already. Here it is, waiting for approval.")}`);
+  }
   const ownerProblem = problemWithDispatchOwner({
     designatedOwner,
     callerSide: "ops",
-    existingDispatchState: existingDispatch?.state ?? null,
+    existingDispatchState: draftGone ? null : (existingDispatch?.state ?? null),
   });
   if (ownerProblem) safeBack(formData.get("back"), fallback, ownerProblem);
 
@@ -228,7 +234,7 @@ export async function draftCandidateEmailAction(formData: FormData): Promise<voi
     createdBy: member.id,
   });
 
-  await claimDispatch(
+  const claim = await claimDispatch(
     {
       eventKey,
       subjectType: iv ? "interview" : "position",
@@ -245,6 +251,10 @@ export async function draftCandidateEmailAction(formData: FormData): Promise<voi
     },
     member.id,
   );
+  // Drafted again after the first draft was deleted: the record now points at this draft.
+  if (!claim.claimed && draftGone) {
+    await updateDispatch(claim.dispatch.id, { messageId: message.id, state: "pending_review", actorId: member.id }, member.id, "dispatch.redrafted");
+  }
 
   revalidatePath(fallback);
   const leadHint = rendered.spec.requiresLeadApproval

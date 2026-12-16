@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 
 import { assignInterviewAndSendAction } from "@/app/actions/interviewBooking";
 import { figmaField, pillPrimary, pillSecondary } from "@/app/ui/figma";
@@ -120,13 +120,18 @@ export default function AssignInterviewModal({
   const [candidateSubject, setCandidateSubject] = useState(initialEmails.candidateSubject);
   const [candidateBody, setCandidateBody] = useState(initialEmails.candidateBody);
 
-  /** Rewrites both emails from the templates with the details as they now stand (typing in the emails is replaced). */
-  const refreshTemplates = (next: Partial<Fields> = {}) => {
+  // What the templates last wrote: an email still equal to it follows the details; one a person changed is left alone.
+  const lastBuilt = useRef(initialEmails);
+  /** Rewrites the emails from the templates with the details as they now stand; `force` also replaces any typing. */
+  const refreshTemplates = (next: Partial<Fields> = {}, force = false) => {
     const built = buildFreshEmails({ ...current, ...next });
-    setClientSubject(built.clientSubject);
-    setClientBody(built.clientBody);
-    setCandidateSubject(built.candidateSubject);
-    setCandidateBody(built.candidateBody);
+    const was = lastBuilt.current;
+    const keep = (now: string, old: string, fresh: string) => (force || now === old ? fresh : now);
+    setClientSubject((v) => keep(v, was.clientSubject, built.clientSubject));
+    setClientBody((v) => keep(v, was.clientBody, built.clientBody));
+    setCandidateSubject((v) => keep(v, was.candidateSubject, built.candidateSubject));
+    setCandidateBody((v) => keep(v, was.candidateBody, built.candidateBody));
+    lastBuilt.current = built;
   };
 
   const allClientRecipients = useMemo(
@@ -471,7 +476,7 @@ export default function AssignInterviewModal({
               </div>
               <button
                 type="button"
-                onClick={() => refreshTemplates()}
+                onClick={() => refreshTemplates({}, true)}
                 className="t-small text-brand hover:underline"
               >
                 Reset text to template

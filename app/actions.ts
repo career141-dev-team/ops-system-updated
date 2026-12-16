@@ -6951,20 +6951,25 @@ export async function recordRoundDecision(formData: FormData): Promise<void> {
     reason || null,
   );
   // shortcut: call and day-of answers live on the set row, not per round; they are cleared when a round is decided. Move them onto the interview if their history is wanted.
-  for (const set of db.clientSets.filter((x) => x.openingTaId === row.openingTaId && x.candidates.some((y) => y.applicationTaId === row.applicationTaId))) {
+  // The interview's own position: an unconfirmed one has no TA opening to find it by (16 Dec).
+  const decPos = (row.positionId ? positionIn(db, row.positionId) : null) ?? (row.openingTaId ? positionForOpening(db, row.openingTaId) : null);
+  const setKey = decPos ? openingKey(decPos) : row.openingTaId;
+  for (const set of db.clientSets.filter((x) => x.openingTaId === setKey && x.candidates.some((y) => y.applicationTaId === row.applicationTaId))) {
     const candidates = set.candidates.map((y) => (y.applicationTaId === row.applicationTaId ? { ...y, callStatus: "pending" as const, dayOfStatus: "pending" as const } : y));
     await patchClientSet(set.id, { candidates }, member.id, "clientSet.roundOver", row.candidateName);
   }
   // Auto-tick the client-feedback subtask on any open "Interview feedback" task (16 Dec).
-  const decPos = db.positions.find((p) => p.openingTaId === row.openingTaId);
   if (decPos) {
     await autoTickPositionTaskStep(decPos.id, `client_fb:${row.applicationTaId}`, member.id, now);
   }
-  await queueTaWrite(
-    "/integrations/v1/interviews/" + (row.interviewTaId ?? row.applicationTaId) + "/client-decision",
-    { decision, reason: reason || null, decidedAt: now },
-    { type: "interview", id: interviewId },
-  );
+  // TA is never told about somebody it does not hold (somebody added by hand in Ops).
+  if (!isOpsPerson(row.applicationTaId)) {
+    await queueTaWrite(
+      "/integrations/v1/interviews/" + (row.interviewTaId ?? row.applicationTaId) + "/client-decision",
+      { decision, reason: reason || null, decidedAt: now },
+      { type: "interview", id: interviewId },
+    );
+  }
 
   // A rejection changes how deep the shortlist is, so it is counted again.
   let depth = "";
@@ -6998,7 +7003,7 @@ export async function recordRoundDecision(formData: FormData): Promise<void> {
   }
   revalidatePath(here);
   shutPanel(formData);
-  back("Recorded, and the TA System will be told." + depth);
+  back((isOpsPerson(row.applicationTaId) ? "Recorded." : "Recorded, and the TA System will be told.") + depth);
 }
 
 /** A reference check, only because the client asked (step 17). */
