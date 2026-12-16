@@ -410,6 +410,7 @@ export function LeadWorkspace({
                         <p className="t-small text-ink-3">
                           {item.planned ? "Planned" : "Added mid-day"}
                           {item.estimatedMinutes ? ` · ${item.estimatedMinutes} min` : ""}
+                          {task ? ` · ${task.priority ?? "P3"} · Due ${dueLabel(task.dueAt)}` : ""}
                           {item.remarks ? ` · ${item.remarks}` : ""}
                         </p>
                       </div>
@@ -436,12 +437,33 @@ export function LeadWorkspace({
           )}
 
           <PanelSection title="Add a task directly to this plan">
+            <PanelMsg />
             <form action={leadAddTaskToPlanAction} className="flex flex-col gap-2.5">
+              <PanelBack id="lead-add-task" />
               <input type="hidden" name="memberId" value={reviewRow.member.id} />
               <input type="hidden" name="date" value={date} />
-              <input type="hidden" name="back" value={panelHref("review-plan", reviewRow.member.id)} />
               <input name="title" required placeholder="New task title for today's plan" className={panelInput} />
               <input name="instructions" placeholder="Optional instructions (audited)" className={panelInput} />
+              <div className="grid gap-2.5 md:grid-cols-3">
+                <label className="flex flex-col gap-1">
+                  <span className="t-small text-ink-3">Due date and time</span>
+                  <input type="datetime-local" name="dueAt" className={panelInput} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="t-small text-ink-3">Expected Mins</span>
+                  <input type="number" name="estimatedMinutes" min={5} max={480} placeholder="30" className={panelInput} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="t-small text-ink-3">Priority</span>
+                  <select name="priority" defaultValue="P2" className={panelInput}>
+                    <option value="P1">P1 · Urgent</option>
+                    <option value="P2">P2 · High</option>
+                    <option value="P3">P3 · Normal</option>
+                    <option value="P4">P4 · Low</option>
+                    <option value="P5">P5 · Later</option>
+                  </select>
+                </label>
+              </div>
               <button type="submit" className={pillGhost + " self-start"}>
                 + Add task to plan
               </button>

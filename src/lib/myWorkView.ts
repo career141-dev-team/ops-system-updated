@@ -14,7 +14,7 @@ import { DRAFT_KINDS, draftKind, isRoutine, messageInWords, messageTitle } from 
 import { positionValue } from "./clients";
 import { isLeadRole } from "./roles";
 import { unanswered } from "./setsBoard";
-import { canViewDraft, canViewTask } from "./taskAccess";
+import { addedByLead, canViewDraft, canViewTask } from "./taskAccess";
 import { lateInWords } from "./myWork";
 import { statusOf, type TaskStatus } from "./taskPlacement";
 
@@ -66,6 +66,7 @@ export interface WorkRow {
   at: number;
   /** Rows that stand for a task carry its status. */
   status?: TaskStatus;
+  byLead?: boolean;
 }
 export interface BoardCard extends WorkRow {
   due: string;
@@ -273,6 +274,7 @@ export function workView(
       taskId: t.id,
       at: t.dueAt,
       status: statusOf(t),
+      byLead: addedByLead(db.members ?? [], t),
     };
   };
 

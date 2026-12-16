@@ -4,6 +4,7 @@ import { createTaskAction } from "@/app/actions/tasks";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
 import { DeleteTaskFields, DeleteTaskForm } from "@/app/(home)/DeleteTask";
 import { StatusSelect } from "@/app/(home)/StatusSelect";
+import { ByLeadBadge } from "@/app/(home)/parts";
 import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { saveDayPlanAction, submitDayPlanAction, submitEodSummaryAction } from "@/app/actions/dailyPlans";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
@@ -12,7 +13,7 @@ import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { OpsDayPlan, OpsMember, OpsTask } from "@/data/types";
 import { computePlanPerformance, PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import { dueLabel } from "@/lib/myWorkView";
-import { problemDeletingTask } from "@/lib/taskAccess";
+import { addedByLead, problemDeletingTask } from "@/lib/taskAccess";
 import { statusOf } from "@/lib/taskPlacement";
 
 const STATE_TONE: Record<OpsDayPlan["state"], string> = {
@@ -37,6 +38,7 @@ export function DayPlanView({
   addHref,
   adding = false,
   member,
+  members,
 }: {
   date: string;
   plan: OpsDayPlan | null;
@@ -50,6 +52,7 @@ export function DayPlanView({
   addHref: string;
   adding?: boolean;
   member: OpsMember;
+  members: OpsMember[];
 }) {
   const planByTask = new Map((plan?.items ?? []).map((i) => [i.taskId, i]));
   const perf = computePlanPerformance(plan, availableTasks);
@@ -146,6 +149,7 @@ export function DayPlanView({
                           <span className="rounded-full bg-sunk px-2 py-0.5 text-[11px] font-medium text-ink-2">
                             {t.priority ?? "P3"}
                           </span>
+                          {addedByLead(members, t) && <ByLeadBadge />}
                           {item && !item.planned && (
                             <span className="rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-medium text-info">
                               Added mid-day

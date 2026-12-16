@@ -12,7 +12,7 @@ import { DeleteTaskFields, DeleteTaskForm } from "@/app/(home)/DeleteTask";
 import { StatusSelect } from "@/app/(home)/StatusSelect";
 import { DayPlanView } from "@/app/(home)/DayPlanView";
 import { LeadWorkspace } from "@/app/(home)/LeadWorkspace";
-import { AttentionRow, RailCard, Slot, StandsCard, StatStrip, TONE_DOT } from "@/app/(home)/parts";
+import { AttentionRow, ByLeadBadge, RailCard, Slot, StandsCard, StatStrip, TONE_DOT } from "@/app/(home)/parts";
 import { Card, EmptyState, PageTitle } from "@/app/ui/figma";
 import PhoneToday from "@/app/ui/phone/PhoneToday";
 import { dayItems, desk, runClocks } from "@/data/desk";
@@ -176,6 +176,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
           ) : (
             w.doFirst.map((r) => (
               <AttentionRow key={r.key} row={r}>
+                {r.byLead && <ByLeadBadge />}
                 {r.taskId && r.status && <StatusSelect taskId={r.taskId} status={r.status} />}
               </AttentionRow>
             ))
@@ -478,6 +479,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                       {t.title}
                     </Link>
                     <p className="t-small text-ink-3">{t.sub}</p>
+                    {t.byLead && <ByLeadBadge />}
                     {t.status && <StatusSelect taskId={t.key} status={t.status} />}
                     <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due.replace(/^Pending/, "Follow Up")}</p>
                     {prog.total > 0 && (
@@ -623,6 +625,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             plan={myPlan}
             availableTasks={myTasksAll}
           member={member}
+          members={db.members}
             nextDate={nextDate}
             nextPlan={myNextPlan}
             ownDay={leadMode}
