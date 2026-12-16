@@ -14,7 +14,9 @@ import {
   type CandidateTemplateKey,
   type DispatchOwner,
 } from "@/lib/candidateTemplates";
-import type { InterviewState } from "@/lib/interviews";
+import type { InterviewFormat, InterviewState } from "@/lib/interviews";
+import { interviewVars } from "@/lib/interviewBooking";
+import { templateFor } from "@/data/desk";
 import { can, isLeadRole, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 
@@ -194,21 +196,31 @@ export async function draftCandidateEmailAction(formData: FormData): Promise<voi
   });
   if (gateProblem) safeBack(formData.get("back"), fallback, gateProblem);
 
-  const rendered = renderCandidateTemplate(templateKey, {
-    candidate: iv?.candidateName ?? String(formData.get("candidateName") ?? "Candidate"),
-    role: position?.title ?? "Position",
-    client: client?.name ?? "our client",
-    when: iv?.at ? new Date(iv.at + 5.5 * 3_600_000).toISOString().slice(0, 16).replace("T", " ") : "TBC",
-    whereOrLink: iv?.whereOrLink ?? "Online / TBC",
-    jdSummary: jdText.slice(0, 300) || "Attached / shared separately",
-    opsPerson: member.name,
-  });
+  // The same details as the interview's own emails (16 Dec), so every candidate email reads alike.
+  const rendered = renderCandidateTemplate(
+    templateKey,
+    interviewVars({
+      candidateName: iv?.candidateName ?? String(formData.get("candidateName") ?? "Candidate"),
+      clientName: client?.name ?? "our client",
+      positionTitle: position?.title ?? "Position",
+      round: iv?.round ?? 1,
+      at: iv?.at ?? null,
+      durationMin: 60,
+      format: (iv?.format as InterviewFormat | undefined) ?? "online",
+      whereOrLink: iv?.whereOrLink ?? "",
+      opsPersonName: member.name,
+    }),
+    templateFor(db, templateKey),
+  );
+  // A person may have changed the words in the panel before drafting it.
+  const subject = String(formData.get("subject") ?? "").trim() || rendered.subject;
+  const body = String(formData.get("body") ?? "").trim() || rendered.body;
 
   const message = await draftMessage({
     channel: "email",
     to: [toEmail],
-    subject: rendered.subject,
-    body: rendered.body,
+    subject,
+    body,
     templateKey,
     subjectType: iv ? "interview" : "position",
     subjectId: iv?.id ?? position?.id ?? null,

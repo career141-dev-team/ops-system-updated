@@ -6939,7 +6939,7 @@ export async function recordRoundDecision(formData: FormData): Promise<void> {
 
   const decision = String(formData.get("decision") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
-  const problem = problemWithRoundDecision(decision, reason);
+  const problem = problemWithRoundDecision(decision, reason, row.round);
   if (problem) back(problem);
 
   const now = Date.now();

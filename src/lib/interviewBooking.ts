@@ -6,12 +6,15 @@
  * and validates all inputs BEFORE calling Microsoft Graph so failed validations never leave orphan events.
  */
 import { COLOMBO_OFFSET_MS, colomboDateInWords } from "./calendar";
-import type { CandidateTemplateKey } from "./candidateTemplates";
+import { fillTemplate, renderCandidateTemplate, type CandidateTemplateKey, type TemplateWords } from "./candidateTemplates";
 import type { InterviewFormat } from "./interviews";
 
 export const TEAMS_LINK_PLACEHOLDER = "{{teamsLink}}";
 
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+/** A position has at most three interview rounds: Stage 1, Stage 2 and the Final (owner, 16 Dec). */
+export const MAX_ROUNDS = 3;
 
 export function roundLabel(round: number): string {
   if (round <= 1) return "Stage 1";
@@ -61,12 +64,19 @@ export interface AssignInterviewEmailInput {
   clientName: string;
   positionTitle: string;
   round: number;
-  whenText: string;
+  /** The interview time; null while it is not chosen yet. */
+  at: number | null;
   durationMin: number;
   format: InterviewFormat;
   whereOrLink: string;
   opsPersonName: string;
   candidateRoleSummary?: string;
+  panel?: string;
+  /** Who meets the candidate at the door, for an interview in person. */
+  contactPoint?: string;
+  website?: string;
+  /** Any assessment or presentation to prepare (stage 2 and the final). */
+  preparation?: string;
 }
 
 export interface BuiltInterviewEmails {
@@ -77,56 +87,129 @@ export interface BuiltInterviewEmails {
   candidateBody: string;
 }
 
-/** Builds default editable subject & body for both Client and Candidate interview emails. */
-export function buildInterviewEmails(input: AssignInterviewEmailInput): BuiltInterviewEmails {
-  const rLabel = roundLabel(input.round);
-  const locationLine =
-    input.format === "online"
-      ? input.whereOrLink.trim() || TEAMS_LINK_PLACEHOLDER
-      : input.whereOrLink.trim() || (input.format === "phone" ? "Phone call" : "Client office (TBC)");
+/** "Thursday, 18 December 2026" and "10:30 AM", in Colombo. */
+export function whenInWords(at: number): { date: string; time: string } {
+  const d = new Date(at + COLOMBO_OFFSET_MS);
+  const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d.getUTCDay()];
+  const h = d.getUTCHours();
+  const time = `${((h + 11) % 12) + 1}:${String(d.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  return { date: `${weekday}, ${colomboDateInWords(at)}`, time };
+}
 
-  const clientSubject = `${rLabel} Interview — ${input.candidateName} for ${input.positionTitle}`;
-  const clientBody = [
-    "Dear all,",
-    "",
-    `Please find the confirmed ${rLabel.toLowerCase()} interview details for ${input.candidateName} (${input.positionTitle}):`,
-    "",
-    `Candidate: ${input.candidateName}${input.candidateRoleSummary ? ` (${input.candidateRoleSummary})` : ""}`,
-    `Date & Time: ${input.whenText}`,
-    `Duration: ${input.durationMin} minutes`,
-    `Format / Link: ${locationLine}`,
-    "",
-    "A calendar invitation is attached for your convenience. Please let us know if any changes are needed.",
-    "",
-    "Kind regards,",
-    input.opsPersonName,
-    "Career 141",
-  ].join("\n");
-
-  const candidateTemplateKey = candidateTemplateKeyForRound(input.round);
-  const candidateSubject = `${rLabel} Interview Invitation — ${input.positionTitle} at ${input.clientName}`;
-  const candidateBody = [
-    `Dear ${input.candidateName},`,
-    "",
-    `You have been invited to a ${rLabel} interview for the ${input.positionTitle} position at ${input.clientName}.`,
-    "",
-    `Date & Time: ${input.whenText}`,
-    `Duration: ${input.durationMin} minutes`,
-    `Format / Link: ${locationLine}`,
-    "",
-    "Please reply to confirm your attendance and ensure you join 5 minutes before the scheduled time.",
-    "",
-    "Kind regards,",
-    input.opsPersonName,
-    "Career 141",
-  ].join("\n");
-
+/** The values every interview email fills in, the same for the candidate and the client. */
+export function interviewVars(input: AssignInterviewEmailInput): Record<string, string> {
+  const when = input.at === null ? { date: "TBC", time: "TBC" } : whenInWords(input.at);
+  const place = input.whereOrLink.trim();
+  const online = input.format === "online";
   return {
-    clientSubject,
-    clientBody,
+    candidate: input.candidateName,
+    client: input.clientName,
+    role: input.positionTitle,
+    date: when.date,
+    time: `${when.time} (Sri Lanka time), ${input.durationMin} minutes`,
+    venue: online ? "Online (Microsoft Teams)" : input.format === "phone" ? "Phone call" : place,
+    mode: online ? "Online" : input.format === "phone" ? "Phone" : "In person",
+    link: online ? place || TEAMS_LINK_PLACEHOLDER : "",
+    contactPoint: input.format === "onsite" ? (input.contactPoint ?? "") : "",
+    website: input.website ?? "",
+    panel: input.panel ?? "",
+    preparation: input.preparation ? "Please prepare: " + input.preparation.trim() : "",
+    candidateSummary: input.candidateRoleSummary ? ` (${input.candidateRoleSummary})` : "",
+    opsPerson: input.opsPersonName,
+  };
+}
+
+/** The client's copy of each stage's interview, in the same shape as the candidate's (16 Dec). */
+export const CLIENT_INTERVIEW_TEMPLATES: Record<1 | 2 | 3, { subject: string; body: string }> = {
+  1: {
+    subject: "INTERVIEW CONFIRMATION - STAGE 1 - {{candidate}} - {{role}}",
+    body: `INTERVIEW - STAGE 1
+
+Dear all,
+
+Please find below the confirmed details of the first interview with {{candidate}}{{candidateSummary}} for the position of {{role}}.
+
+Date: {{date}}
+Time: {{time}}
+Venue: {{venue}}
+Panel: {{panel}}
+
+Interview Mode: {{mode}}
+Link: {{link}}
+
+The candidate's CV and a calendar invitation are attached. Kindly let us know if anything needs to change.
+
+Best regards,
+{{opsPerson}}
+Career 141`,
+  },
+  2: {
+    subject: "INTERVIEW CONFIRMATION - STAGE 2 - {{candidate}} - {{role}}",
+    body: `INTERVIEW - STAGE 2
+
+Dear all,
+
+Thank you for moving {{candidate}}{{candidateSummary}} forward. Please find below the confirmed details of the second interview for the position of {{role}}.
+
+Date: {{date}}
+Time: {{time}}
+Venue: {{venue}}
+Panel: {{panel}}
+
+Interview Mode: {{mode}}
+Link: {{link}}
+
+{{preparation}}
+
+A calendar invitation is attached. Kindly let us know if anything needs to change.
+
+Warm regards,
+{{opsPerson}}
+Career 141`,
+  },
+  3: {
+    subject: "Final Interview - {{candidate}} - {{role}}",
+    body: `FINAL INTERVIEW
+
+Dear all,
+
+Please find below the confirmed details of the final interview with {{candidate}}{{candidateSummary}} for the position of {{role}}.
+
+Date: {{date}}
+Time: {{time}}
+Venue: {{venue}}
+Panel: {{panel}}
+
+Interview Mode: {{mode}}
+Link: {{link}}
+
+{{preparation}}
+
+A calendar invitation is attached. Kindly let us know if anything needs to change, and we look forward to your decision after the interview.
+
+Best regards,
+{{opsPerson}}
+Career 141`,
+  },
+};
+
+/** Both emails for one interview, from the owner's templates: the candidate's (M1, M2 or M3) and the client's. */
+export function buildInterviewEmails(
+  input: AssignInterviewEmailInput,
+  /** The stored words of the candidate templates, as the Templates screen has them. */
+  words?: Partial<Record<CandidateTemplateKey, TemplateWords>>,
+): BuiltInterviewEmails {
+  const vars = interviewVars(input);
+  const stage = (input.round >= MAX_ROUNDS ? 3 : input.round <= 1 ? 1 : 2) as 1 | 2 | 3;
+  const client = CLIENT_INTERVIEW_TEMPLATES[stage];
+  const candidateTemplateKey = candidateTemplateKeyForRound(input.round);
+  const candidate = renderCandidateTemplate(candidateTemplateKey, vars, words?.[candidateTemplateKey]);
+  return {
+    clientSubject: fillTemplate(client.subject, vars),
+    clientBody: fillTemplate(client.body, vars),
     candidateTemplateKey,
-    candidateSubject,
-    candidateBody,
+    candidateSubject: candidate.subject,
+    candidateBody: candidate.body,
   };
 }
 
@@ -149,8 +232,8 @@ export function problemWithAssignInterview(input: AssignInterviewValidationInput
   const now = input.now ?? Date.now();
   if (!Number.isFinite(input.at)) return "Choose a valid interview date and time.";
   if (input.at < now - 15 * 60_000) return "The interview time is in the past. Pick a future date and time.";
-  if (!Number.isInteger(input.round) || input.round < 1 || input.round > 5) {
-    return "Round must be between 1 (Stage 1) and 5.";
+  if (!Number.isInteger(input.round) || input.round < 1 || input.round > MAX_ROUNDS) {
+    return "Choose Stage 1, Stage 2 or the Final: a position has at most three interview rounds.";
   }
   if (!Number.isFinite(input.durationMin) || input.durationMin < 15 || input.durationMin > 240) {
     return "Duration must be between 15 and 240 minutes.";

@@ -7,7 +7,7 @@ import Icon from "@/app/Icon";
 import PopupBox from "@/app/ui/PopupBox";
 import { Card, EmptyState, pillGhost, pillPrimary, pillSecondary, figmaField } from "@/app/ui/figma";
 import { listPendingApprovals } from "@/data/domains/approvals";
-import { switchedOn } from "@/data/desk";
+import { switchedOn, templateFor } from "@/data/desk";
 import { buildClientInterviewSchedule } from "@/lib/candidateTemplates";
 import { contactsFor } from "@/lib/contacts";
 import { teamsFake } from "@/lib/graphCalendar";
@@ -16,7 +16,7 @@ import {
   buildFeedbackGroupShortlistText,
   buildInterviewGroupPostText,
 } from "@/lib/interviewComms";
-import { interviewRounds } from "@/lib/interviewRounds";
+import { interviewRounds, nextRoundFor, waitingForRound } from "@/lib/interviewRounds";
 import { closeHref, panelHref } from "@/lib/panel";
 import { isLeadRole } from "@/lib/roles";
 import { slotWords } from "@/lib/roleInterviews";
@@ -26,6 +26,7 @@ import { shortlistCounts } from "@/lib/shortlistCounts";
 import type { TabProps } from "./ctx";
 import AssignInterviewModal from "./interviews/AssignInterviewModal";
 import InterviewPanel, { INTERVIEW_PANELS } from "./interviews/panels";
+import CandidateEmail, { AFTER_INTERVIEW_EMAILS } from "./interviews/CandidateEmail";
 import { RoundSection } from "./interviews/RoundTables";
 
 const small = "inline-flex items-center rounded-full px-3 py-[7px] t-label";
@@ -65,6 +66,15 @@ export default async function Interviews({ c, sp }: TabProps) {
     itsInterviews,
     pendingWithdrawals.map((p) => ({ interviewId: p.interview.id, requestedAt: p.approval.createdAt, reason: p.approval.reason })),
   );
+  // Who the client moved on and has no interview in the next round yet, shown at the top of that round (16 Dec).
+  const toRound2 = waitingForRound(itsInterviews, 2);
+  const inviteWords = Object.fromEntries(
+    (["candidate.stage1_invite", "candidate.stage2_invite", "candidate.final_invite"] as const).flatMap((k) => {
+      const t = templateFor(c.db, k);
+      return t ? [[k, { subject: t.subject, body: t.body }]] : [];
+    }),
+  );
+  const toFinal = waitingForRound(itsInterviews, 3);
   const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews });
   const joined = itsPlacements.filter((p) => p.state === "joined" || p.joinedAt).length;
 
@@ -433,8 +443,8 @@ export default async function Interviews({ c, sp }: TabProps) {
           {itsInterviews.length === 0 ? null : (
             <>
               <RoundSection title="1st Interviews" bucket={rounds[1]} c={c} sp={sp} />
-              {(rounds[2].interviews.length > 0 || sp.all === "2nd Interviews") && <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} />}
-              {rounds[3].interviews.length > 0 && <RoundSection title="Finals" bucket={rounds[3]} c={c} sp={sp} final />}
+              {(rounds[2].interviews.length > 0 || toRound2.length > 0 || sp.all === "2nd Interviews") && <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} waiting={toRound2} />}
+              {(rounds[3].interviews.length > 0 || toFinal.length > 0) && <RoundSection title="Finals" bucket={rounds[3]} c={c} sp={sp} final waiting={toFinal} />}
             </>
           )}
         </>
@@ -464,13 +474,16 @@ export default async function Interviews({ c, sp }: TabProps) {
           defaultOrganiserId={me.id}
           opsPersonName={me.name}
           teamsAvailable={teamsFake() || switchedOn(c.db, "switch.teamsEnabled")}
-          defaultRound={Math.max(1, ...itsInterviews.filter((iv) => iv.applicationTaId === assignTarget.candidate.applicationTaId).map((iv) => iv.round + 1), 1)}
+          defaultRound={nextRoundFor(itsInterviews, assignTarget.candidate.applicationTaId)}
+          templateWords={inviteWords}
+          defaultWebsite={c.client?.leadId ? (c.db.leads.find((l) => l.id === c.client?.leadId)?.website ?? "") : ""}
           defaultAtLocal={defaultAtLocal}
           closeHref={shut}
           backHref={`${path}?view=interviews${shortlistTab === "internal" ? "&sl=internal" : ""}`}
         />
       )}
 
+      {sp.panel && sp.panel in AFTER_INTERVIEW_EMAILS && c.mayManage && <CandidateEmail c={c} sp={sp} />}
       {sp.panel === "withdrawals" && (
         <PopupBox title="Withdrawals waiting for the Lead" sub={position.title} closeHref={shut} wide>
           {pendingWithdrawals.map(({ approval, interview }) => (
