@@ -31,7 +31,7 @@ const td = "px-3 py-2.5 align-middle";
 function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto rounded-[14px] border border-rule">
-      <table className="t-small w-full min-w-[420px] text-left">
+      <table className="t-small w-full text-left">
         <thead className="bg-sunk text-ink-2">
           <tr>
             {head.map((h) => (

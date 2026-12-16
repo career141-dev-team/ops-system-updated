@@ -37,7 +37,7 @@ export function offerStage(p: PlacementRow, addressKnown: boolean): 0 | 1 | 2 | 
   const col = offerColumn(p, addressKnown);
   if (col === "joined") return 5;
   if (col === "joining") return 4;
-  if (col === "missing") return 3;
+  if (col === "missing") return p.offerLetterFileRef ? 3 : 1;
   if (col === "offer") return p.offerLetterFileRef ? 2 : 1;
   return 0;
 }

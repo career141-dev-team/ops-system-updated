@@ -4,7 +4,9 @@ import Icon from "@/app/Icon";
 import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { Avatar, Card, StatusChip } from "@/app/ui/figma";
 import { contactsFor } from "@/lib/contacts";
+import { guaranteeColumn } from "@/lib/offerBoard";
 import { panelHref } from "@/lib/panel";
+import { can } from "@/lib/roles";
 import { shortlistCounts } from "@/lib/shortlistCounts";
 
 import type { RoleCtx } from "../ctx";
@@ -115,7 +117,7 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
               <Fact label="Client" value={c.clientName} />
               <Fact label="Location" value={f.locations} />
               <Fact label="Package" value={f.salary} />
-              <Fact label="Days open" value={`${c.daysOpen} ${c.daysOpen === 1 ? "day" : "days"}`} />
+              <Fact label="Days open" value={c.daysOpen === null ? null : `${c.daysOpen} ${c.daysOpen === 1 ? "day" : "days"}`} />
             </div>
             <div className="flex flex-col gap-2">
               <span className="t-micro text-ink-3">PEOPLE ON THIS OPENING</span>
@@ -143,7 +145,7 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
               <Fact label="Primary TA" value={c.primaryTaPerson?.fullName ?? c.taName} />
               <Fact label="Main Ops" value={c.opsOwner?.name} />
               <Fact label="Parallel Ops" value={c.backupName} />
-              <Fact label="Date handed over" value={longDay(position.handedOverAt ?? position.createdAt)} />
+              <Fact label="Date handed over" value={position.sourceRef ? null : longDay(position.handedOverAt ?? position.createdAt)} />
             </div>
           </Card>
         </div>
@@ -194,8 +196,9 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
       <div className="grid gap-[22px] pg-lg:grid-cols-3">
         <Card title="Position timeline" right={menu("position")}>
           <div className="flex flex-col">
-            <Row label="Position opened" value={longDay(position.receivedAt ?? position.createdAt)} />
-            <Row label="Position handed over" value={longDay(position.handedOverAt ?? position.createdAt)} />
+            <Row label="Position opened" value={c.dates.created ? longDay(c.dates.created) : null} />
+            {c.dates.placed && <Row label="Position placed" value={longDay(c.dates.placed)} />}
+            <Row label="Position handed over" value={position.sourceRef ? null : longDay(position.handedOverAt ?? position.createdAt)} />
             <Row label="JD approved" value={position.jdApprovedAt ? longDay(position.jdApprovedAt) : null} />
             <Row label="First CV shared" value={firstCv ? longDay(firstCv) : null} />
             <Row label="Last candidate activity" value={lastActivity ? longDay(lastActivity) : null} />
@@ -203,7 +206,7 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
         </Card>
         <Card title="Position performance" className="bg-bg-brand">
           <div className="flex flex-col">
-            <Row label="Days open" value={`${c.daysOpen} days`} />
+            <Row label="Days open" value={c.daysOpen === null ? null : `${c.daysOpen} days`} />
             <Row label="Days since last activity" value={lastActivity ? `${Math.max(0, Math.floor((now - lastActivity) / DAY))} days` : null} />
             <Row label="Total CVs shared" value={cvsShared} />
             <Row label="Client-approved candidates" value={approved} />
@@ -222,9 +225,18 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
             <Row label="Pending commission" value={null} />
           </div>
           {guarantee && (
-            <Link href="/guarantees" className="t-small text-brand hover:underline">
-              Open the follow-up tracker
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              {c.mayManage && ["in", "call"].includes(guaranteeColumn(guarantee, now)) && (
+                <Link scroll={false} href={panelHref(path, { view: "overview" }, "record-leaver", guarantee.id)} className={linkBtn}>
+                  Record a leaver
+                </Link>
+              )}
+              {can(c.me, "money.manage") && (
+                <Link href="/guarantees" className="t-small text-brand hover:underline">
+                  Open the follow-up tracker
+                </Link>
+              )}
+            </div>
           )}
         </Card>
       </div>

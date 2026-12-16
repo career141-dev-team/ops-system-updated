@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { desk, guaranteeIn, placementIn } from "@/data/desk";
 import { currentMember } from "@/lib/session";
 
-/** The guarantee now lives on its role's Guarantee tab (v6 R5). Old links and action redirects land here and are sent on, with ?msg= kept. */
+/** A guarantee is shown on its position's Overview (15 Dec). Old links and action redirects land here and are sent on, with ?msg= kept. */
 export default async function GuaranteePage({
   params,
   searchParams,
@@ -18,7 +18,7 @@ export default async function GuaranteePage({
   const g = guaranteeIn(db, id);
   if (!g) notFound();
   const positionId = placementIn(db, g.placementId)?.positionId;
-  const q = new URLSearchParams({ view: "guarantee" });
+  const q = new URLSearchParams({ view: "overview" });
   if (msg) q.set("msg", msg);
   redirect(positionId ? "/positions/" + positionId + "?" + q.toString() : "/positions" + (msg ? "?msg=" + encodeURIComponent(msg) : ""));
 }

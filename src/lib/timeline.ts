@@ -31,6 +31,11 @@ export interface TimelineEntry {
   because: string | null;
   /** What kind of thing it was about, for the small label beside the line. */
   about: string;
+  /** The audit action and what it changed, for the activity type and the expanded row (15 Dec). */
+  action: string;
+  before: string | null;
+  after: string | null;
+  actorId: string | null;
 }
 
 /** Every row's id that belongs to a client, the client itself included. */
@@ -286,6 +291,7 @@ const SAID: Record<string, Words> = {
   "position.depth.add_on": "Three or fewer waiting: the TA was sent back out.",
   "position.depth.resume": "Below five again: the search resumed.",
   "position.closed": "The position was closed.",
+  "position.boardStage": "The position's stage was changed.",
   // adverts
   "ad.requested": "An advert was requested.",
   "ad.flyerReady": "The flyer is ready.",
@@ -427,6 +433,10 @@ export function timeline(
     by: nameOf(entry.actorId),
     because: entry.reason,
     about: WHAT[entry.subjectType] ?? entry.subjectType,
+    action: entry.action,
+    before: entry.before,
+    after: entry.after,
+    actorId: entry.actorId,
   }));
 }
 

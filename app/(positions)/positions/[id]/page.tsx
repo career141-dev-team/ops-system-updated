@@ -34,6 +34,17 @@ function stageWord(c: RoleCtx): { label: string; dot: string; wrap: string } {
   const warn = { dot: "bg-warn", wrap: "bg-warn-soft text-warn" };
   const info = { dot: "bg-info", wrap: "bg-info-soft text-info" };
   const ok = { dot: "bg-brand", wrap: "bg-bg-brand text-brand" };
+  // The stage picked on the landing page card is the position's word everywhere (16 Dec).
+  const picked = c.position.boardStage;
+  if (picked)
+    return {
+      priority: { label: "Priority", ...warn },
+      active: { label: "Active", ...ok },
+      fence: { label: "Fence", ...info },
+      hold: { label: "On hold", dot: "bg-danger", wrap: "bg-bg-danger text-danger" },
+      placed: { label: "Placed", ...ok },
+      lost: { label: "Lost", dot: "bg-ink-faint", wrap: "bg-sunk text-ink-2" },
+    }[picked];
   if (n.placed.of !== null && n.placed.done >= n.placed.of) return { label: "Filled", ...ok };
   if (n.guarantee.n > 0 && n.interviews.n === 0 && n.withClient.n === 0) return { label: "Guarantee", ...ok };
   if (n.joining.n > 0 && n.interviews.n === 0) return { label: "Joining", ...info };

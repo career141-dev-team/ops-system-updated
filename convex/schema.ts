@@ -331,6 +331,8 @@ export default defineSchema({
     orderOutcome: v.optional(
       v.union(v.literal("open"), v.literal("impractical"), v.literal("paused"), v.literal("activated")),
     ),
+    boardStage: v.optional(v.union(v.string(), v.null())),
+    boardStageAt: v.optional(v.union(v.number(), v.null())),
     impracticalReason: v.optional(v.union(v.string(), v.null())),
     impracticalAt: v.optional(v.union(v.number(), v.null())),
     revisitAt: v.optional(v.union(v.number(), v.null())),

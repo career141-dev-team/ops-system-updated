@@ -1,5 +1,6 @@
 import { desk, member as memberIn, positionIn } from "@/data/desk";
 import { getAuditBySubject } from "@/data/domains/files";
+import { historyType } from "@/lib/historyType";
 import { historyCsv } from "@/lib/positionMetrics";
 import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
@@ -23,6 +24,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const url = new URL(request.url);
   const show = url.searchParams.get("show") ?? "";
+  const type = url.searchParams.get("type") ?? "";
   const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
   const fromDate = (url.searchParams.get("from") ?? "").trim();
   const toDate = (url.searchParams.get("to") ?? "").trim();
@@ -37,18 +39,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const kindOf = (about: string) => (about === "a message" || about === "a reply" ? "message" : about === "a file" ? "file" : "change");
 
   const rows = [
-    ...entries.map((e) => ({ at: e.at, kind: kindOf(e.about), said: e.said, by: e.by ?? "System", status: "recorded" })),
+    ...entries.map((e) => ({ at: e.at, kind: kindOf(e.about), type: historyType(e.action), said: e.said, by: e.by ?? "System", status: "recorded" })),
     ...db.calls
       .filter((x) => x.subjectId && subjects.has(x.subjectId))
       .map((x) => ({
         at: x.at,
         kind: "call",
+        type: "Call",
         said: `Called ${x.toName}${x.outcome ? ". " + x.outcome : ""}`,
         by: memberIn(db, x.by)?.name ?? "Ops",
         status: "logged",
       })),
   ]
     .filter((r) => !show || show === "all" || (show === "messages" ? r.kind === "message" : show === "changes" ? r.kind === "change" : show === "files" ? r.kind === "file" : show === "calls" ? r.kind === "call" : true))
+    .filter((r) => !type || r.type === type)
     .filter((r) => !q || (r.said + " " + r.by + " " + r.kind).toLowerCase().includes(q))
     .filter((r) => (fromMs === null || r.at >= fromMs) && (toMs === null || r.at <= toMs))
     .sort((a, b) => b.at - a.at);

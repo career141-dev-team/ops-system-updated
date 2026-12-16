@@ -17,12 +17,13 @@ import {
 import { moneyText } from "@/lib/clientPositionTable";
 import { agreementToChase, positionAgreementNotSigned, positionValue } from "@/lib/clients";
 import { contactsFor } from "@/lib/contacts";
-import { isPriorityTileRow, orderRegisterSummary, positionTileCounts, primaryTileOf, type PositionTileInput, type PositionTileKey } from "@/lib/positionMetrics";
+import { BOARD_STAGES, orderRegisterSummary, positionTileCounts, primaryTileOf, type PositionTileInput, type PositionTileKey } from "@/lib/positionMetrics";
 import { COUNT_TITLES, countItems, isCountKind, type CountItem } from "@/lib/positionCounts";
 import { PRIORITIES, isPriority } from "@/lib/priority";
 import { backupsOf } from "@/lib/positionPeople";
 import { can } from "@/lib/roles";
 import { colomboIsoWeek } from "@/lib/weekNumber";
+import { dateWords, positionDates } from "@/lib/positionDates";
 import { closeHref, panelHref } from "@/lib/panel";
 import { closeSendHref } from "@/lib/sendModal";
 import {
@@ -40,6 +41,9 @@ import { recipientsFrom } from "@/lib/reports";
 import { currentMember } from "@/lib/session";
 
 import { AskTaPanel, ChaseHrPanel, ChooseTaPanel, WeeklyReportPanel, NewPositionPanel } from "./Panels";
+import { setPositionStageAction } from "@/app/actions/positions";
+import CircleStack from "@/app/ui/CircleStack";
+import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { PositionSendModal } from "./PositionSendModals";
 import { BackupOpsForms, MainOpsForms, TaForms } from "./PeopleForms";
 
@@ -60,7 +64,7 @@ const COLOMBO = 5.5 * 3_600_000;
 
 /** The six tiles of Pic 01, each with its icon and tint. */
 const TILES: { key: PositionTileKey; label: string; sub: string; icon: IconName; tint: string; bg: string; cls: string }[] = [
-  { key: "priority", label: "Priority", sub: "Action required", icon: "alert", tint: "bg-warn-soft text-warn", bg: "bg-warn-soft", cls: "text-warn" },
+  { key: "priority", label: "Priority", sub: "P1, P2 or marked", icon: "alert", tint: "bg-warn-soft text-warn", bg: "bg-warn-soft", cls: "text-warn" },
   { key: "active", label: "Active", sub: "In progress", icon: "file", tint: "bg-bg-brand text-brand", bg: "bg-bg-brand", cls: "text-brand" },
   { key: "fence", label: "Fence", sub: "Awaiting confirmation", icon: "shield", tint: "bg-info-soft text-info", bg: "bg-info-soft", cls: "text-info" },
   { key: "hold", label: "Hold", sub: "Temporarily paused", icon: "clock", tint: "bg-sunk text-ink-2", bg: "bg-sunk", cls: "text-ink" },
@@ -70,16 +74,27 @@ const TILES: { key: PositionTileKey; label: string; sub: string; icon: IconName;
 
 /** The pill beside a title: the same word as the tile the role is counted in. */
 const STATUS_PILL = {
+  priority: { label: "Priority", dot: "bg-warn", wrap: "bg-warn-soft text-warn" },
   active: { label: "Active", dot: "bg-brand", wrap: "bg-bg-brand text-brand" },
   fence: { label: "Fence", dot: "bg-info", wrap: "bg-info-soft text-info" },
   hold: { label: "On hold", dot: "bg-danger", wrap: "bg-bg-danger text-danger" },
   placed: { label: "Placed", dot: "bg-brand", wrap: "bg-bg-brand text-brand" },
-  lost: { label: "Closed", dot: "bg-ink-faint", wrap: "bg-sunk text-ink-2" },
+  lost: { label: "Lost", dot: "bg-ink-faint", wrap: "bg-sunk text-ink-2" },
 } as const;
 
 const BOX_LABEL: Record<StepKey, string> = { ta: "TA", sets: "Sets", interv: "Interviews", offer: "Offer", join: "Joining" };
 
 const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+
+/** The people on a role as their circles; pressing them opens the popup that changes them (1 Dec). */
+function People({ role, names, href, title }: { role: string; names: string[]; href: string; title: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="t-micro text-ink-3">{role.toUpperCase()}</span>
+      <CircleStack href={href} label={`${role} on ${title}: ${names.join(", ") || "not assigned"}`} names={names} empty={"Add " + role} />
+    </div>
+  );
+}
 
 export default async function PositionsPage({ searchParams }: { searchParams: Promise<Sp> }) {
   const me = await currentMember();
@@ -169,8 +184,8 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
       stage: pos?.stage ?? "handed_over",
       closed: r.closed,
       onHold: r.onHold,
-      needsYou: r.needsYou,
       priority: r.priority,
+      boardStage: pos?.boardStage,
       openingTaId: pos?.openingTaId ?? null,
       agreementPending: pos ? positionAgreementNotSigned(db, pos) : false,
       orderOutcome: pos?.orderOutcome,
@@ -178,39 +193,20 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
       headcount: Number.parseInt(db.requirements.find((q) => q.id === pos?.requirementId)?.fields.headcount ?? "", 10) || null,
     });
   }
-  const tiles = positionTileCounts([...tileInputById.values()]);
   const orderSummary = orderRegisterSummary(positions, db.requirements);
 
-  // When a tile that includes closed roles (placed/lost) is active, filter from all view.rows rather than open-only.
   const locationOf = (requirementId?: string | null) => db.requirements.find((q) => q.id === requirementId)?.fields.locations?.trim() ?? "";
-  const baseShown = tile === "placed" || tile === "lost"
-    ? view.rows.filter((r) => {
-        const ti = tileInputById.get(r.id);
-        if (!ti || primaryTileOf(ti) !== tile) return false;
-        const ql = q.trim().toLowerCase();
-        if (ql && !(r.title + " " + r.clientName).toLowerCase().includes(ql)) return false;
-        if (ops && r.ownerId !== ops && !r.backupOwnerIds.includes(ops)) return false;
-        if (type && r.clientType !== type) return false;
-        if (priority && r.priority !== priority) return false;
-        return true;
-      })
-    : filterRoleRows(view.rows, filter, q, me.id, {
-        opsId: ops,
-        clientType: type,
-        priority,
-        min,
-        max,
-        currency: inCurrency,
-        reason,
-      }).filter((r) => {
-        if (!tile) return true;
-        const ti = tileInputById.get(r.id);
-        if (!ti) return false;
-        return tile === "priority" ? isPriorityTileRow(ti) : primaryTileOf(ti) === tile;
-      });
-
-  // Phase 2 (B1): allow combining "My positions" + "Needs my attention" together with any tile or filter.
-  const shown = baseShown.filter((r) => {
+  // Every filter but the stage, closed roles included: the tiles count these, and pressing one shows exactly its number.
+  const base = filterRoleRows(view.rows, filter, q, me.id, {
+    opsId: ops,
+    clientType: type,
+    priority,
+    min,
+    max,
+    currency: inCurrency,
+    reason,
+    includeClosed: true,
+  }).filter((r) => {
     if (mineOnly && r.ownerId !== me.id && !r.backupOwnerIds.includes(me.id)) return false;
     if (needsOnly && !r.needsYou) return false;
     if (client && r.clientName !== client) return false;
@@ -219,6 +215,9 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
     if (loc && locationOf(pos?.requirementId) !== loc) return false;
     return true;
   });
+  const tiles = positionTileCounts(base.map((r) => tileInputById.get(r.id)!));
+  // With no tile pressed the closed roles stay out of the way.
+  const shown = tile ? base.filter((r) => primaryTileOf(tileInputById.get(r.id)!) === tile) : base.filter((r) => !r.closed);
   const openRows = view.rows.filter((r) => !r.closed);
   const reasonsList = reasonCounts(openRows);
   const opsMembers = db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead" || m.role === "admin"));
@@ -229,6 +228,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const filtersOn = [ops, type, priority, min || max].filter(Boolean).length;
   const mine = openRows.filter((r) => r.ownerId === me.id || r.backupOwnerIds.includes(me.id)).length;
   const week = colomboIsoWeek(now);
+  const today = new Date(now + COLOMBO).toISOString().slice(0, 10);
 
   const state: Record<string, string> = {
       filter,
@@ -511,7 +511,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
             );
             const box = "flex flex-col gap-1 rounded-[20px] p-4 " + t.bg + (activeTile ? " ring-2 ring-ink/30" : "");
             return value > 0 || activeTile ? (
-              <Link key={t.key} href={href({ tile: activeTile ? "" : t.key, filter: "all", all: "1" })} scroll={false} className={box + " hover:brightness-95"}>
+              <Link key={t.key} href={href({ tile: activeTile ? "" : t.key, all: "1" })} scroll={false} className={box + " hover:brightness-95"}>
                 {body}
               </Link>
             ) : (
@@ -540,7 +540,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                     ["client", client, "Client", clientOptions.map((x) => [x, x])],
                     ["ta", ta, "TA", taList.map((p) => [p.id, p.fullName])],
                     ["loc", loc, "Location", locationOptions.map((x) => [x, x])],
-                    ["tile", tile, "Status", TILES.filter((t) => t.key !== "priority").map((t) => [t.key, t.label])],
+                    ["tile", tile, "Status", TILES.map((t) => [t.key, t.label])],
                   ] as [string, string, string, string[][]][]
                 ).map(([name, value, all, options]) => (
                   <select key={name} name={name} defaultValue={value} aria-label={all} className={"t-label h-9 max-w-[170px] rounded-full px-3 outline-none " + (value ? "bg-ink text-ink-inverse" : name === "filter" ? "bg-ink text-ink-inverse" : "bg-sunk text-ink")}>
@@ -688,7 +688,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                 const statusKey = ti ? primaryTileOf(ti) : "active";
                 const status = STATUS_PILL[statusKey];
                 const salary = req?.fields.salary?.trim() || (pos.salaryMonthly ? moneyText(pos.salaryMonthly, pos.salaryCurrency ?? "") : "—");
-                const days = Math.max(1, Math.floor((now - (pos.handedOverAt ?? pos.createdAt)) / DAY));
+                const dates = positionDates(pos, db.placements.filter((x) => x.openingTaId === pos.openingTaId && pos.openingTaId !== null), statusKey === "placed", now);
                 return (
                   <article key={r.id} className="flex flex-col gap-3 rounded-[24px] bg-surface p-5 shadow-card">
                     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -701,15 +701,47 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                             <Link href={`/positions/${r.id}?view=overview`} className="truncate text-[20px] font-medium leading-[28px] hover:underline">
                               {r.title}
                             </Link>
-                            <span className={"inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 " + status.wrap}>
-                              <span aria-hidden className={"size-1.5 rounded-full " + status.dot} />
-                              {status.label}
-                            </span>
+                            {can(me, "client.manage") ? (
+                              <details className="relative">
+                                <summary aria-label={`Stage of ${r.title}: ${status.label}. Change it`} className={"inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 [&::-webkit-details-marker]:hidden " + status.wrap}>
+                                  <span aria-hidden className={"size-1.5 rounded-full " + status.dot} />
+                                  {status.label}
+                                  <Icon name="chevron-down" size={12} />
+                                </summary>
+                                <CloseOnOutside />
+                                <form action={setPositionStageAction} className="absolute left-0 z-20 mt-2 flex w-[240px] flex-col gap-2 rounded-[18px] border border-rule bg-surface p-3 shadow-float">
+                                  <input type="hidden" name="positionId" value={r.id} />
+                                  <input type="hidden" name="back" value={href({ all: sp.all ?? "" })} />
+                                  {[...BOARD_STAGES, "auto" as const].map((k) => (
+                                    <label key={k} className="t-body flex cursor-pointer items-center gap-2">
+                                      <input type="radio" name="stage" value={k} defaultChecked={k === (pos.boardStage ?? "auto")} className="accent-ink" />
+                                      {k === "auto" ? "Automatic (from the records)" : STATUS_PILL[k].label}
+                                    </label>
+                                  ))}
+                                  <label className="t-small flex flex-col gap-1 text-ink-3">
+                                    Day it happened (On hold, Placed, Lost)
+                                    <input type="date" name="on" defaultValue={today} max={today} className="rounded-[10px] bg-sunk px-3 py-2 text-ink outline-none" />
+                                  </label>
+                                  <input name="reason" aria-label="Reason" placeholder="Reason (On hold and Lost)" className="t-small w-full rounded-[10px] bg-sunk px-3 py-2 text-ink outline-none" />
+                                  <button type="submit" className={pillPrimary + " !px-4 !py-2 !text-[13px]"}>
+                                    Save stage
+                                  </button>
+                                </form>
+                              </details>
+                            ) : (
+                              <span className={"inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 " + status.wrap}>
+                                <span aria-hidden className={"size-1.5 rounded-full " + status.dot} />
+                                {status.label}
+                              </span>
+                            )}
                           </div>
                           <span className="t-body truncate text-ink-3">{r.clientName}</span>
-                          <span className="t-small truncate text-ink-3">
-                            Main Ops: {mainOps ?? "—"} | TA: {posTas.join(", ") || "—"}
-                          </span>
+                          {/* Who is on it now; pressing a circle opens the popup that changes them (as before the slim card). */}
+                          <div className="flex flex-wrap items-start gap-4 pt-1.5">
+                            <People role="Main ops" names={mainOps ? [mainOps] : []} title={r.title} href={panelHref("/positions", sp, "people-main", r.id)} />
+                            <People role="Backup ops" names={backupsOf(pos).map((id) => memberIn(db, id)?.name ?? id)} title={r.title} href={panelHref("/positions", sp, "people-backup", r.id)} />
+                            <People role="TA" names={posTas} title={r.title} href={panelHref("/positions", sp, "people-ta", r.id)} />
+                          </div>
                         </div>
                       </div>
                       <div className="flex gap-2">
@@ -739,7 +771,9 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                         <span className="t-small flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2">
                           <span>Salary: {salary}</span>
                           <span>Headcount: {req?.fields.headcount?.trim() || "—"}</span>
-                          <span>Open: {days} {days === 1 ? "day" : "days"}</span>
+                          <span>Created: {dateWords(dates.created)}</span>
+                          {statusKey === "placed" && <span>Placed: {dateWords(dates.placed)}</span>}
+                          <span>Open: {dates.days === null ? "—" : `${dates.days} ${dates.days === 1 ? "day" : "days"}`}</span>
                         </span>
                         <Link href={`/positions/${r.id}?view=overview`} className={pillSecondary + " !px-4 !py-2"}>
                           Open position <Icon name="arrow-right" size={14} />

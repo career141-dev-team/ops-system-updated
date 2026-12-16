@@ -13,6 +13,7 @@ assert.equal(offerColumn({ ...p, state: "cancelled" }, true), null);
 assert.equal(offerStage({ ...p, joinDate: null, offerLetterFileRef: null }, true), 1);
 assert.equal(offerStage({ ...p, joinDate: null }, true), 2);
 assert.equal(offerStage(p, false), 3);
+assert.equal(offerStage({ ...p, offerLetterFileRef: null }, false), 1, "no signed letter, not accepted");
 assert.equal(offerStage(p, true), 4);
 assert.equal(offerStage({ ...p, state: "joined" }, true), 5);
 assert.equal(offerStage({ ...p, state: "no_show" }, true), 0);

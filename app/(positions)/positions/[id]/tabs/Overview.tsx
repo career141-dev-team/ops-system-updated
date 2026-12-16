@@ -1,3 +1,6 @@
+import LeaverPanel from "@/app/ui/LeaverPanel";
+import { closeHref } from "@/lib/panel";
+
 import type { TabProps } from "./ctx";
 import HoldPanel from "./overview/HoldPanel";
 import NotPracticalPanel from "./overview/NotPracticalPanel";
@@ -10,6 +13,10 @@ import JdPanel from "./overview/JdPanel";
  * list the people.
  */
 export default function Overview({ c, sp }: TabProps) {
+  const path = `/positions/${c.position.id}`;
+  const leaver =
+    sp.panel === "record-leaver" ? c.db.guarantees.find((g) => g.id === sp.on && c.itsPlacements.some((p) => p.id === g.placementId)) : undefined;
+
   return (
     <>
       <OverviewCards c={c} />
@@ -17,6 +24,17 @@ export default function Overview({ c, sp }: TabProps) {
       {sp.panel === "hold-close-reopen" && <HoldPanel c={c} sp={sp} />}
       {sp.panel === "not-practical" && <NotPracticalPanel c={c} sp={sp} />}
       {sp.panel === "jd" && <JdPanel c={c} sp={sp} />}
+      {leaver && (
+        <LeaverPanel
+          g={leaver}
+          clientName={c.clientName}
+          positionTitle={c.position.title}
+          contact={c.client?.contacts?.[0]}
+          closeHref={closeHref(path, sp)}
+          back={`${path}?view=overview`}
+          mayManage={c.mayManage}
+        />
+      )}
     </>
   );
-}
+}
