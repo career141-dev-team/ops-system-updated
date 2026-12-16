@@ -242,3 +242,86 @@ export function duplicateOf<T extends { id: string; email: string | null; phone:
     ) ?? null
   );
 }
+
+/* ── The green CAREER141 box on a TA-prepared CV (16 Dec) ─────────── */
+
+/** What the TA System prints in the box. The format is TA's `boxItems` in src/lib/preparedCv.ts there. */
+export interface Career141Box {
+  designation: string;
+  company: string;
+  currentSalary: string;
+  expectedSalary: string;
+  notice: string;
+  age: string;
+  notes: string[];
+}
+
+const BOX_HEAD = /^\s*CAREER\s*141\s+CANDIDATE\s*$/i;
+const BOX_LABELS: [keyof Omit<Career141Box, "notes">, RegExp][] = [
+  ["designation", /^CURRENT\s+DESIGNATION\s*[-:–]\s*/i],
+  ["company", /^CURRENT\s+COMPANY\s*[-:–]\s*/i],
+  ["currentSalary", /^CURRENT\s+SALARY\s*[-:–]\s*/i],
+  ["expectedSalary", /^EXPECTED\s+SALARY\s*[-:–]\s*/i],
+  ["notice", /^NOTICE(?:\s+PERIOD)?\s*[-:–]\s*/i],
+  ["age", /^AGE\s*[-:–]\s*/i],
+];
+const NOTE_HEAD = /^NOTE\s*:?-?\s*$/i;
+/** A wrapped value takes a line or two in the box; more than that is the CV, not the box. */
+const MAX_WRAPS = 2;
+
+/** One box from its heading line: what it says and the last row it takes. */
+function readBoxAt(rows: string[], start: number): { box: Career141Box; end: number } {
+  const box: Career141Box = { designation: "", company: "", currentSalary: "", expectedSalary: "", notice: "", age: "", notes: [] };
+  let field: keyof Omit<Career141Box, "notes"> | "notes" | null = null;
+  let wraps = 0;
+  let end = start;
+  for (let i = start + 1; i < rows.length; i += 1) {
+    const row = rows[i].trim();
+    if (!row || BOX_HEAD.test(row)) break;
+    const labelled = BOX_LABELS.find(([, re]) => re.test(row));
+    if (labelled) {
+      [field, wraps] = [labelled[0], 0];
+      box[labelled[0]] = row.replace(labelled[1], "").trim();
+    } else if (NOTE_HEAD.test(row)) {
+      [field, wraps] = ["notes", 0];
+    } else if (field === "notes" && /^[-•*>]\s*/.test(row)) {
+      box.notes.push(row.replace(/^[-•*>]\s*/, "").trim());
+      wraps = 0;
+    } else if (field && wraps < MAX_WRAPS && (field !== "notes" || box.notes.length)) {
+      wraps += 1;
+      if (field === "notes") box.notes[box.notes.length - 1] += " " + row;
+      else box[field] = (box[field] + " " + row).trim();
+    } else break;
+    end = i;
+  }
+  return { box, end };
+}
+
+/**
+ * The box's details, or null when the CV has no box. Each printed line is read by its label; a line with no label
+ * continues the one before it (the box wraps long values), up to MAX_WRAPS. The box comes after the CV's own text
+ * (TA draws it last), so reading stops at the first line that fits none of this.
+ * A re-stamped CV still carries the old box's text under the new one (TA paints over it), so the LAST box is read.
+ */
+export function readCareer141Box(text: string): { box: Career141Box; blocks: [number, number][] } | null {
+  const rows = text.split(/\r\n|\r|\n/);
+  const blocks = rows.flatMap((r, i) => (BOX_HEAD.test(r) ? [[i, readBoxAt(rows, i).end] as [number, number]] : []));
+  if (!blocks.length) return null;
+  return { box: readBoxAt(rows, blocks[blocks.length - 1][0]).box, blocks };
+}
+
+/** A number written with its country code, for the candidates the local pattern does not know (+971 50 123 4567). */
+export function findIntlPhone(text: string): string {
+  const m = text.match(/\+\d{1,3}[\s\-()]*\d[\d\s\-()]{6,15}\d/);
+  return m ? m[0].replace(/[\s\-()]+/g, " ").trim() : "";
+}
+
+/** Name, email and phone from the CV's own text, and the box's details from the box (16 Dec, owner). */
+export function readHandCv(text: string): { name: string; email: string; phone: string; box: Career141Box | null; scanned: boolean } {
+  const found = readCareer141Box(text);
+  const rows = text.split(/\r\n|\r|\n/);
+  // No box's lines are the person: "CURRENT COMPANY - …" must never be read as their name.
+  const body = found ? rows.filter((_, i) => !found.blocks.some(([a, b]) => i >= a && i <= b)).join("\n") : text;
+  const read = readCv(body);
+  return { name: read.fields.name, email: read.fields.email, phone: read.fields.phone || findIntlPhone(body), box: found?.box ?? null, scanned: read.scanned };
+}
