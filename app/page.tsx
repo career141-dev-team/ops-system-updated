@@ -146,6 +146,130 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const first = w.doFirst[0];
   const endOfDay = dayBounds(now).end;
 
+  const cols = [
+    { key: "late", label: "Follow Up", dot: "bg-danger" },
+    { key: "today", label: "Today", dot: "bg-ink-3" },
+    { key: "waits", label: "Waiting for", dot: "bg-warn" },
+    { key: "later", label: "Later", dot: "bg-ink-3" },
+    { key: "done", label: "Completed", dot: "bg-brand" },
+  ] as const;
+  // ── The board: the ops person's Tasks tab, and the Lead's My own work (16 Dec) ──
+  const boardBack = leadMode ? "/?view=" + view : "/?view=tasks";
+  const board = (
+    <Card title="Board" sub={"Drag a card to another column to move it. Today holds " + (leadMode ? "what is in the plan you started." : "what your Lead approved in your plan.")}>
+      <TaskDrag className="flex gap-4 overflow-x-auto pb-2">
+        {cols.map((col) => (
+          <div key={col.key} data-column={col.key} className="flex w-[260px] shrink-0 flex-col gap-3 rounded-[18px] bg-sunk p-3">
+            <p className="t-body-m flex items-center gap-2 px-1">
+              <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
+              <span className="flex-1">{col.label}</span>
+              <span className="t-small text-ink-3">{w.board[col.key].length}</span>
+            </p>
+            {/* Each column scrolls under its own heading (owner, 15 Dec). */}
+            <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-3 overflow-y-auto">
+            {col.key === "done" &&
+              w.board.done.map((t) => {
+                const full = db.tasks.find((x) => x.id === t.key);
+                const prog = stepProgress(full?.steps);
+                return (
+                  <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
+                    <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
+                    <Link scroll={false} href={panel("task-detail", t.key)} className="t-body-m text-left hover:text-brand hover:underline">
+                      {t.title}
+                    </Link>
+                    <p className="t-small text-ink-2">{t.sub}</p>
+                    <p className="t-small text-ink-3">{t.due}</p>
+                    {prog.total > 0 && (
+                      <span className="t-small w-fit rounded-full bg-sunk px-2.5 py-0.5 text-ink-2">
+                        {prog.done}/{prog.total} steps done
+                      </span>
+                    )}
+                    <div className="pt-2">
+                      <Link href={"/tasks/" + t.key} className={ghost}>
+                        Open and update
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+            {col.key !== "done" && w.board[col.key].map((t) => {
+              const full = db.tasks.find((x) => x.id === t.key);
+              const prog = stepProgress(full?.steps);
+              return (
+              <article key={t.key} data-card={t.key} draggable className="flex cursor-grab flex-col gap-1 rounded-[14px] bg-surface p-3.5 active:cursor-grabbing">
+                <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
+                <Link scroll={false} href={panel("task-detail", t.key)} className="t-body-m text-left hover:text-brand hover:underline">
+                  {t.title}
+                </Link>
+                <p className="t-small text-ink-3">{t.sub}</p>
+                {t.byLead && <ByLeadBadge />}
+                {t.status && <StatusSelect taskId={t.key} status={t.status} />}
+                <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due}</p>
+                {finishOf(t.key)}
+                {prog.total > 0 && (
+                  <Link
+                    scroll={false}
+                    href={panel("task-detail", t.key)}
+                    className="t-small mt-0.5 w-fit rounded-full bg-bg-brand px-2.5 py-0.5 font-medium text-brand hover:underline"
+                  >
+                    {prog.done}/{prog.total} steps · {prog.left} left
+                  </Link>
+                )}
+                <div className="flex flex-wrap items-start gap-2 pt-2">
+                  <Link scroll={false} href={panel("task-detail", t.key)} className={ghost}>
+                    Details
+                  </Link>
+                  {/* Done opens the task: nothing closes without a line about what happened. */}
+                  {col.key !== "waits" && (
+                    <Link href={"/tasks/" + t.key} className={ghost}>
+                      Done
+                    </Link>
+                  )}
+                  <details className="w-full">
+                    <summary className={ghost + " inline-flex cursor-pointer"}>Move to</summary>
+                    <form action={snoozeTaskAction} className="mt-2 flex flex-col gap-2">
+                      <input type="hidden" name="taskId" value={t.key} />
+                      <input type="hidden" name="back" value={boardBack} />
+                      <label className="t-small flex flex-col gap-1 text-ink-3">
+                        Move to
+                        <select name="to" defaultValue="today" className="t-small rounded-[10px] bg-sunk px-2 py-1.5 text-ink">
+                          <option value="today">Today</option>
+                          <option value="tomorrow">Tomorrow</option>
+                        </select>
+                      </label>
+                      <label className="t-small flex flex-col gap-1 text-ink-3">
+                        Or a date (this wins)
+                        <input type="date" name="date" className="t-small rounded-[10px] bg-sunk px-2 py-1.5 text-ink" />
+                      </label>
+                      {t.system && (
+                        <label className="t-small flex flex-col gap-1 text-ink-3">
+                          Reason
+                          <input name="reason" placeholder="Why it is moving later than its deadline" className="t-small rounded-[10px] bg-sunk px-2 py-1.5 text-ink" />
+                        </label>
+                      )}
+                      <button type="submit" className={ghost}>
+                        Move
+                      </button>
+                    </form>
+                  </details>
+                  {full && !problemDeletingTask(member, full) && (
+                    <>
+                      <DeleteTaskForm taskId={t.key} back={boardBack} />
+                      <DeleteTaskFields taskId={t.key} />
+                    </>
+                  )}
+                </div>
+              </article>
+              );
+            })}
+            </div>
+            {w.board[col.key].length === 0 && <p className="t-small px-1 text-ink-3">Nothing here.</p>}
+          </div>
+        ))}
+      </TaskDrag>
+    </Card>
+  );
+
   // ── Today ──
   const today = (
     <>
@@ -158,6 +282,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
           { label: "Waiting on others", value: w.waitsCount, caption: "explicit dependencies" },
         ]}
       />
+      {leadMode && board}
       <div className="grid gap-5 md:grid-cols-2">
         <ActionCategoryCard
           title="Reminders & Follow-ups"
@@ -419,13 +544,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   );
 
   // ── Tasks ──
-  const cols = [
-    { key: "late", label: "Follow Up", dot: "bg-danger" },
-    { key: "today", label: "Today", dot: "bg-ink-3" },
-    { key: "waits", label: "Waiting for", dot: "bg-warn" },
-    { key: "later", label: "Later", dot: "bg-ink-3" },
-    { key: "done", label: "Completed", dot: "bg-brand" },
-  ] as const;
   const firstTask = w.board.late[0] ?? w.board.today[0];
   const tasks = (
     <>
@@ -439,125 +557,14 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         ]}
       />
       <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card title="Board" sub="Drag a card to another column to move it. Today holds what your Lead approved in your plan.">
-          <TaskDrag className="flex gap-4 overflow-x-auto pb-2">
-            {cols.map((col) => (
-              <div key={col.key} data-column={col.key} className="flex w-[260px] shrink-0 flex-col gap-3 rounded-[18px] bg-sunk p-3">
-                <p className="t-body-m flex items-center gap-2 px-1">
-                  <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
-                  <span className="flex-1">{col.label}</span>
-                  <span className="t-small text-ink-3">{w.board[col.key].length}</span>
-                </p>
-                {/* Each column scrolls under its own heading (owner, 15 Dec). */}
-                <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-3 overflow-y-auto">
-                {col.key === "done" &&
-                  w.board.done.map((t) => {
-                    const full = db.tasks.find((x) => x.id === t.key);
-                    const prog = stepProgress(full?.steps);
-                    return (
-                      <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
-                        <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
-                        <Link scroll={false} href={panel("task-detail", t.key)} className="t-body-m text-left hover:text-brand hover:underline">
-                          {t.title}
-                        </Link>
-                        <p className="t-small text-ink-2">{t.sub}</p>
-                        <p className="t-small text-ink-3">{t.due}</p>
-                        {prog.total > 0 && (
-                          <span className="t-small w-fit rounded-full bg-sunk px-2.5 py-0.5 text-ink-2">
-                            {prog.done}/{prog.total} steps done
-                          </span>
-                        )}
-                        <div className="pt-2">
-                          <Link href={"/tasks/" + t.key} className={ghost}>
-                            Open and update
-                          </Link>
-                        </div>
-                      </article>
-                    );
-                  })}
-                {col.key !== "done" && w.board[col.key].map((t) => {
-                  const full = db.tasks.find((x) => x.id === t.key);
-                  const prog = stepProgress(full?.steps);
-                  return (
-                  <article key={t.key} data-card={t.key} draggable className="flex cursor-grab flex-col gap-1 rounded-[14px] bg-surface p-3.5 active:cursor-grabbing">
-                    <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
-                    <Link scroll={false} href={panel("task-detail", t.key)} className="t-body-m text-left hover:text-brand hover:underline">
-                      {t.title}
-                    </Link>
-                    <p className="t-small text-ink-3">{t.sub}</p>
-                    {t.byLead && <ByLeadBadge />}
-                    {t.status && <StatusSelect taskId={t.key} status={t.status} />}
-                    <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due.replace(/^Pending/, "Follow Up")}</p>
-                    {finishOf(t.key)}
-                    {prog.total > 0 && (
-                      <Link
-                        scroll={false}
-                        href={panel("task-detail", t.key)}
-                        className="t-small mt-0.5 w-fit rounded-full bg-bg-brand px-2.5 py-0.5 font-medium text-brand hover:underline"
-                      >
-                        {prog.done}/{prog.total} steps · {prog.left} left
-                      </Link>
-                    )}
-                    <div className="flex flex-wrap items-start gap-2 pt-2">
-                      <Link scroll={false} href={panel("task-detail", t.key)} className={ghost}>
-                        Details
-                      </Link>
-                      {/* Done opens the task: nothing closes without a line about what happened. */}
-                      {col.key !== "waits" && (
-                        <Link href={"/tasks/" + t.key} className={ghost}>
-                          Done
-                        </Link>
-                      )}
-                      <details className="w-full">
-                        <summary className={ghost + " inline-flex cursor-pointer"}>Move to</summary>
-                        <form action={snoozeTaskAction} className="mt-2 flex flex-col gap-2">
-                          <input type="hidden" name="taskId" value={t.key} />
-                          <input type="hidden" name="back" value="/?view=tasks" />
-                          <label className="t-small flex flex-col gap-1 text-ink-3">
-                            Move to
-                            <select name="to" defaultValue="today" className="t-small rounded-[10px] bg-sunk px-2 py-1.5 text-ink">
-                              <option value="today">Today</option>
-                              <option value="tomorrow">Tomorrow</option>
-                            </select>
-                          </label>
-                          <label className="t-small flex flex-col gap-1 text-ink-3">
-                            Or a date (this wins)
-                            <input type="date" name="date" className="t-small rounded-[10px] bg-sunk px-2 py-1.5 text-ink" />
-                          </label>
-                          {t.system && (
-                            <label className="t-small flex flex-col gap-1 text-ink-3">
-                              Reason
-                              <input name="reason" placeholder="Why it is moving later than its deadline" className="t-small rounded-[10px] bg-sunk px-2 py-1.5 text-ink" />
-                            </label>
-                          )}
-                          <button type="submit" className={ghost}>
-                            Move
-                          </button>
-                        </form>
-                      </details>
-                      {full && !problemDeletingTask(member, full) && (
-                        <>
-                          <DeleteTaskForm taskId={t.key} back="/?view=tasks" />
-                          <DeleteTaskFields taskId={t.key} />
-                        </>
-                      )}
-                    </div>
-                  </article>
-                  );
-                })}
-                </div>
-                {w.board[col.key].length === 0 && <p className="t-small px-1 text-ink-3">Nothing here.</p>}
-              </div>
-            ))}
-          </TaskDrag>
-        </Card>
+        {board}
         <div className="flex flex-col gap-5">
           <StandsCard
             line={w.board.late.length || w.board.today.length ? `${w.board.late.length} to follow up, ${w.board.today.length} today.` : "Nothing is due."}
             sub={w.board.waits.length ? `Clear the Follow Up tasks first. ${w.board.waits.length} wait for someone else and need nothing from you today.` : "Clear the Follow Up tasks first."}
           />
           {firstTask && (
-            <RailCard title={firstTask.due.startsWith("Pending") ? "Oldest to follow up" : "Next"}>
+            <RailCard title={firstTask.due.startsWith("Pending") ? "Oldest pending" : "Next"}>
               <h3 className="t-h2">{firstTask.title}</h3>
               <p className="t-small whitespace-pre-line text-ink-2">{firstTask.line}</p>
             </RailCard>
