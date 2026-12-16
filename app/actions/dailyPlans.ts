@@ -92,7 +92,7 @@ export async function submitDayPlanAction(formData: FormData): Promise<void> {
 
   // A Lead answers to nobody for their own day: the plan starts at once (owner, 15 Dec).
   if (isLeadRole(member)) {
-    const started = await saveDayPlan(member.id, date, { items, state: "approved", reviewedBy: member.id, reviewedAt: Date.now(), reviewComment: null }, member.id, "dayPlan.started", null);
+    const started = await saveDayPlan(member.id, date, { items, state: "approved", reviewedBy: member.id, reviewedAt: Date.now(), approvedAt: Date.now(), reviewComment: null }, member.id, "dayPlan.started", null);
     // A request sent before this rule would otherwise wait for ever.
     for (const apr of (await listPendingApprovals(null)).filter((x) => x.kind === "day_plan" && x.subjectId === started.id)) await decideApprovalRequest(apr.id, "approved", member.id, null);
     revalidatePath("/");
@@ -177,6 +177,7 @@ export async function reviewDayPlanAction(formData: FormData): Promise<void> {
       reviewedBy: member.id,
       reviewedAt: Date.now(),
       reviewComment: comment || null,
+      ...(state === "approved" ? { approvedAt: Date.now() } : {}),
     },
     member.id,
     "dayPlan." + state,

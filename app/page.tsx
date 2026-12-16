@@ -436,7 +436,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         <Card title="Board" sub="Drag a card to another column to move it. Today holds what your Lead approved in your plan.">
           <TaskDrag className="flex gap-4 overflow-x-auto pb-2">
             {cols.map((col) => (
-              <div key={col.key} data-column={col.key} className="flex w-[260px] shrink-0 flex-col gap-3 self-start rounded-[18px] bg-sunk p-3">
+              <div key={col.key} data-column={col.key} className="flex w-[260px] shrink-0 flex-col gap-3 rounded-[18px] bg-sunk p-3">
                 <p className="t-body-m flex items-center gap-2 px-1">
                   <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
                   <span className="flex-1">{col.label}</span>

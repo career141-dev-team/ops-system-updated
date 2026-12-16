@@ -87,3 +87,10 @@ test("only a task you added for yourself can be deleted", () => {
   assert.ok(problemDeletingTask(me, { ...mine, createdBy: "lead" }));
   assert.ok(problemDeletingTask(me, { ...mine, subjectType: "esa" }));
 });
+
+test("tasks stay in Today while changes to an approved plan wait for the Lead", () => {
+  const items = [{ taskId: "a", order: 1 }];
+  const tasks = [{ id: "a" }] as unknown as OpsTask[];
+  assert.deepEqual(pinnedToday({ state: "submitted", approvedAt: NOW, items } as unknown as OpsDayPlan, tasks), ["a"]);
+  assert.deepEqual(pinnedToday({ state: "submitted", reviewedAt: NOW, items } as unknown as OpsDayPlan, tasks), []);
+});

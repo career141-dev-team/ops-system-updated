@@ -1893,6 +1893,7 @@ export const repo = {
       submittedAt: patch.submittedAt ?? null,
       reviewedBy: patch.reviewedBy ?? null,
       reviewedAt: patch.reviewedAt ?? null,
+      approvedAt: patch.approvedAt ?? null,
       reviewComment: patch.reviewComment ?? null,
       eod: patch.eod ?? null,
       createdAt: now,

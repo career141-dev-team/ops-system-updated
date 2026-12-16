@@ -57,7 +57,8 @@ export function DayPlanView({
   const planByTask = new Map((plan?.items ?? []).map((i) => [i.taskId, i]));
   const perf = computePlanPerformance(plan, availableTasks);
   const state = plan?.state ?? "draft";
-  const openTasks = availableTasks.filter((t) => t.state === "open" && t.scope !== "personal");
+  // A finished task stays in the plan it was part of, so sending changes again does not drop it.
+  const listed = availableTasks.filter((t) => t.scope !== "personal" && (t.state === "open" || (t.state === "done" && planByTask.has(t.id))));
   return (
     <div className="flex flex-col gap-5">
       <Card
@@ -118,7 +119,7 @@ export function DayPlanView({
           </div>
         )}
 
-        {openTasks.length === 0 ? (
+        {listed.length === 0 ? (
           <EmptyState icon="check" title="No open team tasks to plan.">
             Add your first task with the button above, or wait for one from your Ops Lead.
           </EmptyState>
@@ -128,7 +129,7 @@ export function DayPlanView({
             <input type="hidden" name="back" value={backHref} />
 
             <div className="flex flex-col divide-y divide-rule rounded-[16px] border border-rule">
-              {openTasks.map((t) => {
+              {listed.map((t) => {
                 const item = planByTask.get(t.id);
                 const checked = Boolean(item);
                 return (
@@ -139,8 +140,10 @@ export function DayPlanView({
                         name="taskIds"
                         value={t.id}
                         defaultChecked={checked}
+                        disabled={t.state === "done"}
                         className="mt-1 size-4 accent-ink"
                       />
+                      {t.state === "done" && <input type="hidden" name="taskIds" value={t.id} />}
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-2">
                           <Link href={"/tasks/" + t.id} className="t-body-m text-ink hover:underline">
@@ -239,7 +242,7 @@ export function DayPlanView({
 
       </Card>
 
-      {openTasks.filter((t) => !problemDeletingTask(member, t)).map((t) => (
+      {listed.filter((t) => !problemDeletingTask(member, t)).map((t) => (
         <DeleteTaskForm key={t.id} taskId={t.id} back={backHref} />
       ))}
 

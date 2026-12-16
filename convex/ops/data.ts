@@ -2886,6 +2886,7 @@ export const upsertDayPlan = internalMutation({
       submittedAt: (p.submittedAt ?? null) as number | null,
       reviewedBy: (p.reviewedBy ?? null) as string | null,
       reviewedAt: (p.reviewedAt ?? null) as number | null,
+      approvedAt: (p.approvedAt ?? null) as number | null,
       reviewComment: (p.reviewComment ?? null) as string | null,
       eod: (p.eod ?? null) as Doc<"opsDayPlans">["eod"],
       createdAt: now,

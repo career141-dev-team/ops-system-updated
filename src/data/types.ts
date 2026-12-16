@@ -171,6 +171,8 @@ export interface OpsDayPlan {
   submittedAt: number | null;
   reviewedBy: Id | null;
   reviewedAt: number | null;
+  /** When a Lead last approved it. Kept while changes wait, so today's tasks stay in Today (16 Dec). */
+  approvedAt?: number | null;
   reviewComment: string | null;
   eod: OpsDayPlanEod | null;
   createdAt: number;
