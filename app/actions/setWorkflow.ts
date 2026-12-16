@@ -12,8 +12,10 @@ import {
   patchClientSet,
   patchPosition,
   positionIn,
+  readTheMailboxes,
   recheckWaitingSetMails,
 } from "@/data/desk";
+import { readerEnabled } from "@/lib/graphMail";
 import { getFileById } from "@/data/domains/files";
 import { updateManagedTask } from "@/data/domains/tasks";
 import { readBytes } from "@/data/fileStore";
@@ -389,14 +391,24 @@ export async function recheckSetMailsAction(formData: FormData): Promise<void> {
   const back = safeBack(formData.get("back"), positionId ? `/positions/${positionId}?view=sets` : "/positions");
   if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
 
+  // Poll Microsoft Graph first when enabled so freshly arrived set mails in opsteam@career141.com are pulled in.
+  let pollFiled = 0;
+  let pollNote = "";
+  if (readerEnabled()) {
+    const polled = await readTheMailboxes(member.id);
+    pollFiled = polled.filed;
+    if (!polled.ok && polled.reason) pollNote = ` (Mail reader: ${polled.reason})`;
+  }
   const res = await recheckWaitingSetMails(member.id);
+  const totalFiled = pollFiled + res.filed;
+  const boxLabel = res.mailbox || "opsteam@career141.com";
   if (positionId) revalidatePath(`/positions/${positionId}`);
   revalidatePath("/mail");
   const msg =
-    res.filed > 0
-      ? `Matched ${res.filed} approved set email${res.filed === 1 ? "" : "s"} from the inbox.`
+    totalFiled > 0
+      ? `Matched ${totalFiled} approved set email${totalFiled === 1 ? "" : "s"} from ${boxLabel}.`
       : res.checked > 0
-        ? `Checked ${res.checked} waiting set email${res.checked === 1 ? "" : "s"} — none matched yet (check that TA has confirmed this opening and the email is approved by joborders@ or shamra@).`
-        : "No waiting set emails found in the configured set-mail inbox.";
+        ? `Checked ${res.checked} waiting set email${res.checked === 1 ? "" : "s"} in ${boxLabel} — none matched yet (check that TA has confirmed this opening and the email is approved by joborders@ or shamra@).${pollNote}`
+        : `No waiting set emails found in ${boxLabel}.${pollNote}`;
   redirect(withMsg(back, msg));
 }

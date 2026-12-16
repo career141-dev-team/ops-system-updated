@@ -23,6 +23,7 @@ import { downloadMessageCvAttachments, fullMessageBody, graphScoopSource, mailbo
 import { allTrackedMailboxes, classifyInboundMail } from "@/lib/outlookIntake";
 import {
   DEFAULT_SET_APPROVERS,
+  DEFAULT_SET_MAILBOX,
   isSetMailBox,
   matchSetPosition,
   parseCsvAddresses,
@@ -754,9 +755,8 @@ export async function takeInbound(
     read += 1;
 
     // Approved set-mail ingestion (16 Dec): ONLY emails arriving in opsteam@career141.com
-    // (setting setMail.mailbox) and approved by joborders@ or shamra@ become sets on the position.
-    // Off until the owner names the mailbox: a deploy alone must not start adding people to positions.
-    const setMailBox = textOf(db, "setMail.mailbox", (process.env.OPS_SET_MAILBOX ?? "").trim());
+    // (setting setMail.mailbox, defaulting to opsteam@career141.com) and approved by joborders@ or shamra@ become sets.
+    const setMailBox = textOf(db, "setMail.mailbox", (process.env.OPS_SET_MAILBOX ?? DEFAULT_SET_MAILBOX).trim());
     const cls = classifyInboundMail({ from: item.from, subject: item.subject, body: item.body }, ourDomains());
     if (cls === "internal_shortlist" && isSetMailBox(item.mailbox, setMailBox)) {
       // The mail is already recorded, so a failure here must not abort the batch: later replies would never be processed.
@@ -966,10 +966,10 @@ export async function ingestApprovedSetMail(
 export async function recheckWaitingSetMails(
   by: Id,
   now = Date.now(),
-): Promise<{ checked: number; filed: number }> {
+): Promise<{ checked: number; filed: number; mailbox: string }> {
   const db = await desk();
-  const setMailBox = textOf(db, "setMail.mailbox", (process.env.OPS_SET_MAILBOX ?? "").trim());
-  if (!setMailBox) return { checked: 0, filed: 0 };
+  const setMailBox = textOf(db, "setMail.mailbox", (process.env.OPS_SET_MAILBOX ?? DEFAULT_SET_MAILBOX).trim());
+  if (!setMailBox) return { checked: 0, filed: 0, mailbox: "" };
 
   const candidates = db.inbound
     .filter(
@@ -1010,7 +1010,7 @@ export async function recheckWaitingSetMails(
       // One bad mail must not block checking the rest.
     }
   }
-  return { checked: candidates.length, filed };
+  return { checked: candidates.length, filed, mailbox: setMailBox };
 }
 
 /**
