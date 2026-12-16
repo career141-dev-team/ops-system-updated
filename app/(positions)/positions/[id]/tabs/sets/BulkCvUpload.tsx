@@ -115,12 +115,13 @@ export default function BulkCvUpload({
         </label>
         <label className="flex flex-col gap-1">
           <span className="t-small text-ink-2">TA person on this position</span>
-          <select value={ta} onChange={(e) => setTa(e.target.value)} disabled={busy} className={panelInput}>
-            <option value="">Not recorded</option>
+          {/* Typed as well as picked: with the TA link down the list is empty, and that is when CVs come by hand. */}
+          <input value={ta} onChange={(e) => setTa(e.target.value)} disabled={busy} list={"ta-people-" + positionId} maxLength={80} placeholder="Pick or type a name" className={panelInput} />
+          <datalist id={"ta-people-" + positionId}>
             {[...new Set([defaultTa, ...taPeople].filter(Boolean))].map((name) => (
-              <option key={name}>{name}</option>
+              <option key={name} value={name} />
             ))}
-          </select>
+          </datalist>
         </label>
       </div>
       <button type="submit" disabled={busy || files.length === 0} className={pillPrimary + " self-start" + (busy || files.length === 0 ? " opacity-50" : "")}>

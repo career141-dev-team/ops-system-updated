@@ -38,3 +38,13 @@ test("a set made before TA confirms the position stays on it after", async () =>
   assert.deepEqual(db.clientSets.map((s) => s.openingTaId), ["ta_j1", "ta_j1"]);
   assert.equal(desk.positionForSet(db, db.clientSets[0])?.id, position.id);
 });
+
+test("the name: the CV's own when it reads as a name, and a TA file name loses 'Career 141'", async () => {
+  const { looksLikeName, nameFromCvFile } = await import("@/lib/setMembers");
+  assert.equal(nameFromCvFile("ANOJ KUMAR - CAREER141.pdf"), "Anoj Kumar");
+  assert.equal(nameFromCvFile("Nimal Perera - Career 141.pdf"), "Nimal Perera");
+  assert.equal(looksLikeName("Kamal Test Perera"), true);
+  assert.equal(looksLikeName("Kamal"), false, "one word is too little to trust over the file name");
+  assert.equal(looksLikeName("Senior Accountant at Example Holdings PLC Colombo"), false);
+  assert.equal(looksLikeName("kamal@example.com"), false);
+});

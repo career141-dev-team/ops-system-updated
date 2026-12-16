@@ -36,6 +36,7 @@ import {
   clientSetIn,
   holdIn,
   patchClientSet,
+  startSetByHand,
   patchHold,
   patchIssue,
   patchPosition,
@@ -5373,6 +5374,31 @@ export async function recordSetNationality(formData: FormData): Promise<void> {
   }
   revalidatePath("/positions/" + position.id);
   redirect(withMsg(here, "Saved: " + who.name + ", " + nationalityWords(nationality) + "."));
+}
+
+/**
+ * Somebody added by hand before sets could hold them (16 Dec, owner) goes into a set, with the CV kept for them,
+ * so they show in All CVs. Into the newest set not sent, else a new one.
+ */
+export async function putHandAddedInSet(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "");
+  const here = "/positions/" + positionId + "?view=sets";
+  const back = (msg: string): never => redirect(withMsg(here, msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+  const db = await desk();
+  const row = positionIn(db, positionId) ?? back("That position is gone.");
+  const person = (row.manualCandidates ?? []).find((m) => m.id === String(formData.get("candidateId") ?? "")) ?? back("They are not on this position.");
+  const applicationTaId = "manual:" + person.id;
+  const sets = db.clientSets.filter((s) => s.openingTaId === openingKey(row) && s.state !== "withdrawn");
+  if (sets.some((s) => s.candidates.some((c) => c.applicationTaId === applicationTaId))) back(person.name + " is in a set already.");
+  const open = sets.filter((s) => canChangeSet(s.state)).sort((a, b) => b.setNumber - a.setNumber)[0];
+  const set = open ?? (await startSetByHand(row, member.id));
+  const fileId = person.cvFileId && fileIn(db, person.cvFileId) ? person.cvFileId : null;
+  await patchClientSet(set.id, { candidates: [...set.candidates, { applicationTaId, name: person.name, fileId, problem: fileId ? null : "No CV yet.", shortlistStage: "internal" }] }, member.id, "clientSet.candidateAdded", person.name);
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(here + "&set=" + set.setNumber, person.name + " is in set " + set.setNumber + "." + (fileId ? "" : " Attach their CV before the set goes.")));
 }
 
 export async function removeManualCandidate(formData: FormData): Promise<void> {

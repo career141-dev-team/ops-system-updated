@@ -9,7 +9,7 @@ import { problemWithCv, problemWithCvBytes } from "@/lib/hiring";
 import { candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
-import { canChangeSet, MAX_SET_CVS, planCvUpload, openingKey } from "@/lib/setMembers";
+import { canChangeSet, looksLikeName, MAX_SET_CVS, openingKey, planCvUpload } from "@/lib/setMembers";
 
 /**
  * Chunked bulk CV upload endpoint for manual sets (16 Dec — supports 50–100 CVs per set).
@@ -103,7 +103,8 @@ export async function POST(
         const { text } = await cvText(file.bytes, file.name);
         const read = readHandCv(text);
         if (!read.scanned) {
-          if (read.name.length >= 3) personName = read.name;
+          // The CV's own name when it reads as one; else the file's, which a person can correct on the set.
+          if (looksLikeName(read.name)) personName = read.name;
           email = read.email;
           phone = read.phone;
           nationality = nationalityOf(text);

@@ -50,6 +50,14 @@ export function isCountKind(k: string): k is CountKind {
   return (COUNT_KINDS as readonly string[]).includes(k);
 }
 
+/** The opening key of a position Ops holds sets for before TA confirms it (16 Dec, owner). Never sent to TA. */
+export const OPS_OPENING = "ops:position:";
+/**
+ * The key a position's sets carry: TA's opening id once TA has confirmed it, else one Ops makes from the position,
+ * so a set can be made and filled by hand on any position. TA's id replaces it when TA confirms (takeOpeningCreated).
+ */
+export const openingKey = (position: { id: string; openingTaId: string | null }) => position.openingTaId ?? OPS_OPENING + position.id;
+
 /**
  * Whether an interview or placement is this position's. A record TA sent before its position was known has no
  * positionId; it belongs by its opening (26 Nov, PR 4 review).
@@ -66,9 +74,8 @@ export function countItems(db: OpsDatabase, positionId: string, k: CountKind): C
   if (!position) return [];
 
   if (k === "sets") {
-    if (!position.openingTaId) return [];
     return db.clientSets
-      .filter((s) => s.openingTaId === position.openingTaId && s.state === "sent")
+      .filter((s) => s.openingTaId === openingKey(position) && s.state === "sent")
       .map((s) => {
         const names = s.candidates.map((c) => (c.name ?? "").trim()).filter(Boolean);
         const preview = names.length
@@ -85,7 +92,7 @@ export function countItems(db: OpsDatabase, positionId: string, k: CountKind): C
 
   // The candidate's own page exists once they are in a set on this opening; until then, the record's page.
   const about = (applicationTaId: string, record: string) => {
-    const set = db.clientSets.filter((s) => s.openingTaId === position.openingTaId && s.candidates.some((c) => c.applicationTaId === applicationTaId)).sort((a, b) => Number(b.state === "sent") - Number(a.state === "sent"))[0];
+    const set = db.clientSets.filter((s) => s.openingTaId === openingKey(position) && s.candidates.some((c) => c.applicationTaId === applicationTaId)).sort((a, b) => Number(b.state === "sent") - Number(a.state === "sent"))[0];
     if (!applicationTaId || !set) return { set: "", href: record };
     return { set: "Set " + set.setNumber + " · ", href: "/positions/" + positionId + "/candidates/" + encodeURIComponent(applicationTaId) };
   };

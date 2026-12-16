@@ -1622,7 +1622,8 @@ export function positionIn(db: OpsDatabase, positionId: Id): OpsPosition | null 
 }
 
 export function positionForOpening(db: OpsDatabase, openingTaId: string): OpsPosition | null {
-  return db.positions.find((p) => p.openingTaId === openingTaId) ?? null;
+  // TA's opening ids never start with "ops:", so a TA event still finds only a confirmed position.
+  return db.positions.find((p) => openingKey(p) === openingTaId) ?? null;
 }
 
 export function positionsNewestFirst(db: OpsDatabase): OpsPosition[] {
