@@ -41,6 +41,7 @@ import { currentMember } from "@/lib/session";
 
 import { AskTaPanel, ChaseHrPanel, ChooseTaPanel, WeeklyReportPanel, NewPositionPanel } from "./Panels";
 import { setPositionStageAction } from "@/app/actions/positions";
+import CircleStack from "@/app/ui/CircleStack";
 import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { PositionSendModal } from "./PositionSendModals";
 import { BackupOpsForms, MainOpsForms, TaForms } from "./PeopleForms";
@@ -83,6 +84,16 @@ const STATUS_PILL = {
 const BOX_LABEL: Record<StepKey, string> = { ta: "TA", sets: "Sets", interv: "Interviews", offer: "Offer", join: "Joining" };
 
 const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+
+/** The people on a role as their circles; pressing them opens the popup that changes them (1 Dec). */
+function People({ role, names, href, title }: { role: string; names: string[]; href: string; title: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="t-micro text-ink-3">{role.toUpperCase()}</span>
+      <CircleStack href={href} label={`${role} on ${title}: ${names.join(", ") || "not assigned"}`} names={names} empty={"Add " + role} />
+    </div>
+  );
+}
 
 export default async function PositionsPage({ searchParams }: { searchParams: Promise<Sp> }) {
   const me = await currentMember();
@@ -719,9 +730,12 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                             )}
                           </div>
                           <span className="t-body truncate text-ink-3">{r.clientName}</span>
-                          <span className="t-small truncate text-ink-3">
-                            Main Ops: {mainOps ?? "—"} | TA: {posTas.join(", ") || "—"}
-                          </span>
+                          {/* Who is on it now; pressing a circle opens the popup that changes them (as before the slim card). */}
+                          <div className="flex flex-wrap items-start gap-4 pt-1.5">
+                            <People role="Main ops" names={mainOps ? [mainOps] : []} title={r.title} href={panelHref("/positions", sp, "people-main", r.id)} />
+                            <People role="Backup ops" names={backupsOf(pos).map((id) => memberIn(db, id)?.name ?? id)} title={r.title} href={panelHref("/positions", sp, "people-backup", r.id)} />
+                            <People role="TA" names={posTas} title={r.title} href={panelHref("/positions", sp, "people-ta", r.id)} />
+                          </div>
                         </div>
                       </div>
                       <div className="flex gap-2">
