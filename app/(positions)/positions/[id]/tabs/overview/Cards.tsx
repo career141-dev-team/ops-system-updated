@@ -4,7 +4,9 @@ import Icon from "@/app/Icon";
 import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { Avatar, Card, StatusChip } from "@/app/ui/figma";
 import { contactsFor } from "@/lib/contacts";
+import { guaranteeColumn } from "@/lib/offerBoard";
 import { panelHref } from "@/lib/panel";
+import { can } from "@/lib/roles";
 import { shortlistCounts } from "@/lib/shortlistCounts";
 
 import type { RoleCtx } from "../ctx";
@@ -222,9 +224,18 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
             <Row label="Pending commission" value={null} />
           </div>
           {guarantee && (
-            <Link href="/guarantees" className="t-small text-brand hover:underline">
-              Open the follow-up tracker
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              {c.mayManage && ["in", "call"].includes(guaranteeColumn(guarantee, now)) && (
+                <Link scroll={false} href={panelHref(path, { view: "overview" }, "record-leaver", guarantee.id)} className={linkBtn}>
+                  Record a leaver
+                </Link>
+              )}
+              {can(c.me, "money.manage") && (
+                <Link href="/guarantees" className="t-small text-brand hover:underline">
+                  Open the follow-up tracker
+                </Link>
+              )}
+            </div>
           )}
         </Card>
       </div>

@@ -15,7 +15,10 @@ import {
 import { Card, PageTitle, pillGhost, pillSecondary } from "@/app/ui/figma";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import { boardSummary, columnOf, columnsForFilter, matchesFilter, type Column, type InvoiceFilter } from "@/lib/accountsBoard";
+import { WARN_DAY } from "@/lib/guarantee";
+import { guaranteeColumn, guaranteeDay } from "@/lib/offerBoard";
 import { closeHref, panelHref } from "@/lib/panel";
+import LeaverPanel from "@/app/ui/LeaverPanel";
 import { closeSendHref, sendHref } from "@/lib/sendModal";
 import { WRITE_OFF_DAYS, balanceOf, feeMonthsFor, invoiceBlockers, isExpat, money, moneyWhole } from "@/lib/money";
 import { can } from "@/lib/roles";
@@ -108,13 +111,14 @@ export default async function InvoicesPage({
     { label: "Paid this month", value: sum.paidCount, tone: "text-brand", caption: moneyWhole(sum.paidSum, "LKR") },
   ];
 
+  const leaver = view === "tracker" && sp.panel === "record-leaver" ? db.guarantees.find((g) => g.id === sp.on) : undefined;
   const open = sp.panel === "invoice" || sp.panel === "write-off" ? all.find((i) => i.id === sp.on) : null;
   const close = closeHref(PATH, sp);
 
   return (
     <div className="flex flex-col gap-[22px]">
       <PageTitle
-        title={view === "tracker" ? "Post-Placement Tracker" : "Invoices"}
+        title={view === "tracker" ? "Post-Placement Follow-up Tracker" : "Invoices"}
         sub={
           view === "tracker"
             ? `${db.placements.length} placement${db.placements.length === 1 ? "" : "s"} · ${db.guarantees.length} guarantee${db.guarantees.length === 1 ? "" : "s"} · ${longDay(now)}`
@@ -127,7 +131,7 @@ export default async function InvoicesPage({
                 Invoices
               </Link>
               <Link href="/invoices?view=tracker" className={"rounded-full px-3.5 py-1.5 t-label " + (view === "tracker" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}>
-                Post-Placement Tracker
+                Post-Placement Follow-up Tracker
               </Link>
             </nav>
             {canMoney && (
@@ -143,10 +147,22 @@ export default async function InvoicesPage({
 
       {sp.msg && !open && <p role="status" className="t-body rounded-[18px] bg-brand-tint px-4 py-3">{sp.msg}</p>}
 
+      {leaver && (
+        <LeaverPanel
+          g={leaver}
+          clientName={(leaver.clientId ? clientIn(db, leaver.clientId)?.name : null) ?? "the client"}
+          positionTitle={positionIn(db, placementIn(db, leaver.placementId)?.positionId ?? "")?.title ?? ""}
+          contact={leaver.clientId ? clientIn(db, leaver.clientId)?.contacts?.[0] : undefined}
+          closeHref={`${PATH}?view=tracker`}
+          back={`${PATH}?view=tracker`}
+          mayManage={can(me, "client.manage")}
+        />
+      )}
+
       {view === "tracker" ? (
         <Card
-          title="Post-Placement Follow-up & Guarantee Tracker"
-          sub="Owned by Accounts (Phase 7): tracks pre-joining 14-day/1-day checks, joining status, guarantee countdown, and fee invoicing."
+          title="Follow-up and guarantee"
+          sub="Every placement: joining checks at 14 days and 1 day, the guarantee countdown, and the fee invoice."
         >
           {db.placements.length === 0 ? (
             <p className="t-small text-ink-3">No placements recorded yet.</p>
@@ -160,7 +176,10 @@ export default async function InvoicesPage({
                     <th className="py-2.5 pr-4">Status</th>
                     <th className="py-2.5 pr-4">Join Date</th>
                     <th className="py-2.5 pr-4">Guarantee</th>
-                    <th className="py-2.5">Invoice</th>
+                    <th className="py-2.5 pr-4">Day {WARN_DAY} call</th>
+                    <th className="py-2.5 pr-4">Expires</th>
+                    <th className="py-2.5 pr-4">Invoice</th>
+                    <th className="py-2.5" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule t-small">
@@ -168,7 +187,8 @@ export default async function InvoicesPage({
                     const cl = pl.clientId ? clientIn(db, pl.clientId) : null;
                     const g = db.guarantees.find((x) => x.placementId === pl.id) ?? null;
                     const inv = db.invoices.find((x) => x.placementId === pl.id) ?? null;
-                    const gDays = g ? Math.max(0, Math.round((g.endsAt - now) / 86_400_000)) : null;
+                    const col = g ? guaranteeColumn(g, now) : null;
+                    const total = g ? Math.max(1, Math.round((g.endsAt - g.startsAt) / 86_400_000)) : 0;
                     return (
                       <tr key={pl.id}>
                         <td className="py-3 pr-4 t-body-m text-ink">
@@ -185,8 +205,10 @@ export default async function InvoicesPage({
                           {pl.joinDate ? short(pl.joinDate) : "TBC"}
                         </td>
                         <td className="py-3 pr-4 text-ink-2">
-                          {g ? `${g.state} (${gDays}d left)` : "—"}
+                          {!g ? "—" : col === "leaver" ? "Leaver: replacing" : col === "ended" ? "Ended" : `Day ${guaranteeDay(g, now, total)} of ${total}`}
                         </td>
+                        <td className="py-3 pr-4 text-ink-2">{g ? short(g.startsAt + WARN_DAY * 86_400_000) : "—"}</td>
+                        <td className="py-3 pr-4 text-ink-2">{g ? short(g.endsAt) : "—"}</td>
                         <td className="py-3">
                           {inv ? (
                             <Link href={`/invoices?panel=invoice&on=${inv.id}`} className="text-brand hover:underline">
@@ -196,6 +218,13 @@ export default async function InvoicesPage({
                             <span className="text-ink-3">Free replacement</span>
                           ) : (
                             <span className="text-warn">Not drafted</span>
+                          )}
+                        </td>
+                        <td className="py-3 text-right">
+                          {g && (col === "in" || col === "call") && can(me, "client.manage") && (
+                            <Link scroll={false} href={`${PATH}?view=tracker&panel=record-leaver&on=${g.id}`} className={smallBtn}>
+                              Record a leaver
+                            </Link>
                           )}
                         </td>
                       </tr>
