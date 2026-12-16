@@ -106,3 +106,7 @@ export function Slot({ time, title, sub }: { time: string; title: string; sub: s
 }
 
 export { Card };
+
+export function ByLeadBadge() {
+  return <span className="t-label w-fit shrink-0 rounded-full bg-info/15 px-2.5 py-1 text-info">Added by Ops Lead</span>;
+}

@@ -1,5 +1,7 @@
 "use server";
 
+import { updateManagedTask } from "@/data/domains/tasks";
+import { dayBounds } from "@/lib/myWorkView";
 import { revalidatePath } from "next/cache";
 import { EDIT_BRIEF_KEYS, readPositionEdit } from "@/lib/positionEdit";
 import { backupPatch, backupsOf, changeBackups, teamAfterAdding, teamWithNewPrimary } from "@/lib/positionPeople";
@@ -10043,6 +10045,8 @@ export async function snoozeTaskAction(formData: FormData): Promise<void> {
   const problem = problemWithMove(task, target, reason, now);
   if (problem) redirect(withMsg(dest, problem));
   await snoozeTaskInDesk(taskId, target as number, member.id, reason || "Moved from the task board.");
+  // Moved past today: today's approved plan stops holding it in Today.
+  await updateManagedTask(taskId, { leftTodayAt: (target as number) >= dayBounds(now).end ? now : null }, member.id, "task.moved", null);
   revalidatePath("/");
   redirect(dest + confirmed("Moved to " + colomboDateInWords(target as number) + ".", dest));
 }

@@ -8,9 +8,11 @@ import { ActionCategoryCard, CategoryListDrawer } from "@/app/(home)/CategoryLis
 import TaskDetailPanel from "@/app/(home)/TaskDetailPanel";
 import TaskDrag from "@/app/(home)/TaskDrag";
 import CopyButton from "@/app/(home)/CopyButton";
+import { DeleteTaskFields, DeleteTaskForm } from "@/app/(home)/DeleteTask";
+import { StatusSelect } from "@/app/(home)/StatusSelect";
 import { DayPlanView } from "@/app/(home)/DayPlanView";
 import { LeadWorkspace } from "@/app/(home)/LeadWorkspace";
-import { AttentionRow, RailCard, Slot, StandsCard, StatStrip, TONE_DOT } from "@/app/(home)/parts";
+import { AttentionRow, ByLeadBadge, RailCard, Slot, StandsCard, StatStrip, TONE_DOT } from "@/app/(home)/parts";
 import { Card, EmptyState, PageTitle } from "@/app/ui/figma";
 import PhoneToday from "@/app/ui/phone/PhoneToday";
 import { dayItems, desk, runClocks } from "@/data/desk";
@@ -18,11 +20,11 @@ import { listPendingApprovals } from "@/data/domains/approvals";
 import { getDayPlan, listDayPlansForDate } from "@/data/domains/dailyPlans";
 import type { OpsTask } from "@/data/types";
 import { testToolsShown } from "@/lib/clockPass";
-import { nextPlanDateKey, planDateKey } from "@/lib/dailyPlans";
+import { nextPlanDateKey, pinnedToday, PLAN_STATE_LABEL, planDateKey } from "@/lib/dailyPlans";
 import { ACTIVITY, DRAFT_ACTIVITY } from "@/lib/activityKinds";
 import { draftKind, DRAFT_KINDS } from "@/lib/messages";
 import { firstName, greetingFor } from "@/lib/myWork";
-import { canViewTask } from "@/lib/taskAccess";
+import { canViewTask, problemDeletingTask } from "@/lib/taskAccess";
 import { stepProgress } from "@/lib/taskSteps";
 import { actionCategoriesFor, buildLeadView, clockOf, dayBounds, dayShort, draftCounts, draftLine, standsLine, workView } from "@/lib/myWorkView";
 import { hrefForSubject } from "@/lib/notificationLink";
@@ -81,7 +83,12 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   ]);
 
   // Only a plan the Lead approved puts its tasks on the board (a Lead's own plan is approved when they start).
-  const plannedToday = myPlan?.state === "approved" ? [...myPlan.items].sort((a, b) => a.order - b.order).map((i) => i.taskId) : [];
+  const plannedToday = pinnedToday(myPlan, db.tasks);
+  const finishes = new Map((myPlan?.items ?? []).map((i) => [i.taskId, i.expectedFinishAt]));
+  const finishOf = (taskId: string) => {
+    const at = finishes.get(taskId);
+    return at ? <span className="t-small shrink-0 text-ink-2">Expected finish {clockOf(at)}</span> : null;
+  };
   const w = workView(db, member.id, now, (n, id) => panel(n, id), mail, plannedToday);
 
   const leadView = leadMode ? buildLeadView(db, member, todayPlans, pendingApprovals, now) : null;
@@ -107,10 +114,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
       ]
     : [
         { key: "today", label: "Today", href: "/", count: w.counts.today },
+        { key: "tasks", label: "Tasks", href: "/?view=tasks", count: w.counts.tasks },
         { key: "plan", label: "Plan the Day", href: "/?view=plan", count: myPlan?.items.length ?? 0 },
         { key: "approve", label: "Drafts", href: "/?view=approve", count: w.counts.approve },
         { key: "calls", label: "Calls", href: "/?view=calls", count: w.counts.calls },
-        { key: "tasks", label: "Tasks", href: "/?view=tasks", count: w.counts.tasks },
       ];
   const titles: Record<string, string> = {
     overview: greetingFor(now) + ", " + firstName(member.name),
@@ -172,7 +179,13 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
               A new task, a draft or an email will appear here first.
             </EmptyState>
           ) : (
-            w.doFirst.map((r) => <AttentionRow key={r.key} row={r} />)
+            w.doFirst.map((r) => (
+              <AttentionRow key={r.key} row={r}>
+                {r.taskId && finishOf(r.taskId)}
+                {r.byLead && <ByLeadBadge />}
+                {r.taskId && r.status && <StatusSelect taskId={r.taskId} status={r.status} />}
+              </AttentionRow>
+            ))
           )}
           {w.waitsCount > 0 && (
             <p className="t-small text-ink-3">
@@ -252,6 +265,13 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const approve = (
     <>
       <StatStrip stats={counts.map((k) => ({ label: k.what, value: k.count, caption: k.caption, tone: k.key === "chases" && k.count ? ("warn" as const) : ("ink" as const) }))} />
+      {myPlan && myPlan.items.length > 0 && (
+        <Card
+          title={(myPlan.state === "draft" ? "Day plan draft" : "Day plan") + " · " + todayDate}
+          sub={myPlan.items.length + (myPlan.items.length === 1 ? " task" : " tasks") + " · " + PLAN_STATE_LABEL[myPlan.state]}
+          right={<Link href="/?view=plan" className={ghost}>Edit plan</Link>}
+        />
+      )}
       <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card
           title="Waiting for you"
@@ -422,7 +442,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         <Card title="Board" sub="Drag a card to another column to move it. Today holds what your Lead approved in your plan.">
           <TaskDrag className="flex gap-4 overflow-x-auto pb-2">
             {cols.map((col) => (
-              <div key={col.key} data-column={col.key} className="flex w-[260px] shrink-0 flex-col gap-3 self-start rounded-[18px] bg-sunk p-3">
+              <div key={col.key} data-column={col.key} className="flex w-[260px] shrink-0 flex-col gap-3 rounded-[18px] bg-sunk p-3">
                 <p className="t-body-m flex items-center gap-2 px-1">
                   <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
                   <span className="flex-1">{col.label}</span>
@@ -465,7 +485,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                       {t.title}
                     </Link>
                     <p className="t-small text-ink-3">{t.sub}</p>
+                    {t.byLead && <ByLeadBadge />}
+                    {t.status && <StatusSelect taskId={t.key} status={t.status} />}
                     <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due.replace(/^Pending/, "Follow Up")}</p>
+                    {finishOf(t.key)}
                     {prog.total > 0 && (
                       <Link
                         scroll={false}
@@ -512,6 +535,12 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                           </button>
                         </form>
                       </details>
+                      {full && !problemDeletingTask(member, full) && (
+                        <>
+                          <DeleteTaskForm taskId={t.key} back="/?view=tasks" />
+                          <DeleteTaskFields taskId={t.key} />
+                        </>
+                      )}
                     </div>
                   </article>
                   );
@@ -602,9 +631,13 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             date={todayDate}
             plan={myPlan}
             availableTasks={myTasksAll}
+          member={member}
+          members={db.members}
             nextDate={nextDate}
             nextPlan={myNextPlan}
             ownDay={leadMode}
+          addHref={panel("plan-task")}
+          adding={sp.panel === "plan-task"}
           />
         ) : view === "today" ? (
           today

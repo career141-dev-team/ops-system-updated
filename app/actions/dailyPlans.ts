@@ -71,7 +71,7 @@ export async function saveDayPlanAction(formData: FormData): Promise<void> {
   await saveDayPlan(member.id, date, { items }, member.id, "dayPlan.saved", null);
 
   revalidatePath("/");
-  redirect(withMsg(back, "Plan saved."));
+  redirect(withMsg("/?view=approve", "Plan saved."));
 }
 
 /** Submit (or resubmit after revision) the member's Daily Plan to the Ops Lead for approval. */
@@ -92,7 +92,7 @@ export async function submitDayPlanAction(formData: FormData): Promise<void> {
 
   // A Lead answers to nobody for their own day: the plan starts at once (owner, 15 Dec).
   if (isLeadRole(member)) {
-    const started = await saveDayPlan(member.id, date, { items, state: "approved", reviewedBy: member.id, reviewedAt: Date.now(), reviewComment: null }, member.id, "dayPlan.started", null);
+    const started = await saveDayPlan(member.id, date, { items, state: "approved", reviewedBy: member.id, reviewedAt: Date.now(), approvedAt: Date.now(), reviewComment: null }, member.id, "dayPlan.started", null);
     // A request sent before this rule would otherwise wait for ever.
     for (const apr of (await listPendingApprovals(null)).filter((x) => x.kind === "day_plan" && x.subjectId === started.id)) await decideApprovalRequest(apr.id, "approved", member.id, null);
     revalidatePath("/");
@@ -177,6 +177,7 @@ export async function reviewDayPlanAction(formData: FormData): Promise<void> {
       reviewedBy: member.id,
       reviewedAt: Date.now(),
       reviewComment: comment || null,
+      ...(state === "approved" ? { approvedAt: Date.now() } : {}),
     },
     member.id,
     "dayPlan." + state,
@@ -218,6 +219,13 @@ export async function leadAddTaskToPlanAction(formData: FormData): Promise<void>
   const title = String(formData.get("title") ?? "").trim();
   const instructions = String(formData.get("instructions") ?? "").trim() || null;
   if (!targetMemberId || title.length < 2) redirect(withMsg(back, "Write a task title to add to the plan."));
+  const [dueDate = "", dueTime = ""] = String(formData.get("dueAt") ?? "").split("T");
+  const chosenDue = parseColomboTimeOnDate(dueDate, dueTime);
+  if (chosenDue !== null && chosenDue < Date.now()) redirect(withMsg(back, "That time has already passed. Pick a later one."));
+  const mins = Number(formData.get("estimatedMinutes") ?? "");
+  const estimatedMinutes = Number.isFinite(mins) && mins > 0 ? Math.min(480, Math.round(mins)) : null;
+  const priorityRaw = String(formData.get("priority") ?? "P2");
+  const priority = (["P1", "P2", "P3", "P4", "P5"] as const).find((p) => p === priorityRaw) ?? "P2";
 
   const created = await createManagedTask(
     {
@@ -225,8 +233,8 @@ export async function leadAddTaskToPlanAction(formData: FormData): Promise<void>
       title,
       body: instructions || title,
       assigneeId: targetMemberId,
-      // Added to a day's plan, so it is due that day.
-      dueAt: parseColomboTimeOnDate(date, "23:59") ?? Date.now(),
+      // With no time chosen it is due on the plan's day.
+      dueAt: chosenDue ?? parseColomboTimeOnDate(date, "23:59") ?? Date.now(),
       state: "open",
       subjectType: null,
       subjectId: null,
@@ -236,8 +244,8 @@ export async function leadAddTaskToPlanAction(formData: FormData): Promise<void>
       doneAt: null,
       createdBy: member.id,
       scope: "team",
-      priority: "P2",
-      estimatedMinutes: 30,
+      priority,
+      estimatedMinutes,
       expectedFinishAt: null,
       workState: "open",
       waitingOn: null,
@@ -259,7 +267,7 @@ export async function leadAddTaskToPlanAction(formData: FormData): Promise<void>
   const existing = await getDayPlan(targetMemberId, date);
   const currentIds = (existing?.items ?? []).map((i) => i.taskId);
   const nextItems = mergePlanItems(existing, [...currentIds, created.id], {
-    [created.id]: { estimatedMinutes: 30, remarks: instructions ? "Lead instruction: " + instructions : "Added by Ops Lead" },
+    [created.id]: { estimatedMinutes, remarks: instructions ? "Added by Ops Lead: " + instructions : "Added by Ops Lead" },
   });
   await saveDayPlan(
     targetMemberId,
@@ -283,7 +291,7 @@ export async function leadAddTaskToPlanAction(formData: FormData): Promise<void>
 
   revalidatePath("/");
   revalidatePath("/notifications");
-  redirect(withMsg(back, "Task added to member's plan."));
+  redirect(withMsg(back, "Task added to member's plan.") + "&saved=1");
 }
 
 /**

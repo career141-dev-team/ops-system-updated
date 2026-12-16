@@ -17,7 +17,8 @@ import {
 } from "@/app/actions/tasks";
 import { Card, PageTitle, PanelField, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
 import { desk } from "@/data/desk";
-import { contextOf, dayShort, firstLines } from "@/lib/myWorkView";
+import { contextOf, dayShort, dueLabel, firstLines } from "@/lib/myWorkView";
+import { STATUS_LABEL, statusOf } from "@/lib/taskPlacement";
 import { can, isLeadRole } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { canEditTask, canViewTask, problemCompletingTask } from "@/lib/taskAccess";
@@ -58,7 +59,7 @@ export default async function TaskPage({
           <>
             {sub ? sub + " · " : ""}
             <span className={left.tone === "late" ? "text-danger" : ""}>{left.text}</span> · {task.priority ?? "P3"} ·{" "}
-            {task.state === "open" ? (task.workState ?? "open") : task.state}
+            {task.state === "open" || task.state === "done" ? STATUS_LABEL[statusOf(task)] : "Deleted"}
             {task.scope === "personal" ? " · Private note" : ""}
           </>
         }
@@ -83,7 +84,7 @@ export default async function TaskPage({
                 </span>
               )}
               <span>
-                Due: <strong className="text-ink">{dayShort(task.dueAt)}</strong>
+                Due: <strong className="text-ink">{dueLabel(task.dueAt)}</strong>
               </span>
               {task.estimatedMinutes && (
                 <span>

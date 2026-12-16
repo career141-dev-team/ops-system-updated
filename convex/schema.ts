@@ -750,6 +750,7 @@ export default defineSchema({
   opsTasks: defineTable({
     kind: taskKind,
     followUp: v.optional(v.boolean()),
+    leftTodayAt: v.optional(v.union(v.number(), v.null())),
     reviewedBy: v.optional(v.string()),
     reviewedAt: v.optional(v.number()),
     reviewNote: v.optional(v.string()),
@@ -976,6 +977,7 @@ export default defineSchema({
     submittedAt: v.union(v.number(), v.null()),
     reviewedBy: v.union(v.string(), v.null()),
     reviewedAt: v.union(v.number(), v.null()),
+    approvedAt: v.optional(v.union(v.number(), v.null())),
     reviewComment: v.union(v.string(), v.null()),
     eod: v.union(
       v.object({

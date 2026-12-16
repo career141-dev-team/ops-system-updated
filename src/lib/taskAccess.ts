@@ -46,6 +46,20 @@ export function problemCompletingTask(
   return null;
 }
 
+/** Somebody else who leads added it: the ops person's lists say so (16 Dec). */
+export function addedByLead(members: Viewer[], task: Pick<OpsTask, "assigneeId" | "createdBy">): boolean {
+  const by = members.find((m) => m.id === task.createdBy);
+  return Boolean(by && by.id !== task.assigneeId && isLeadRole(by));
+}
+
+/** A person deletes only what they added for themselves; a Lead's or the system's task stays (16 Dec). */
+export function problemDeletingTask(member: Viewer, task: Pick<OpsTask, "assigneeId" | "createdBy" | "state" | "subjectType">): string | null {
+  if (!can(member, "task.do")) return "You cannot delete tasks.";
+  if (task.state !== "open") return "Only an open task can be deleted.";
+  if (task.createdBy !== member.id || task.assigneeId !== member.id || task.subjectType !== null) return "You can only delete a task you added yourself.";
+  return null;
+}
+
 /**
  * Who may see a draft message in My Work's approval list (fixes F5):
  * - Read-only roles see no drafts.

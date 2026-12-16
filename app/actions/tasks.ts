@@ -1,7 +1,7 @@
 "use server";
 
 import { dayBounds } from "@/lib/myWorkView";
-import { moveToColumn, placeNewTask, type Placed } from "@/lib/taskPlacement";
+import { moveToColumn, placeNewTask, setStatus, type Placed } from "@/lib/taskPlacement";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -11,13 +11,13 @@ import { notifyMember } from "@/data/domains/notifications";
 import { getDayPlan, saveDayPlan } from "@/data/domains/dailyPlans";
 import { createManagedTask, updateManagedTask } from "@/data/domains/tasks";
 import { putBytes } from "@/data/fileStore";
-import type { TaskPriority, TaskScope, TaskWorkState } from "@/data/types";
+import type { TaskPriority, TaskScope } from "@/data/types";
 import { COLOMBO_OFFSET_MS, nextNineAm } from "@/lib/calendar";
-import { mergePlanItems } from "@/lib/dailyPlans";
+import { mergePlanItems, nextPlanDateKey, planDateKey } from "@/lib/dailyPlans";
 import { keyFor, mimeFor, problemWithUpload, safeName, sha256 } from "@/lib/files";
 import { can, isLeadRole, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
-import { canEditTask, canViewTask } from "@/lib/taskAccess";
+import { canEditTask, canViewTask, problemDeletingTask } from "@/lib/taskAccess";
 
 const uploadsIn = (formData: FormData) => formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
 
@@ -181,7 +181,7 @@ export async function createTaskAction(formData: FormData): Promise<void> {
 
   revalidatePath("/");
   revalidatePath("/notifications");
-  redirect(withMsg(back, assigningToOther ? "Task assigned." : intoPlan ? "Task added to your plan." : "Task added."));
+  redirect(withMsg(String(formData.get("done") ?? back), assigningToOther ? "Task assigned." : intoPlan ? "Task added to your plan." : "Task added."));
 }
 
 /** Attach files (screenshots, saved emails, messages) to a task that already exists. */
@@ -214,22 +214,13 @@ export async function updateTaskProgressAction(formData: FormData): Promise<void
   const task = db.tasks.find((t) => t.id === taskId);
   if (!task || !canEditTask(member, task)) redirect(withMsg(back, "You cannot update this task."));
 
-  const rawState = String(formData.get("workState") ?? "open");
-  // Follow Up is a mark on an open task, not a work state of its own.
-  const followUp = rawState === "followup";
-  const workState: TaskWorkState =
-    rawState === "in_progress" || rawState === "waiting" || rawState === "open" ? rawState : "open";
-  const waitingOn = workState === "waiting" ? String(formData.get("waitingOn") ?? "").trim() || "Client / external reply" : null;
+  const set = setStatus(task, String(formData.get("workState") ?? "open"), String(formData.get("waitingOn") ?? ""), Date.now());
+  if ("problem" in set) redirect(withMsg(back, set.problem));
+  const { patch } = set as Extract<typeof set, { patch: unknown }>;
   const nextCheckRaw = String(formData.get("nextCheckAt") ?? "").trim();
-  const nextCheckAt = workState === "waiting" && nextCheckRaw ? parseDueAt(nextCheckRaw, task.dueAt) : null;
+  const nextCheckAt = patch.workState === "waiting" && nextCheckRaw ? parseDueAt(nextCheckRaw, task.dueAt) : null;
 
-  await updateManagedTask(
-    taskId,
-    { workState, waitingOn, nextCheckAt, followUp },
-    member.id,
-    "task.progress",
-    waitingOn ? "Waiting on: " + waitingOn : null,
-  );
+  await updateManagedTask(taskId, { ...patch, nextCheckAt }, member.id, "task.progress", patch.waitingOn ? "Waiting on: " + patch.waitingOn : null);
 
   revalidatePath("/");
   revalidatePath("/tasks/" + taskId);
@@ -609,4 +600,45 @@ export async function reviewTaskAction(formData: FormData): Promise<void> {
   revalidatePath("/");
   revalidatePath(back);
   redirect(withMsg(back, "Marked as reviewed."));
+}
+
+/** The status dropdown on a row or card. Answers with a sentence only when it could not change. */
+export async function setTaskStatusAction(taskId: string, status: string): Promise<string> {
+  const member = await currentMember();
+  if (!member) return "Sign in again.";
+  if (!can(member, "task.do")) return refusal("task.do");
+  const task = (await desk()).tasks.find((t) => t.id === taskId);
+  if (!task || task.state !== "open" || !canEditTask(member, task)) return "You cannot change this task.";
+  const set = setStatus(task, status, "", Date.now());
+  if ("problem" in set) return set.problem;
+  await updateManagedTask(taskId, set.patch, member.id, "task.progress", status);
+  revalidatePath("/");
+  return "";
+}
+
+/** Delete a task you added: hidden with its reason and kept for the history, never erased. */
+export async function deleteTaskAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const back = String(formData.get("back") ?? "/?view=tasks");
+  const taskId = String(formData.get("taskId") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task) redirect(withMsg(back, "That task is already gone."));
+  const problem = problemDeletingTask(member, task);
+  if (problem) redirect(withMsg(back, problem));
+  if (reason.length < 3) redirect(withMsg(back, "Say in a few words why you are deleting it."));
+
+  await updateManagedTask(taskId, { state: "dismissed", outcome: "Deleted: " + reason }, member.id, "task.deleted", reason);
+  const today = planDateKey();
+  for (const date of [today, nextPlanDateKey(today, db.holidays.map((h) => h.date))]) {
+    const plan = await getDayPlan(member.id, date);
+    if (plan?.items.some((i) => i.taskId === taskId)) {
+      await saveDayPlan(member.id, date, { items: plan.items.filter((i) => i.taskId !== taskId) }, member.id, "dayPlan.saved", "Task deleted");
+    }
+  }
+  revalidatePath("/");
+  redirect(withMsg(back, "Task deleted."));
 }

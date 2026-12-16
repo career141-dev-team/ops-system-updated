@@ -7,10 +7,12 @@ import { StatStrip } from "@/app/(home)/parts";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
+import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { OpsClient, OpsDayPlan, OpsMember, OpsPosition, OpsTask } from "@/data/types";
 import { PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import type { LeadView } from "@/lib/myWorkView";
-import { dayShort } from "@/lib/myWorkView";
+import { clockOf, dayShort, dueLabel } from "@/lib/myWorkView";
+import { STATUS_LABEL, statusOf } from "@/lib/taskPlacement";
 
 const PLAN_BADGE: Record<OpsDayPlan["state"], string> = {
   draft: "bg-sunk text-ink-2",
@@ -236,7 +238,7 @@ export function LeadWorkspace({
                           )}
                         </div>
                         <p className="t-small text-ink-3">
-                          {memberName(t.assigneeId)} · Due {dayShort(t.dueAt)} · {t.state === "done" ? `Done: ${t.outcome ?? ""}` : (t.workState ?? "open")}
+                          {memberName(t.assigneeId)} · Due {dueLabel(t.dueAt)} · {t.state === "done" ? `Done: ${t.outcome ?? ""}` : STATUS_LABEL[statusOf(t)]}
                         </p>
                       </div>
                       <Link href={"/tasks/" + t.id} className={pillGhost}>
@@ -318,7 +320,7 @@ export function LeadWorkspace({
                       </div>
                       <p className="t-small text-ink-3">
                         Owner: {memberName(t.assigneeId)}
-                        {t.createdBy ? ` · Assigned by ${memberName(t.createdBy)}` : ""} · Due {dayShort(t.dueAt)}
+                        {t.createdBy ? ` · Assigned by ${memberName(t.createdBy)}` : ""} · Due {dueLabel(t.dueAt)}
                       </p>
                     </div>
                     <form action={reassignTaskAction} className="flex items-center gap-2">
@@ -357,7 +359,7 @@ export function LeadWorkspace({
                         {t.title}
                       </Link>
                       <p className="t-small text-ink-3">
-                        {memberName(t.assigneeId)} · Due {dayShort(t.dueAt)}
+                        {memberName(t.assigneeId)} · Due {dueLabel(t.dueAt)}
                         {t.approvalNote ? ` · Note: ${t.approvalNote}` : ""}
                       </p>
                     </div>
@@ -408,12 +410,14 @@ export function LeadWorkspace({
                         <p className="t-small text-ink-3">
                           {item.planned ? "Planned" : "Added mid-day"}
                           {item.estimatedMinutes ? ` · ${item.estimatedMinutes} min` : ""}
+                          {task ? ` · ${task.priority ?? "P3"} · Due ${dueLabel(task.dueAt)}` : ""}
+                          {item.expectedFinishAt ? ` · Expected finish ${clockOf(item.expectedFinishAt)}` : ""}
                           {item.remarks ? ` · ${item.remarks}` : ""}
                         </p>
                       </div>
                       {task && (
                         <span className="rounded-full bg-sunk px-2.5 py-0.5 text-[11px] font-medium text-ink-2">
-                          {task.state === "done" ? "Done" : (task.workState ?? "open")}
+                          {STATUS_LABEL[statusOf(task)]}
                         </span>
                       )}
                     </div>
@@ -434,12 +438,33 @@ export function LeadWorkspace({
           )}
 
           <PanelSection title="Add a task directly to this plan">
+            <PanelMsg />
             <form action={leadAddTaskToPlanAction} className="flex flex-col gap-2.5">
+              <PanelBack id="lead-add-task" />
               <input type="hidden" name="memberId" value={reviewRow.member.id} />
               <input type="hidden" name="date" value={date} />
-              <input type="hidden" name="back" value={panelHref("review-plan", reviewRow.member.id)} />
               <input name="title" required placeholder="New task title for today's plan" className={panelInput} />
               <input name="instructions" placeholder="Optional instructions (audited)" className={panelInput} />
+              <div className="grid gap-2.5 md:grid-cols-3">
+                <label className="flex flex-col gap-1">
+                  <span className="t-small text-ink-3">Due date and time</span>
+                  <input type="datetime-local" name="dueAt" className={panelInput} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="t-small text-ink-3">Expected Mins</span>
+                  <input type="number" name="estimatedMinutes" min={5} max={480} placeholder="30" className={panelInput} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="t-small text-ink-3">Priority</span>
+                  <select name="priority" defaultValue="P2" className={panelInput}>
+                    <option value="P1">P1 · Urgent</option>
+                    <option value="P2">P2 · High</option>
+                    <option value="P3">P3 · Normal</option>
+                    <option value="P4">P4 · Low</option>
+                    <option value="P5">P5 · Later</option>
+                  </select>
+                </label>
+              </div>
               <button type="submit" className={pillGhost + " self-start"}>
                 + Add task to plan
               </button>
@@ -477,8 +502,9 @@ export function LeadWorkspace({
       {openPanel === "assign-task" && (
         <Panel title="Assign task to Ops team" sub={`Assigned by ${lead.name}`} closeHref={closeHref} boxed>
           <PanelSection title="Task details">
+            <PanelMsg />
             <form action={createTaskAction} className="flex flex-col gap-3">
-              <input type="hidden" name="back" value={closeHref} />
+              <PanelBack id="assign-task" done={closeHref} />
               <label className="flex flex-col gap-1">
                 <span className="t-small text-ink-3">Task title *</span>
                 <input name="title" required placeholder="Follow up on client shortlist feedback" className={panelInput} />
@@ -507,7 +533,7 @@ export function LeadWorkspace({
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="flex flex-col gap-1">
-                  <span className="t-small text-ink-3">Estimated minutes</span>
+                  <span className="t-small text-ink-3">Expected Mins</span>
                   <input type="number" name="estimatedMinutes" min={5} max={480} placeholder="30" className={panelInput} />
                 </label>
               </div>

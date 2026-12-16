@@ -5,7 +5,7 @@ import Icon from "@/app/Icon";
 import { pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import type { OpsDatabase, OpsMember, OpsTask } from "@/data/types";
-import { contextOf, dayShort } from "@/lib/myWorkView";
+import { contextOf, dayShort, dueLabel } from "@/lib/myWorkView";
 import { canEditTask } from "@/lib/taskAccess";
 import { stepProgress } from "@/lib/taskSteps";
 
@@ -40,7 +40,7 @@ export default function TaskDetailPanel({
     <Panel kicker="Task details" title={task.title} sub={sub} closeHref={closeHref}>
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink-3">
         <span>
-          Due: <strong className="text-ink">{dayShort(task.dueAt)}</strong>
+          Due: <strong className="text-ink">{dueLabel(task.dueAt)}</strong>
         </span>
         {task.eventDate && (
           <span className="rounded-full bg-bg-brand px-2.5 py-0.5 font-medium text-brand">

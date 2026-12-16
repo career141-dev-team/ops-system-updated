@@ -91,6 +91,8 @@ export interface OpsTask {
   kind: TaskKind;
   /** Marked Follow Up by a person (15 Dec). Older rows have none. */
   followUp?: boolean;
+  /** When a person moved it out of today, so an approved plan stops holding it there (16 Dec). */
+  leftTodayAt?: number | null;
   /** A Lead looked over the finished task (owner, 15 Dec). */
   reviewedBy?: Id;
   reviewedAt?: number;
@@ -169,6 +171,8 @@ export interface OpsDayPlan {
   submittedAt: number | null;
   reviewedBy: Id | null;
   reviewedAt: number | null;
+  /** When a Lead last approved it. Kept while changes wait, so today's tasks stay in Today (16 Dec). */
+  approvedAt?: number | null;
   reviewComment: string | null;
   eod: OpsDayPlanEod | null;
   createdAt: number;
