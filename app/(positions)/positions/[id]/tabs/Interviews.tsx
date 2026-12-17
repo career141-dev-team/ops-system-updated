@@ -445,7 +445,7 @@ export default async function Interviews({ c, sp }: TabProps) {
           {itsInterviews.length === 0 ? null : (
             <>
               <RoundSection title="1st Interviews" bucket={rounds[1]} c={c} sp={sp} />
-              {(rounds[2].interviews.length > 0 || toRound2.length > 0 || sp.all === "2nd Interviews") && <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} waiting={toRound2} />}
+              <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} waiting={toRound2} />
               <RoundSection title="3rd Interviews" bucket={rounds[3]} c={c} sp={sp} final waiting={toFinal} />
             </>
           )}
