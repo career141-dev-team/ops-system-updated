@@ -156,7 +156,9 @@ export default async function Interviews({ c, sp }: TabProps) {
     [rounds[2].interviews.length, "2nd interviews"],
     [rounds[2].reschedules.length, "Reschedules"],
     [rounds[2].withdrawals.length, "Withdrawals"],
-    [rounds[3].interviews.length, "Finals"],
+    [rounds[3].interviews.length, "3rd interviews"],
+    [rounds[3].reschedules.length, "Reschedules"],
+    [rounds[3].withdrawals.length, "Withdrawals"],
     [joined, "Joined"],
   ];
   const shut = closeHref(path, sp);
@@ -235,7 +237,7 @@ export default async function Interviews({ c, sp }: TabProps) {
       ) : (
         <>
           <Card title="Recruitment progress">
-            <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-5 pg-xl:grid-cols-10">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-6 pg-xl:grid-cols-12">
               {strip.map(([value, label, sub], i) => (
                 <div key={i} className="flex flex-col">
                   <span className="text-[28px] font-light leading-[34px]">{value}</span>
@@ -444,7 +446,7 @@ export default async function Interviews({ c, sp }: TabProps) {
             <>
               <RoundSection title="1st Interviews" bucket={rounds[1]} c={c} sp={sp} />
               {(rounds[2].interviews.length > 0 || toRound2.length > 0 || sp.all === "2nd Interviews") && <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} waiting={toRound2} />}
-              {(rounds[3].interviews.length > 0 || toFinal.length > 0) && <RoundSection title="Finals" bucket={rounds[3]} c={c} sp={sp} final waiting={toFinal} />}
+              <RoundSection title="3rd Interviews" bucket={rounds[3]} c={c} sp={sp} final waiting={toFinal} />
             </>
           )}
         </>

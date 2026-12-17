@@ -1,5 +1,6 @@
 "use server";
 
+import { approveAndSend } from "@/app/actions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -257,6 +258,13 @@ export async function draftCandidateEmailAction(formData: FormData): Promise<voi
   }
 
   revalidatePath(fallback);
+  // "Send": the same approval and outbound checks as the Approve button on the message (it redirects with the outcome).
+  if (String(formData.get("intent") ?? "") === "send") {
+    const approve = new FormData();
+    approve.set("messageId", message.id);
+    approve.set("back", fallback);
+    await approveAndSend(approve);
+  }
   const leadHint = rendered.spec.requiresLeadApproval
     ? " Ops Lead approval is required before this M5 non-selection email can be sent."
     : "";
