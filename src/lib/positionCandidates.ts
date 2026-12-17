@@ -1,6 +1,6 @@
 import { isOff } from "@/lib/interviews";
 import { onPosition } from "@/lib/positionCounts";
-import { pipeline, shortlist, type TaShortlistPerson } from "@/lib/ta";
+import { pipeline, shortlist, standInOnRealSite, STAND_IN_WHY, type TaShortlistPerson } from "@/lib/ta";
 import type { OpsClientSet, OpsDatabase, OpsPosition } from "@/data/types";
 
 /**
@@ -86,7 +86,7 @@ export interface PositionCandidateView {
 
 /** The opening's applications from the TA System, or none when it cannot be reached or there is no opening yet. */
 export async function taApplicationsFor(openingId: string | null): Promise<TaApplicationLike[]> {
-  if (!openingId) return [];
+  if (!openingId || standInOnRealSite()) return [];
   const result = await pipeline(openingId);
   return result.ok ? result.data.applications : [];
 }
@@ -98,6 +98,7 @@ export async function taApplicationsFor(openingId: string | null): Promise<TaApp
  */
 export async function taShortlistFor(openingId: string | null): Promise<{ people: TaShortlistPerson[]; problem: string | null }> {
   if (!openingId) return { people: [], problem: null };
+  if (standInOnRealSite()) return { people: [], problem: STAND_IN_WHY };
   const result = await shortlist(openingId);
   return result.ok ? { people: result.data.applications, problem: null } : { people: [], problem: result.reason };
 }

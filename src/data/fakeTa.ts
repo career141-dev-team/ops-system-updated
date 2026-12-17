@@ -191,12 +191,13 @@ export function fakeTaPipeline(openingId: string) {
 
 /**
  * The Director's shortlist as the stand-in answers it (17 Dec): whoever its
- * pipeline holds at `director_shortlist`, or one invented person so the
- * preview shows the list (a `ta_dev_` id, which `fakeFile` gives a CV).
+ * pipeline holds at `director_shortlist`; nobody when it holds none (the
+ * panel at /dev/ta can send people, with `ta_dev_` ids, which `fakeFile` gives a CV).
  */
 export function fakeTaShortlist(openingId: string, title: string) {
   const held = (openingId ? fakeTaPipeline(openingId) : PIPELINE).applications.filter((a) => a.currentStage === "director_shortlist");
-  const people = held.length ? held : [{ id: "ta_dev_shortlist1", candidateName: "SAMPLE CANDIDATE SHORTLIST1" }];
+  // No invented person when nobody is held (17 Dec): a site wrongly reading this stand-in showed one as if real.
+  const people = held;
   return {
     openingId,
     title,

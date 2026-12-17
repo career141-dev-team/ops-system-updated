@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 import Icon from "@/app/Icon";
-import { Avatar, Card, EmptyState } from "@/app/ui/figma";
+import { pullTaShortlistAction } from "@/app/actions/positions";
+import { Avatar, Card, EmptyState, pillPrimary } from "@/app/ui/figma";
 import { panelHref } from "@/lib/panel";
 import { noticeInWords, taCvHref } from "@/lib/positionCandidates";
 
@@ -14,7 +15,7 @@ import { chipBtn } from "./shared";
  * each time; nothing here is kept, so a person who moves on in TA leaves this list.
  */
 export default function DirectorShortlist({ c }: Pick<TabProps, "c">) {
-  const { position, taShortlist, taShortlistProblem } = c;
+  const { position, taShortlist, taShortlistProblem, taStandIn, mayManage } = c;
   const path = `/positions/${position.id}`;
 
   if (!position.openingTaId) {
@@ -33,6 +34,16 @@ export default function DirectorShortlist({ c }: Pick<TabProps, "c">) {
 
   return (
     <Card title="Director's shortlist" sub={"From the TA System · " + taShortlist.length + (taShortlist.length === 1 ? " person" : " people")}>
+      {mayManage && !taStandIn && !taShortlistProblem && (
+        <form action={pullTaShortlistAction} className="mb-3 flex flex-wrap items-center gap-3">
+          <input type="hidden" name="positionId" value={position.id} />
+          <input type="hidden" name="back" value={path + "?view=sets"} />
+          <button type="submit" className={pillPrimary}>
+            Get shortlisted candidates and CVs from TA
+          </button>
+          <span className="t-small text-ink-3">Brings in the sets, people and CVs TA already holds for this opening, and keeps them here. Safe to press again.</span>
+        </form>
+      )}
       {taShortlistProblem ? (
         <p className="t-small text-warn">Could not read the TA System: {taShortlistProblem}</p>
       ) : taShortlist.length === 0 ? (

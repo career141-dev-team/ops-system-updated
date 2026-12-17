@@ -59,6 +59,7 @@ import { clockInWords, timeLeft } from "@/lib/timers";
 import { buildThreads, ownMail, threadInWords } from "@/lib/mailbox";
 import { senderMailbox } from "@/lib/senders";
 import { positionNextStep } from "@/lib/nextStep";
+import { standInOnRealSite } from "@/lib/ta";
 import { CANDIDATE_LEVELS, LEVEL_LABELS, type CandidateLevel, candidatesForPosition, taApplicationsFor, taShortlistFor } from "@/lib/positionCandidates";
 import { REQUIREMENT_FIELDS, briefText, handoverInWords, requirementLocked } from "@/lib/requirements";
 import { can } from "@/lib/roles";
@@ -126,6 +127,7 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
   const [taApps, shortlistRead] = await Promise.all([taApplicationsFor(position.openingTaId), taShortlistFor(position.openingTaId)]);
   const taShortlist = shortlistRead.people;
   const taShortlistProblem = shortlistRead.problem;
+  const taStandIn = standInOnRealSite();
   const allCandidates = candidatesForPosition(db, position, itsSets, taApps, taShortlist);
 
   // The other pieces of this client's work, as plain links (18 Nov: no progress bar).
@@ -183,7 +185,7 @@ export async function buildRoleCtx(id: string, stage: string, me: NonNullable<Aw
   const addressMissing = Boolean(client) && !(client?.billingAddress ?? "").trim();
   const dates = positionDates(position, itsPlacements, position.boardStage === "placed" || (!position.boardStage && itsPlacements.length > 0 && position.stage === "closed"), now);
   const daysOpen = dates.days;
-  return { stage, me, db, position, now, mayManage, mayAdvert, client, clientName, requirement, queued, taSide, taPeopleList, primaryTaPerson, taName, opsOwner, opsOwnerName, backupName, ad, hold, checklist, itsSets, sentSets, waitingSet, readySet, itsInterviews, liveIv, placement, guarantee, itsPlacements, step, allCandidates, taShortlist, taShortlistProblem, related, whenDateOf, waitingOn, history, conversion, whenLocal, whenDate, itsThreads, myThreads, daysOpen, numbers, addressMissing, dates };
+  return { stage, me, db, position, now, mayManage, mayAdvert, client, clientName, requirement, queued, taSide, taPeopleList, primaryTaPerson, taName, opsOwner, opsOwnerName, backupName, ad, hold, checklist, itsSets, sentSets, waitingSet, readySet, itsInterviews, liveIv, placement, guarantee, itsPlacements, step, allCandidates, taShortlist, taShortlistProblem, taStandIn, related, whenDateOf, waitingOn, history, conversion, whenLocal, whenDate, itsThreads, myThreads, daysOpen, numbers, addressMissing, dates };
 }
 
 export type RoleCtx = NonNullable<Awaited<ReturnType<typeof buildRoleCtx>>>;

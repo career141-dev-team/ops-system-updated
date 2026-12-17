@@ -15,7 +15,8 @@ import { cvText } from "./cvText";
 import { putBytes, readBytes } from "./fileStore";
 import { duplicateOf, matchVacancy, nationalityOf, readCv, type CvFields } from "@/lib/cvParse";
 import { cvFieldsPrompt, type CvFieldsSaid } from "@/lib/aiTasks";
-import { keyFor, mimeFor, safeName, sha256 } from "@/lib/files";
+import { keyFor, mimeFor, safeName, setCvKey, sha256 } from "@/lib/files";
+import { candidateFromShortlist, detailsFromShortlist, fillBlanks, planPull, roundAlreadySent, NO_TA_CV, type PullCandidate } from "@/lib/taPull";
 import { problemWithCv, problemWithCvBytes } from "@/lib/hiring";
 import { fetchWhatsAppMedia, threadFor } from "@/lib/senders";
 import { unanswered } from "@/lib/setsBoard";
@@ -171,7 +172,13 @@ import { dueNow, keyFor as outboxKeyFor, nextTryAt, shouldGiveUp } from "@/lib/o
 import { cursorAfter, whatWeDoWithIt } from "@/lib/taEvents";
 import {
   clientSet as taClientSet,
+  clientSets as taClientSets,
   eventsAfter,
+  preparedCv as taPreparedCv,
+  shortlist as taShortlist,
+  taCv,
+  standInOnRealSite,
+  STAND_IN_WHY,
   opening as taOpening,
   people as taPeople,
   pipeline as taPipeline,
@@ -4366,6 +4373,175 @@ export async function takeClientSetReadyWith(
     link: "/sets/" + row.id,
   });
   return row;
+}
+
+/**
+ * "Get the shortlisted people from the TA System" (17 Dec, owner).
+ *
+ * A position connected to a TA opening may already have people shortlisted and rounds (sets)
+ * made. This reads TA's rounds and Director's shortlist and brings every person into Ops:
+ *   - a round we do not hold becomes a set with its TA number (a round TA already sent is kept as
+ *     sent history: no task, clock or chase starts for it);
+ *   - people in a held round that we lack are added to it;
+ *   - Director-shortlisted people in no set go into one new set, so every record is in the database;
+ *   - TA's details (contact, title, salary, notice) fill blanks and never replace what a person typed;
+ *   - each CV TA holds is fetched once and kept as our own file.
+ * Safe to press again: what is here is not added twice. Never writes to TA.
+ */
+export interface PullResult {
+  ok: boolean;
+  why: string | null;
+  setsAdded: number;
+  peopleAdded: number;
+  cvsKept: number;
+  cvsMissing: number;
+}
+
+const PULL_CV_LIMIT = 120;
+const PULL_CV_PARALLEL = 4;
+
+export async function pullTaShortlist(positionId: Id, by: Id, now = Date.now()): Promise<PullResult> {
+  const out: PullResult = { ok: false, why: null, setsAdded: 0, peopleAdded: 0, cvsKept: 0, cvsMissing: 0 };
+  const fail = (why: string): PullResult => ({ ...out, why });
+  const first = await desk();
+  const position = positionIn(first, positionId);
+  if (!position) return fail("There is no such position.");
+  const openingTaId = position.openingTaId;
+  if (!openingTaId) return fail("Connect this position to its TA opening first (Edit, Connect to the TA System).");
+  if (standInOnRealSite()) return fail(STAND_IN_WHY);
+
+  const [list, rounds, job] = await Promise.all([taShortlist(openingTaId), taClientSets(openingTaId), taOpening(openingTaId)]);
+  if (!list.ok) return fail("Could not read the shortlist from the TA System: " + list.reason);
+  if (!rounds.ok) return fail("Could not read the sets from the TA System: " + rounds.reason);
+  if (!job.ok) return fail("Could not read the opening from the TA System: " + job.reason);
+
+  const here = (db: OpsDatabase) => db.clientSets.filter((s) => s.openingTaId === openingTaId);
+  const plan = planPull({ sets: here(first), rounds: rounds.data, shortlist: list.data.applications });
+  const byApp = new Map(list.data.applications.map((p) => [p.id, p]));
+
+  for (const round of plan.newRounds) {
+    if (roundAlreadySent(round)) {
+      const db = await desk();
+      const place = placeTaRound(here(db), round.id, round.setNumber);
+      if (place.kind === "known") continue;
+      if (place.kind === "fill") {
+        // An Ops set of this number still open: TA's people join it, under TA's round (as takeClientSetReadyWith does).
+        const extra = (round.applications ?? []).filter((a) => !place.set.candidates.some((c) => c.applicationTaId === a.id));
+        await patchClientSet(
+          place.set.id,
+          { taRoundId: round.id, candidates: [...place.set.candidates, ...extra.map((a) => ({ applicationTaId: a.id, name: a.name, fileId: null, problem: a.preparedCv ? null : "TA has no prepared CV for this one yet." }))] },
+          by,
+          "clientSet.filledFromTa",
+          null,
+        );
+        out.peopleAdded += extra.length;
+        continue;
+      }
+      const client = db.clients.find((c) => c.taClientId === job.data.clientId) ?? null;
+      await addClientSet({
+        taRoundId: round.id,
+        openingTaId,
+        setNumber: place.kind === "new" ? place.setNumber : round.setNumber,
+        clientId: client?.id ?? position.clientId ?? null,
+        clientTaId: job.data.clientId,
+        name: setName(client?.name ?? job.data.clientId, job.data.title, place.kind === "new" ? place.setNumber : round.setNumber),
+        role: job.data.title,
+        state: "sent",
+        candidates: (round.applications ?? []).map((a) => ({ applicationTaId: a.id, name: a.name, fileId: null, problem: a.preparedCv ? null : "TA has no prepared CV for this one yet." })),
+        dueAt: null,
+        sentAt: round.sentAt,
+        sentMessageId: null,
+        sentTo: [],
+        receivedAt: round.receivedAt ?? null,
+        reason: null,
+        ownerId: position.ownerId || by,
+      });
+      out.setsAdded++;
+    } else if (await takeClientSetReadyWith(openingTaId, round.setNumber, round, job.data, now)) {
+      out.setsAdded++;
+    }
+    out.peopleAdded += (round.applications ?? []).length;
+  }
+
+  for (const add of plan.additions) {
+    const set = clientSetIn(await desk(), add.setId);
+    if (!set) continue;
+    await patchClientSet(set.id, { candidates: [...set.candidates, ...add.people] }, by, "clientSet.filledFromTa", "TA lists " + add.people.length + " more");
+    out.peopleAdded += add.people.length;
+  }
+
+  if (plan.loose.length) {
+    const set = await startSetByHand(position, by, now);
+    await patchClientSet(set.id, { candidates: plan.loose.map(candidateFromShortlist) }, by, "clientSet.filledFromTa", "Director's shortlist, " + plan.loose.length + " people");
+    out.setsAdded++;
+    out.peopleAdded += plan.loose.length;
+  }
+
+  // Fill blanks from TA's details, then fetch the CVs still missing.
+  const hasPrepared = new Map<string, boolean>(rounds.data.flatMap((r) => (r.applications ?? []).map((a) => [a.id, a.preparedCv] as [string, boolean])));
+  const queue: { setId: string; index: number; app: string }[] = [];
+  for (const set of here(await desk())) {
+    const candidates = set.candidates.map((c) => {
+      const p = byApp.get(c.applicationTaId);
+      return p ? fillBlanks(c as PullCandidate, detailsFromShortlist(p)) : c;
+    });
+    set.candidates.forEach((c, i) => {
+      const wants = !c.fileId && (hasPrepared.get(c.applicationTaId) || byApp.get(c.applicationTaId)?.hasCv);
+      if (wants) queue.push({ setId: set.id, index: i, app: c.applicationTaId });
+    });
+    if (candidates.some((c, i) => c !== set.candidates[i])) {
+      await patchClientSet(set.id, { candidates }, by, "clientSet.detailsFromTa", null);
+    }
+  }
+
+  const todo = queue.slice(0, PULL_CV_LIMIT);
+  const kept = new Map<string, { fileId: string | null; problem: string | null }>();
+  for (let i = 0; i < todo.length; i += PULL_CV_PARALLEL) {
+    await Promise.all(
+      todo.slice(i, i + PULL_CV_PARALLEL).map(async (job1, j) => {
+        const db = await desk();
+        const set = clientSetIn(db, job1.setId);
+        const person = set?.candidates[job1.index];
+        if (!set || !person) return;
+        let file = await taPreparedCv(job1.app);
+        if (!file.ok) file = await taCv(job1.app);
+        if (!file.ok) {
+          kept.set(job1.setId + ":" + job1.index, { fileId: null, problem: NO_TA_CV });
+          return;
+        }
+        const ext = /pdf/i.test(file.data.mime) ? ".pdf" : /wordprocessingml/i.test(file.data.mime) ? ".docx" : /msword/i.test(file.data.mime) ? ".doc" : ".pdf";
+        const name = safeName(person.name + " - CV" + ext);
+        const key = setCvKey(position, set.setNumber, name, now + i + j);
+        await putBytes(key, file.data.bytes, file.data.mime);
+        const row = await addFile({
+          kind: "cv",
+          key,
+          name,
+          size: file.data.bytes.byteLength,
+          mime: file.data.mime,
+          sha256: sha256(file.data.bytes),
+          subjectType: "clientSet",
+          subjectId: set.id,
+          madeFrom: null,
+          uploadedBy: by,
+        });
+        kept.set(job1.setId + ":" + job1.index, { fileId: row.id, problem: null });
+      }),
+    );
+  }
+  const touched = new Set(todo.map((t) => t.setId));
+  for (const setId of touched) {
+    const set = clientSetIn(await desk(), setId);
+    if (!set) continue;
+    const candidates = set.candidates.map((c, i) => {
+      const got = kept.get(setId + ":" + i);
+      return got ? { ...c, fileId: got.fileId ?? c.fileId, problem: got.problem } : c;
+    });
+    await patchClientSet(setId, { candidates }, by, "clientSet.cvsFromTa", null);
+  }
+  out.cvsKept = [...kept.values()].filter((v) => v.fileId).length;
+  out.cvsMissing = [...kept.values()].filter((v) => !v.fileId).length + Math.max(0, queue.length - todo.length);
+  return { ...out, ok: true };
 }
 
 /* ── Clients: the company, once they are ours (step 19) ───────── */

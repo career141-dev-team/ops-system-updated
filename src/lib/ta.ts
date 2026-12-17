@@ -105,6 +105,18 @@ export function fakeTa(): boolean {
   return on("OPS_TA_FAKE");
 }
 
+/**
+ * The stand-in answering on a site people really sign in to (17 Dec). Its people are invented, so nothing
+ * from it may be shown as real or saved: the live site showed "SAMPLE CANDIDATE" as the Director's shortlist.
+ * The laptop and the demo site sign in by picking a name (OPS_DEV_SIGNIN), so they are not caught.
+ */
+export function standInOnRealSite(): boolean {
+  return fakeTa() && !on("OPS_DEV_SIGNIN");
+}
+
+export const STAND_IN_WHY =
+  "This site is reading a stand-in TA System with invented people, not the live one. Whoever runs the server must set OPS_TA_FAKE=off, OPS_TA_READS_ENABLED=on and the TA address and token.";
+
 export function windowInWords(): string {
   if (fakeTa()) return "A stand-in TA System with recorded answers. Nothing real is read.";
   if (!readsEnabled()) return "Reading the TA System is switched off.";

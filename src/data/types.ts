@@ -792,6 +792,10 @@ export interface OpsClientSet {
     currentRemuneration?: string;
     expectedRemuneration?: string;
     taName?: string;
+    /** Read from the TA System's shortlist when the position was connected (17 Dec). */
+    email?: string;
+    phone?: string;
+    experience?: string;
     sourceAttachmentName?: string;
     /** Calling & day-of confirmation statuses (16 Dec). */
     callStatus?: "pending" | "confirmed" | "no_answer" | "declined";
