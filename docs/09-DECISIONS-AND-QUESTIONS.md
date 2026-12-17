@@ -468,3 +468,10 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - **On Sets & CV Submissions too (owner, 17 Dec).** TA's Director shortlist who are in no set yet are listed there as **Internal** rows ("Director shortlisted", "Not in a set yet"), counted in Total CVs shared and Internal shortlist, with the TA CV link. They have no set, so the set-only controls (External shortlist, the consolidated-mail tick) are not drawn for them; "Add to a set below" points at the add-to-set form, which already offers them. Once they are in a set they have that set's row instead, never two. A name TA does not hold shows as "Name not on record".
 - **Notice may be only words.** TA counts either `noticePeriodDays` or the text `noticePeriod` as "notice on file", so the feed carries both (`noticePeriodText`); we show the days, else the words.
 - **Open:** once connected there is no "disconnect" on the screen; a wrong link is put right by a person in the records.
+
+## 16 Dec: the owner's interview emails, and three rounds at most (Binath, branch `hdbinath/interview-email-templates`)
+- The six candidate emails (M1 Stage 1, M2 Stage 2, M3 Final, M4 post-interview, M5 rejection, M6 offer acceptance) use the owner's wording, word for word, in `src/lib/candidateTemplates.ts`. A line with nothing to fill is left out: "Link" only for an online interview, "Contact point" only for one in person, the preparation line only when there is one.
+- The client gets its own email for each stage, in the same shape (`CLIENT_INTERVIEW_TEMPLATES`).
+- A stored candidate template nobody edited shows and sends this wording; one a person edited on the Templates screen keeps their words, and those are now what is sent.
+- A position has at most three interview rounds: Stage 1, Stage 2 and the Final. After the Final the client selects or rejects. A candidate the client moves on waits at the top of the next round's table until an interview is assigned.
+- M4, M5 and M6 are drafted from the interview's row menu and approved like any other draft; M5 needs the Ops Lead. The JD is not attached to the Stage 1 email automatically: Ops holds the JD as text, not a file.

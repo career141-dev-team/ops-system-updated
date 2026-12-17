@@ -335,7 +335,8 @@ function AddResult({ c, iv, first, sub, close, hidden, kept, clientPerson, conta
               label="Result"
               required
               options={[
-                { value: "next", label: "Next round" },
+                // Three rounds at most: after the Final there is no next round (owner, 16 Dec).
+                ...(iv.round < 3 ? [{ value: "next", label: iv.round === 1 ? "Next round (Stage 2)" : "Next round (the Final)" }] : []),
                 { value: "selected", label: "Selected" },
                 { value: "rejected", label: "Not moving" },
               ]}
@@ -345,7 +346,7 @@ function AddResult({ c, iv, first, sub, close, hidden, kept, clientPerson, conta
             </PanelField>
           </PanelSection>
           <Next buttons={<button className={pillPrimary}>Save</button>}>
-            Next round: {first} goes to Needs a time. Selected: {first} moves to Offer. Not moving: {first} is closed with the reason, and the TA is told.
+            Next round: {first} waits in the next round's table for an interview to be assigned. Selected: {first} moves to Offer. Not moving: {first} is closed with the reason, and the TA is told.
           </Next>
         </form>
       )}

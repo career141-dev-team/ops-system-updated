@@ -37,6 +37,7 @@ export default function ReadingPane({
   standalone = false,
   mayDelete = false,
   inDrafts = false,
+  choose,
 }: {
   db: OpsDatabase;
   thread: Thread;
@@ -52,6 +53,8 @@ export default function ReadingPane({
   mayDelete?: boolean;
   /** The Draft list deletes drafts ("Delete Draft"), not whole conversations. */
   inDrafts?: boolean;
+  /** The Sent list: Reply and Forward buttons first, and the reply box only once Reply is chosen (16 Dec). */
+  choose?: { replying: boolean; replyHref: string; forwardHref: string; cancelHref: string };
 }) {
   const who = thread.withName.replace(/@.*/, "") || thread.with[0] || "them";
   const lastIn = [...thread.items].reverse().find((i) => i.direction === "in");
@@ -195,7 +198,19 @@ export default function ReadingPane({
         )}
       </div>
 
-      {mayWrite && (
+      {mayWrite && choose && !choose.replying && (
+        <>
+          {line}
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href={choose.replyHref} scroll={false} className={pillPrimary}>Reply</Link>
+            <Link href={choose.forwardHref} scroll={false} className={pillSecondary}>Forward</Link>
+            {doomed && <DeleteDraftButton messageId={doomed.id} />}
+            {mayDelete && <RemoveButton threadKey={thread.key} />}
+          </div>
+          {doomed && <DeleteDraftBox messageId={doomed.id} subject={doomed.subject} />}
+        </>
+      )}
+      {mayWrite && (!choose || choose.replying) && (
         <>
           {line}
           <form id="reply" action={replyInThread} className="flex flex-col gap-3">
@@ -204,12 +219,12 @@ export default function ReadingPane({
             <input type="hidden" name="subject" value={replySubject(thread.subject)} />
             <input type="hidden" name="back" value={here} />
             <p className={micro}>Reply</p>
-            <textarea id="mail-reply" name="body" required rows={4} aria-label={"Reply to " + who} placeholder={"Reply to " + firstName(who)} className="w-full resize-y rounded-[10px] border border-rule bg-surface px-3.5 py-3 t-body text-ink outline-none placeholder:text-ink-3 focus:border-ink" />
+            <textarea id="mail-reply" name="body" required autoFocus={choose?.replying} rows={4} aria-label={"Reply to " + who} placeholder={"Reply to " + firstName(who)} className="w-full resize-y rounded-[10px] border border-rule bg-surface px-3.5 py-3 t-body text-ink outline-none placeholder:text-ink-3 focus:border-ink" />
             <div className="flex flex-wrap items-center gap-3">
               <SubmitButton id="mail-reply-send" name="sendNow" value="1" className={pillPrimary}>Send</SubmitButton>
               <SubmitButton id="mail-reply-draft" className={pillSecondary}>Save as draft</SubmitButton>
               {doomed && <DeleteDraftButton messageId={doomed.id} />}
-              {mayDelete && !inDrafts && <RemoveButton threadKey={thread.key} />}
+              {choose ? <Link href={choose.cancelHref} scroll={false} className="px-3 t-body-m text-ink-2 hover:text-ink">Cancel</Link> : mayDelete && !inDrafts && <RemoveButton threadKey={thread.key} />}
               <Dictate into="mail-reply" label="Speak the reply" round />
               <span className="t-small text-ink-3">Goes from your own address.</span>
             </div>

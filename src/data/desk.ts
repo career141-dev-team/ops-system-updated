@@ -8,6 +8,7 @@ import { spreadSampleOwners } from "@/lib/sampleOwners";
 import { fillSamplePositions } from "@/lib/sampleFill";
 import { repo } from "./store";
 import { seed } from "./seed";
+import { currentWording } from "@/lib/candidateTemplates";
 import { OPS_ROUND, isOpsSet, placeTaRound, openingKey, OPS_OPENING } from "@/lib/setMembers";
 import { firstRunDesk, wantsSampleDesk } from "@/lib/firstRun";
 import { cvText } from "./cvText";
@@ -198,7 +199,8 @@ export async function desk(): Promise<OpsDatabase> {
   // A placement saved before `dojHistory` existed has none, and the Offer and joining tab (R4) crashed on
   // `.length` with a 500 (24 Nov, found in the v6 screen check). Every reader gets a list.
   for (const p of db.placements) p.dojHistory ??= [];
-  return db;
+  // Candidate templates nobody edited show and send the owner's current wording (16 Dec). A copy, never the store's own.
+  return { ...db, templates: db.templates.map(currentWording) };
 }
 
 async function readDesk(): Promise<OpsDatabase> {

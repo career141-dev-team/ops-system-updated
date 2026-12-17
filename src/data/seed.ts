@@ -8,6 +8,7 @@
 
 import type { OpsDatabase } from "./types";
 import { DAY, HOUR } from "@/lib/calendar";
+import { CANDIDATE_TEMPLATES } from "@/lib/candidateTemplates";
 
 export function seed(now = Date.now()): OpsDatabase {
   const ago = (ms: number) => now - ms;
@@ -704,21 +705,9 @@ Career 141`,
       {
         key: "candidate.stage1_invite",
         channel: "email",
-        name: "M1 · Stage 1 interview invite",
-        subject: "Stage 1 Interview Invitation — {{role}} at {{client}}",
-        body: `Dear {{candidate}},
-
-You have been shortlisted for a Stage 1 interview for the {{role}} position at {{client}}.
-
-Date & Time: {{when}} (Asia/Colombo)
-Format / Location: {{whereOrLink}}
-Job Description: {{jdSummary}}
-
-Please reply to confirm your attendance.
-
-Kind regards,
-{{opsPerson}}
-Career 141`,
+        name: CANDIDATE_TEMPLATES["candidate.stage1_invite"].name,
+        subject: CANDIDATE_TEMPLATES["candidate.stage1_invite"].subject,
+        body: CANDIDATE_TEMPLATES["candidate.stage1_invite"].body,
         approvedForAuto: false,
         updatedBy: null,
         updatedAt: null,
@@ -726,20 +715,9 @@ Career 141`,
       {
         key: "candidate.stage2_invite",
         channel: "email",
-        name: "M2 · Stage 2 interview invite",
-        subject: "Stage 2 Interview Invitation — {{role}} at {{client}}",
-        body: `Dear {{candidate}},
-
-Congratulations on progressing to Stage 2 for the {{role}} position at {{client}}.
-
-Date & Time: {{when}} (Asia/Colombo)
-Format / Location: {{whereOrLink}}
-
-Please reply to confirm your attendance.
-
-Kind regards,
-{{opsPerson}}
-Career 141`,
+        name: CANDIDATE_TEMPLATES["candidate.stage2_invite"].name,
+        subject: CANDIDATE_TEMPLATES["candidate.stage2_invite"].subject,
+        body: CANDIDATE_TEMPLATES["candidate.stage2_invite"].body,
         approvedForAuto: false,
         updatedBy: null,
         updatedAt: null,
@@ -747,20 +725,9 @@ Career 141`,
       {
         key: "candidate.final_invite",
         channel: "email",
-        name: "M3 · Final interview invite",
-        subject: "Final Interview Invitation — {{role}} at {{client}}",
-        body: `Dear {{candidate}},
-
-You have been invited to the Final Interview for the {{role}} position at {{client}}.
-
-Date & Time: {{when}} (Asia/Colombo)
-Format / Location: {{whereOrLink}}
-
-Please reply to confirm your attendance.
-
-Kind regards,
-{{opsPerson}}
-Career 141`,
+        name: CANDIDATE_TEMPLATES["candidate.final_invite"].name,
+        subject: CANDIDATE_TEMPLATES["candidate.final_invite"].subject,
+        body: CANDIDATE_TEMPLATES["candidate.final_invite"].body,
         approvedForAuto: false,
         updatedBy: null,
         updatedAt: null,
@@ -768,17 +735,9 @@ Career 141`,
       {
         key: "candidate.thank_you",
         channel: "email",
-        name: "M4 · Post-interview thank-you acknowledgement",
-        subject: "Thank you for attending your interview — {{role}}",
-        body: `Dear {{candidate}},
-
-Thank you for taking the time to attend your interview for the {{role}} position at {{client}}.
-
-We are currently awaiting feedback from the hiring team and will update you as soon as we hear back.
-
-Kind regards,
-{{opsPerson}}
-Career 141`,
+        name: CANDIDATE_TEMPLATES["candidate.thank_you"].name,
+        subject: CANDIDATE_TEMPLATES["candidate.thank_you"].subject,
+        body: CANDIDATE_TEMPLATES["candidate.thank_you"].body,
         approvedForAuto: true,
         updatedBy: null,
         updatedAt: null,
@@ -786,19 +745,9 @@ Career 141`,
       {
         key: "candidate.non_selection",
         channel: "email",
-        name: "M5 · Non-selection notice (Ops Lead approval required)",
-        subject: "Update on your application — {{role}} at {{client}}",
-        body: `Dear {{candidate}},
-
-Thank you for your time and interest in the {{role}} position at {{client}}.
-
-After careful consideration, the client has decided not to move forward with your application for this role at this stage. With your permission, we will keep your profile in mind for other suitable openings.
-
-Wishing you every success in your career.
-
-Kind regards,
-{{opsPerson}}
-Career 141`,
+        name: CANDIDATE_TEMPLATES["candidate.non_selection"].name,
+        subject: CANDIDATE_TEMPLATES["candidate.non_selection"].subject,
+        body: CANDIDATE_TEMPLATES["candidate.non_selection"].body,
         approvedForAuto: false,
         updatedBy: null,
         updatedAt: null,
@@ -806,17 +755,9 @@ Career 141`,
       {
         key: "candidate.offer_issued",
         channel: "email",
-        name: "M6 · Offer issued & acceptance request",
-        subject: "Offer of Employment — {{role}} at {{client}}",
-        body: `Dear {{candidate}},
-
-Congratulations! {{client}} is pleased to extend an offer for the {{role}} position.
-
-Please review the offer details and reply to confirm your acceptance and earliest joining date so we can coordinate the next steps.
-
-Kind regards,
-{{opsPerson}}
-Career 141`,
+        name: CANDIDATE_TEMPLATES["candidate.offer_issued"].name,
+        subject: CANDIDATE_TEMPLATES["candidate.offer_issued"].subject,
+        body: CANDIDATE_TEMPLATES["candidate.offer_issued"].body,
         approvedForAuto: false,
         updatedBy: null,
         updatedAt: null,
