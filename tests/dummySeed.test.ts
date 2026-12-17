@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DUMMY_CLIENT_PREFIX, DUMMY_TASK_PREFIX, buildPlan, isDummyTask, problemWithTarget, removalTargets } from "../scripts/dummy-seed-data.mjs";
+import { DUMMY_MARK, buildPlan, isDummyTask, problemWithTarget, removalTargets } from "../scripts/dummy-seed-data.mjs";
 
 const members = [
   { id: "m1", name: "Lead One", email: "l1@career141.com", role: "ops_lead", active: true },
@@ -24,15 +24,16 @@ test("only the production tunnel and an ops-prod key are accepted", () => {
   assert.ok(problemWithTarget("http://127.0.0.1:3330", ""));
 });
 
-test("everything is named dummy and every address is example.test", () => {
+test("everything carries the hidden marker and every address is example.test", () => {
   for (const c of plan.clients) {
-    assert.ok(c.args.name.startsWith(DUMMY_CLIENT_PREFIX));
+    assert.ok(c.args.notes.includes(DUMMY_MARK));
+    assert.ok(!/dummy|demo|sample/i.test(c.args.name), "names read as real");
     for (const x of c.args.contacts) assert.match(x.email, /\.example\.test$/);
     assert.match(c.args.billingEmail, /\.example\.test$/);
   }
   for (const i of plan.interviews) for (const e of i.args.interviewers) assert.match(e, /\.example\.test$/);
   for (const t of plan.tasks) assert.ok(isDummyTask(t.args));
-  assert.ok(plan.tasks[0].args.title.startsWith(DUMMY_TASK_PREFIX));
+  for (const p of plan.positions) assert.ok(p.args.sourceRef.startsWith("dummy-seed:"));
 });
 
 test("nothing can be sent, chased or counted in money", () => {
@@ -56,7 +57,7 @@ test("every task hangs off a dummy position, so deleting the dummy clients remov
 });
 
 test("remove picks only DUMMY clients", () => {
-  const snapshot = { clients: [{ id: "c1", name: "Real Client Ltd" }, { id: "c2", name: "DUMMY - Sample Hotels" }, { id: "c3", name: "Dummy lookalike" }] };
+  const snapshot = { clients: [{ id: "c1", name: "Real Client Ltd", notes: "Met in May" }, { id: "c2", name: "Ceylon Heritage Hotels", notes: DUMMY_MARK + " Invented" }, { id: "c3", name: "Lanka Freight Solutions", notes: "" }] };
   assert.deepEqual(removalTargets(snapshot).clientIds, ["c2"]);
 });
 

@@ -8,7 +8,7 @@
  *
  *   node scripts/seed-dummy-live.mjs dry-run   # prints what would be added; writes nothing
  *   node scripts/seed-dummy-live.mjs apply     # adds it; a second run adds nothing
- *   node scripts/seed-dummy-live.mjs remove    # deletes every DUMMY client and what hangs off it
+ *   node scripts/seed-dummy-live.mjs remove    # deletes every demo client and what hangs off it
  *
  * Needs CONVEX_SELF_HOSTED_ADMIN_KEY (starts "ops-prod|") and the tunnel on 127.0.0.1:3330.
  * Writes only through the ops/data internal mutations; never touches the TA System.
@@ -45,7 +45,7 @@ const write = mode === "apply";
 if (mode === "remove") {
   const { clientIds } = removalTargets(snap);
   const strays = snap.tasks.filter(isDummyTask).length;
-  console.log(`Found ${clientIds.length} DUMMY clients (their positions, sets, interviews and tasks go with them). Tagged tasks now: ${strays}.`);
+  console.log(`Found ${clientIds.length} demo clients (their positions, sets, interviews and tasks go with them). Tagged tasks now: ${strays}.`);
   const actor = (snap.members.find((m) => m.role === "ops_lead" && m.active) || snap.members[0]).id;
   for (const id of clientIds) {
     const done = await call("mutation", "ops/data:deleteClient", { clientId: id, actorId: actor });

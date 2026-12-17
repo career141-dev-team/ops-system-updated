@@ -6,7 +6,7 @@ name: Seed dummy data (production)
 #
 #   mode dry-run  prints what would be added; writes nothing (the default)
 #   mode apply    adds it; running it twice adds nothing the second time
-#   mode remove   deletes every "DUMMY - ..." client and its positions, sets, interviews, tasks
+#   mode remove   deletes every demo client (marked in a hidden field, not by name) and its positions, sets, interviews, tasks
 #
 # Same locks as deploy-production.yml: PRODUCTION_ENABLED must be "true", the GitHub Environment
 # "ops-production" needs the owner's approval on every run, and the admin key must start "ops-prod|".

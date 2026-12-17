@@ -3,7 +3,7 @@
  * tests/dummySeed.test.ts can check every rule that keeps it harmless.
  *
  * What keeps it harmless (AGENTS.md rules 1 and 6):
- *   - Every client is named "DUMMY - ..."; every contact is @example.test; nobody is a real person.
+ *   - Names look real (fictional companies and people) so the screens read properly; what marks them is hidden: DUMMY_MARK in a client's notes and a task's instructions, "dummy-seed:" in a position's sourceRef. Every contact is @example.test.
  *   - Positions have openingTaId null, so the app keys their sets by "ops:position:<id>" and never
  *     calls the TA System for them.
  *   - No timer, outbox row, notification, placement or invoice is written, no set is "sent", and
@@ -12,8 +12,7 @@
  *     (deleteClient cascades) removes the tasks too.
  */
 
-export const DUMMY_CLIENT_PREFIX = "DUMMY - ";
-export const DUMMY_TASK_PREFIX = "[DUMMY] ";
+export const DUMMY_MARK = "[demo-seed]"; // hidden marker: clients carry it in notes, tasks in instructions
 export const DUMMY_REF_PREFIX = "dummy-seed:";
 const OPS_OPENING = "ops:position:";
 const OPS_ROUND = "ops:";
@@ -27,8 +26,8 @@ export function problemWithTarget(url, key) {
   return null;
 }
 
-export const isDummyClient = (c) => typeof c?.name === "string" && c.name.startsWith(DUMMY_CLIENT_PREFIX);
-export const isDummyTask = (t) => typeof t?.title === "string" && t.title.startsWith(DUMMY_TASK_PREFIX);
+export const isDummyClient = (c) => typeof c?.notes === "string" && c.notes.includes(DUMMY_MARK);
+export const isDummyTask = (t) => t?.instructions === DUMMY_MARK;
 
 /** What `remove` deletes: the dummy clients (their positions, sets, interviews and tasks go with them). */
 export function removalTargets(snapshot) {
@@ -36,25 +35,25 @@ export function removalTargets(snapshot) {
 }
 
 const CLIENTS = [
-  { key: "hotels", name: "DUMMY - Sample Hotels", industry: "Hospitality", contact: "Demo HR Contact", email: "hr@sample-hotels.example.test" },
-  { key: "logistics", name: "DUMMY - Sample Logistics", industry: "Logistics", contact: "Demo Talent Lead", email: "talent@sample-logistics.example.test" },
+  { key: "hotels", name: "Ceylon Heritage Hotels", industry: "Hospitality", contact: "Nilmini Abeysekera", email: "hr@ceylonheritage.example.test" },
+  { key: "logistics", name: "Lanka Freight Solutions", industry: "Logistics", contact: "Chamara Dissanayake", email: "talent@lankafreight.example.test" },
 ];
 
 // stage is the position's own stage (src/lib/requirements.ts PositionStage).
 const POSITIONS = [
-  { key: "p1", client: "hotels", title: "Demo - Head of Finance", stage: "searching", priority: "P1", salary: 650000 },
-  { key: "p2", client: "hotels", title: "Demo - Front Office Manager", stage: "searching", priority: "P2", salary: 280000 },
-  { key: "p3", client: "logistics", title: "Demo - Operations Manager", stage: "searching", priority: "P2", salary: 450000 },
-  { key: "p4", client: "logistics", title: "Demo - Fleet Supervisor", stage: "on_hold", priority: "P4", salary: 220000 },
+  { key: "p1", client: "hotels", title: "Head of Finance", stage: "searching", priority: "P1", salary: 650000 },
+  { key: "p2", client: "hotels", title: "Front Office Manager", stage: "searching", priority: "P2", salary: 280000 },
+  { key: "p3", client: "logistics", title: "Operations Manager", stage: "searching", priority: "P2", salary: 450000 },
+  { key: "p4", client: "logistics", title: "Fleet Supervisor", stage: "on_hold", priority: "P4", salary: 220000 },
 ];
 
 const NAMES = ["Anika Perera", "Ruwan Silva", "Nadeesha Fernando", "Kavindu Jayasinghe", "Ishara Wickrama", "Dilshan Rathnayake", "Sachini Gunawardena", "Tharindu Bandara", "Menaka Herath", "Pasan Liyanage"];
 
 const candidate = (n, i, internal) => ({
   applicationTaId: "dummy_app_" + n,
-  name: "Demo " + NAMES[i % NAMES.length],
+  name: NAMES[i % NAMES.length],
   fileId: null,
-  problem: "Demo candidate: no CV file.",
+  problem: "No CV kept yet.",
   ...(internal ? { internalInterview: internal } : {}),
 });
 
@@ -85,7 +84,7 @@ export function buildPlan(members, now) {
       groupName: "",
       industry: c.industry,
       contacts: [{ name: c.contact, email: c.email, phone: "+94 77 000 0000", role: "hr" }],
-      notes: "Invented data so the team can see how the screens look. Safe to remove.",
+      notes: DUMMY_MARK + " Invented client, added so the team can see how the screens look.",
       reason: null,
       ownerId: doers[0].id,
     },
@@ -118,12 +117,12 @@ export function buildPlan(members, now) {
       salaryMonthly: p.salary,
       salaryCurrency: "LKR",
       sourceRef: DUMMY_REF_PREFIX + p.key,
-      importNote: "Invented data.",
+      importNote: "Invented position.",
     },
   }));
 
-  const pass = { by: boss.id, at: now - 2 * DAY, outcome: "pass", notes: "Demo interview note." };
-  const hold = { by: boss.id, at: now - DAY, outcome: "hold", notes: "Demo: waiting on a reference." };
+  const pass = { by: boss.id, at: now - 2 * DAY, outcome: "pass", notes: "Good communication, solid technical depth." };
+  const hold = { by: boss.id, at: now - DAY, outcome: "hold", notes: "Strong profile; waiting on a reference check." };
   // [position, setNumber, state, candidates]
   const SETS = [
     ["p1", 1, "reviewing", [candidate(1, 0, pass), candidate(2, 1, pass), candidate(3, 2, hold), candidate(4, 3)]],
@@ -137,10 +136,10 @@ export function buildPlan(members, now) {
   const slot = (d, h) => now + d * DAY + h * HOUR;
   // [position, application, name, round, state, at, decision]
   const INTERVIEWS = [
-    ["p1", "dummy_app_1", "Demo " + NAMES[0], 1, "booked", slot(2, 4), null],
-    ["p1", "dummy_app_2", "Demo " + NAMES[1], 1, "attended", now - 3 * DAY, "advance"],
-    ["p1", "dummy_app_2", "Demo " + NAMES[1], 2, "slots", null, null],
-    ["p3", "dummy_app_10", "Demo " + NAMES[9], 1, "booked", slot(3, 5), null],
+    ["p1", "dummy_app_1", NAMES[0], 1, "booked", slot(2, 4), null],
+    ["p1", "dummy_app_2", NAMES[1], 1, "attended", now - 3 * DAY, "advance"],
+    ["p1", "dummy_app_2", NAMES[1], 2, "slots", null, null],
+    ["p3", "dummy_app_10", NAMES[9], 1, "booked", slot(3, 5), null],
   ];
   const interviews = INTERVIEWS.map(([position, app, name, round, state, at, decision], i) => ({
     position,
@@ -157,13 +156,13 @@ export function buildPlan(members, now) {
       slotLoops: 0,
       at,
       format: "teams",
-      interviewers: ["panel" + (i + 1) + "@sample.example.test"],
-      whereOrLink: "https://example.test/demo-meeting",
+      interviewers: ["panel" + (i + 1) + "@ceylonheritage.example.test"],
+      whereOrLink: "https://example.test/meeting",
       interviewTaId: null,
       inviteMessageId: null,
       attendedAt: state === "attended" ? at : null,
       decision,
-      decisionReason: decision ? "Demo decision." : null,
+      decisionReason: decision ? "Moves to the next round." : null,
       decidedAt: decision ? at + HOUR : null,
       candidateFeedback: null,
       reason: null,
@@ -176,7 +175,7 @@ export function buildPlan(members, now) {
     subject, // "p1".. or "client:hotels"
     args: {
       kind,
-      title: DUMMY_TASK_PREFIX + title,
+      title: title,
       body,
       assigneeId: who.id,
       dueAt: now + dueIn * HOUR,
@@ -201,7 +200,7 @@ export function buildPlan(members, now) {
       approvedBy: null,
       approvedAt: null,
       approvalNote: null,
-      instructions: null,
+      instructions: DUMMY_MARK,
       blockerNote: null,
       extensionRequestedDueAt: null,
       extensionReason: null,
@@ -215,12 +214,12 @@ export function buildPlan(members, now) {
     const b = POSITIONS[(i + 1) % POSITIONS.length].key;
     const lead = who.role === "ops_lead";
     tasks.push(
-      task(who, "call", "Call the client about the shortlist", "Demo task: confirm the client has seen the set.", a, 5 + i, { priority: "P1" }),
-      task(who, "record", "Record the interview feedback", "Demo task: write down what the panel said.", b, 28 + i, { workState: "in_progress" }),
-      task(who, "remind", "Check the CVs in the ready set", "Demo task: read each CV before it goes.", a, 52 + i, { priority: "P2" }),
+      task(who, "call", "Call the client about the shortlist", "confirm the client has seen the set.", a, 5 + i, { priority: "P1" }),
+      task(who, "record", "Record the interview feedback", "write down what the panel said.", b, 28 + i, { workState: "in_progress" }),
+      task(who, "remind", "Check the CVs in the ready set", "read each CV before it goes.", a, 52 + i, { priority: "P2" }),
       lead
-        ? task(who, "approve", "Approve the set before it is sent", "Demo task: a lead approves; nothing is sent.", a, 8 + i, { requiresApproval: true, approvalState: "pending", priority: "P1" })
-        : task(who, "check", "Update the position tracker", "Demo task: keep the dates current.", b, 76 + i, { scope: "personal", createdBy: who.id }),
+        ? task(who, "approve", "Approve the set before it is sent", "a lead approves; nothing is sent.", a, 8 + i, { requiresApproval: true, approvalState: "pending", priority: "P1" })
+        : task(who, "check", "Update the position tracker", "keep the dates current.", b, 76 + i, { scope: "personal", createdBy: who.id }),
     );
   });
 
