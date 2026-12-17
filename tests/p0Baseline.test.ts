@@ -49,7 +49,8 @@ test("F2 FIXED: problemWithSending blocks unsigned clients and createPosition ga
   assert(start > 0, "createPosition exists");
   const body = src.slice(start, start + 4600);
   assert.match(body, /stage:\s*canActivateTa \? "handed_over" : "draft"/);
-  assert.match(body, /if \(canActivateTa\)/);
+  // A pasted TA Opening ID (17 Dec) connects to a job TA already has, so nothing is queued for it either.
+  assert.match(body, /if \(canActivateTa( && !pastedTaId)?\)/);
 });
 
 test("F5 FIXED: myWorkView scopes drafts by owner/role instead of exposing unrelated drafts", () => {

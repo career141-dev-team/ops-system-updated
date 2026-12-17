@@ -39,7 +39,7 @@ test("TA's real stage names land on the right level (17 Dec)", () => {
   assert.equal(candidateLevel({ ...none, taStage: "new_cvs" }), "found");
   assert.equal(candidateLevel({ ...none, taStage: "follow_up" }), "internal");
   assert.equal(candidateLevel({ ...none, taStage: "second_shortlist" }), "internal");
-  assert.equal(candidateLevel({ ...none, taStage: "director_shortlist" }), "external");
+  assert.equal(candidateLevel({ ...none, taStage: "director_shortlist" }), "internal");
   assert.equal(candidateLevel({ ...none, taStage: "client_review" }), "external");
   assert.equal(candidateLevel({ ...none, taStage: "placed" }), "joining");
   assert.equal(candidateLevel({ ...none, taStage: "rejected" }), "out");

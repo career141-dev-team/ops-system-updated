@@ -12,7 +12,7 @@ import {
   setPositionOwner,
   setPositionTeam,
 } from "@/app/actions";
-import { linkPositionToTaAction, updateOrderReceivedDateAction } from "@/app/actions/positions";
+import { linkTaOpeningAction, updateOrderReceivedDateAction } from "@/app/actions/positions";
 import Icon from "@/app/Icon";
 import { Contacts } from "@/app/ui/Contacts";
 import PopupBox from "@/app/ui/PopupBox";
@@ -121,14 +121,26 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
                 Save the date
               </button>
             </form>
-            <form action={linkPositionToTaAction} className={box}>
-              {hidden}
-              <Field label="Connect to TA system (pipeline ID)" name="openingTaId" value={position.openingTaId ?? ""} wide />
-              <p className="t-small text-ink-3">In the TA System open the position, click the arrow under Pipeline, then the 3 dots, and copy the ID. Leave it empty to add candidates by hand.</p>
-              <button type="submit" className={pillSecondary + " self-start"}>
-                Save the link
-              </button>
-            </form>
+          </Section>
+
+          <Section id="ta" title="Connect to the TA System" open={on === "ta"}>
+            {position.openingTaId && (
+              <p className={box + " t-small text-ink-2"}>
+                Connected to TA opening <span className="font-mono">{position.openingTaId}</span>. The Director&apos;s shortlist shows on the Sets tab. To use a different opening, paste its ID below.
+              </p>
+            )}
+            {(
+              <form action={linkTaOpeningAction} className={box}>
+                {hidden}
+                <p className="t-small text-ink-3">
+                  In the TA System, open the job, press the ⋮ beside the Pipeline tab and choose &ldquo;Copy key to connect to Ops&rdquo;. Paste it here.
+                </p>
+                <Field label="TA Opening ID" name="openingTaId" value="" wide />
+                <button type="submit" className={pillPrimary + " self-start"}>
+                  {position.openingTaId ? "Change the TA opening" : "Connect"}
+                </button>
+              </form>
+            )}
           </Section>
 
           <Section id="requirement" title="Requirement and job description" open={on === "requirement"}>

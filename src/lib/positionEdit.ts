@@ -35,15 +35,3 @@ export function readPositionEdit(
   // 0 and "" mean none: a patch cannot remove a field.
   return { edit: { fields, salaryMonthly: read.value ?? 0, salaryCurrency: read.value === undefined ? "" : currency, priority } };
 }
-
-/**
- * The TA pipeline ID typed on the edit screen (17 Dec). Empty clears the link (back to manual upload).
- * `heldBy` is the title of another position that already holds the ID: one opening, one position.
- */
-export function readOpeningId(raw: string, heldBy: string | null): { openingTaId: string | null } | { problem: string } {
-  const id = raw.trim();
-  if (!id) return { openingTaId: null };
-  if (/\s/.test(id) || id.length < 8) return { problem: "That does not look like a TA pipeline ID. Copy it from the 3 dots next to Pipeline in the TA System." };
-  if (heldBy) return { problem: "That TA opening is already linked to " + heldBy + "." };
-  return { openingTaId: id };
-}

@@ -333,6 +333,12 @@ export function NewPositionPanel(p: {
           <PanelField label="Designation" hint="Executive, manager, head: the level TA ranks on.">
             <input name="designation" placeholder="Manager" className={panelInput} />
           </PanelField>
+          <PanelField
+            label="TA Opening ID (optional)"
+            hint="Already a job in the TA System? Copy its key from the ⋮ beside the Pipeline tab and paste it here. Left empty, the TA System is asked to open a new job."
+          >
+            <input name="openingTaId" autoComplete="off" spellCheck={false} placeholder="Pasted from the TA System" className={panelInput + " font-mono"} />
+          </PanelField>
           <PanelField label="Package details">
             <input name="package" required defaultValue={p.call?.packageSaid ?? ""} placeholder="LKR 350,000 + EPF/ETF, car allowance" className={panelInput} />
           </PanelField>

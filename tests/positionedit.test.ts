@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { readOpeningId, readPositionEdit } from "@/lib/positionEdit";
+import { readPositionEdit } from "@/lib/positionEdit";
 import { REQUIREMENT_FIELDS } from "@/lib/requirements";
 
 const input = { title: "Merchandiser", locations: "Biyagama", salary: "180,000", headcount: "2", salaryMonthly: "180,000", currency: "lkr", priority: "P2" };
@@ -37,12 +37,4 @@ test("empty salary and priority clear them", () => {
   const got = readPositionEdit({ ...input, salaryMonthly: "", priority: "" }, null);
   assert.ok("edit" in got);
   assert.deepEqual([got.edit.salaryMonthly, got.edit.salaryCurrency, got.edit.priority], [0, "", ""]);
-});
-
-test("the TA pipeline ID: trimmed, cleared when empty, refused when odd or already held (17 Dec)", () => {
-  assert.deepEqual(readOpeningId("  abc12345xyz ", null), { openingTaId: "abc12345xyz" });
-  assert.deepEqual(readOpeningId("", null), { openingTaId: null });
-  assert.ok("problem" in readOpeningId("two words here", null));
-  assert.ok("problem" in readOpeningId("short", null));
-  assert.ok("problem" in readOpeningId("abc12345xyz", "Merchandiser"));
 });

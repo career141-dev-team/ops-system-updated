@@ -9,8 +9,8 @@ export type TaStageGroup = "search" | "internal" | "external" | "interview" | "o
 
 const GROUPS: Record<Exclude<TaStageGroup, "unknown">, readonly string[]> = {
   search: ["new_cvs", "matched_candidates", "ta_shortlist", "ai_call"],
-  internal: ["follow_up", "second_shortlist", "internal_shortlist", "shortlisted", "screened"],
-  external: ["director_shortlist", "client_review", "client_shortlist"],
+  internal: ["follow_up", "second_shortlist", "director_shortlist", "internal_shortlist", "shortlisted", "screened"],
+  external: ["client_review", "client_shortlist"],
   interview: ["interview"],
   offer: ["offer"],
   placed: ["placed"],

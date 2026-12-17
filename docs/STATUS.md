@@ -825,7 +825,6 @@ Stage checks on call, booking and result; drag forward on the vacancy board; thi
 
 ## 17 Dec - TA link and stage names (branch `rayan/post-fix-4`)
 
-- **Edit position, "Connect to TA system".** Paste TA's pipeline ID (3 dots beside Pipeline) to link a position; empty clears it; an ID another position holds is refused. `linkPositionToTaAction` in `app/actions/positions.ts`, `readOpeningId` in `src/lib/positionEdit.ts`.
 - **One stage map.** `src/lib/taStages.ts` reads TA's real stage names (`follow_up`, `director_shortlist`, `client_review`...), so internal and external shortlists show for a linked position. Old guesses stay as aliases. Tests: `tests/tastages.test.ts`, `tests/candidatelevel.test.ts`.
 - **Sets tab.** "Set / TA" is now two columns; TA shows the row's TA, else everyone on the position.
 - Not run against the real TA System or the Convex store. The depth rule still counts from the client's shortlist; the owner has not decided otherwise.
@@ -835,3 +834,34 @@ Stage checks on call, booking and result; drag forward on the vacancy board; thi
 - **Screenshot table** (`?view=interviews&schedule=client`): one row per interview (1st, 2nd and 3rd are separate rows) with Client name, Position, Candidate, Contact email, Interview date, Interview time, Physical or online, Confirm. Rule: `buildClientInterviewSchedule` in `src/lib/candidateTemplates.ts`; the columns are `SCHEDULE_COLUMNS` in `tabs/Interviews.tsx`, so the Ops lead's final table is a one-line change. It carries the candidate's email, so it is for the team's plan group, not the client.
 - **Reschedules** gained Stage and Reason; **Withdrawals** already had Reason. `src/lib/interviewRounds.ts`, `tabs/interviews/RoundTables.tsx`.
 - Tests: `tests/interviewrounds.test.ts`, `tests/candidateTemplates.test.ts`. Not run on Convex. Columns still to be checked against the table the Ops lead is sending.
+
+## Built: a position connected to its TA opening, and the Director's shortlist (17 Dec, branch `hdbinath/ta-opening-link`)
+
+The decision is in [09](09-DECISIONS-AND-QUESTIONS.md) under 17 Dec. Waits on the TA side
+(`/openings/{id}/shortlist` and the `/applications/{id}/cv` alias, and the ⋮ copy menu) being
+released; until then the card says nobody is shortlisted.
+
+| Piece | Where |
+|---|---|
+| Paste the ID on New position, or Edit > Connect to the TA System | `Panels.tsx`, `createPosition` in `app/actions.ts`, `EditPosition.tsx` → `linkTaOpeningAction` |
+| The checks, the link, sets moving over, the queued create withdrawn | `checkTaOpeningId`, `linkTaOpening`, `moveOpsSetsToTa` in `src/data/desk.ts`; `withdrawOutbox` in both stores |
+| `opening.created` no longer guesses between two waiting positions | `takeOpeningCreated` in `src/data/desk.ts` |
+| The Director's shortlist card, and its rows in the candidate list | `tabs/sets/DirectorShortlist.tsx`, `taShortlistFor` in `src/lib/positionCandidates.ts`, `shortlist()` in `src/lib/ta.ts` |
+| The CV, through our server | `app/api/positions/[id]/ta-cv/[applicationId]/route.ts`, `taCv()` in `src/lib/ta.ts` |
+| The person on Sets & CV Submissions, as an Internal row with no set yet (owner, 17 Dec) | `submissionRows(sets, shortlist, positionId)` in `src/lib/setSubmissions.ts`; the row, its TA CV link and "Add to a set below" in `tabs/sets/Submissions.tsx` |
+| Tests | `tests/talink.test.ts`, `tests/setsubmissions.test.ts` |
+
+### Getting the shortlisted people, sets and CVs from TA (17 Dec)
+
+| Piece | Where |
+|---|---|
+| Button "Get shortlisted candidates and CVs from TA" on the Director's shortlist card | `tabs/sets/DirectorShortlist.tsx` → `pullTaShortlistAction` in `app/actions/positions.ts` |
+| Brings in TA's rounds (a round TA already sent is kept as sent history: no task, clock or chase), people a held round lacks, and Director-shortlisted people in no set (one new set); fills blanks from TA's details; keeps every CV as our own file | `pullTaShortlist` in `src/data/desk.ts`, plan in `src/lib/taPull.ts` |
+| The invented "SAMPLE CANDIDATE" is gone from the stand-in; on a real-sign-in site still reading the stand-in (`OPS_TA_FAKE=on`) the card says so, shows nobody and the button refuses | `standInOnRealSite` in `src/lib/ta.ts` |
+| Tests | `tests/taPull.test.ts` |
+
+**The live site must read the live TA System** for any of this to show real people: on the VPS set
+`OPS_TA_FAKE=off`, `OPS_TA_READS_ENABLED=on`, `OPS_TA_BASE_URL` and `OPS_TA_TOKEN` (a server change; owner's go-ahead).
+
+The key is the existing shared one: `OPS_API_TOKEN` on TA, the same value as `OPS_TA_TOKEN`
+on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.
