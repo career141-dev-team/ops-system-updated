@@ -19,7 +19,7 @@ import { readerEnabled } from "@/lib/graphMail";
 import { getFileById } from "@/data/domains/files";
 import { updateManagedTask } from "@/data/domains/tasks";
 import { readBytes } from "@/data/fileStore";
-import { nationalityOf, readCv } from "@/lib/cvParse";
+import { boxToSetFields, nationalityOf, readHandCv } from "@/lib/cvParse";
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { canEditTask } from "@/lib/taskAccess";
@@ -310,29 +310,34 @@ export async function extractSetCandidateCvAction(formData: FormData): Promise<v
   const set = clientSetIn(db, setId);
   if (!set) redirect(withMsg(back, "That set could not be found."));
   const existing = set.candidates.find((c) => c.applicationTaId === applicationTaId);
-  if (!existing || !existing.fileId) redirect(withMsg(back, "No CV file is attached to this candidate yet."));
+  if (!existing) redirect(withMsg(back, "That candidate is not in this set."));
+  // A hand-added candidate keeps the CV on the position, not on the set row.
+  const manualCv = (positionIn(db, positionId)?.manualCandidates ?? []).find((m) => "manual:" + m.id === applicationTaId)?.cvFileId;
+  const fileId = existing.fileId || manualCv;
+  if (!fileId) redirect(withMsg(back, "No CV file is attached to this candidate yet."));
 
-  const meta = await getFileById(existing.fileId);
+  const meta = await getFileById(fileId);
   const bytes = meta?.key ? await readBytes(meta.key) : null;
   if (!meta || !bytes) redirect(withMsg(back, "The stored CV file could not be read."));
 
-  const { text } = await cvText(bytes, meta.name);
+  const { text, why } = await cvText(bytes, meta.name);
   if (!text || text.trim().length < 40) {
-    redirect(withMsg(back, "This CV looks like a scanned image — update the details manually below."));
+    redirect(withMsg(back, why ?? "This CV looks like a scanned image — update the details manually below."));
   }
 
-  const parsed = readCv(text);
+  const parsed = readHandCv(text);
   const nat = nationalityOf(text);
   const found: string[] = [];
 
+  // Only blanks are filled: what the set email or a person typed stays.
   const nextCand = { ...existing };
-  if (!nextCand.currentDesignation && parsed.fields.targetPosition) {
-    nextCand.currentDesignation = parsed.fields.targetPosition;
-    found.push("designation");
-  }
-  if (!nextCand.nationality && nat) {
-    nextCand.nationality = nat;
-    found.push("nationality");
+  const fromBox: Record<string, string | undefined> = { ...boxToSetFields(parsed.box), nationality: nat || undefined };
+  for (const [key, value] of Object.entries(fromBox)) {
+    const k = key as keyof typeof nextCand;
+    if (value && !nextCand[k]) {
+      (nextCand as Record<string, unknown>)[key] = value;
+      found.push(key);
+    }
   }
 
   if (found.length > 0) {
@@ -346,12 +351,12 @@ export async function extractSetCandidateCvAction(formData: FormData): Promise<v
   }
 
   const pos = positionId ? positionIn(db, positionId) : null;
-  if (pos && (parsed.fields.email || parsed.fields.phone)) {
+  if (pos && (parsed.email || parsed.phone)) {
     const manualId = applicationTaId.startsWith("manual:") ? applicationTaId.slice("manual:".length) : applicationTaId;
     const match = (pos.manualCandidates ?? []).find((m) => m.id === manualId);
     if (match) {
-      const nextEmail = match.email || parsed.fields.email;
-      const nextPhone = match.phone || parsed.fields.phone;
+      const nextEmail = match.email || parsed.email;
+      const nextPhone = match.phone || parsed.phone;
       if (nextEmail !== match.email) found.push("email");
       if (nextPhone !== match.phone) found.push("phone");
       if (nextEmail !== match.email || nextPhone !== match.phone) {
