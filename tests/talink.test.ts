@@ -105,6 +105,9 @@ test("the Director's shortlist fills the candidate rows with TA's details and a 
   assert.equal(row.noticeWeeks, "30 days");
   assert.equal(row.cvHref, "/api/positions/" + encodeURIComponent(p.id) + "/ta-cv/" + encodeURIComponent(list[0].id));
 
+  // A person whose notice was only said in words ("1 month", no day count) still shows it.
+  const wordsOnly = candidatesForPosition(await desk.desk(), linked, [], [], [{ ...list[0], noticePeriodDays: null, noticePeriodText: "1 month" }]);
+  assert.equal(wordsOnly.find((r) => r.applicationTaId === list[0].id)!.noticeWeeks, "1 month");
   assert.deepEqual(await taShortlistFor(null), { people: [], problem: null }, "nothing for a position not connected");
   assert.deepEqual([noticeInWords(null), noticeInWords(0), noticeInWords(14), noticeInWords(7), noticeInWords(10)], ["", "Immediate", "2 weeks", "1 week", "10 days"]);
 });

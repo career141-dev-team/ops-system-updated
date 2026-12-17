@@ -40,19 +40,20 @@ export default function DirectorShortlist({ c }: Pick<TabProps, "c">) {
       ) : (
         <ul className="flex flex-col divide-y divide-rule">
           {taShortlist.map((s) => {
+            const name = s.candidateName.trim() || "Name not on record";
             const facts = [
               s.candidateTitle,
               s.candidateExperience !== null ? s.candidateExperience + " yrs" : null,
               s.expectedSalary !== null ? "Expects " + s.expectedSalary.toLocaleString("en-US") : null,
-              s.noticePeriodDays !== null ? "Notice " + noticeInWords(s.noticePeriodDays) : null,
+              s.noticePeriodDays !== null ? "Notice " + noticeInWords(s.noticePeriodDays) : s.noticePeriodText ? "Notice " + s.noticePeriodText : null,
             ].filter(Boolean);
             const contact = [s.candidateEmail, s.candidatePhone].filter(Boolean).join(" · ");
             return (
               <li key={s.id} className="flex flex-wrap items-center gap-3 py-3.5">
-                <Avatar name={s.candidateName} size="40" tone="neutral" />
+                <Avatar name={name} size="40" tone="neutral" />
                 <div className="flex min-w-[200px] flex-1 flex-col">
                   <Link href={`${path}/candidates/${encodeURIComponent(s.id)}`} className="t-body-m hover:underline">
-                    {s.candidateName}
+                    {name}
                   </Link>
                   <span className="t-small text-ink-3">{facts.join(" · ") || "No details in TA yet"}</span>
                   <span className="t-small text-ink-2">{contact || "No contact details in TA"}</span>

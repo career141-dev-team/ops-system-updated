@@ -836,7 +836,8 @@ released; until then the card says nobody is shortlisted.
 | `opening.created` no longer guesses between two waiting positions | `takeOpeningCreated` in `src/data/desk.ts` |
 | The Director's shortlist card, and its rows in the candidate list | `tabs/sets/DirectorShortlist.tsx`, `taShortlistFor` in `src/lib/positionCandidates.ts`, `shortlist()` in `src/lib/ta.ts` |
 | The CV, through our server | `app/api/positions/[id]/ta-cv/[applicationId]/route.ts`, `taCv()` in `src/lib/ta.ts` |
-| Tests | `tests/talink.test.ts` |
+| The person on Sets & CV Submissions, as an Internal row with no set yet (owner, 17 Dec) | `submissionRows(sets, shortlist, positionId)` in `src/lib/setSubmissions.ts`; the row, its TA CV link and "Add to a set below" in `tabs/sets/Submissions.tsx` |
+| Tests | `tests/talink.test.ts`, `tests/setsubmissions.test.ts` |
 
 The key is the existing shared one: `OPS_API_TOKEN` on TA, the same value as `OPS_TA_TOKEN`
 on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.

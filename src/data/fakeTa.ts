@@ -211,6 +211,7 @@ export function fakeTaShortlist(openingId: string, title: string) {
       currentSalary: 150000,
       expectedSalary: 200000,
       noticePeriodDays: 30,
+      noticePeriodText: null,
       shortlistedAt: Date.UTC(2026, 11, 1),
       hasCv: true,
       cvPath: "/integrations/v1/applications/" + a.id + "/cv",

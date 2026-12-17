@@ -18,10 +18,11 @@ const TONE: Record<SubmissionStatus, Tone> = { Shortlisted: "ok", Rejected: "dan
  * make a set and to share a consolidated mail. "Shared by" and the CV's size are not recorded yet, so they are not drawn.
  */
 export default function Submissions({ c, sp }: TabProps) {
-  const { position, itsSets, mayManage } = c;
+  const { position, itsSets, mayManage, taShortlist } = c;
   const path = `/positions/${position.id}`;
   const live = itsSets.filter((s) => s.state !== "withdrawn");
-  const all = submissionRows(itsSets);
+  // TA's Director shortlist who are not in a set yet join the rows as Internal (17 Dec, owner).
+  const all = submissionRows(itsSets, taShortlist, position.id);
   const externalSets = live.filter((s) => s.state === "sent").length;
   const count = (f: (r: SubmissionRow) => boolean) => all.filter(f).length;
 
@@ -154,7 +155,7 @@ export default function Submissions({ c, sp }: TabProps) {
                 {shown.map((r) => (
                   <tr key={r.key} className="align-middle">
                     <td className="px-3 py-2.5">
-                      {mayManage && (
+                      {mayManage && r.setId && (
                         <input
                           type="checkbox"
                           form={consolidatedFormId}
@@ -181,25 +182,30 @@ export default function Submissions({ c, sp }: TabProps) {
                             <Icon name="file" size={16} />
                           </a>
                         </span>
+                      ) : r.cvHref ? (
+                        <a href={r.cvHref} target="_blank" rel="noreferrer" aria-label={"View the CV of " + r.name} className="inline-flex text-ink-2 hover:text-ink">
+                          <Icon name="eye" size={16} />
+                        </a>
                       ) : (
                         <span className="t-small text-warn">No CV</span>
                       )}
                     </td>
                     <td className="px-3 py-2.5">
-                      <StatusChip label={r.external ? "External" : "Internal"} tone={r.external ? "ok" : TONE[r.status]} />
+                      <StatusChip label={r.fromTa ? "Director shortlisted" : r.external ? "External" : "Internal"} tone={r.external || r.fromTa ? "ok" : TONE[r.status]} />
                     </td>
                     <td className="px-3 py-2.5 text-ink-2">
                       <div className="flex flex-col">
-                        <span>Set {r.setNumber}</span>
+                        <span>{r.setNumber === null ? "Not in a set yet" : "Set " + r.setNumber}</span>
                         {r.taName && <span className="t-small text-ink-3">TA: {r.taName}</span>}
                         {r.at && <span className="t-small text-ink-3">{shortDay(r.at)}</span>}
                       </div>
                     </td>
                     <td className="px-3 py-2.5">
-                      {mayManage && (
+                      {r.setId === null && <span className="t-small text-ink-3">Add to a set below</span>}
+                      {mayManage && r.setId && (
                         <form action={toggleExternalShortlistAction}>
                           <input type="hidden" name="positionId" value={position.id} />
-                          <input type="hidden" name="setId" value={r.setId} />
+                          <input type="hidden" name="setId" value={r.setId ?? ""} />
                           <input type="hidden" name="applicationTaId" value={r.applicationTaId} />
                           <input type="hidden" name="target" value={r.external ? "internal" : "external"} />
                           <input type="hidden" name="back" value={here} />

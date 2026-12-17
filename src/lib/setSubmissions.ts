@@ -6,7 +6,13 @@
  * - Internal shortlist = Director / Shamra approved set (default for every candidate in a set).
  * - External shortlist = Client picked them for interview (marked manually by Ops: shortlistStage === "external"
  *   or decision === "shortlisted"), NOT merely because the set was sent.
+ *
+ * 17 Dec: a person TA's Director shortlisted who is not in a set yet is an Internal row too (the Director's approval is
+ * what makes someone internal), so the card shows who TA has shared before a set is made. They carry no set.
  */
+import { noticeInWords, taCvHref } from "@/lib/positionCandidates";
+import type { TaShortlistPerson } from "@/lib/ta";
+
 type SetLike = {
   id: string;
   setNumber: number;
@@ -36,12 +42,17 @@ export type SubmissionStatus = "Shortlisted" | "Rejected" | "Shared";
 
 export type SubmissionRow = {
   key: string;
-  setId: string;
+  /** Null for a person TA's Director shortlisted who is not in a set yet. */
+  setId: string | null;
   applicationTaId: string;
   name: string;
-  setNumber: number;
+  setNumber: number | null;
   external: boolean;
   fileId: string | null;
+  /** Where a CV that TA holds opens (through our server, which asks TA), for a person not in a set yet. */
+  cvHref?: string | null;
+  /** On TA's Director shortlist and in no set yet. */
+  fromTa?: boolean;
   status: SubmissionStatus;
   remarks: string;
   at: number | null;
@@ -64,9 +75,40 @@ export function isCandidateExternallyShortlisted(c: {
   return c.decision !== "rejected" && (c.shortlistStage === "external" || c.decision === "shortlisted");
 }
 
-export function submissionRows(sets: SetLike[]): SubmissionRow[] {
+export function submissionRows(sets: SetLike[], directorShortlist: TaShortlistPerson[] = [], positionId = ""): SubmissionRow[] {
+  const live = sets.filter((s) => s.state !== "withdrawn");
+  const inASet = new Set(live.flatMap((s) => s.candidates.map((x) => x.applicationTaId)));
+  // Somebody already in a set keeps that row; only the rest of TA's shortlist is added.
+  const fromTa: SubmissionRow[] = directorShortlist
+    .filter((p) => !inASet.has(p.id))
+    .map((p) => ({
+      key: "ta:" + p.id,
+      setId: null,
+      applicationTaId: p.id,
+      name: p.candidateName.trim() || "Name not on record",
+      setNumber: null,
+      external: false,
+      fileId: null,
+      cvHref: p.hasCv ? taCvHref(positionId, p.id) : null,
+      fromTa: true,
+      status: "Shared" as SubmissionStatus,
+      remarks: "Director shortlisted in the TA System",
+      at: p.shortlistedAt,
+      taName: "",
+      age: "",
+      notice: p.noticePeriodDays !== null ? noticeInWords(p.noticePeriodDays) : (p.noticePeriodText ?? ""),
+      notes: "",
+      currentCompany: "",
+      currentDesignation: p.candidateTitle ?? "",
+      currentRemuneration: p.currentSalary !== null ? String(p.currentSalary) : "",
+      expectedRemuneration: p.expectedSalary !== null ? String(p.expectedSalary) : "",
+      callStatus: "pending" as const,
+    }));
+  return [...inSets(live), ...fromTa];
+}
+
+function inSets(sets: SetLike[]): SubmissionRow[] {
   return sets
-    .filter((s) => s.state !== "withdrawn")
     .flatMap((s) =>
       s.candidates.map((x) => {
         const external = isCandidateExternallyShortlisted(x);

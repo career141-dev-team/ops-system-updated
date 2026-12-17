@@ -254,7 +254,7 @@ export function candidatesForPosition(
     const row = byId.get(s.id) ?? {
       id: s.id,
       applicationTaId: s.id,
-      name: s.candidateName,
+      name: s.candidateName.trim() || "Name not on record",
       roleSummary: "",
       source: null,
       fit: null,
@@ -280,7 +280,7 @@ export function candidatesForPosition(
     }
     row.contactSummary = [s.candidateEmail, s.candidatePhone].filter(Boolean).join(" · ") || row.contactSummary || "No contact details in TA";
     row.expectedSalary = s.expectedSalary !== null ? s.expectedSalary.toLocaleString("en-US") : row.expectedSalary;
-    row.noticeWeeks = noticeInWords(s.noticePeriodDays) || row.noticeWeeks;
+    row.noticeWeeks = noticeInWords(s.noticePeriodDays) || s.noticePeriodText || row.noticeWeeks;
     row.cvHref = s.hasCv ? taCvHref(position.id, s.id) : null;
     byId.set(s.id, row);
   }

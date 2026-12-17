@@ -280,6 +280,8 @@ export interface TaShortlistPerson {
   currentSalary: number | null;
   expectedSalary: number | null;
   noticePeriodDays: number | null;
+  /** The notice as the candidate said it ("1 month") when no day count was recorded; TA counts either as on file. Absent from an older TA. */
+  noticePeriodText?: string | null;
   shortlistedAt: number;
   hasCv: boolean;
   cvPath: string | null;
