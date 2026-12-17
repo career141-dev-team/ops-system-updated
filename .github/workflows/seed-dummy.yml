@@ -1,0 +1,87 @@
+name: Seed dummy data (production)
+
+# Adds, or removes, INVENTED demo data on Ops production (https://ops.career141.com), so every
+# ops person, ops lead and TA lead can see how positions, sets, candidates, interviews and
+# tasks look (17 Dec 2026). Data change = pipeline only, with a dry run first (AGENTS.md rules 3, 7).
+#
+#   mode dry-run  prints what would be added; writes nothing (the default)
+#   mode apply    adds it; running it twice adds nothing the second time
+#   mode remove   deletes every "DUMMY - ..." client and its positions, sets, interviews, tasks
+#
+# Same locks as deploy-production.yml: PRODUCTION_ENABLED must be "true", the GitHub Environment
+# "ops-production" needs the owner's approval on every run, and the admin key must start "ops-prod|".
+# It writes only through the ops/data internal mutations. It never touches the TA System, sends
+# nothing, and starts no timer.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to do
+        type: choice
+        options: [dry-run, apply, remove]
+        default: dry-run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-production
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    name: seed-dummy (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    environment: ops-production
+    steps:
+      - name: Production runs are switched on
+        if: ${{ vars.PRODUCTION_ENABLED != 'true' }}
+        run: |
+          echo "::error::Production is switched off (set repository variable PRODUCTION_ENABLED=true)."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check the admin key is the production one
+        env:
+          KEY: ${{ secrets.PRODUCTION_CONVEX_ADMIN_KEY }}
+        run: |
+          case "$KEY" in
+            ops-prod\|*) : ;;
+            *) echo "::error::PRODUCTION_CONVEX_ADMIN_KEY must start with 'ops-prod|'."; exit 1 ;;
+          esac
+
+      - name: SSH access
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          USER_NAME: ${{ secrets.VPS_USERNAME }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          else
+            ssh-keyscan -t ed25519 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          cat >> ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName $HOST
+            User $USER_NAME
+            IdentityFile ~/.ssh/deploy_key
+            StrictHostKeyChecking yes
+          EOF
+
+      - name: Run it over the SSH tunnel
+        env:
+          CONVEX_SELF_HOSTED_URL: http://127.0.0.1:3330
+          CONVEX_SELF_HOSTED_ADMIN_KEY: ${{ secrets.PRODUCTION_CONVEX_ADMIN_KEY }}
+        run: |
+          ssh -f -N -L 3330:127.0.0.1:3330 deploy-target
+          node scripts/seed-dummy-live.mjs "${{ inputs.mode }}"
