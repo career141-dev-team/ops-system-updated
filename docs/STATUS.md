@@ -822,3 +822,10 @@ Stage checks on call, booking and result; drag forward on the vacancy board; thi
 - New message: CC field; To and CC are tag boxes (`app/(inbox)/mail/AddressTags.tsx`).
 - CC goes through the same gate as To (`src/lib/messages.ts`, `src/lib/senders.ts`). Tests: `tests/inboxcc.test.ts`.
 - Checked on invented data with sending off. Not run on the Convex store, and no real email sent.
+
+## 17 Dec - TA link and stage names (branch `rayan/post-fix-4`)
+
+- **Edit position, "Connect to TA system".** Paste TA's pipeline ID (3 dots beside Pipeline) to link a position; empty clears it; an ID another position holds is refused. `linkPositionToTaAction` in `app/actions/positions.ts`, `readOpeningId` in `src/lib/positionEdit.ts`.
+- **One stage map.** `src/lib/taStages.ts` reads TA's real stage names (`follow_up`, `director_shortlist`, `client_review`...), so internal and external shortlists show for a linked position. Old guesses stay as aliases. Tests: `tests/tastages.test.ts`, `tests/candidatelevel.test.ts`.
+- **Sets tab.** "Set / TA" is now two columns; TA shows the row's TA, else everyone on the position.
+- Not run against the real TA System or the Convex store. The depth rule still counts from the client's shortlist; the owner has not decided otherwise.

@@ -18,7 +18,11 @@ const TONE: Record<SubmissionStatus, Tone> = { Shortlisted: "ok", Rejected: "dan
  * make a set and to share a consolidated mail. "Shared by" and the CV's size are not recorded yet, so they are not drawn.
  */
 export default function Submissions({ c, sp }: TabProps) {
-  const { position, itsSets, mayManage } = c;
+  const { position, itsSets, mayManage, taPeopleList } = c;
+  // Everyone TA has on this position (17 Dec: two TAs can share one); a row's own TA, when set, wins.
+  const positionTas = [...new Set([position.primaryTaId, ...(position.team ?? []).map((t) => t.taId)].filter((x): x is string => !!x))]
+    .map((id) => taPeopleList.find((p) => p.id === id)?.fullName ?? id)
+    .join(", ");
   const path = `/positions/${position.id}`;
   const live = itsSets.filter((s) => s.state !== "withdrawn");
   const all = submissionRows(itsSets);
@@ -143,7 +147,7 @@ export default function Submissions({ c, sp }: TabProps) {
               <thead className="bg-sunk">
                 <tr className="t-small text-ink-2">
                   <th className="w-10 px-3 py-2.5" />
-                  {["Candidate", "CV", "Shortlist", "Set / TA", "Action"].map((h) => (
+                  {["Candidate", "CV", "Shortlist", "Set", "TA", "Action"].map((h) => (
                     <th key={h} className="px-3 py-2.5 font-medium">
                       {h}
                     </th>
@@ -191,10 +195,10 @@ export default function Submissions({ c, sp }: TabProps) {
                     <td className="px-3 py-2.5 text-ink-2">
                       <div className="flex flex-col">
                         <span>Set {r.setNumber}</span>
-                        {r.taName && <span className="t-small text-ink-3">TA: {r.taName}</span>}
                         {r.at && <span className="t-small text-ink-3">{shortDay(r.at)}</span>}
                       </div>
                     </td>
+                    <td className="px-3 py-2.5 text-ink-2">{r.taName || positionTas || "—"}</td>
                     <td className="px-3 py-2.5">
                       {mayManage && (
                         <form action={toggleExternalShortlistAction}>

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { desk, patchPosition, positionIn } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { BOARD_STAGES } from "@/lib/positionMetrics";
+import { readOpeningId } from "@/lib/positionEdit";
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 
@@ -126,4 +127,26 @@ export async function setPositionStageAction(formData: FormData): Promise<void> 
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
   redirect(withMsg(back, "Stage saved."));
+}
+
+/** Link a position to its TA opening by the pipeline ID, or clear the link (17 Dec, Ops lead). Ops only: nothing is sent to TA. */
+export async function linkPositionToTaAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const back = String(formData.get("back") ?? "/positions/" + positionId);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const db = await desk();
+  if (!positionIn(db, positionId)) redirect(withMsg("/positions", "That position is gone."));
+  const raw = String(formData.get("openingTaId") ?? "");
+  const other = db.positions.find((p) => p.id !== positionId && p.openingTaId && p.openingTaId === raw.trim());
+  const read = readOpeningId(raw, other ? other.title : null);
+  if ("problem" in read) redirect(withMsg(back, read.problem));
+  const { openingTaId } = read as { openingTaId: string | null };
+
+  await patchPosition(positionId, { openingTaId }, member.id, "position.taLinked", openingTaId ?? "link cleared");
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(back, openingTaId ? "Linked to the TA System." : "Link cleared. Upload candidates by hand."));
 }

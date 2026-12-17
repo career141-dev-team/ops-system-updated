@@ -12,7 +12,7 @@ import {
   setPositionOwner,
   setPositionTeam,
 } from "@/app/actions";
-import { updateOrderReceivedDateAction } from "@/app/actions/positions";
+import { linkPositionToTaAction, updateOrderReceivedDateAction } from "@/app/actions/positions";
 import Icon from "@/app/Icon";
 import { Contacts } from "@/app/ui/Contacts";
 import PopupBox from "@/app/ui/PopupBox";
@@ -119,6 +119,14 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
               <Field label="Job order received on" name="receivedAt" type="date" value={position.receivedAt ? new Date(position.receivedAt + 5.5 * 3_600_000).toISOString().slice(0, 10) : ""} />
               <button type="submit" className={pillSecondary + " self-start"}>
                 Save the date
+              </button>
+            </form>
+            <form action={linkPositionToTaAction} className={box}>
+              {hidden}
+              <Field label="Connect to TA system (pipeline ID)" name="openingTaId" value={position.openingTaId ?? ""} wide />
+              <p className="t-small text-ink-3">In the TA System open the position, click the arrow under Pipeline, then the 3 dots, and copy the ID. Leave it empty to add candidates by hand.</p>
+              <button type="submit" className={pillSecondary + " self-start"}>
+                Save the link
               </button>
             </form>
           </Section>

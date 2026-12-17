@@ -18,10 +18,10 @@
  */
 
 /** The TA stages that mean the client has said yes to somebody. */
-export const SHORTLISTED_STAGES = ["client_shortlist", "interview", "offer"] as const;
+export const SHORTLISTED_STAGES = ["client_review", "client_shortlist", "interview", "offer"] as const;
 
 /** Shortlisted, but not yet interviewed: the ones the client still owes us. */
-export const PENDING_STAGES = ["client_shortlist"] as const;
+export const PENDING_STAGES = ["client_review", "client_shortlist"] as const;
 
 export const HOLD_AT = 5;
 export const SEARCH_AGAIN_AT = 3;

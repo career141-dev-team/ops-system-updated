@@ -34,3 +34,14 @@ test("a stage TA has not told us about stays found, and every level has a label"
   assert.equal(candidateLevel({ ...none, taStage: "something_new" }), "found");
   for (const level of CANDIDATE_LEVELS) assert.ok(LEVEL_LABELS[level], level);
 });
+
+test("TA's real stage names land on the right level (17 Dec)", () => {
+  assert.equal(candidateLevel({ ...none, taStage: "new_cvs" }), "found");
+  assert.equal(candidateLevel({ ...none, taStage: "follow_up" }), "internal");
+  assert.equal(candidateLevel({ ...none, taStage: "second_shortlist" }), "internal");
+  assert.equal(candidateLevel({ ...none, taStage: "director_shortlist" }), "external");
+  assert.equal(candidateLevel({ ...none, taStage: "client_review" }), "external");
+  assert.equal(candidateLevel({ ...none, taStage: "placed" }), "joining");
+  assert.equal(candidateLevel({ ...none, taStage: "rejected" }), "out");
+  assert.equal(candidateLevel({ ...none, taStage: "unresponsive" }), "out");
+});
