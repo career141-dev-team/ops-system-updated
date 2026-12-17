@@ -49,7 +49,9 @@ test("pasting the TA Opening ID: refused when wrong, connected when right, and O
   assert.equal(await desk.linkTaOpening(p.id, TA_ID, null), null, "the same paste twice is fine");
   const third = position("Another role");
   assert.match((await desk.linkTaOpening(third.id, TA_ID, null)) ?? "", /already connected to "Head of finance"/);
-  assert.match((await desk.linkTaOpening(p.id, "ta_j2_opening_y", null)) ?? "", /already connected to TA opening/);
+  assert.equal(await desk.linkTaOpening(p.id, "ta_j2_opening_y", null), null, "a connected position may be pointed at another opening");
+  assert.equal((await desk.positionIn(await desk.desk(), p.id))?.openingTaId, "ta_j2_opening_y");
+  assert.deepEqual((await desk.desk()).clientSets.map((s) => s.openingTaId), ["ta_j2_opening_y"], "its sets follow");
 });
 
 test("a pasted ID withdraws the queued 'open this job' write, so TA never gets a second job", async () => {

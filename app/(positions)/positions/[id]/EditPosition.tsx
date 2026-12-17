@@ -124,11 +124,12 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
           </Section>
 
           <Section id="ta" title="Connect to the TA System" open={on === "ta"}>
-            {position.openingTaId ? (
+            {position.openingTaId && (
               <p className={box + " t-small text-ink-2"}>
-                Connected to TA opening <span className="font-mono">{position.openingTaId}</span>. The Director&apos;s shortlist shows on the Sets tab.
+                Connected to TA opening <span className="font-mono">{position.openingTaId}</span>. The Director&apos;s shortlist shows on the Sets tab. To use a different opening, paste its ID below.
               </p>
-            ) : (
+            )}
+            {(
               <form action={linkTaOpeningAction} className={box}>
                 {hidden}
                 <p className="t-small text-ink-3">
@@ -136,7 +137,7 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
                 </p>
                 <Field label="TA Opening ID" name="openingTaId" value="" wide />
                 <button type="submit" className={pillPrimary + " self-start"}>
-                  Connect
+                  {position.openingTaId ? "Change the TA opening" : "Connect"}
                 </button>
               </form>
             )}

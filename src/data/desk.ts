@@ -1631,8 +1631,8 @@ export function positionsNewestFirst(db: OpsDatabase): OpsPosition[] {
 }
 
 /** Sets Ops made before TA's opening was known move onto it, so they stay on the position. */
-async function moveOpsSetsToTa(db: OpsDatabase, positionId: Id, openingTaId: string, by: Id | null): Promise<void> {
-  for (const set of db.clientSets.filter((x) => x.openingTaId === OPS_OPENING + positionId)) {
+async function moveOpsSetsToTa(db: OpsDatabase, positionId: Id, openingTaId: string, by: Id | null, from: string = OPS_OPENING + positionId): Promise<void> {
+  for (const set of db.clientSets.filter((x) => x.openingTaId === from)) {
     await patchClientSet(set.id, { openingTaId }, by, "clientSet.openingConfirmed", "TA opening " + openingTaId);
   }
 }
@@ -1678,10 +1678,12 @@ export async function linkTaOpening(positionId: Id, raw: string, by: Id | null):
   const position = positionIn(db, positionId);
   if (!position) return "There is no such position.";
   if (openingTaId && position.openingTaId === openingTaId) return null;
-  if (position.openingTaId) return "This position is already connected to TA opening " + position.openingTaId + ".";
+  // 17 Dec: a connected position may be pointed at another opening (a wrong paste, or the local demo id); its sets follow.
   const checked = await checkTaOpeningId(db, openingTaId, position.clientTaId);
   if (!checked.ok) return checked.why;
   const found = { data: checked.opening };
+  // Read before patching: the JSON store changes the row in place.
+  const from = position.openingTaId ?? OPS_OPENING + position.id;
 
   await patchPosition(
     position.id,
@@ -1696,7 +1698,7 @@ export async function linkTaOpening(positionId: Id, raw: string, by: Id | null):
     "position.openingLinked",
     "Connected to TA opening " + openingTaId + " (" + found.data.title + ")",
   );
-  await moveOpsSetsToTa(db, position.id, openingTaId, by);
+  await moveOpsSetsToTa(db, position.id, openingTaId, by, from);
   // The "please open this job" still waiting in the outbox would make TA a second job for
   // the same role once writes go on, and that job's event a phantom position here (17 Dec).
   for (const item of db.outbox.filter(
