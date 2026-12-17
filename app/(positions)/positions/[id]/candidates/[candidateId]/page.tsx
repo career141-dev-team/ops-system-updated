@@ -20,11 +20,12 @@ import { extractSetCandidateCvAction, updateSetCandidateDetailsAction } from "@/
 import {
   clientIn,
   desk,
-  fileIn,
   member as memberIn,
   positionIn,
   referenceForApplication,
 } from "@/data/desk";
+import { getFileById } from "@/data/domains/files";
+import { viewHref } from "@/lib/files";
 import { INTERNAL_MEANINGS, INTERNAL_OUTCOMES } from "@/lib/clientSets";
 import { LEVEL_LABELS, candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
 import { can } from "@/lib/roles";
@@ -85,7 +86,8 @@ export default async function PositionCandidatePage({
   const inSet = inSetRow?.candidates.find((c) => c.applicationTaId === candidate.applicationTaId) ?? null;
   const manualId = candidate.applicationTaId.startsWith("manual:") ? candidate.applicationTaId.slice("manual:".length) : candidate.applicationTaId;
   const manualRec = (position.manualCandidates ?? []).find((m) => m.id === manualId) ?? null;
-  const cvFile = candidate.fileId ? fileIn(db, candidate.fileId) : null;
+  // By id, not from the capped snapshot: a CV outside it hid both buttons.
+  const cvFile = candidate.fileId ? await getFileById(candidate.fileId) : null;
   const firstName = candidate.name.split(" ")[0] || candidate.name;
   const baseHref = `/positions/${position.id}/candidates/${encodeURIComponent(candidate.id)}`;
 
@@ -198,7 +200,7 @@ export default async function PositionCandidatePage({
                   {cvFile && (
                     <>
                       <a
-                        href={`/api/files/${cvFile.id}/view`}
+                        href={viewHref(cvFile)}
                         target="_blank"
                         rel="noreferrer"
                         className={pillSecondary + " !px-3.5 !py-1.5 !text-[12px]"}

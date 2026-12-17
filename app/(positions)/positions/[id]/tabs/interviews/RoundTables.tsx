@@ -1,8 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import Icon from "@/app/Icon";
-import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { Card, StatusChip, type Tone } from "@/app/ui/figma";
 import { ROUND_DECISIONS } from "@/lib/interviews";
 import type { RoundBucket } from "@/lib/interviewRounds";
@@ -11,6 +9,7 @@ import { sendHref } from "@/lib/sendModal";
 import { columnOf, dayWords, slotWords, timesThatFit } from "@/lib/roleInterviews";
 
 import type { TabProps } from "../ctx";
+import RowMenuPopup from "./RowMenuPopup";
 
 type Iv = TabProps["c"]["itsInterviews"][number];
 
@@ -74,34 +73,26 @@ function RowMenu({ iv, c, sp }: { iv: Iv; c: TabProps["c"]; sp: TabProps["sp"] }
   }
   if (col === "waiting") items.push(["Add the result", open("add-result")]);
   if (col === "done" && iv.state === "attended") items.push(iv.candidateFeedback ? ["Preview the feedback", send("candidate-feedback")] : ["Candidate's feedback", open("candidate-feedback")]);
+  // Held and no answer yet: the two ways it can go, opening the result panel with that choice ticked (17 Dec, owner).
+  if (c.mayManage && iv.state === "attended" && !iv.decision) {
+    if (iv.round < 3) items.push(["Proceed to next round", open("add-result") + "&pick=next"]);
+    items.push(["Reject", open("add-result") + "&pick=rejected"]);
+  }
   // The owner's emails to the candidate after an interview (16 Dec), each a draft a person approves.
   if (c.mayManage && iv.state === "attended") {
     if (!iv.decision) items.push(["Email: thank you for attending", open("email-thank-you")]);
     if (iv.decision === "rejected") items.push(["Email: not selected", open("email-not-selected")]);
-    if (iv.decision === "selected") items.push(["Email: offer acceptance", open("email-offer")]);
+    // Held in round 2 or 3: the offer can go (it used to wait for "Selected" to be recorded first; 17 Dec, owner).
+    if (iv.round >= 2 && iv.decision !== "rejected") items.push(["Send the offer", open("email-offer")]);
   }
   if (c.mayManage && !["withdrew", "cancelled", "no_show"].includes(iv.state)) items.push(["Request withdrawal", open("request-withdrawal")]);
   if (items.length === 0) return null;
-  return (
-    <details className="group relative">
-      <summary aria-label={"More for " + iv.candidateName} className="flex size-8 cursor-pointer list-none items-center justify-center rounded-full hover:bg-sunk [&::-webkit-details-marker]:hidden">
-        <Icon name="more" size={16} />
-      </summary>
-      <CloseOnOutside />
-      <div className="absolute right-0 z-10 mt-1 flex w-[210px] flex-col rounded-[14px] border border-rule bg-surface p-1.5 shadow-card">
-        {items.map(([label, href]) => (
-          <Link key={label} scroll={false} href={href} className="t-body rounded-[10px] px-3 py-2 hover:bg-sunk">
-            {label}
-          </Link>
-        ))}
-      </div>
-    </details>
-  );
+  return <RowMenuPopup label={"More for " + iv.candidateName} items={items} />;
 }
 
 /**
  * One round: its interviews, the ones that moved and the withdrawals (Pic 05). Rounds 1 and 2 show three rows with "View all";
- * the finals are one wide table with the client's feedback.
+ * the 3rd round also shows the client's feedback.
  */
 export function RoundSection({
   title,
@@ -184,8 +175,6 @@ export function RoundSection({
       )}
     </Card>
   );
-  if (final) return interviews;
-
   return (
     <div className="grid gap-[22px] pg-xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]">
       {interviews}

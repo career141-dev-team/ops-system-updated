@@ -1,7 +1,11 @@
 import { draftCandidateEmailAction } from "@/app/actions/interviews";
+import { cvText } from "@/data/cvText";
+import { getFileById } from "@/data/domains/files";
+import { readBytes } from "@/data/fileStore";
+import { readHandCv } from "@/lib/cvParse";
 import PopupBox from "@/app/ui/PopupBox";
 import { templateFor } from "@/data/desk";
-import { figmaField, pillPrimary } from "@/app/ui/figma";
+import { figmaField, pillGhost, pillPrimary } from "@/app/ui/figma";
 import { CANDIDATE_TEMPLATES, renderCandidateTemplate, type CandidateTemplateKey } from "@/lib/candidateTemplates";
 import { interviewVars } from "@/lib/interviewBooking";
 import type { InterviewFormat } from "@/lib/interviews";
@@ -16,18 +20,31 @@ export const AFTER_INTERVIEW_EMAILS: Record<string, CandidateTemplateKey> = {
   "email-offer": "candidate.offer_issued",
 };
 
+/** The candidate's address: the one typed when they were added, else the one printed on their CV ("" when neither). */
+async function addressOf(c: TabProps["c"], iv: TabProps["c"]["itsInterviews"][number]): Promise<string> {
+  const manualId = iv.applicationTaId.startsWith("manual:") ? iv.applicationTaId.slice("manual:".length) : iv.applicationTaId;
+  const manual = (c.position.manualCandidates ?? []).find((m) => m.id === manualId);
+  if (manual?.email) return manual.email;
+  const inSet = c.itsSets.flatMap((s) => s.candidates).find((x) => x.applicationTaId === iv.applicationTaId);
+  const fileId = inSet?.fileId || manual?.cvFileId;
+  if (!fileId) return "";
+  const meta = await getFileById(fileId);
+  const bytes = meta?.key ? await readBytes(meta.key) : null;
+  if (!meta || !bytes) return "";
+  return readHandCv((await cvText(bytes, meta.name)).text).email;
+}
+
 /**
  * One email to the candidate, written from the owner's template and open to change. Saving it makes a draft that a
- * person approves on the next page; the rejection needs the Ops Lead. Nothing is sent from here.
+ * person approves on the next page; "Send" approves it straight away, through the same outbound checks.
  */
-export default function CandidateEmail({ c, sp }: TabProps) {
+export default async function CandidateEmail({ c, sp }: TabProps) {
   const key = AFTER_INTERVIEW_EMAILS[sp.panel ?? ""];
   const iv = c.itsInterviews.find((x) => x.id === sp.on);
   if (!key || !iv) return null;
   const path = `/positions/${c.position.id}`;
   const spec = CANDIDATE_TEMPLATES[key];
-  const manualId = iv.applicationTaId.startsWith("manual:") ? iv.applicationTaId.slice("manual:".length) : "";
-  const email = (c.position.manualCandidates ?? []).find((m) => m.id === manualId)?.email ?? "";
+  const email = await addressOf(c, iv);
   const { subject, body } = renderCandidateTemplate(
     key,
     interviewVars({
@@ -64,11 +81,16 @@ export default function CandidateEmail({ c, sp }: TabProps) {
           <textarea name="body" defaultValue={body} rows={14} className={figmaField + " font-[inherit]"} />
         </label>
         <p className="t-small text-ink-3">
-          Saving makes a draft; it goes to the candidate once a person approves it{spec.requiresLeadApproval ? " (this one needs the Ops Lead)" : ""}.
+          Send approves and sends it now; Save as draft keeps it for later{spec.requiresLeadApproval ? " (this one needs the Ops Lead)" : ""}.
         </p>
-        <button type="submit" className={pillPrimary + " self-start"}>
-          Save the draft
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" name="intent" value="send" className={pillPrimary}>
+            Send
+          </button>
+          <button type="submit" name="intent" value="draft" className={pillGhost}>
+            Save as draft
+          </button>
+        </div>
       </form>
     </PopupBox>
   );
