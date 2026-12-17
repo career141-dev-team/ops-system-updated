@@ -1953,6 +1953,26 @@ export const logTaCall = internalMutation({
   },
 });
 
+/** A write that must not reach TA any more (17 Dec: its opening was connected by a pasted id). Never one already sent. */
+export const withdrawOutbox = internalMutation({
+  args: { itemId: v.string(), by: v.union(v.string(), v.null()), reason: v.string() },
+  handler: async (ctx, args) => {
+    const item = await ctx.db.get(args.itemId as Id<"opsOutbox">);
+    if (!item || item.state === "sent") return { ok: false };
+    await ctx.db.delete(item._id);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "outbox.withdrawn",
+      subjectType: "outbox",
+      subjectId: item._id as string,
+      before: item.path,
+      after: null,
+      reason: args.reason,
+    });
+    return { ok: true };
+  },
+});
+
 /** Queues a write to the TA System. The same key twice is the same intention. */
 export const queueWrite = internalMutation({
   args: {

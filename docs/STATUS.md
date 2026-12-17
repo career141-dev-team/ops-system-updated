@@ -822,3 +822,21 @@ Stage checks on call, booking and result; drag forward on the vacancy board; thi
 - New message: CC field; To and CC are tag boxes (`app/(inbox)/mail/AddressTags.tsx`).
 - CC goes through the same gate as To (`src/lib/messages.ts`, `src/lib/senders.ts`). Tests: `tests/inboxcc.test.ts`.
 - Checked on invented data with sending off. Not run on the Convex store, and no real email sent.
+
+## Built: a position connected to its TA opening, and the Director's shortlist (17 Dec, branch `hdbinath/ta-opening-link`)
+
+The decision is in [09](09-DECISIONS-AND-QUESTIONS.md) under 17 Dec. Waits on the TA side
+(`/openings/{id}/shortlist` and the `/applications/{id}/cv` alias, and the ⋮ copy menu) being
+released; until then the card says nobody is shortlisted.
+
+| Piece | Where |
+|---|---|
+| Paste the ID on New position, or Edit > Connect to the TA System | `Panels.tsx`, `createPosition` in `app/actions.ts`, `EditPosition.tsx` → `linkTaOpeningAction` |
+| The checks, the link, sets moving over, the queued create withdrawn | `checkTaOpeningId`, `linkTaOpening`, `moveOpsSetsToTa` in `src/data/desk.ts`; `withdrawOutbox` in both stores |
+| `opening.created` no longer guesses between two waiting positions | `takeOpeningCreated` in `src/data/desk.ts` |
+| The Director's shortlist card, and its rows in the candidate list | `tabs/sets/DirectorShortlist.tsx`, `taShortlistFor` in `src/lib/positionCandidates.ts`, `shortlist()` in `src/lib/ta.ts` |
+| The CV, through our server | `app/api/positions/[id]/ta-cv/[applicationId]/route.ts`, `taCv()` in `src/lib/ta.ts` |
+| Tests | `tests/talink.test.ts` |
+
+The key is the existing shared one: `OPS_API_TOKEN` on TA, the same value as `OPS_TA_TOKEN`
+on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.

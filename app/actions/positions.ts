@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { desk, patchPosition, positionIn } from "@/data/desk";
+import { desk, linkTaOpening, patchPosition, positionIn } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { BOARD_STAGES } from "@/lib/positionMetrics";
 import { can, refusal } from "@/lib/roles";
@@ -94,6 +94,25 @@ export async function updateOrderReceivedDateAction(formData: FormData): Promise
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
   redirect(withMsg(back, "Job order received date saved (" + dateRaw + ")."));
+}
+
+/**
+ * Connect a position to its TA opening by the id copied from the ⋮ beside TA's Pipeline
+ * tab (17 Dec, owner). Then the position shows the Director's shortlist from TA.
+ */
+export async function linkTaOpeningAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const back = String(formData.get("back") ?? "/positions/" + positionId);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const why = await linkTaOpening(positionId, String(formData.get("openingTaId") ?? ""), member.id);
+  if (why) redirect(withMsg(back, why));
+
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(back, "Connected to the TA System. The Director's shortlist shows on the Sets tab."));
 }
 
 /**

@@ -261,6 +261,45 @@ export function pipeline(openingId: string): Promise<TaResult<TaPipeline>> {
   return call<TaPipeline>("read", "/integrations/v1/openings/" + encodeURIComponent(openingId) + "/pipeline");
 }
 
+/**
+ * The Director's shortlist of one opening, with each person's details (17 Dec).
+ *
+ * A position is linked by pasting the opening's id that TA copies from the ⋮
+ * beside its Pipeline tab. Only TA's `director_shortlist` stage comes back; a
+ * person who moves on leaves it. `cvPath` is a TA route opened with our key,
+ * from our server (`taCv`), never a bucket link.
+ */
+export interface TaShortlistPerson {
+  id: string;
+  candidateId: string;
+  candidateName: string;
+  candidateEmail: string | null;
+  candidatePhone: string | null;
+  candidateTitle: string | null;
+  candidateExperience: number | null;
+  currentSalary: number | null;
+  expectedSalary: number | null;
+  noticePeriodDays: number | null;
+  shortlistedAt: number;
+  hasCv: boolean;
+  cvPath: string | null;
+}
+
+export interface TaShortlist {
+  openingId: string;
+  title: string;
+  applications: TaShortlistPerson[];
+}
+
+export function shortlist(openingId: string): Promise<TaResult<TaShortlist>> {
+  return call<TaShortlist>("read", "/integrations/v1/openings/" + encodeURIComponent(openingId) + "/shortlist");
+}
+
+/** A shortlisted person's CV as TA holds it today: shown, never kept (17 Dec). */
+export function taCv(applicationId: string): Promise<TaResult<{ bytes: Uint8Array; mime: string }>> {
+  return callBytes("read", "/integrations/v1/applications/" + encodeURIComponent(applicationId) + "/cv?inline=1");
+}
+
 /** A placement, which is TA's own (15, Phase 6 step 3). */
 export interface TaPlacement {
   id: string;

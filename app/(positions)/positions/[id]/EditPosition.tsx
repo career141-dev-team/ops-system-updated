@@ -12,7 +12,7 @@ import {
   setPositionOwner,
   setPositionTeam,
 } from "@/app/actions";
-import { updateOrderReceivedDateAction } from "@/app/actions/positions";
+import { linkTaOpeningAction, updateOrderReceivedDateAction } from "@/app/actions/positions";
 import Icon from "@/app/Icon";
 import { Contacts } from "@/app/ui/Contacts";
 import PopupBox from "@/app/ui/PopupBox";
@@ -121,6 +121,25 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
                 Save the date
               </button>
             </form>
+          </Section>
+
+          <Section id="ta" title="Connect to the TA System" open={on === "ta"}>
+            {position.openingTaId ? (
+              <p className={box + " t-small text-ink-2"}>
+                Connected to TA opening <span className="font-mono">{position.openingTaId}</span>. The Director&apos;s shortlist shows on the Sets tab.
+              </p>
+            ) : (
+              <form action={linkTaOpeningAction} className={box}>
+                {hidden}
+                <p className="t-small text-ink-3">
+                  In the TA System, open the job, press the ⋮ beside the Pipeline tab and choose &ldquo;Copy key to connect to Ops&rdquo;. Paste it here.
+                </p>
+                <Field label="TA Opening ID" name="openingTaId" value="" wide />
+                <button type="submit" className={pillPrimary + " self-start"}>
+                  Connect
+                </button>
+              </form>
+            )}
           </Section>
 
           <Section id="requirement" title="Requirement and job description" open={on === "requirement"}>
