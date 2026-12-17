@@ -1,5 +1,7 @@
 # 32 · TA shortlist feed: candidates and CVs on the Ops position
 
+**17 Dec: superseded in part.** The position is now connected by a pasted TA Opening ID and shows only TA's Director shortlist, read live; see [09](09-DECISIONS-AND-QUESTIONS.md) under 17 Dec.
+
 **Status: plan, not built (22 Nov 2026).** Written after the ops team's feedback that no
 role and no CV shows in Ops. It says what already exists on both sides, what is wrong or
 missing, and the order of work. Nothing here changes the TA System until its own pull

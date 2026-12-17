@@ -26,6 +26,8 @@ import {
   addMeeting,
   agreementForLead,
   addPosition,
+  checkTaOpeningId,
+  linkTaOpening,
   addRequirement,
   compileTalentPulse,
   issueIn,
@@ -5177,6 +5179,13 @@ export async function createPosition(formData: FormData): Promise<void> {
   }
   const typePick = f("clientType");
   const newType = typePick === "local" || typePick === "international" ? typePick : null;
+  // A TA opening that already exists (17 Dec): checked before anything is saved, and then
+  // the position is connected to it instead of asking TA to make a second one.
+  const pastedTaId = f("openingTaId");
+  if (pastedTaId) {
+    const checked = await checkTaOpeningId(db, pastedTaId, row.taClientId ?? "");
+    if (!checked.ok) back(checked.why);
+  }
 
   const lead = await workingLeadFor(row, member, "requirement");
   const meetingId = f("meetingId") || null;
@@ -5224,7 +5233,9 @@ export async function createPosition(formData: FormData): Promise<void> {
     ...(validBackup ? { backupOwnerId: validBackup.id } : {}),
     ...(salaryMonthly !== undefined ? { salaryMonthly, salaryCurrency: currencyCode(f("salaryCurrency")) || "LKR" } : {}),
   });
-  if (canActivateTa) {
+  const linkProblem = pastedTaId ? await linkTaOpening(position.id, pastedTaId, member.id) : null;
+  if (linkProblem) redirect("/positions/" + position.id + "?msg=" + encodeURIComponent("Saved, but not connected to the TA System: " + linkProblem));
+  if (canActivateTa && !pastedTaId) {
     await queueTaWrite(
       "/integrations/v1/openings",
       {
@@ -5249,7 +5260,9 @@ export async function createPosition(formData: FormData): Promise<void> {
   revalidatePath("/positions");
   revalidatePath("/clients");
   revalidatePath("/clients/" + row.id);
-  const statusMsg = canActivateTa
+  const statusMsg = pastedTaId
+    ? "Saved and connected to the TA System. The Director's shortlist shows on the Sets tab." + typeKept
+    : canActivateTa
     ? "Saved. " + fields.title + " for " + row.name + " is queued for the TA System." + typeKept
     : "Order saved as draft for " + row.name + ". The agreement is not signed yet, so it has not been queued to TA and no CVs can go out until it is signed." + typeKept;
   redirect("/positions/" + position.id + "?msg=" + encodeURIComponent(statusMsg));

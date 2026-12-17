@@ -1632,6 +1632,93 @@ export function positionsNewestFirst(db: OpsDatabase): OpsPosition[] {
   return [...db.positions].sort((a, b) => b.createdAt - a.createdAt);
 }
 
+/** Sets Ops made before TA's opening was known move onto it, so they stay on the position. */
+async function moveOpsSetsToTa(db: OpsDatabase, positionId: Id, openingTaId: string, by: Id | null, from: string = OPS_OPENING + positionId): Promise<void> {
+  for (const set of db.clientSets.filter((x) => x.openingTaId === from)) {
+    await patchClientSet(set.id, { openingTaId }, by, "clientSet.openingConfirmed", "TA opening " + openingTaId);
+  }
+}
+
+/**
+ * A person connects a position to its TA opening by pasting the id TA copies
+ * from the ⋮ beside its Pipeline tab (17 Dec, owner). From then on the
+ * position shows TA's Director shortlist. Returns why not, or null when done.
+ *
+ * Checked against TA before anything is saved: the id must be an opening TA
+ * knows, for this client, and not already another position's.
+ */
+export async function checkTaOpeningId(
+  db: OpsDatabase,
+  raw: string,
+  clientTaId: string,
+): Promise<{ ok: true; opening: TaOpening } | { ok: false; why: string }> {
+  const openingTaId = raw.trim();
+  if (!openingTaId) return { ok: false, why: "Paste the TA Opening ID first." };
+  if (!/^[A-Za-z0-9_-]{10,64}$/.test(openingTaId)) {
+    return { ok: false, why: "That is not a TA Opening ID - copy it again from the ⋮ beside the Pipeline tab in the TA System." };
+  }
+  const other = positionForOpening(db, openingTaId);
+  if (other) return { ok: false, why: 'That TA opening is already connected to "' + other.title + '".' };
+  const found = await taOpening(openingTaId);
+  if (!found.ok) {
+    return {
+      ok: false,
+      why: /\b404\b/.test(found.reason)
+        ? "No TA opening has that ID - copy it again from the ⋮ beside the Pipeline tab in the TA System."
+        : found.reason,
+    };
+  }
+  if (clientTaId && found.data.clientId && clientTaId !== found.data.clientId) {
+    return { ok: false, why: 'That TA opening ("' + found.data.title + '") is for a different client.' };
+  }
+  return { ok: true, opening: found.data };
+}
+
+export async function linkTaOpening(positionId: Id, raw: string, by: Id | null): Promise<string | null> {
+  const openingTaId = raw.trim();
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) return "There is no such position.";
+  if (openingTaId && position.openingTaId === openingTaId) return null;
+  // 17 Dec: a connected position may be pointed at another opening (a wrong paste, or the local demo id); its sets follow.
+  const checked = await checkTaOpeningId(db, openingTaId, position.clientTaId);
+  if (!checked.ok) return checked.why;
+  const found = { data: checked.opening };
+  // Read before patching: the JSON store changes the row in place.
+  const from = position.openingTaId ?? OPS_OPENING + position.id;
+
+  await patchPosition(
+    position.id,
+    {
+      openingTaId,
+      clientTaId: position.clientTaId || found.data.clientId,
+      // Waiting for TA is over; a position further along keeps its own stage.
+      ...(position.stage === "handed_over" ? { stage: "searching" } : {}),
+      taStatus: found.data.status || position.taStatus,
+    },
+    by,
+    "position.openingLinked",
+    "Connected to TA opening " + openingTaId + " (" + found.data.title + ")",
+  );
+  await moveOpsSetsToTa(db, position.id, openingTaId, by, from);
+  // The "please open this job" still waiting in the outbox would make TA a second job for
+  // the same role once writes go on, and that job's event a phantom position here (17 Dec).
+  for (const item of db.outbox.filter(
+    (o) => o.state !== "sent" && o.path === "/integrations/v1/openings" && o.subjectType === "position" && o.subjectId === position.id,
+  )) {
+    await withdrawOutbox(item.id, by, "Connected by pasted TA Opening ID " + openingTaId + ": the job already exists in TA.");
+  }
+  return null;
+}
+
+async function withdrawOutbox(itemId: Id, by: Id | null, reason: string): Promise<void> {
+  if (!usingConvex()) {
+    repo.withdrawOutbox(itemId, by, reason);
+    return;
+  }
+  await convexMutation("ops/data:withdrawOutbox", { itemId, by, reason });
+}
+
 /**
  * TA says an opening exists (15, Phase 3 step 7).
  *
@@ -1650,11 +1737,27 @@ export async function takeOpeningCreated(data: Record<string, unknown>, now = Da
   if (positionForOpening(db, openingTaId)) return null;
 
   const title = String(data.title ?? "").trim();
-  // Ours, if we handed one over for this client and it is still waiting for an
-  // id. The oldest waiting one, because they were handed over in order.
-  const waiting = db.positions
-    .filter((p) => p.openingTaId === null && p.clientTaId === clientTaId)
-    .sort((a, b) => a.handedOverAt - b.handedOverAt)[0];
+  // Ours, if we handed one over for this client and it is still waiting for an id.
+  const waitingAll = db.positions.filter((p) => p.openingTaId === null && p.clientTaId === clientTaId);
+  // Two or more waiting for the same client (17 Dec): picking the oldest linked the
+  // wrong role, so a person pastes the TA Opening ID instead of us guessing.
+  if (waitingAll.length > 1) {
+    const oldest = [...waitingAll].sort((a, b) => a.handedOverAt - b.handedOverAt)[0];
+    await createTask({
+      kind: "record",
+      title: "Paste the TA Opening ID: " + (title || openingTaId),
+      body:
+        "TA opened " + (title ? '"' + title + '"' : "an opening") + " for a client with " + waitingAll.length +
+        " positions waiting, so Ops cannot tell which it is. Open the right position, Edit, and paste " + openingTaId + ".",
+      assigneeId: oldest.ownerId,
+      dueAt: now,
+      subjectType: "position",
+      subjectId: oldest.id,
+      link: "/positions/" + oldest.id,
+    });
+    return null;
+  }
+  const waiting = waitingAll[0];
 
   if (waiting) {
     await patchPosition(
@@ -1664,10 +1767,7 @@ export async function takeOpeningCreated(data: Record<string, unknown>, now = Da
       "position.openingConfirmed",
       "TA created opening " + openingTaId,
     );
-    // Sets Ops made before TA confirmed it move to TA's opening, so they stay on the position.
-    for (const set of db.clientSets.filter((x) => x.openingTaId === OPS_OPENING + waiting.id)) {
-      await patchClientSet(set.id, { openingTaId }, null, "clientSet.openingConfirmed", "TA opening " + openingTaId);
-    }
+    await moveOpsSetsToTa(db, waiting.id, openingTaId, null);
     await createTask({
       kind: "check",
       title: "The opening is live in TA: " + (title || waiting.title),

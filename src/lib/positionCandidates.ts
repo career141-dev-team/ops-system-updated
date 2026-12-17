@@ -1,6 +1,6 @@
 import { isOff } from "@/lib/interviews";
 import { onPosition } from "@/lib/positionCounts";
-import { pipeline } from "@/lib/ta";
+import { pipeline, shortlist, type TaShortlistPerson } from "@/lib/ta";
 import type { OpsClientSet, OpsDatabase, OpsPosition } from "@/data/types";
 
 /**
@@ -26,7 +26,7 @@ export const LEVEL_LABELS: Record<CandidateLevel, string> = {
  * TA stages that mean "ours, not yet the client's". shortcut: TA does not publish its pre-client stage
  * names yet, so only these guesses count; any other stage stays "found". Add TA's real names when known.
  */
-const INTERNAL_STAGES = ["shortlisted", "internal_shortlist", "screened"];
+const INTERNAL_STAGES = ["shortlisted", "internal_shortlist", "screened", "director_shortlist"];
 
 /** What Ops knows about one candidate, as plain yes/no facts. */
 export interface LevelFacts {
@@ -78,6 +78,8 @@ export interface PositionCandidateView {
   decisionReason: string | null;
   /** Added by hand in Ops; not in the TA System (17 Nov). */
   manual?: boolean;
+  /** On TA's Director shortlist, with a CV TA holds: where it opens (17 Dec). */
+  cvHref?: string | null;
   /** Found, internal shortlist, external shortlist, interviews, joining, guarantee, or out. */
   level: CandidateLevel;
 }
@@ -87,6 +89,28 @@ export async function taApplicationsFor(openingId: string | null): Promise<TaApp
   if (!openingId) return [];
   const result = await pipeline(openingId);
   return result.ok ? result.data.applications : [];
+}
+
+/**
+ * The Director's shortlist from the TA System (17 Dec). Read each time, never kept: TA's
+ * shortlist is the truth. When TA cannot be read, `problem` says so - an empty list would
+ * claim nobody is shortlisted.
+ */
+export async function taShortlistFor(openingId: string | null): Promise<{ people: TaShortlistPerson[]; problem: string | null }> {
+  if (!openingId) return { people: [], problem: null };
+  const result = await shortlist(openingId);
+  return result.ok ? { people: result.data.applications, problem: null } : { people: [], problem: result.reason };
+}
+
+/** Where a shortlisted person's CV opens: through our server, which asks TA with the Ops key. */
+export const taCvHref = (positionId: string, applicationId: string) =>
+  "/api/positions/" + encodeURIComponent(positionId) + "/ta-cv/" + encodeURIComponent(applicationId);
+
+/** A notice period in TA's days, in the words a client uses. */
+export function noticeInWords(days: number | null): string {
+  if (days === null) return "";
+  if (days === 0) return "Immediate";
+  return days % 7 === 0 ? days / 7 + (days === 7 ? " week" : " weeks") : days + (days === 1 ? " day" : " days");
 }
 
 /** The part of TA's pipeline this needs (see `TaPipeline` in src/lib/ta.ts). */
@@ -107,6 +131,8 @@ export function candidatesForPosition(
   itsSets: OpsClientSet[],
   /** The opening's pipeline from the TA System when it is connected (17 Nov). */
   taApplications: TaApplicationLike[] = [],
+  /** The Director's shortlist with each person's details, when connected (17 Dec). */
+  taShortlist: TaShortlistPerson[] = [],
 ): PositionCandidateView[] {
   const byId = new Map<string, PositionCandidateView>();
   const taStageOf = new Map<string, string>();
@@ -114,6 +140,8 @@ export function candidatesForPosition(
     taStageOf.set(a.id, a.currentStage);
     taStageOf.set(a.candidateName.toLowerCase(), a.currentStage);
   }
+  // The shortlist says the stage too, in case the pipeline read failed while this one did not.
+  for (const s of taShortlist) taStageOf.set(s.id, "director_shortlist");
 
   let idx = 0;
   for (const set of itsSets) {
@@ -218,6 +246,43 @@ export function candidatesForPosition(
       decisionReason: null,
       level: "found",
     });
+  }
+
+  // The Director's shortlist (17 Dec): who they are and how to reach them, from TA. Somebody already
+  // in one of our sets keeps that row and its label, and only gains the details.
+  for (const s of taShortlist) {
+    const row = byId.get(s.id) ?? {
+      id: s.id,
+      applicationTaId: s.id,
+      name: s.candidateName.trim() || "Name not on record",
+      roleSummary: "",
+      source: null,
+      fit: null,
+      stageKey: "screened" as const,
+      statusLabel: "Director shortlisted",
+      statusTone: "ok" as const,
+      noticeWeeks: "",
+      expectedSalary: "",
+      contactSummary: "",
+      setId: null,
+      setName: null,
+      fileId: null,
+      decision: null,
+      decisionReason: null,
+      level: "internal" as const,
+    };
+    if (!row.setId && !row.manual) {
+      row.statusLabel = "Director shortlisted";
+      row.statusTone = "ok";
+      row.roleSummary =
+        [s.candidateTitle, s.candidateExperience !== null ? s.candidateExperience + " yrs" : null].filter(Boolean).join(" · ") ||
+        position.title + " candidate";
+    }
+    row.contactSummary = [s.candidateEmail, s.candidatePhone].filter(Boolean).join(" · ") || row.contactSummary || "No contact details in TA";
+    row.expectedSalary = s.expectedSalary !== null ? s.expectedSalary.toLocaleString("en-US") : row.expectedSalary;
+    row.noticeWeeks = noticeInWords(s.noticePeriodDays) || s.noticePeriodText || row.noticeWeeks;
+    row.cvHref = s.hasCv ? taCvHref(position.id, s.id) : null;
+    byId.set(s.id, row);
   }
 
   // The level of each, from the sets, the client's answers, interviews, placements and the TA stage.

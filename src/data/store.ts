@@ -1471,6 +1471,16 @@ export const repo = {
     return row;
   },
 
+  /** A write that must not reach TA any more (17 Dec: its opening was connected by a pasted id). Never one already sent. */
+  withdrawOutbox(itemId: Id, by: Id | null, reason: string): void {
+    const db = load();
+    const row = db.outbox.find((o) => o.id === itemId);
+    if (!row || row.state === "sent") return;
+    db.outbox = db.outbox.filter((o) => o.id !== itemId);
+    audit({ actorId: by, action: "outbox.withdrawn", subjectType: "outbox", subjectId: row.id, before: row.path, after: null, reason });
+    save();
+  },
+
   /** The result of one attempt. A write that is only waiting is not a failure. */
   recordOutboxTry(itemId: Id, result: { ok: boolean; error?: string; nextTryAt?: number | null; state?: OpsOutboxItem["state"] }): void {
     const db = load();
