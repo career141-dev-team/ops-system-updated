@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { desk, linkTaOpening, patchPosition, positionIn } from "@/data/desk";
+import { desk, linkTaOpening, patchPosition, positionIn, pullTaShortlist } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { BOARD_STAGES } from "@/lib/positionMetrics";
 import { can, refusal } from "@/lib/roles";
@@ -113,6 +113,30 @@ export async function linkTaOpeningAction(formData: FormData): Promise<void> {
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
   redirect(withMsg(back, "Connected to the TA System. The Director's shortlist shows on the Sets tab."));
+}
+
+/**
+ * "Get the shortlisted people from the TA System" (17 Dec, owner): brings the sets, people and CVs TA
+ * already holds for the connected opening into Ops, and keeps them in the database.
+ */
+export async function pullTaShortlistAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const back = String(formData.get("back") ?? "/positions/" + positionId);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const r = await pullTaShortlist(positionId, member.id);
+  if (!r.ok) redirect(withMsg(back, r.why ?? "Could not get the people from the TA System."));
+
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  const bits = [
+    r.setsAdded ? r.setsAdded + (r.setsAdded === 1 ? " set" : " sets") + " added" : "no new sets",
+    r.peopleAdded ? r.peopleAdded + (r.peopleAdded === 1 ? " person" : " people") + " added" : "no new people",
+    r.cvsKept + (r.cvsKept === 1 ? " CV" : " CVs") + " kept",
+  ];
+  redirect(withMsg(back, "From the TA System: " + bits.join(", ") + (r.cvsMissing ? ". " + r.cvsMissing + " have no CV in TA yet or could not be fetched; press again to retry." : ".")));
 }
 
 /**

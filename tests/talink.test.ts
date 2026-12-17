@@ -14,6 +14,7 @@ async function freshDesk() {
   process.env.OPS_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "ops-talink-"));
   process.env.OPS_STORE = "json";
   process.env.OPS_TA_FAKE = "on";
+  process.env.OPS_DEV_SIGNIN = "on"; // the stand-in is only believed where people pick their name (src/lib/ta.ts)
   const { repo } = await import("@/data/store");
   const desk = await import("@/data/desk");
   repo.reset();
@@ -95,8 +96,9 @@ test("the Director's shortlist fills the candidate rows with TA's details and a 
 
   const read = await taShortlistFor(linked.openingTaId);
   assert.equal(read.problem, null);
-  const list = read.people;
-  assert.ok(list.length > 0, "the stand-in has somebody shortlisted");
+  assert.deepEqual(read.people, [], "the stand-in invents nobody");
+  // The stand-in no longer makes up a person (17 Dec), so the test brings its own.
+  const list = [{ id: "ta_dev_p1", candidateId: "cand_p1", candidateName: "Test Person", candidateEmail: "p1@example.test", candidatePhone: null, candidateTitle: "Manager", candidateExperience: 5, currentSalary: 150000, expectedSalary: 200000, noticePeriodDays: 30, noticePeriodText: null, shortlistedAt: 1, hasCv: true, cvPath: null }];
   const rows = candidatesForPosition(await desk.desk(), linked, [], [], list);
   const row = rows.find((r) => r.applicationTaId === list[0].id)!;
   assert.equal(row.statusLabel, "Director shortlisted");

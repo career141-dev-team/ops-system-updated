@@ -839,5 +839,17 @@ released; until then the card says nobody is shortlisted.
 | The person on Sets & CV Submissions, as an Internal row with no set yet (owner, 17 Dec) | `submissionRows(sets, shortlist, positionId)` in `src/lib/setSubmissions.ts`; the row, its TA CV link and "Add to a set below" in `tabs/sets/Submissions.tsx` |
 | Tests | `tests/talink.test.ts`, `tests/setsubmissions.test.ts` |
 
+### Getting the shortlisted people, sets and CVs from TA (17 Dec)
+
+| Piece | Where |
+|---|---|
+| Button "Get shortlisted candidates and CVs from TA" on the Director's shortlist card | `tabs/sets/DirectorShortlist.tsx` → `pullTaShortlistAction` in `app/actions/positions.ts` |
+| Brings in TA's rounds (a round TA already sent is kept as sent history: no task, clock or chase), people a held round lacks, and Director-shortlisted people in no set (one new set); fills blanks from TA's details; keeps every CV as our own file | `pullTaShortlist` in `src/data/desk.ts`, plan in `src/lib/taPull.ts` |
+| The invented "SAMPLE CANDIDATE" is gone from the stand-in; on a real-sign-in site still reading the stand-in (`OPS_TA_FAKE=on`) the card says so, shows nobody and the button refuses | `standInOnRealSite` in `src/lib/ta.ts` |
+| Tests | `tests/taPull.test.ts` |
+
+**The live site must read the live TA System** for any of this to show real people: on the VPS set
+`OPS_TA_FAKE=off`, `OPS_TA_READS_ENABLED=on`, `OPS_TA_BASE_URL` and `OPS_TA_TOKEN` (a server change; owner's go-ahead).
+
 The key is the existing shared one: `OPS_API_TOKEN` on TA, the same value as `OPS_TA_TOKEN`
 on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.
