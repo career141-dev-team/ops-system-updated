@@ -96,6 +96,8 @@
   --color-warn-soft: #fcf5e3; /* color/warn-soft */
   --color-violet: #6e4fe8; /* color/violet */
   --color-violet-soft: #f0ecfe; /* color/violet-soft */
+  --color-pink: #b8386f; /* how an enquiry was captured */
+  --color-pink-soft: #fce8f1;
   --color-followup: #0b6b6b; /* activity: follow up */
   --color-followup-soft: #e0f3f2;
   --color-meet: #3a45bd; /* activity: call or interview */
@@ -173,6 +175,8 @@ html[data-theme="dark"] {
   --color-warn-soft: #33290f;
   --color-violet: #a99bff;
   --color-violet-soft: #29234a;
+  --color-pink: #f08ab4;
+  --color-pink-soft: #3d1a2b;
   --color-followup: #66d6cd;
   --color-followup-soft: #10312f;
   --color-meet: #9ea8ff;
