@@ -1,3 +1,4 @@
+import { colomboDate } from "@/lib/calendar";
 import Link from "next/link";
 
 import { leadAddTaskToPlanAction, reviewDayPlanAction } from "@/app/actions/dailyPlans";
@@ -659,8 +660,10 @@ export function LeadWorkspace({
  */
 function ScheduleCard({ s }: { s: ScheduleSummary }) {
   const when = (at: number | null, none: string) => (at === null ? none : "Next " + dayShort(at) + ", " + clockOf(at));
+  // Today's interviews open the interview sheet set to today (18 Dec), the table the team screenshots for the groups.
+  const today = colomboDate(Date.now());
   const rows: { dot: string; label: string; n: number; line: string; href: string; alert?: boolean }[] = [
-    { dot: ACTIVITY.meeting.dot, label: "Today's interviews", n: s.todayInterviews, line: when(s.next.today, "None today"), href: "/calendar" },
+    { dot: ACTIVITY.meeting.dot, label: "Today's interviews", n: s.todayInterviews, line: when(s.next.today, "None today"), href: `/calendar?view=table&from=${today}&to=${today}` },
     { dot: ACTIVITY.meeting.dot, label: "Upcoming interviews", n: s.upcomingInterviews, line: when(s.next.upcoming, "None in the next two weeks"), href: "/calendar" },
     { dot: ACTIVITY.call.dot, label: "Client meetings", n: s.clientMeetings, line: when(s.next.client, "None booked"), href: "/calendar" },
     { dot: ACTIVITY.task.dot, label: "Internal meetings", n: s.internalMeetings, line: when(s.next.internal, "None booked"), href: "/calendar" },

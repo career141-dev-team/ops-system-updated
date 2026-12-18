@@ -3539,6 +3539,8 @@ export async function chaseThePayment(
 export async function addInterview(
   input: Omit<OpsInterview, "id" | "createdAt" | "updatedAt">,
 ): Promise<OpsInterview> {
+  // A time set at the start counts as booked now (18 Dec, the interview sheet).
+  if (input.at !== null && input.bookedAt == null) input = { ...input, bookedAt: Date.now(), bookedBy: input.bookedBy ?? input.ownerId };
   if (!usingConvex()) return repo.addInterview(input);
   return (await convexMutation<OpsInterview>("ops/data:addInterview", input)) as OpsInterview;
 }
@@ -3550,6 +3552,8 @@ export async function patchInterview(
   what: string,
   reason: string | null = null,
 ): Promise<void> {
+  // Every time set or moved is a booking, whoever's screen did it (18 Dec, the interview sheet).
+  if (typeof patch.at === "number") patch = { ...patch, bookedAt: Date.now(), bookedBy: by };
   if (!usingConvex()) {
     repo.patchInterview(interviewId, patch, by, what, reason);
     return;
