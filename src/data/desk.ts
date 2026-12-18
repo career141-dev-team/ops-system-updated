@@ -6,6 +6,7 @@ import { SAMPLE_PREFIX, sampleOpenings } from "./sampleOpenings";
 import { sampleDesk } from "./sampleDesk";
 import { spreadSampleOwners } from "@/lib/sampleOwners";
 import { fillSamplePositions } from "@/lib/sampleFill";
+import { HAND_PREFIX } from "@/lib/offerBoard";
 import { repo } from "./store";
 import { seed } from "./seed";
 import { currentWording } from "@/lib/candidateTemplates";
@@ -2989,6 +2990,69 @@ export async function takePlacement(
   return takePlacementFrom(placementTaId, answer.data, now);
 }
 
+/**
+ * The fee rule off the signed agreement (the client's signature is enough since 17 Nov; the countersignature
+ * follows), not off today's settings. Shared by a placement from TA and one added by hand.
+ */
+function feeRuleFor(db: OpsDatabase, client: OpsClient | null) {
+  const agreement = client?.leadId
+    ? [...db.agreements].reverse().find((a) => a.leadId === client.leadId && (a.state === "signed" || a.state === "countersigned"))
+    : null;
+  const feeMonths = Number(agreement?.fields.feeMonths ?? 1) || 1;
+  const feeBasis = String(agreement?.fields.feeBasis ?? "gross");
+  // 26 Nov (Nov 25 ops meeting): the fee for a non-Sri Lankan, kept on the placement like feeMonths so a later
+  // change to the agreement cannot move an invoice. Agreements signed before this said "x 2" in clause 5.2.
+  const expatFeeMonths = Number(agreement?.fields.expatFeeMonths) || 2 * feeMonths;
+  // 26 Nov (clause 5.4): paymentDays from the signed agreement, copied onto the placement.
+  const rawPaymentDays = Number(agreement?.fields.paymentDays);
+  const paymentDays = Number.isFinite(rawPaymentDays) && rawPaymentDays > 0 ? rawPaymentDays : undefined;
+  return { feeMonths, feeBasis, expatFeeMonths, paymentDays };
+}
+
+/**
+ * "Add to Offer and Joining" (18 Dec, the Ops lead): puts somebody on the tab by hand, as offered and waiting to join.
+ * Ops only: TA does not know this placement, so nothing about it is ever sent to TA (see `queueTaWrite`).
+ */
+export async function addHandPlacement(
+  positionId: Id,
+  who: { name: string; applicationTaId: string | null; salary: number | null; currency: string; joinDate: number | null },
+  by: Id,
+): Promise<OpsPlacement | null> {
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) return null;
+  const client = position.clientId ? clientIn(db, position.clientId) : null;
+  const rule = feeRuleFor(db, client);
+  const id = HAND_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  return addPlacement({
+    placementTaId: id,
+    applicationTaId: who.applicationTaId ?? id,
+    openingTaId: position.openingTaId ?? "",
+    positionId,
+    clientId: client?.id ?? null,
+    candidateName: who.name,
+    state: "placed",
+    monthlySalary: who.salary,
+    basicSalary: null,
+    allowances: 0,
+    package: who.salary ? who.currency + " " + who.salary.toLocaleString("en-GB") + " a month" : "",
+    currency: who.currency,
+    offerLetterFileRef: null,
+    joinDate: who.joinDate,
+    joinedAt: null,
+    dojHistory: [],
+    feeMonths: rule.feeMonths,
+    expatFeeMonths: rule.expatFeeMonths,
+    ...(rule.paymentDays !== undefined ? { paymentDays: rule.paymentDays } : {}),
+    feeBasis: rule.feeBasis,
+    isReplacementOf: null,
+    invoiceId: null,
+    reason: null,
+    noShowChoice: null,
+    ownerId: by,
+  });
+}
+
 /** The second half of a placement arriving; see takeClientSetReadyWith. */
 export async function takePlacementFrom(
   placementTaId: string,
@@ -3001,19 +3065,7 @@ export async function takePlacementFrom(
   const position = theirs.openingId ? positionForOpening(db, theirs.openingId) : null;
   const client = position?.clientId ? clientIn(db, position.clientId) : null;
 
-  // The fee rule off the signed agreement (the client's signature is enough since 17 Nov; the countersignature
-  // follows), not off today's settings.
-  const agreement = client?.leadId
-    ? [...db.agreements].reverse().find((a) => a.leadId === client.leadId && (a.state === "signed" || a.state === "countersigned"))
-    : null;
-  const feeMonths = Number(agreement?.fields.feeMonths ?? 1) || 1;
-  const feeBasis = String(agreement?.fields.feeBasis ?? "gross");
-  // 26 Nov (Nov 25 ops meeting): the fee for a non-Sri Lankan, kept on the placement like feeMonths so a later
-  // change to the agreement cannot move an invoice. Agreements signed before this said "x 2" in clause 5.2.
-  const expatFeeMonths = Number(agreement?.fields.expatFeeMonths) || 2 * feeMonths;
-  // 26 Nov (clause 5.4): paymentDays from the signed agreement, copied onto the placement.
-  const rawPaymentDays = Number(agreement?.fields.paymentDays);
-  const paymentDays = Number.isFinite(rawPaymentDays) && rawPaymentDays > 0 ? rawPaymentDays : undefined;
+  const { feeMonths, feeBasis, expatFeeMonths, paymentDays } = feeRuleFor(db, client);
 
   // 26 Nov (Nov 25 ops meeting): read the placed candidate's prepared CV for nationality, as a suggestion for Ops to confirm.
   const nationalityFromCv = await readPlacementNationalityFromCv(db, theirs.applicationId ?? "");
@@ -4833,6 +4885,10 @@ export async function queueTaWrite(
   body: Record<string, unknown>,
   subject: { type: string; id: Id } | null = null,
 ): Promise<OpsOutboxItem> {
+  // A placement added by hand in Ops (18 Dec) is not in TA: telling TA about it would only fail, so nothing is queued.
+  if (path.includes("/placements/" + HAND_PREFIX)) {
+    return { id: "", path, body, idempotencyKey: "", state: "sent", attempts: 0, lastError: null, nextTryAt: null, subjectType: subject?.type ?? null, subjectId: subject?.id ?? null, createdAt: Date.now(), sentAt: Date.now() };
+  }
   const input = {
     path,
     body,

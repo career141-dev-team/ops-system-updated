@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { guaranteeColumn, offerColumn, offerStage } from "@/lib/offerBoard";
+import { guaranteeColumn, isHandPlacement, offerColumn, offerStage, readNewOffer } from "@/lib/offerBoard";
 
 const day = 86_400_000;
 const p = { id: "p", candidateName: "A B", state: "placed", joinDate: 5 * day, joinedAt: null, monthlySalary: 100, offerLetterFileRef: "f" };
@@ -23,3 +23,12 @@ assert.equal(guaranteeColumn(g, 80 * day), "call");
 assert.equal(guaranteeColumn({ ...g, state: "replacing" }, day), "leaver");
 assert.equal(guaranteeColumn({ ...g, state: "ended_clean" }, day), "ended");
 console.log("ok");
+
+// 18 Dec: "Add to Offer and Joining" by hand.
+assert.deepEqual(readNewOffer({ name: " Ann Perera ", salary: "300,000", joinDate: "2027-01-20" }), { offer: { name: "Ann Perera", salary: 300000, joinDate: "2027-01-20" } });
+assert.deepEqual(readNewOffer({ name: "Ann Perera", salary: "", joinDate: "" }), { offer: { name: "Ann Perera", salary: null, joinDate: null } });
+assert.ok("problem" in readNewOffer({ name: "A", salary: "", joinDate: "" }));
+assert.ok("problem" in readNewOffer({ name: "Ann Perera", salary: "lots", joinDate: "" }));
+assert.ok("problem" in readNewOffer({ name: "Ann Perera", salary: "", joinDate: "20/01/2027" }));
+assert.equal(isHandPlacement("hand:abc"), true);
+assert.equal(isHandPlacement("ta_p1"), false);

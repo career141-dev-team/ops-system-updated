@@ -67,3 +67,21 @@ export function guaranteeColumn(g: GuaranteeRow, now: number): GuaranteeColumn {
   const total = Math.max(1, Math.round((g.endsAt - g.startsAt) / DAY));
   return g.state === "warned" || guaranteeDay(g, now, total) >= WARN_DAY ? "call" : "in";
 }
+
+/** A placement an ops person added by hand (18 Dec): TA does not know it, so nothing about it is ever sent to TA. */
+export const HAND_PREFIX = "hand:";
+export const isHandPlacement = (placementTaId: string): boolean => placementTaId.startsWith(HAND_PREFIX);
+
+/** What the "Add to Offer and Joining" form needs: a name; a salary and a joining day only when typed. */
+export function readNewOffer(input: { name: string; salary: string; joinDate: string }):
+  | { offer: { name: string; salary: number | null; joinDate: string | null } }
+  | { problem: string } {
+  const name = input.name.trim();
+  if (name.length < 2) return { problem: "Write the candidate's name." };
+  const rawSalary = input.salary.replace(/[,\s]/g, "");
+  const salary = rawSalary ? Number(rawSalary) : null;
+  if (salary !== null && (!Number.isFinite(salary) || salary <= 0)) return { problem: "The monthly package must be a number, like 300000." };
+  const joinDate = input.joinDate.trim();
+  if (joinDate && !/^\d{4}-\d{2}-\d{2}$/.test(joinDate)) return { problem: "Pick the expected joining day from the calendar." };
+  return { offer: { name, salary, joinDate: joinDate || null } };
+}
