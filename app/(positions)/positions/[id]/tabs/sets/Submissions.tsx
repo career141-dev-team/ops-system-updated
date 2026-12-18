@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { recheckSetMailsAction, toggleExternalShortlistAction } from "@/app/actions/setWorkflow";
 import Icon from "@/app/Icon";
-import { Card, PillTabs, StatusChip, pillPrimary, pillSecondary, type Tone } from "@/app/ui/figma";
+import { Card, PillTabs, StatusChip, pillBrand, pillSecondary, type Tone } from "@/app/ui/figma";
 import { panelHref } from "@/lib/panel";
 import { filterSubmissions, submissionRows, type SubmissionRow, type SubmissionStatus } from "@/lib/setSubmissions";
 import { shortDay } from "@/lib/setsBoard";
@@ -71,7 +71,7 @@ export default function Submissions({ c, sp }: TabProps) {
               </button>
             </form>
             {/* Several sets can be open at once, on any position, confirmed by TA or not (16 Dec, owner). */}
-            <Link scroll={false} href={panelHref(path, { view: "sets" }, "new-set")} className={pillPrimary}>
+            <Link scroll={false} href={panelHref(path, { view: "sets" }, "new-set")} className={pillBrand}>
               <Icon name="plus" size={14} /> Create Set
             </Link>
           </div>

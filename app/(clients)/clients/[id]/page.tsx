@@ -182,11 +182,16 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="t-display">{client.name}</h1>
             <StatusChip label={stageChip.label} tone={stageChip.tone} />
-            {card.agreementNotSigned && <StatusChip label="Agreement not signed" tone="warn" />}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {[client.industry || lead?.industry, ...(client.countries ?? [])].filter(Boolean).map((chip) => (
+            {[client.industry || lead?.industry].filter(Boolean).map((chip) => (
               <span key={chip} className="t-label rounded-full bg-info-soft px-2.5 py-1 text-info">
+                {chip}
+              </span>
+            ))}
+            {/* Countries are violet so they read apart from the industry (blue). */}
+            {(client.countries ?? []).map((chip) => (
+              <span key={chip} className="t-label rounded-full bg-violet-soft px-2.5 py-1 text-violet">
                 {chip}
               </span>
             ))}
@@ -704,6 +709,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             />
             <RailCard title="Client details">
               {[
+                ["Operates in", (client.countries ?? []).join(", ")],
                 ["Billing name", client.billingName],
                 ["Billing address", client.billingAddress],
                 ["Invoice email", client.billingEmail],
