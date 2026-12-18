@@ -860,6 +860,16 @@ released; until then the card says nobody is shortlisted.
 | The invented "SAMPLE CANDIDATE" is gone from the stand-in; on a real-sign-in site still reading the stand-in (`OPS_TA_FAKE=on`) the card says so, shows nobody and the button refuses | `standInOnRealSite` in `src/lib/ta.ts` |
 | Tests | `tests/taPull.test.ts` |
 
+## 18 Dec - My work for the Ops lead (branch `sanjeev/lead-calendar-card`)
+
+From the Ops lead's Lead View design and her Positions document, only what the work day was missing (nothing already elsewhere is repeated).
+
+- **Lead overview.** Calendar & schedule card (`src/lib/scheduleSummary.ts` `scheduleSummary`: today/upcoming interviews, client/internal meetings, deadlines, same-candidate clashes, unconfirmed) beside Calls & follow-ups. Every stat tile opens where its number lives, same-page ones scroll to the section.
+- **Decisions awaiting me** now also shows candidate removals (the existing withdrawal approval; was fetched but never drawn) with Remove / Keep in process, and rejection (M5) drafts only a Lead may send, with Read and send. Counted in the tile and the greeting line.
+- **My own work / Ops day.** "Interviews moved by someone else" (`movedByOthers`; Acknowledge saves `reschedules[].seenAt`, optional schema field) and "Thank-you emails to send" (`thanksToSend`: attended in the last 7 days, no M4 drafted or sent). Each card hidden when empty. Board columns fill the width.
+- **Where it stands** offers "Ask AURA why this first" (the existing `explainFirst`); the rules still choose the order.
+- Tests: `tests/scheduleSummary.test.ts`. Not run on Convex. The phone layout shows none of these yet.
+
 **The live site must read the live TA System** for any of this to show real people: on the VPS set
 `OPS_TA_FAKE=off`, `OPS_TA_READS_ENABLED=on`, `OPS_TA_BASE_URL` and `OPS_TA_TOKEN` (a server change; owner's go-ahead).
 

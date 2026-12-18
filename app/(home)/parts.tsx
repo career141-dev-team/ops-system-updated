@@ -8,18 +8,38 @@ import { ACTIVITY } from "@/lib/activityKinds";
 import type { Tone, WorkButton, WorkRow } from "@/lib/myWorkView";
 
 /** The numbers strip under the tabs (W1 128:47): equal columns split by hairlines. */
-export function StatStrip({ stats }: { stats: { label: string; value: ReactNode; caption: string; tone?: "danger" | "warn" | "info" | "ink" | "ok" }[] }) {
+/** A number with an `href` opens the place that lists what it counts (owner, 18 Dec: every number is clickable). */
+export function StatStrip({ stats }: { stats: { label: string; value: ReactNode; caption: string; tone?: "danger" | "warn" | "info" | "ink" | "ok"; href?: string }[] }) {
   const tone = { danger: "text-danger", warn: "text-warn", info: "text-info", ink: "text-ink", ok: "text-success" };
+  const tile = "-mx-3 -my-2 flex min-w-0 flex-1 flex-col gap-1 rounded-[16px] px-3 py-2 transition-colors hover:bg-sunk";
+  const body = (s: (typeof stats)[number]) => (
+    <>
+      <p className="t-micro text-ink-3">{s.label}</p>
+      <p className={"t-num " + tone[s.tone ?? "ink"]}>{typeof s.value === "number" ? <CountUp value={s.value} /> : s.value}</p>
+      <p className="t-small text-ink-3">{s.caption}</p>
+    </>
+  );
   return (
     <section className="flex items-center rounded-[28px] bg-surface px-7 py-[22px] shadow-card max-md:flex-col max-md:items-stretch max-md:gap-5">
       {stats.map((s, i) => (
         <div key={s.label} className="flex min-w-0 flex-1 items-center gap-7">
           {i > 0 && <span aria-hidden="true" className="h-16 w-px shrink-0 bg-rule max-md:hidden" />}
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <p className="t-micro text-ink-3">{s.label}</p>
-            <p className={"t-num " + tone[s.tone ?? "ink"]}>{typeof s.value === "number" ? <CountUp value={s.value} /> : s.value}</p>
-            <p className="t-small text-ink-3">{s.caption}</p>
-          </div>
+          {s.href?.startsWith("#") ? (
+            // Same page: a plain anchor, so the browser scrolls and the place lights up (:target in globals.css).
+            <a href={s.href} className={tile}>
+              {body(s)}
+            </a>
+          ) : s.href ? (
+            <Link href={s.href} scroll={s.href.includes("#")} className={tile}>
+              {body(s)}
+            </Link>
+          ) : (
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <p className="t-micro text-ink-3">{s.label}</p>
+              <p className={"t-num " + tone[s.tone ?? "ink"]}>{typeof s.value === "number" ? <CountUp value={s.value} /> : s.value}</p>
+              <p className="t-small text-ink-3">{s.caption}</p>
+            </div>
+          )}
         </div>
       ))}
     </section>
@@ -27,7 +47,7 @@ export function StatStrip({ stats }: { stats: { label: string; value: ReactNode;
 }
 
 /** The dark "Where it stands" card (W1 128:143). `action` is the one white pill. */
-export function StandsCard({ line, sub, action }: { line: string; sub: string; action?: WorkButton | null }) {
+export function StandsCard({ line, sub, action, ai }: { line: string; sub: string; action?: WorkButton | null; ai?: ReactNode }) {
   return (
     <section className="flex flex-col gap-3 rounded-[28px] bg-ink p-6 text-ink-inverse">
       <p className="t-micro flex items-center gap-2 text-ink-3">
@@ -43,14 +63,15 @@ export function StandsCard({ line, sub, action }: { line: string; sub: string; a
           </Link>
         </div>
       )}
+      {ai && <div className="border-t border-white/15 pt-3">{ai}</div>}
     </section>
   );
 }
 
 /** A white rail card with a small capital title. */
-export function RailCard({ title, children }: { title: string; children: ReactNode }) {
+export function RailCard({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return (
-    <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
+    <section id={id} className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
       <p className="t-micro text-ink-3">{title}</p>
       {children}
     </section>
