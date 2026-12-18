@@ -4,7 +4,7 @@ import { approveAndSend } from "@/app/actions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { cancelClocksFor, clientIn, desk, draftMessage, interviewIn, noticeCandidateOut, positionIn, requirementIn } from "@/data/desk";
+import { cancelClocksFor, clientIn, desk, draftMessage, interviewIn, noticeCandidateOut, patchInterview, positionIn, requirementIn } from "@/data/desk";
 import { createApprovalRequest, decideApprovalRequest, listPendingApprovals } from "@/data/domains/approvals";
 import { claimDispatch, dispatchEventKey, getDispatchByEventKey, updateDispatch } from "@/data/domains/dispatches";
 import { notifyMember } from "@/data/domains/notifications";
@@ -269,4 +269,25 @@ export async function draftCandidateEmailAction(formData: FormData): Promise<voi
     ? " Ops Lead approval is required before this M5 non-selection email can be sent."
     : "";
   redirect(`/messages/${message.id}?msg=${encodeURIComponent(`Drafted ${rendered.spec.code} (${rendered.spec.name}).${leadHint}`)}`);
+}
+
+/**
+ * The main Ops owner says they saw a move somebody else made (18 Dec, the Ops lead's "Rescheduled interview -
+ * Acknowledge"). Marks the latest move seen; it leaves My work for good.
+ */
+export async function acknowledgeRescheduleAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  if (!can(member, "client.manage")) safeBack(formData.get("back"), "/", refusal("client.manage"));
+  const interviewId = String(formData.get("interviewId") ?? "").trim();
+  const db = await desk();
+  const iv = interviewIn(db, interviewId);
+  const moves = iv?.reschedules ?? [];
+  if (!iv || moves.length === 0) safeBack(formData.get("back"), "/", "That interview move could not be found.");
+  const owner = iv.positionId ? positionIn(db, iv.positionId)?.ownerId : null;
+  if (owner !== member.id && !isLeadRole(member)) safeBack(formData.get("back"), "/", "Only the position's Ops owner acknowledges a move.");
+  const seen = moves.map((m, n) => (n === moves.length - 1 ? { ...m, seenAt: Date.now() } : m));
+  await patchInterview(iv.id, { reschedules: seen }, member.id, "interview.reschedule_seen");
+  revalidatePath("/");
+  safeBack(formData.get("back"), "/", "Noted: you have seen that " + iv.candidateName + "'s interview moved.");
 }

@@ -791,16 +791,19 @@ export function Card({
   sub,
   right,
   className = "",
+  id,
   children,
 }: {
   title?: string;
   sub?: string;
   right?: ReactNode;
   className?: string;
+  /** A place a number elsewhere on the page can jump to (18 Dec). */
+  id?: string;
   children?: ReactNode;
 }) {
   return (
-    <section className={"flex flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card " + className}>
+    <section id={id} className={"flex flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card " + className}>
       {(title || right) && (
         <div className="flex items-center gap-4">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">

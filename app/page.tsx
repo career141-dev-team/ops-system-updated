@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { scheduleSummary } from "@/lib/scheduleSummary";
 
 import Icon from "@/app/Icon";
-import { approveAllRoutine, approveAndSend, runClocksNow, snoozeTaskAction, startTestClock } from "@/app/actions";
+import { approveAllRoutine, approveAndSend, explainFirst, runClocksNow, snoozeTaskAction, startTestClock } from "@/app/actions";
 import CallPanel from "@/app/(home)/CallPanel";
 import { ActionCategoryCard, CategoryListDrawer } from "@/app/(home)/CategoryListDrawer";
 import TaskDetailPanel from "@/app/(home)/TaskDetailPanel";
@@ -15,7 +16,13 @@ import { LeadWorkspace } from "@/app/(home)/LeadWorkspace";
 import { AttentionRow, ByLeadBadge, RailCard, Slot, StandsCard, StatStrip, TONE_DOT } from "@/app/(home)/parts";
 import { Card, EmptyState, PageTitle } from "@/app/ui/figma";
 import PhoneToday from "@/app/ui/phone/PhoneToday";
-import { dayItems, desk, runClocks } from "@/data/desk";
+import { aiSwitches, dayItems, desk, draftsWaiting, runClocks, whyFirstKept } from "@/data/desk";
+import { aiOffReason, anyKeySet } from "@/lib/ai";
+import { colomboDate } from "@/lib/calendar";
+import { stageLabel } from "@/lib/interviewRounds";
+import { movedByOthers, thanksToSend } from "@/lib/scheduleSummary";
+import { acknowledgeRescheduleAction } from "@/app/actions/interviews";
+import { whatFirst, whatFirstKey } from "@/lib/whatFirst";
 import { listPendingApprovals } from "@/data/domains/approvals";
 import { getDayPlan, listDayPlansForDate } from "@/data/domains/dailyPlans";
 import type { OpsTask } from "@/data/types";
@@ -37,7 +44,7 @@ import { currentMember } from "@/lib/session";
  * The numbers, rows and rails come from `workView` (src/lib/myWorkView.ts), computed from the desk. Panels
  * (`?panel=call-client|write-result&on=<taskId>`) are drawers on this page.
  */
-type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string };
+type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string; kind?: string };
 
 const pill = "rounded-full px-3.5 py-2 text-[12px] font-medium leading-4 ";
 const ghost = pill + "border border-rule bg-surface text-ink hover:bg-sunk";
@@ -95,11 +102,31 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const categories = actionCategoriesFor(db, member, now, false);
   const reminderCats = categories.filter((c) => c.group === "reminders");
   const pendingCats = categories.filter((c) => c.group === "pending");
+  const moved = movedByOthers(db, member.id);
+  const thanks = thanksToSend(db, member.id, now);
   const openCategory = sp.panel === "category" && sp.on ? categories.find((c) => c.key === sp.on) ?? null : null;
   const myTasksAll = db.tasks.filter((t) => t.assigneeId === member.id);
 
+  // Removal (withdrawal) requests the Ops person already sent - shown on the Lead's work day (18 Dec).
+  const removals = !leadView ? [] : leadView.pendingApprovals.filter((a) => a.kind === "withdrawal" && a.subjectType === "interview").flatMap((a) => {
+              const iv = db.interviews.find((i) => i.id === a.subjectId);
+              if (!iv) return [];
+              const pos = db.positions.find((p) => p.id === iv.positionId);
+              const client = pos ? db.clients.find((c) => c.id === pos.clientId) : undefined;
+              return [{ approvalId: a.id, interviewId: iv.id, candidate: iv.candidateName, stage: stageLabel(iv.round), where: [pos?.title, client?.name].filter(Boolean).join(" · "), reason: a.reason ?? "", by: a.requesterId }];
+            });
+  // Rejection (M5) emails only a Lead may send (18 Dec, the Ops lead's document): already drafted, now shown here.
+  const rejections = !leadView
+    ? []
+    : draftsWaiting(db)
+        .filter((m) => m.templateKey === "candidate.non_selection")
+        .map((m) => {
+          const iv = m.subjectType === "interview" ? db.interviews.find((i) => i.id === m.subjectId) : undefined;
+          const pos = iv ? db.positions.find((p) => p.id === iv.positionId) : undefined;
+          return { messageId: m.id, candidate: iv?.candidateName ?? m.subject, where: pos?.title ?? "", by: m.createdBy ?? "" };
+        });
   const leadDecisions = leadView
-    ? leadView.counts.plansAwaitingApproval + leadView.counts.taskApprovalsPending + leadView.counts.extensionRequestsPending
+    ? leadView.counts.plansAwaitingApproval + leadView.counts.taskApprovalsPending + leadView.counts.extensionRequestsPending + removals.length + rejections.length
     : 0;
 
   const tabs = leadMode
@@ -144,6 +171,30 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
 
   const needs = w.doFirst.filter((r) => r.tone !== "danger").length;
   const first = w.doFirst[0];
+  // Where it stands = AURA's suggestion (18 Dec, owner): the rules choose what comes first (lib/whatFirst, so a
+  // broken model can never change what is urgent); AURA explains why in one line, only when asked (the 3 Nov rule:
+  // never on render), and the answer is kept for the day so the next visit reads it for nothing.
+  const dayFirst = whatFirst(dayItems(db, member.id, now));
+  const auraWhy = dayFirst ? whyFirstKept(db, whatFirstKey(member.id, colomboDate(now), dayFirst.first)) : null;
+  const auraOff = aiOffReason(anyKeySet(), aiSwitches(db).on);
+  const auraPart = !dayFirst ? null : auraWhy ? (
+    <div className="flex flex-col gap-1">
+      <p className="t-micro flex items-center gap-1.5 text-ink-3">
+        <Icon name="sparkle" size={14} />
+        AURA suggests
+      </p>
+      <p className="t-small text-ink-inverse">{auraWhy}</p>
+    </div>
+  ) : auraOff ? (
+    <p className="t-small text-ink-3">AURA can explain why this comes first once AI is switched on. {auraOff}</p>
+  ) : (
+    <form action={explainFirst}>
+      <button className="inline-flex items-center gap-1.5 rounded-full border border-white/25 px-3.5 py-2 text-[12px] font-medium leading-4 text-ink-inverse hover:bg-white/10">
+        <Icon name="sparkle" size={14} />
+        Ask AURA why this first
+      </button>
+    </form>
+  );
   const endOfDay = dayBounds(now).end;
 
   const cols = [
@@ -159,7 +210,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     <Card title="Board" sub={"Drag a card to another column to move it. Today holds " + (leadMode ? "what is in the plan you started." : "what your Lead approved in your plan.")}>
       <TaskDrag className="flex gap-4 overflow-x-auto pb-2">
         {cols.map((col) => (
-          <div key={col.key} data-column={col.key} className="flex w-[260px] shrink-0 flex-col gap-3 rounded-[18px] bg-sunk p-3">
+          <div key={col.key} id={"col-" + col.key} data-column={col.key} className="flex min-w-[260px] flex-1 flex-col gap-3 rounded-[18px] bg-sunk p-3">
             <p className="t-body-m flex items-center gap-2 px-1">
               <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
               <span className="flex-1">{col.label}</span>
@@ -275,14 +326,69 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     <>
       <StatStrip
         stats={[
-          { label: "Pending", value: w.late, caption: w.oldestLate ? "oldest " + w.oldestLate : "nothing overdue", tone: w.late ? "danger" : "ink" },
-          { label: "Drafts", value: w.counts.approve, caption: "to read and send", tone: w.counts.approve ? "warn" : "ink" },
-          { label: "Calls", value: w.counts.calls, caption: w.calls[0] ? (w.calls[0].tone === "danger" ? w.calls[0].tag : "next " + w.calls[0].tag) : "none to make" },
-          { label: "Meetings today", value: w.meetings.length, caption: w.meetings[0] ? clockOf(w.meetings[0].at) : "none today", tone: w.meetings.length ? "info" : "ink" },
-          { label: "Waiting on others", value: w.waitsCount, caption: "explicit dependencies" },
+          { label: "Pending", href: "/?view=tasks#col-late", value: w.late, caption: w.oldestLate ? "oldest " + w.oldestLate : "nothing overdue", tone: w.late ? "danger" : "ink" },
+          { label: "Drafts", href: "/?view=approve", value: w.counts.approve, caption: "to read and send", tone: w.counts.approve ? "warn" : "ink" },
+          { label: "Calls", href: "/?view=calls", value: w.counts.calls, caption: w.calls[0] ? (w.calls[0].tone === "danger" ? w.calls[0].tag : "next " + w.calls[0].tag) : "none to make" },
+          { label: "Meetings today", href: "/calendar", value: w.meetings.length, caption: w.meetings[0] ? clockOf(w.meetings[0].at) : "none today", tone: w.meetings.length ? "info" : "ink" },
+          { label: "Waiting on others", href: "/?view=tasks#col-waits", value: w.waitsCount, caption: "explicit dependencies" },
         ]}
       />
       {leadMode && board}
+      {(thanks.length > 0 || moved.length > 0) && (
+      <div className="grid items-start gap-5 md:grid-cols-2">
+      {thanks.length > 0 && (
+        <Card title="Thank-you emails to send" sub="Candidates who attended an interview this week on your positions and have not been thanked yet.">
+          <div className="flex flex-col divide-y divide-rule">
+            {thanks.map((t) => (
+              <div key={t.interviewId} className="-mx-2 flex flex-col gap-3 rounded-[12px] px-2 py-3 hover:bg-sunk">
+                <div className="min-w-0">
+                  <p className="t-body-m flex items-center gap-2 text-ink">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-followup" />
+                    <span className="truncate">Thank {t.candidateName} for attending</span>
+                  </p>
+                  <p className="t-small mt-0.5 truncate pl-4 text-ink-3">
+                    {stageLabel(t.round)} · {db.positions.find((p) => p.id === t.positionId)?.title ?? "Position"} · attended {dayShort(t.attendedAt)}
+                  </p>
+                </div>
+                <div className="pl-4">
+                  <Link
+                    href={"/positions/" + t.positionId + "?view=interviews&panel=email-thank-you&on=" + t.interviewId}
+                    className="inline-flex rounded-full bg-sunk px-4 py-2 text-[13px] font-medium text-ink hover:bg-rule"
+                  >
+                    Write thank-you
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+      {moved.length > 0 && (
+        <Card title="Interviews moved by someone else" sub="On your positions. Acknowledge once you have seen the new time.">
+          <div className="flex flex-col divide-y divide-rule">
+            {moved.map((m) => (
+              <div key={m.interviewId} className="-mx-2 flex flex-col gap-3 rounded-[12px] px-2 py-3 hover:bg-sunk">
+                <div className="min-w-0">
+                  <p className="t-body-m flex items-center gap-2 text-ink">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-meet" />
+                    <span className="truncate">{m.candidateName} · {stageLabel(m.round)} moved</span>
+                  </p>
+                  <p className="t-small mt-0.5 truncate pl-4 text-ink-3">
+                    {dayShort(m.from)}, {clockOf(m.from)} → {dayShort(m.to)}, {clockOf(m.to)} · {m.reason} · moved by {db.members.find((x) => x.id === m.by)?.name ?? "someone"}
+                  </p>
+                </div>
+                <form action={acknowledgeRescheduleAction} className="pl-4">
+                  <input type="hidden" name="interviewId" value={m.interviewId} />
+                  <input type="hidden" name="back" value={view === "today" ? "/?view=today" : "/"} />
+                  <button type="submit" className="rounded-full bg-sunk px-4 py-2 text-[13px] font-medium text-ink hover:bg-rule">Acknowledge</button>
+                </form>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+      </div>
+      )}
       <div className="grid gap-5 md:grid-cols-2">
         <ActionCategoryCard
           title="Reminders & Follow-ups"
@@ -323,6 +429,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             line={standsLine(w.late, needs)}
             sub={first ? `Clear ${first.title} first: ${first.line}`.slice(0, 160) : "A new task, a draft or an email will appear here."}
             action={first?.button ? { ...first.button, label: "Start with " + (first.title.split(" · ")[0] ?? first.title) } : null}
+            ai={auraPart}
           />
           <RailCard title="Today by time">
             {w.timeline.length === 0 ? (
@@ -384,12 +491,15 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   );
 
   // ── Drafts ──
-  const picked = w.drafts.find((m) => m.id === sp.d) ?? w.drafts[0];
   const counts = draftCounts(w.drafts);
+  // A draft-kind number shows only that kind (18 Dec); "Show all" puts the list back.
+  const kindNow = counts.find((k) => k.key === sp.kind) ?? null;
+  const shown = kindNow ? w.drafts.filter((m) => draftKind(m) === kindNow.key) : w.drafts;
+  const picked = shown.find((m) => m.id === sp.d) ?? shown[0];
   const kindWord = (m: (typeof w.drafts)[number]) => DRAFT_KINDS.find((k) => k.key === draftKind(m))?.tag ?? "Message";
   const approve = (
     <>
-      <StatStrip stats={counts.map((k) => ({ label: k.what, value: k.count, caption: k.caption, tone: k.key === "chases" && k.count ? ("warn" as const) : ("ink" as const) }))} />
+      <StatStrip stats={counts.map((k) => ({ label: k.what, value: k.count, caption: k.caption, href: "/?view=approve&kind=" + k.key + "#drafts", tone: k.key === "chases" && k.count ? ("warn" as const) : ("ink" as const) }))} />
       {myPlan && myPlan.items.length > 0 && (
         <Card
           title={(myPlan.state === "draft" ? "Day plan draft" : "Day plan") + " · " + todayDate}
@@ -399,8 +509,9 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
       )}
       <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card
-          title="Waiting for you"
-          sub="Check each draft. Each has one button."
+          id="drafts"
+          title={kindNow ? kindNow.what + " waiting for you" : "Waiting for you"}
+          sub={kindNow ? "Showing " + kindNow.what.toLowerCase() + " only." : "Check each draft. Each has one button."}
           right={
             w.routine.length > 0 ? (
               <form action={approveAllRoutine}>
@@ -413,19 +524,24 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             ) : undefined
           }
         >
-          {w.drafts.length === 0 ? (
+          {kindNow && (
+            <Link href="/?view=approve#drafts" scroll={false} className="t-small w-fit text-brand hover:underline">
+              Show all drafts
+            </Link>
+          )}
+          {shown.length === 0 ? (
             <EmptyState icon="check" title="No drafts waiting.">
               A draft appears here when a message is ready for a person to read and send.
             </EmptyState>
           ) : (
-            w.drafts.map((m) => {
+            shown.map((m) => {
               const l = draftLine(m);
               return (
                 <div key={m.id} className={"flex items-center gap-[18px] rounded-[18px] px-5 py-4 max-md:flex-wrap " + "bg-sunk"}>
                   <p className="flex w-[150px] shrink-0 items-center">
                     <span className={"t-label rounded-full px-2.5 py-1 " + ACTIVITY[DRAFT_ACTIVITY[draftKind(m)]].chip}>{kindWord(m)}</span>
                   </p>
-                  <Link href={"/?view=approve&d=" + m.id} scroll={false} className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <Link href={"/?view=approve&d=" + m.id + (kindNow ? "&kind=" + kindNow.key : "")} scroll={false} className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="t-body-m truncate">{l.title}</span>
                     <span className="t-small truncate text-ink-2">{l.line}</span>
                   </Link>
@@ -493,13 +609,13 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     <>
       <StatStrip
         stats={[
-          { label: "To call", value: w.calls.length, caption: late.length + " is pending", tone: late.length ? "danger" : "ink" },
-          { label: "Due today", value: dueToday.length, caption: dueToday.map((r) => r.tag).slice(0, 2).join(" and ") || "none", tone: dueToday.length ? "warn" : "ink" },
-          { label: "Done today", value: done, caption: done ? "since " + clockOf(w.doneCalls[0].at) : "none yet", tone: done ? "ok" : "ink" },
+          { label: "To call", href: "#to-call", value: w.calls.length, caption: late.length + " is pending", tone: late.length ? "danger" : "ink" },
+          { label: "Due today", href: "#to-call", value: dueToday.length, caption: dueToday.map((r) => r.tag).slice(0, 2).join(" and ") || "none", tone: dueToday.length ? "warn" : "ink" },
+          { label: "Done today", href: "#done-today", value: done, caption: done ? "since " + clockOf(w.doneCalls[0].at) : "none yet", tone: done ? "ok" : "ink" },
         ]}
       />
       <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card title="To call" sub="Pending first, then by time. Each has one button.">
+        <Card id="to-call" title="To call" sub="Pending first, then by time. Each has one button.">
           {w.calls.length === 0 ? (
             <EmptyState icon="phone" title="Nobody is waiting on a call.">
               A call task appears here when the desk sets one.
@@ -521,7 +637,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             line={w.calls.length ? `${w.calls.length} ${w.calls.length === 1 ? "call" : "calls"}${late.length ? `, ${late.length} pending.` : "."}` : "No calls to make."}
             sub={w.calls[0] ? `${w.calls[0].title} is the oldest: ${w.calls[0].tag}.` : "Calls stay human: a person rings, then writes it down."}
           />
-          <RailCard title="Done today">
+          <RailCard id="done-today" title="Done today">
             {w.doneCalls.length === 0 ? (
               <p className="t-small text-ink-3">No call written down yet today.</p>
             ) : (
@@ -549,11 +665,11 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     <>
       <StatStrip
         stats={[
-          { label: "Follow Up", value: w.board.late.length, caption: w.oldestLate ? "oldest " + w.oldestLate : w.board.late.length ? "marked Follow Up" : "nothing to follow up", tone: w.board.late.length ? "danger" : "ink" },
-          { label: "Today", value: w.board.today.length, caption: w.board.today.filter((c) => c.button?.label === "Call").length + " are calls" },
-          { label: "Waiting for", value: w.board.waits.length, caption: "you wait on a client, candidate or Lead", tone: w.board.waits.length ? "warn" : "ink" },
-          { label: "Later", value: w.board.later.length, caption: w.nextLater ? "next one " + w.nextLater : "nothing later" },
-          { label: "Completed", value: w.board.done.length, caption: "in the last 7 days", tone: w.board.done.length ? "ok" : "ink" },
+          { label: "Follow Up", href: "#col-late", value: w.board.late.length, caption: w.oldestLate ? "oldest " + w.oldestLate : w.board.late.length ? "marked Follow Up" : "nothing to follow up", tone: w.board.late.length ? "danger" : "ink" },
+          { label: "Today", href: "#col-today", value: w.board.today.length, caption: w.board.today.filter((c) => c.button?.label === "Call").length + " are calls" },
+          { label: "Waiting for", href: "#col-waits", value: w.board.waits.length, caption: "you wait on a client, candidate or Lead", tone: w.board.waits.length ? "warn" : "ink" },
+          { label: "Later", href: "#col-later", value: w.board.later.length, caption: w.nextLater ? "next one " + w.nextLater : "nothing later" },
+          { label: "Completed", href: "#col-done", value: w.board.done.length, caption: "in the last 7 days", tone: w.board.done.length ? "ok" : "ink" },
         ]}
       />
       <div className="grid items-start gap-[22px] pg-lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -624,6 +740,9 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             closeHref={closeHref(path, sp as Record<string, string | undefined>)}
             openPanel={sp.panel ?? null}
             onId={sp.on ?? null}
+            schedule={scheduleSummary(db, now)}
+            removals={removals}
+            rejections={rejections}
             followUps={
               <ActionCategoryCard
                 title="Calls & follow-ups"

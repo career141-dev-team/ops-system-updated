@@ -614,7 +614,7 @@ export default defineSchema({
     slotAnswers: v.optional(v.array(v.object({ at: v.number(), free: v.boolean() }))),
     slotLoops: v.number(),
     reschedules: v.optional(
-      v.array(v.object({ from: v.number(), to: v.number(), by: v.string(), at: v.number(), reason: v.string() })),
+      v.array(v.object({ from: v.number(), to: v.number(), by: v.string(), at: v.number(), reason: v.string(), seenAt: v.optional(v.number()) })),
     ),
     at: v.union(v.number(), v.null()),
     format: v.string(),
