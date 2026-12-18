@@ -108,16 +108,23 @@ export default function Offer({ c, sp }: TabProps) {
           <EmptyState title="Nobody has been placed on this role yet">A placement appears here when the TA System places somebody.</EmptyState>
         ) : (
           <>
-            <ol className="grid grid-cols-5 gap-2">
-              {STAGES.map((name, i) => (
-                <li key={name} className="flex flex-col items-center gap-1 text-center">
-                  <span className={"flex size-8 items-center justify-center rounded-full text-[13px] " + (atStage(i + 1) > 0 ? "bg-brand text-ink-inverse" : "border border-rule text-ink-3")}>
-                    {atStage(i + 1) > 0 ? <Icon name="check" size={15} /> : i + 1}
-                  </span>
-                  <span className="t-body-m max-md:text-[12px]">{name}</span>
-                  <span className="t-small text-ink-3">({atStage(i + 1)})</span>
-                </li>
-              ))}
+            {/* The process as a progress bar (18 Dec, the Ops lead): the line fills up to the chosen candidate's step. */}
+            <ol className="relative grid grid-cols-5 gap-2" aria-label="Progress of the chosen candidate">
+              <span aria-hidden className="absolute left-[10%] right-[10%] top-4 h-[3px] -translate-y-1/2 rounded-full bg-rule" />
+              <span aria-hidden className="absolute left-[10%] top-4 h-[3px] -translate-y-1/2 rounded-full bg-brand" style={{ width: Math.max(0, Math.min(4, sel.stage - 1)) * 20 + "%" }} />
+              {STAGES.map((name, i) => {
+                const done = sel.stage > i + 1;
+                const current = sel.stage === i + 1;
+                return (
+                  <li key={name} className="relative flex flex-col items-center gap-1 text-center">
+                    <span className={"flex size-8 items-center justify-center rounded-full text-[14px] font-medium " + (done ? "bg-brand text-ink-inverse" : current ? "border-2 border-brand bg-surface text-brand" : "border border-rule bg-surface text-ink-3")}>
+                      {done ? <Icon name="check" size={16} /> : i + 1}
+                    </span>
+                    <span className={"t-body-m max-md:text-[12px] " + (done || current ? "" : "text-ink-2")}>{name}</span>
+                    <span className="t-small text-ink-3">({atStage(i + 1)})</span>
+                  </li>
+                );
+              })}
             </ol>
 
             <div className="flex flex-col gap-[18px] pg-lg:flex-row">
