@@ -57,7 +57,9 @@ const MAY_BE_OPTIONAL = ["inReplyToProviderId", "cc", "createdBy", "removedAt", 
   // WhatsApp shortlist extraction (16 Dec): older findings have none.
   "candidateNames", "round", "interviewDate",
   // Moved out of today by hand (16 Dec test): older tasks were never moved.
-  "leftTodayAt"];
+  "leftTodayAt",
+  // The interview sheet (18 Dec): an interview booked before has none, and the sheet falls back to its last move.
+  "bookedAt", "bookedBy"];
 
 test("only the fields we have thought about are optional in the schema", () => {
   const optional = [...schema.matchAll(/^\s+([a-zA-Z][a-zA-Z0-9]*): v\.optional\(/gm)].map((m) => m[1]);

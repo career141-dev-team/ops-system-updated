@@ -860,6 +860,18 @@ released; until then the card says nobody is shortlisted.
 | The invented "SAMPLE CANDIDATE" is gone from the stand-in; on a real-sign-in site still reading the stand-in (`OPS_TA_FAKE=on`) the card says so, shows nobody and the button refuses | `standInOnRealSite` in `src/lib/ta.ts` |
 | Tests | `tests/taPull.test.ts` |
 
+## 18 Dec - The interview sheet (branch `sanjeev/interview-sheet`)
+
+The team kept a per-TA Excel sheet ("CLIENT INTERVIEW SUMMERY SHEET") and screenshotted the day's bookings into the
+WhatsApp groups. Calendar → Table view is now that sheet, column for column (`SHEET_COLUMNS` in `app/calendar/page.tsx`):
+client, position, candidate, contact, email, date, time, mode, status (with Rescheduled), TA, round, decision, next
+action, feedback, last updated - all read from the bookings (`src/lib/interviewSummary.ts`). Quick filters "Booked by
+me today" / "Booked today" / "All", plus Booked on / Booked by. **Copy as image** (`app/calendar/CopyTableImage.tsx`)
+draws the table on a canvas and puts a PNG on the clipboard for Ctrl+V in WhatsApp; it downloads the PNG where the
+clipboard refuses. Every time set or moved now stamps `bookedAt` / `bookedBy` on the interview (`desk.ts` patch/add);
+older interviews fall back to their last move or creation. Contact and email come from TA's shortlist row or a
+hand-added candidate, not from the CV. My work's "Today's interviews" opens the sheet set to today.
+
 ## 18 Dec - My work for the Ops lead (branch `sanjeev/lead-calendar-card`)
 
 From the Ops lead's Lead View design and her Positions document, only what the work day was missing (nothing already elsewhere is repeated).

@@ -316,6 +316,7 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
       calendarEventId,
       calendarOrganiser: calendarEventId ? organiserEmail : null,
       calendarLengthMin: calendarEventId ? durationMin : null,
+      bookedBy: member.id,
     });
     interviewId = created.id;
   }
