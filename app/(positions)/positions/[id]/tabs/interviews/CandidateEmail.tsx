@@ -21,7 +21,7 @@ export const AFTER_INTERVIEW_EMAILS: Record<string, CandidateTemplateKey> = {
 };
 
 /** The candidate's address: the one typed when they were added, else the one printed on their CV ("" when neither). */
-async function addressOf(c: TabProps["c"], iv: TabProps["c"]["itsInterviews"][number]): Promise<string> {
+export async function addressOf(c: TabProps["c"], iv: TabProps["c"]["itsInterviews"][number]): Promise<string> {
   const manualId = iv.applicationTaId.startsWith("manual:") ? iv.applicationTaId.slice("manual:".length) : iv.applicationTaId;
   const manual = (c.position.manualCandidates ?? []).find((m) => m.id === manualId);
   if (manual?.email) return manual.email;

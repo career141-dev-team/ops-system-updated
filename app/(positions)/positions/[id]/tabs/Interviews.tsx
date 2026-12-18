@@ -26,7 +26,7 @@ import { shortlistCounts } from "@/lib/shortlistCounts";
 import type { TabProps } from "./ctx";
 import AssignInterviewModal from "./interviews/AssignInterviewModal";
 import InterviewPanel, { INTERVIEW_PANELS } from "./interviews/panels";
-import CandidateEmail, { AFTER_INTERVIEW_EMAILS } from "./interviews/CandidateEmail";
+import CandidateEmail, { AFTER_INTERVIEW_EMAILS, addressOf } from "./interviews/CandidateEmail";
 import { RoundSection } from "./interviews/RoundTables";
 
 const small = "inline-flex items-center rounded-full px-3 py-[7px] t-label";
@@ -37,6 +37,18 @@ const line = small + " border border-rule bg-surface text-ink hover:bg-sunk";
  * The role page's Interviews tab (Pic 05, 15 Dec): the progress strip, what needs a look (a moved interview, withdrawals
  * waiting on the Lead), then a row of tables for each round and the finals. What a row can do is in its "..." menu.
  */
+/** The columns of the screenshot table, in one place so the Ops lead's final table is a one-line change (17 Dec). */
+const SCHEDULE_COLUMNS: { head: string; cell: (r: ReturnType<typeof buildClientInterviewSchedule>[number]) => string }[] = [
+  { head: "Client name", cell: (r) => r.clientName },
+  { head: "Position", cell: (r) => r.roleTitle },
+  { head: "Candidate", cell: (r) => r.candidateName },
+  { head: "Contact email", cell: (r) => r.contactEmail || "—" },
+  { head: "Interview date", cell: (r) => r.date },
+  { head: "Interview time", cell: (r) => r.time },
+  { head: "Physical or online", cell: (r) => r.modeShort },
+  { head: "Confirm", cell: (r) => r.confirmationStatus },
+];
+
 export default async function Interviews({ c, sp }: TabProps) {
   const { itsInterviews, itsSets, allCandidates, itsPlacements, position, me } = c;
   const path = `/positions/${position.id}`;
@@ -48,11 +60,18 @@ export default async function Interviews({ c, sp }: TabProps) {
   const scheduleMode = sp.schedule === "client";
   const roundFilter = sp.round ? Number(sp.round) : null;
   const dateFilter = sp.date?.trim() || null;
+  // The emails are read only for the screenshot view (a manual candidate's, else the one on the CV).
+  const emails = scheduleMode ? new Map(await Promise.all(itsInterviews.map(async (iv) => [iv.id, await addressOf(c, iv)] as const))) : new Map<string, string>();
   const clientSchedule = scheduleMode
-    ? buildClientInterviewSchedule(itsInterviews, position.title, {
-        round: Number.isFinite(roundFilter) && roundFilter ? roundFilter : null,
-        date: dateFilter,
-      })
+    ? buildClientInterviewSchedule(
+        itsInterviews.map((iv) => ({ ...iv, email: emails.get(iv.id) ?? "" })),
+        position.title,
+        c.clientName,
+        {
+          round: Number.isFinite(roundFilter) && roundFilter ? roundFilter : null,
+          date: dateFilter,
+        },
+      )
     : [];
   const roundsAvailable = [...new Set(itsInterviews.map((iv) => iv.round))].sort((a, b) => a - b);
 
@@ -171,7 +190,7 @@ export default async function Interviews({ c, sp }: TabProps) {
             <div>
               <h2 className="t-h2 text-ink">Interview Schedule — {position.title}</h2>
               <p className="t-small text-ink-3">
-                Client-safe screenshot view · Sri Lanka time · Internal remarks, fees, and private contacts hidden
+                Screenshot view for the plan group · Sri Lanka time · One row for each interview
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -199,34 +218,28 @@ export default async function Interviews({ c, sp }: TabProps) {
           </div>
           {clientSchedule.length === 0 ? (
             <EmptyState icon="calendar" title="No scheduled interviews match this filter">
-              Confirmed and pending interviews will appear here cleanly for client sharing.
+              Confirmed and pending interviews appear here, one row each, ready to screenshot.
             </EmptyState>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-rule t-micro text-ink-3">
-                    <th className="py-2.5 pr-4">Candidate</th>
-                    <th className="py-2.5 pr-4">Role</th>
-                    <th className="py-2.5 pr-4">Round</th>
-                    <th className="py-2.5 pr-4">Date &amp; Time (Sri Lanka time)</th>
-                    <th className="py-2.5 pr-4">Format</th>
-                    <th className="py-2.5">Status</th>
+                    {SCHEDULE_COLUMNS.map((col) => (
+                      <th key={col.head} className="py-2.5 pr-4">
+                        {col.head}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule t-small">
                   {clientSchedule.map((row) => (
                     <tr key={row.interviewId}>
-                      <td className="py-3 pr-4 t-body-m text-ink">{row.candidateName}</td>
-                      <td className="py-3 pr-4 text-ink-2">{row.roleTitle}</td>
-                      <td className="py-3 pr-4 text-ink-2">{row.roundLabel}</td>
-                      <td className="py-3 pr-4 text-ink">{row.dateTimeColombo}</td>
-                      <td className="py-3 pr-4 text-ink-2">{row.modeLabel}</td>
-                      <td className="py-3">
-                        <span className="rounded-full bg-sunk px-2.5 py-0.5 text-[12px] font-medium text-ink">
-                          {row.confirmationStatus}
-                        </span>
-                      </td>
+                      {SCHEDULE_COLUMNS.map((col) => (
+                        <td key={col.head} className="py-3 pr-4 text-ink">
+                          {col.cell(row)}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -445,7 +458,7 @@ export default async function Interviews({ c, sp }: TabProps) {
           {itsInterviews.length === 0 ? null : (
             <>
               <RoundSection title="1st Interviews" bucket={rounds[1]} c={c} sp={sp} />
-              {(rounds[2].interviews.length > 0 || toRound2.length > 0 || sp.all === "2nd Interviews") && <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} waiting={toRound2} />}
+              <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} waiting={toRound2} />
               <RoundSection title="3rd Interviews" bucket={rounds[3]} c={c} sp={sp} final waiting={toFinal} />
             </>
           )}

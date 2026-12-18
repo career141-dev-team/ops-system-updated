@@ -1,6 +1,7 @@
 import { isOff } from "@/lib/interviews";
 import { onPosition } from "@/lib/positionCounts";
 import { pipeline, shortlist, standInOnRealSite, STAND_IN_WHY, type TaShortlistPerson } from "@/lib/ta";
+import { taStageGroup } from "@/lib/taStages";
 import type { OpsClientSet, OpsDatabase, OpsPosition } from "@/data/types";
 
 /**
@@ -22,11 +23,6 @@ export const LEVEL_LABELS: Record<CandidateLevel, string> = {
   out: "Out",
 };
 
-/**
- * TA stages that mean "ours, not yet the client's". shortcut: TA does not publish its pre-client stage
- * names yet, so only these guesses count; any other stage stays "found". Add TA's real names when known.
- */
-const INTERNAL_STAGES = ["shortlisted", "internal_shortlist", "screened", "director_shortlist"];
 
 /** What Ops knows about one candidate, as plain yes/no facts. */
 export interface LevelFacts {
@@ -48,11 +44,11 @@ export interface LevelFacts {
 
 export function candidateLevel(f: LevelFacts): CandidateLevel {
   if (f.joined) return "guarantee";
-  if (f.placed || f.taStage === "offer") return "joining";
-  if (f.dropped || f.taStage === "rejected_by_client") return "out";
+  if (f.placed || taStageGroup(f.taStage) === "offer" || taStageGroup(f.taStage) === "placed") return "joining";
+  if (f.dropped || taStageGroup(f.taStage) === "out") return "out";
   if (f.hasInterview || f.taStage === "interview") return "interview";
-  if (f.clientShortlisted || f.taStage === "client_shortlist") return "external";
-  if (f.inSet || INTERNAL_STAGES.includes(f.taStage ?? "")) return "internal";
+  if (f.clientShortlisted || taStageGroup(f.taStage) === "external") return "external";
+  if (f.inSet || taStageGroup(f.taStage) === "internal") return "internal";
   return "found";
 }
 

@@ -823,6 +823,18 @@ Stage checks on call, booking and result; drag forward on the vacancy board; thi
 - CC goes through the same gate as To (`src/lib/messages.ts`, `src/lib/senders.ts`). Tests: `tests/inboxcc.test.ts`.
 - Checked on invented data with sending off. Not run on the Convex store, and no real email sent.
 
+## 17 Dec - TA link and stage names (branch `rayan/post-fix-4`)
+
+- **One stage map.** `src/lib/taStages.ts` reads TA's real stage names (`follow_up`, `director_shortlist`, `client_review`...), so internal and external shortlists show for a linked position. Old guesses stay as aliases. Tests: `tests/tastages.test.ts`, `tests/candidatelevel.test.ts`.
+- **Sets tab.** "Set / TA" is now two columns; TA shows the row's TA, else everyone on the position.
+- Not run against the real TA System or the Convex store. The depth rule still counts from the client's shortlist; the owner has not decided otherwise.
+
+## 17 Dec - Interviews tab tables (branch `rayan/post-fix-4`)
+
+- **Screenshot table** (`?view=interviews&schedule=client`): one row per interview (1st, 2nd and 3rd are separate rows) with Client name, Position, Candidate, Contact email, Interview date, Interview time, Physical or online, Confirm. Rule: `buildClientInterviewSchedule` in `src/lib/candidateTemplates.ts`; the columns are `SCHEDULE_COLUMNS` in `tabs/Interviews.tsx`, so the Ops lead's final table is a one-line change. It carries the candidate's email, so it is for the team's plan group, not the client.
+- **Reschedules** gained Stage and Reason; **Withdrawals** already had Reason. `src/lib/interviewRounds.ts`, `tabs/interviews/RoundTables.tsx`.
+- Tests: `tests/interviewrounds.test.ts`, `tests/candidateTemplates.test.ts`. Not run on Convex. Columns still to be checked against the table the Ops lead is sending.
+
 ## Built: a position connected to its TA opening, and the Director's shortlist (17 Dec, branch `hdbinath/ta-opening-link`)
 
 The decision is in [09](09-DECISIONS-AND-QUESTIONS.md) under 17 Dec. Waits on the TA side

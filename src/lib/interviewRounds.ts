@@ -15,11 +15,14 @@ type Iv = {
 type Pending = { interviewId: string; requestedAt: number; reason: string | null };
 
 export type Withdrawal = { interviewId: string; candidateName: string; requestedAt: number; reason: string; approval: "Pending" | "Approved" };
-export type Rescheduled = { interviewId: string; candidateName: string; to: number; confirmed: boolean };
+export type Rescheduled = { interviewId: string; candidateName: string; stage: string; to: number; reason: string; confirmed: boolean };
 export type RoundBucket<T extends Iv = Iv> = { interviews: T[]; reschedules: Rescheduled[]; withdrawals: Withdrawal[] };
 
 /** 1, 2, or 3 for a final. */
 export const roundKey = (round: number): 1 | 2 | 3 => (round >= 3 ? 3 : round === 2 ? 2 : 1);
+
+/** "Stage 1", "Stage 2" or "Final": how the ops team names a round (17 Dec). */
+export const stageLabel = (round: number): string => (round >= 3 ? "Final" : "Stage " + roundKey(round));
 
 export function interviewRounds<T extends Iv>(interviews: T[], pending: Pending[]): Record<1 | 2 | 3, RoundBucket<T>> {
   const out: Record<1 | 2 | 3, RoundBucket<T>> = {
@@ -31,7 +34,7 @@ export function interviewRounds<T extends Iv>(interviews: T[], pending: Pending[
     const b = out[roundKey(iv.round)];
     b.interviews.push(iv);
     const last = iv.reschedules?.length ? iv.reschedules[iv.reschedules.length - 1] : null;
-    if (last) b.reschedules.push({ interviewId: iv.id, candidateName: iv.candidateName, to: last.to, confirmed: iv.state === "booked" || iv.state === "reconfirmed" });
+    if (last) b.reschedules.push({ interviewId: iv.id, candidateName: iv.candidateName, stage: stageLabel(iv.round), to: last.to, reason: last.reason ?? "", confirmed: iv.state === "booked" || iv.state === "reconfirmed" });
     const ask = pending.find((p) => p.interviewId === iv.id);
     if (ask) b.withdrawals.push({ interviewId: iv.id, candidateName: iv.candidateName, requestedAt: ask.requestedAt, reason: ask.reason ?? "", approval: "Pending" });
     else if (iv.state === "withdrew") b.withdrawals.push({ interviewId: iv.id, candidateName: iv.candidateName, requestedAt: iv.updatedAt, reason: iv.reason ?? "", approval: "Approved" });

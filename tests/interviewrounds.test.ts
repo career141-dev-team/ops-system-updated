@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { interviewRounds, roundKey } from "@/lib/interviewRounds";
+import { interviewRounds, roundKey, stageLabel } from "@/lib/interviewRounds";
 
 const iv = (id: string, round: number, state: string, extra = {}) => ({ id, round, state, at: 1, candidateName: "Test " + id, updatedAt: 5, ...extra });
 
@@ -20,8 +20,15 @@ test("interviews, moved ones and withdrawals land in their round", () => {
     [{ interviewId: "c", requestedAt: 7, reason: "Not available" }],
   );
   assert.equal(r[1].interviews.length, 2);
-  assert.deepEqual(r[1].reschedules, [{ interviewId: "a", candidateName: "Test a", to: 9, confirmed: true }]);
+  assert.deepEqual(r[1].reschedules, [{ interviewId: "a", candidateName: "Test a", stage: "Stage 1", to: 9, reason: "x", confirmed: true }]);
   assert.deepEqual(r[1].withdrawals.map((w) => [w.interviewId, w.approval]), [["b", "Approved"]]);
   assert.deepEqual(r[2].withdrawals.map((w) => [w.interviewId, w.approval, w.reason]), [["c", "Pending", "Not available"]]);
   assert.equal(r[3].interviews.length, 1);
+});
+
+test("stage names, and a moved interview with no reason shows an empty one", () => {
+  assert.deepEqual([1, 2, 3, 4].map(stageLabel), ["Stage 1", "Stage 2", "Final", "Final"]);
+  const r = interviewRounds([iv("a", 2, "booked", { reschedules: [{ from: 1, to: 9, at: 2, reason: "" }] })], []);
+  assert.equal(r[2].reschedules[0]?.stage, "Stage 2");
+  assert.equal(r[2].reschedules[0]?.reason, "");
 });

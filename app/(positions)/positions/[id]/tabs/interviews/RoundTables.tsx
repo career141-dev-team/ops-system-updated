@@ -179,12 +179,14 @@ export function RoundSection({
     <div className="grid gap-[22px] pg-xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]">
       {interviews}
       <Card title="Reschedules" right={<span className="t-small rounded-full bg-sunk px-2.5 py-0.5">{bucket.reschedules.length}</span>}>
-        <Table head={["Candidate", "New date & time", "Status"]}>
-          {bucket.reschedules.length === 0 && <Empty cols={3} words="Nothing has moved." />}
+        <Table head={["Candidate", "Stage", "New date & time", "Reason", "Status"]}>
+          {bucket.reschedules.length === 0 && <Empty cols={5} words="Nothing has moved." />}
           {bucket.reschedules.map((r) => (
             <tr key={r.interviewId}>
               <td className={td + " font-medium"}>{r.candidateName}</td>
+              <td className={td}>{r.stage}</td>
               <td className={td + " whitespace-nowrap"}>{slotWords(r.to)}</td>
+              <td className={td}>{r.reason || "—"}</td>
               <td className={td}>
                 <StatusChip label={r.confirmed ? "Confirmed" : "Pending"} tone={r.confirmed ? "ok" : "warn"} />
               </td>

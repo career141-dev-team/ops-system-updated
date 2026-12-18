@@ -5,6 +5,7 @@
  * Nothing here touches a database or sends anything.
  */
 import { COLOMBO_OFFSET_MS } from "./calendar";
+import { slotWords } from "./roleInterviews";
 import { FORMAT_MEANINGS, type InterviewFormat, type InterviewState } from "./interviews";
 
 export type CandidateTemplateKey =
@@ -300,7 +301,14 @@ export function problemWithDispatchOwner(args: {
 
 export interface ClientScheduleRow {
   interviewId: string;
+  clientName: string;
   candidateName: string;
+  contactEmail: string;
+  /** "Tue 22 Dec" and "10:00", Colombo time (17 Dec: the ops team's table has them in two columns). */
+  date: string;
+  time: string;
+  /** "Online", "Physical" or "Phone". */
+  modeShort: string;
   roleTitle: string;
   round: number;
   roundLabel: string;
@@ -308,6 +316,15 @@ export interface ClientScheduleRow {
   dateTimeColombo: string;
   modeLabel: string;
   confirmationStatus: string;
+}
+
+/** Physical, Online or Phone. The sample desk also has older free-text values ("Teams", "in person"). */
+function modeShort(format: string): string {
+  const f = format.toLowerCase();
+  if (f === "onsite" || f.includes("person") || f.includes("office")) return "Physical";
+  if (f === "online" || f.includes("teams") || f.includes("video")) return "Online";
+  if (f === "phone") return "Phone";
+  return format;
 }
 
 function colomboIsoDate(at: number): string {
@@ -320,9 +337,9 @@ function colomboDateTime(at: number): string {
 }
 
 /**
- * Builds a strictly client-safe interview schedule for clean screenshots (Phase 6):
- * includes ONLY candidate name, role, round, date/time/zone, format, and confirmation status.
- * Strips all internal remarks, fees, salaries, and private contact details.
+ * The interview schedule the ops team screenshots into their plan group (17 Dec, Ops lead): one row per interview, so a
+ * candidate in the 1st and 2nd round has two rows. It carries the candidate's email because the team uses it, so it is
+ * for the team, not for the client. No internal remarks, fees or salaries are in it.
  */
 export function buildClientInterviewSchedule(
   interviews: {
@@ -332,8 +349,11 @@ export function buildClientInterviewSchedule(
     at: number | null;
     format: string;
     state: string;
+    /** The candidate's address, when known. */
+    email?: string;
   }[],
   roleTitle: string,
+  clientName: string,
   filters: { round?: number | null; date?: string | null } = {},
 ): ClientScheduleRow[] {
   const statusMap: Record<string, string> = {
@@ -357,7 +377,12 @@ export function buildClientInterviewSchedule(
     .sort((a, b) => (a.at ?? Number.MAX_SAFE_INTEGER) - (b.at ?? Number.MAX_SAFE_INTEGER))
     .map((iv) => ({
       interviewId: iv.id,
+      clientName,
       candidateName: iv.candidateName,
+      contactEmail: iv.email ?? "",
+      date: iv.at ? slotWords(iv.at).split(",")[0] : "TBC",
+      time: iv.at ? slotWords(iv.at).split(", ")[1] : "TBC",
+      modeShort: modeShort(iv.format),
       roleTitle,
       round: iv.round,
       roundLabel: iv.round === 1 ? "Stage 1" : iv.round === 2 ? "Stage 2" : `Round ${iv.round}`,

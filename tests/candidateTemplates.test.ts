@@ -131,10 +131,13 @@ test("P6 client-safe interview schedule filters by round/date and exposes no int
       { id: "iv3", candidateName: "Carol", round: 1, at: t1, format: "phone", state: "withdrew" },
     ],
     "Head of Engineering",
+    "Acme",
   );
   assert.equal(rows.length, 2); // withdrew excluded
   assert.equal(rows[0]?.candidateName, "Alice");
   assert.equal(rows[0]?.dateTimeColombo, "2026-12-15 10:00 IST");
+  assert.deepEqual([rows[0]?.clientName, rows[0]?.date, rows[0]?.time, rows[0]?.modeShort], ["Acme", "Tue 15 Dec", "10:00", "Online"]);
+  assert.equal(rows[1]?.modeShort, "Physical");
   assert.equal(rows[0]?.confirmationStatus, "Confirmed");
   // Verify no private/internal keys exist on output
   const keys = Object.keys(rows[0] ?? {});
@@ -148,8 +151,38 @@ test("P6 client-safe interview schedule filters by round/date and exposes no int
       { id: "iv2", candidateName: "Bob", round: 2, at: t2, format: "onsite", state: "reconfirmed" },
     ],
     "Head of Engineering",
+    "Acme",
     { round: 2 },
   );
   assert.equal(round2Only.length, 1);
   assert.equal(round2Only[0]?.candidateName, "Bob");
+});
+
+test("17 Dec: one row per interview, with the candidate's email", () => {
+  const t = Date.UTC(2026, 11, 15, 4, 30);
+  const rows = buildClientInterviewSchedule(
+    [
+      { id: "i1", candidateName: "Alice", round: 1, at: t, format: "online", state: "attended", email: "alice@example.com" },
+      { id: "i2", candidateName: "Alice", round: 2, at: t + 86_400_000, format: "onsite", state: "booked", email: "alice@example.com" },
+      { id: "i3", candidateName: "Bob", round: 1, at: null, format: "phone", state: "slots" },
+    ],
+    "Analyst",
+    "Acme",
+  );
+  assert.equal(rows.filter((r) => r.candidateName === "Alice").length, 2);
+  assert.equal(rows[0]?.contactEmail, "alice@example.com");
+  assert.equal(rows[2]?.contactEmail, "");
+  assert.equal(rows[2]?.date, "TBC");
+});
+
+test("17 Dec: older free-text formats still read as Physical or Online", () => {
+  const [a, b] = buildClientInterviewSchedule(
+    [
+      { id: "i1", candidateName: "A", round: 1, at: 1, format: "Teams", state: "booked" },
+      { id: "i2", candidateName: "B", round: 1, at: 2, format: "in person", state: "booked" },
+    ],
+    "Analyst",
+    "Acme",
+  );
+  assert.deepEqual([a?.modeShort, b?.modeShort], ["Online", "Physical"]);
 });
