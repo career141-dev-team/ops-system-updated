@@ -152,7 +152,6 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     </div>
                   </div>
                   <div className="mt-auto flex flex-col gap-3">
-                    <span className={"t-label w-fit rounded-full px-3 py-1.5 " + (PILL_TONE[c.chip.tone] ?? PILL_TONE.neutral)}>{c.chip.text}</span>
                     <div className="flex items-center justify-between gap-2">
                       <CircleStack
                         href={panelHref("/clients", sp, "contacts", c.id)}
