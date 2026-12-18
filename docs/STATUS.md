@@ -869,4 +869,5 @@ on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.
 ## 18 Dec - Offer and Joining tab (branch `rayan/post-fix-5`)
 
 - **Progress bar** across the five steps, filled up to the chosen candidate's step (done = green tick, current = outlined, next = plain); the counts under each step are unchanged.
+- **"+ Add to Offer and Joining"** (green, top right): adds a person by hand as offered and waiting to join (`addToOfferAndJoiningAction` in `app/actions/positions.ts`, `addHandPlacement` in `src/data/desk.ts`, `tabs/offer/AddOffer.tsx`). Such a placement has a `hand:` id; TA does not know it, so `queueTaWrite` sends nothing about it (`src/lib/offerBoard.ts`: `HAND_PREFIX`, `readNewOffer`). Tests: `tests/offerboard.test.ts`.
 - Not run on the Convex store or against the real TA System.

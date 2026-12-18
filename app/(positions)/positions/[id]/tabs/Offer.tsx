@@ -14,6 +14,7 @@ import { can } from "@/lib/roles";
 
 import type { TabProps } from "./ctx";
 import CopyButton from "./offer/CopyButton";
+import AddOffer from "./offer/AddOffer";
 import OfferPanels, { shortDay } from "./offer/panels";
 
 const PANELS = ["record-address", "move-doj", "offer-declined", "did-not-join", "confirm-nationality", "testimonial"];
@@ -103,7 +104,18 @@ export default function Offer({ c, sp }: TabProps) {
   return (
     <>
       {PANELS.includes(sp.panel ?? "") && <OfferPanels c={c} sp={sp} path={path} />}
-      <Card title="Offer and Joining" sub="Track candidates from offer to joining with follow-ups and confirmations.">
+      {sp.panel === "add-offer" && mayManage && <AddOffer c={c} closeHref={back} />}
+      <Card
+        title="Offer and Joining"
+        sub="Track candidates from offer to joining with documentation, follow-ups and confirmations."
+        right={
+          mayManage ? (
+            <Link scroll={false} href={open("add-offer", "")} className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-[11px] text-[14px] font-medium leading-[21px] text-ink-inverse hover:bg-brand-strong">
+              <Icon name="plus" size={16} /> Add to Offer and Joining
+            </Link>
+          ) : undefined
+        }
+      >
         {cards.length === 0 || !sel ? (
           <EmptyState title="Nobody has been placed on this role yet">A placement appears here when the TA System places somebody.</EmptyState>
         ) : (
