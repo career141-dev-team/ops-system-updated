@@ -3,6 +3,7 @@ import "server-only";
 import { convexMutation, convexQuery, usingConvex } from "./convexClient";
 import { samplePlacements } from "@/data/samplePlacements";
 import { SAMPLE_PREFIX, sampleOpenings } from "./sampleOpenings";
+import { sampleWorkday } from "./sampleWorkday";
 import { sampleDesk } from "./sampleDesk";
 import { spreadSampleOwners } from "@/lib/sampleOwners";
 import { fillSamplePositions } from "@/lib/sampleFill";
@@ -2788,6 +2789,10 @@ export async function loadOpeningsSample(ownerId: Id, now = Date.now()): Promise
     agreements: typeof staged.agreements; clientSets: typeof staged.clientSets; inbound: typeof staged.inbound;
     placements: typeof money.placements; invoices: typeof money.invoices; guarantees: typeof money.guarantees; ads: typeof rows.ads;
   } & Record<string, unknown[]>;
+  // Workday examples (18 Dec): every My work card the Ops lead asked for has one row to show.
+  const workday = sampleWorkday(spread as unknown as { interviews: OpsInterview[]; positions: OpsPosition[] }, repo.all().members, now);
+  (spread as Record<string, unknown[]>).approvals = [...((spread as Record<string, unknown[]>).approvals ?? []), ...workday.approvals];
+  (spread as Record<string, unknown[]>).messages = [...((spread as Record<string, unknown[]>).messages ?? []), ...workday.messages];
   const backup = repo.addSample(spread as Partial<Record<keyof OpsDatabase, unknown[]>>);
   const counts = Object.fromEntries(Object.entries(spread).map(([key, list]) => [key, list.length]));
   const db = repo.all();
