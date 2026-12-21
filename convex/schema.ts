@@ -1102,6 +1102,7 @@ export default defineSchema({
   opsWhatsappImports: defineTable({
     uploaderId: v.string(),
     chatLabel: v.string(),
+    chatKind: v.optional(v.union(v.literal("internal"), v.literal("client"))),
     fileName: v.string(),
     fileHash: v.string(),
     fileKey: v.union(v.string(), v.null()),

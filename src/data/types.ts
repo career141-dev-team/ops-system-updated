@@ -306,6 +306,8 @@ export interface OpsWhatsAppImport {
   id: Id;
   uploaderId: Id;
   chatLabel: string;
+  /** Which upload box it came in by (21 Dec): an internal group or a client's. Older uploads have none. */
+  chatKind?: "internal" | "client";
   fileName: string;
   fileHash: string;
   fileKey: string | null;

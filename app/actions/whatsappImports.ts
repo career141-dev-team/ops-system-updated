@@ -21,6 +21,7 @@ import { keyFor, problemWithWhatsAppUpload, sha256 } from "@/lib/files";
 import { can, isLeadRole, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { buildWhatsAppExtractionPrompt, validateAndReconcileFindings, type RawAiWhatsAppResponse } from "@/lib/whatsappAi";
+import { chatKindOf } from "@/lib/whatsappChatKind";
 import { chunkTranscript, extractWhatsAppText, parseWhatsAppTranscript } from "@/lib/whatsappParser";
 import { todayDueAtColombo } from "@/lib/taskSteps";
 
@@ -53,6 +54,9 @@ export async function uploadWhatsAppExportAction(formData: FormData): Promise<vo
   }
   const problem = problemWithWhatsAppUpload({ name: file.name, size: file.size });
   if (problem) redirect(withMsg(back, problem));
+  // Which box it came in by (21 Dec, Asma): internal and client chats are never mixed, so it is never guessed.
+  const chatKind = chatKindOf(formData.get("chatKind"));
+  if (!chatKind) redirect(withMsg(back, "Upload it under Internal group updates or Client group updates."));
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const hash = sha256(bytes);
@@ -82,6 +86,7 @@ export async function uploadWhatsAppExportAction(formData: FormData): Promise<vo
     {
       uploaderId: member.id,
       chatLabel,
+      chatKind,
       fileName: extracted.fileName,
       fileHash: hash,
       fileKey: storageKey,
