@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import Icon from "@/app/Icon";
+import { finishTask, markMailDone } from "@/app/actions";
 import { reviewDayPlanAction } from "@/app/actions/dailyPlans";
 import { decideWithdrawalApprovalAction } from "@/app/actions/interviews";
 import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction } from "@/app/actions/tasks";
@@ -31,7 +32,7 @@ const PLAN_BADGE: Record<string, string> = {
   revision_required: "bg-danger-soft text-danger",
 };
 const MAIL_TONE: Record<MailTone, string> = { red: "bg-danger-soft text-danger", amber: "bg-warn-soft text-warn", green: "bg-bg-brand text-brand" };
-const MAIL_WORD: Record<MailTone, string> = { red: "Red", amber: "Amber", green: "Green" };
+const MAIL_WORD: Record<MailTone, string> = { red: "Red alert", amber: "Amber", green: "Green" };
 const ACT_ICON: Record<ApprovalAct, IconName> = { plan: "calendar", rejection: "mail", removal: "user", task: "file", extension: "clock" };
 
 /**
@@ -74,8 +75,6 @@ export function LeadOverview({
   const shownMail = mail.filter((m) => (m.source === "Outlook" ? sources.outlook : sources.whatsapp));
   const firstSubmitted = view.teamPlans.find((r) => r.plan?.state === "submitted") ?? view.teamPlans[0];
   const pad = (n: number) => String(n).padStart(2, "0");
-  /** The mail table's dates without the weekday, so they fit their column. */
-  const whenShort = (at: number) => dayShort(at).replace(/^\w+ /, "") + ", " + clockOf(at);
 
   const cards: { label: string; line: string; n: number; icon: IconName; tint: string; ink: string; href: string }[] = [
     { label: "Plans Pending Approval", line: "Team day plans awaiting approval", n: view.counts.plansAwaitingApproval, icon: "calendar", tint: "bg-brand-tint", ink: "text-brand", href: "#plans" },
@@ -251,48 +250,7 @@ export function LeadOverview({
           {shownMail.length === 0 ? (
             <p className="t-small text-ink-3">No email or WhatsApp message waits for an answer.</p>
           ) : (
-            <div className="overflow-x-auto rounded-[16px] ring-1 ring-rule">
-              <table className="w-full min-w-[720px] table-fixed text-left">
-                <colgroup>
-                  {[8, 12, 17, 22, 13, 10, 11, 7].map((w, i) => (
-                    <col key={i} style={{ width: w + "%" }} />
-                  ))}
-                </colgroup>
-                <thead className="bg-sunk">
-                  <tr className="t-micro text-ink-3">
-                    {["Source", "Received", "From", "Query", "Assigned to", "Required action", "Deadline", "Status"].map((h) => (
-                      <th key={h} className="px-3 py-3 align-bottom font-medium first:pl-4">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="text-[13px] leading-5 text-ink [&_td]:truncate">
-                  {shownMail.slice(0, 8).map((m) => (
-                    <tr key={m.id} className="border-t border-rule align-top">
-                      <td className="py-3 pl-4 pr-3" title={m.source}>
-                        <Icon name={m.source === "WhatsApp" ? "chat" : "mail"} size={18} className={m.source === "WhatsApp" ? "text-success" : "text-info"} />
-                      </td>
-                      <td className="px-3 py-3">{whenShort(m.receivedAt)}</td>
-                      <td className="px-3 py-3" title={m.from}>{m.from}</td>
-                      <td className="px-3 py-3">
-                        <p className="truncate font-medium text-ink" title={m.query}>{m.query}</p>
-                        <Link href={m.threadHref} className="block truncate text-info hover:underline">
-                          View original {m.source === "WhatsApp" ? "message" : "email"}
-                        </Link>
-                      </td>
-                      <td className="px-3 py-3">{m.assignedTo}</td>
-                      <td className="px-3 py-3">{m.action}</td>
-                      <td className={"px-3 py-3 " + (m.tone === "red" ? "text-danger" : "")}>{whenShort(m.deadline)}</td>
-                      <td className="py-3 pl-2 pr-3"><span className={"rounded-full px-2.5 py-1 text-[11.5px] font-medium " + MAIL_TONE[m.tone]}>{MAIL_WORD[m.tone]}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {shownMail.length > 8 && (
-                <p className="t-small border-t border-rule px-4 py-3 text-ink-3">
-                  {shownMail.length - 8} more in the <Link href="/mail" className="text-brand hover:underline">Inbox</Link>.
-                </p>
-              )}
-            </div>
+            <More rows={shownMail} first={6} render={(m) => <MailLine key={m.id} m={m} />} />
           )}
         </Box>
       </div>
@@ -303,9 +261,10 @@ export function LeadOverview({
           <Rows>
             {follow.map((r) => (
               <Row key={r.key} icon={FOLLOW_ICON[r.key]} label={r.label} n={r.tasks.length} red={r.key === "deadlines" && r.tasks.length > 0}>
-                {r.tasks.slice(0, 25).map((t) => (
-                  <Item key={t.id} href={"/tasks/" + t.id} left={t.title} right={nameOf(t.assigneeId) + " · " + dueLabel(t.dueAt)} red={r.key === "deadlines"} />
-                ))}
+                <More
+                  rows={r.tasks}
+                  render={(t) => <TaskLine key={t.id} id={t.id} title={t.title} meta={nameOf(t.assigneeId) + " · " + dueLabel(t.dueAt)} red={t.dueAt < Date.now()} />}
+                />
               </Row>
             ))}
           </Rows>
@@ -398,14 +357,14 @@ function Field({ label, req, children }: { label: string; req?: boolean; childre
 }
 
 /** The first five, then "Load more" on the same page (A15). */
-function More<T>({ rows, render }: { rows: T[]; render: (row: T) => ReactNode }) {
+function More<T>({ rows, render, first = FIRST }: { rows: T[]; render: (row: T) => ReactNode; first?: number }) {
   return (
     <div className="flex flex-col divide-y divide-rule">
-      {rows.slice(0, FIRST).map(render)}
-      {rows.length > FIRST && (
-        <details className="group">
-          <summary className="t-small cursor-pointer list-none py-3 font-medium text-brand hover:underline group-open:hidden">Load more ({rows.length - FIRST})</summary>
-          <div className="flex flex-col divide-y divide-rule">{rows.slice(FIRST).map(render)}</div>
+      {rows.slice(0, first).map(render)}
+      {rows.length > first && (
+        <details className="group/more">
+          <summary className="t-small cursor-pointer list-none py-3 font-medium text-brand hover:underline group-open/more:hidden">Load more ({rows.length - first})</summary>
+          <div className="flex flex-col divide-y divide-rule">{rows.slice(first).map(render)}</div>
         </details>
       )}
     </div>
@@ -484,10 +443,10 @@ function Row({ icon, label, n, value, red, children }: { icon: IconName; label: 
   );
   if (n === 0) return <div className="flex items-center gap-3 py-3 pr-7">{line}</div>;
   return (
-    <details className="group">
+    <details className="group/row">
       <summary className="-mx-2 flex cursor-pointer list-none items-center gap-3 rounded-[12px] px-2 py-3 hover:bg-sunk">
         {line}
-        <Icon name="chevron-down" size={16} className="text-ink-3 transition-transform group-open:rotate-180" />
+        <Icon name="chevron-down" size={16} className="text-ink-3 transition-transform group-open/row:rotate-180" />
       </summary>
       <div className="mb-3 flex flex-col divide-y divide-rule rounded-[16px] bg-sunk/70 px-4 py-1">{children}</div>
     </details>
@@ -497,10 +456,65 @@ function Row({ icon, label, n, value, red, children }: { icon: IconName; label: 
 function Sched({ icon, label, items }: { icon: IconName; label: string; items: ScheduleItem[] }) {
   return (
     <Row icon={icon} label={label} n={items.length}>
-      {items.slice(0, 25).map((i, k) => (
-        <Item key={k} href={i.href} left={i.label} right={dayShort(i.at) + ", " + clockOf(i.at)} />
-      ))}
+      <More rows={items} render={(i) => <Item key={i.href + i.at} href={i.href} left={i.label} right={dayShort(i.at) + ", " + clockOf(i.at)} />} />
     </Row>
+  );
+}
+
+/** One email or WhatsApp message: who, what, by when, and what she can do with it right here. */
+function MailLine({ m }: { m: MailRow }) {
+  const wa = m.source === "WhatsApp";
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4 first:pt-1 last:pb-1">
+      <span className={"grid size-10 shrink-0 place-items-center rounded-full " + (wa ? "bg-bg-brand text-success" : "bg-info-soft text-info")} title={m.source}>
+        <Icon name={wa ? "chat" : "mail"} size={18} />
+      </span>
+      <div className="min-w-0 flex-1 basis-64">
+        <p className="t-body-m truncate text-ink" title={m.query}>{m.query}</p>
+        <p className="t-small truncate text-ink-3">
+          {m.from} · to {m.assignedTo} · came in {dayShort(m.receivedAt)}, {clockOf(m.receivedAt)}
+        </p>
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <span className={badge + " " + MAIL_TONE[m.tone]}>{m.tone === "green" ? "Done today" : MAIL_WORD[m.tone] + " · " + m.action}</span>
+        {m.tone !== "green" && (
+          <span className={"text-[12px] " + (m.tone === "red" ? "text-danger" : "text-ink-3")}>
+            Answer by {dayShort(m.deadline)}, {clockOf(m.deadline)}
+          </span>
+        )}
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <Link href={m.threadHref} className={rowView}><Icon name="eye" size={14} />Open</Link>
+        {m.tone !== "green" && (
+          <form action={markMailDone}>
+            <input type="hidden" name="inboundId" value={m.id} />
+            <input type="hidden" name="back" value={BACK} />
+            <button type="submit" className={rowOk}><Icon name="check" size={14} />Dealt with</button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A follow-up task: open it, or close it here with the one line of what happened (the owner's rule). */
+function TaskLine({ id, title, meta, red }: { id: string; title: string; meta: string; red: boolean }) {
+  return (
+    <div className="flex flex-col gap-2 py-2.5">
+      <div className="t-small flex flex-col gap-0.5">
+        <Link href={"/tasks/" + id} className="font-medium text-ink hover:underline">{title}</Link>
+        <span className={red ? "text-danger" : "text-ink-3"}>{meta}</span>
+      </div>
+      <details className="group/done">
+        <summary className="w-fit cursor-pointer text-[12px] list-none font-medium text-brand hover:underline group-open/done:hidden">Mark done</summary>
+        <form action={finishTask} className="flex gap-2">
+          <input type="hidden" name="taskId" value={id} />
+          <input type="hidden" name="back" value={BACK} />
+          <input name="outcome" required placeholder="What happened?" className={panelInput + " flex-1"} />
+          <button type="submit" className={rowOk}><Icon name="check" size={14} />Done</button>
+        </form>
+      </details>
+    </div>
   );
 }
 
@@ -517,7 +531,7 @@ function Legend({ tone, word }: { tone: MailTone; word: string }) {
   return (
     <span className="flex items-center gap-1.5">
       <span aria-hidden="true" className={"size-2 rounded-full " + (tone === "red" ? "bg-danger" : tone === "amber" ? "bg-warn" : "bg-brand")} />
-      <b className={"font-medium " + (tone === "red" ? "text-danger" : tone === "amber" ? "text-warn" : "text-brand")}>{tone === "red" ? "Red alert" : MAIL_WORD[tone]}</b> {word}
+      <b className={"font-medium " + (tone === "red" ? "text-danger" : tone === "amber" ? "text-warn" : "text-brand")}>{MAIL_WORD[tone]}</b> {word}
     </span>
   );
 }
