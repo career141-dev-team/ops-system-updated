@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { addHandPlacement, desk, linkTaOpening, patchPosition, positionIn, pullTaShortlist } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { BOARD_STAGES } from "@/lib/positionMetrics";
-import { readNewOffer } from "@/lib/offerBoard";
+import { liveOnOffer, readNewOffer } from "@/lib/offerBoard";
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 
@@ -191,6 +191,9 @@ export async function addToOfferAndJoiningAction(formData: FormData): Promise<vo
   const db = await desk();
   const position = positionIn(db, positionId);
   if (!position) redirect(withMsg("/positions", "That position is gone."));
+  // 21 Dec: one person, one placement - refuse a second entry for somebody already on this tab.
+  const onIt = liveOnOffer(db.placements, positionId, offer.name);
+  if (onIt) redirect(withMsg(back, onIt.candidateName + " is already on Offer and Joining for this position."));
   const same = (position as NonNullable<typeof position>).manualCandidates?.find((m) => m.name.toLowerCase() === offer.name.toLowerCase());
   const placed = await addHandPlacement(
     positionId,

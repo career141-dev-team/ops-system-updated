@@ -72,6 +72,24 @@ export function guaranteeColumn(g: GuaranteeRow, now: number): GuaranteeColumn {
 export const HAND_PREFIX = "hand:";
 export const isHandPlacement = (placementTaId: string): boolean => placementTaId.startsWith(HAND_PREFIX);
 
+type Placed = { placementTaId: string; positionId: string | null; candidateName: string; state: string };
+const nameKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
+const ENDED = ["no_show", "cancelled", "fell_through"];
+
+/** Somebody still on this position's Offer and Joining under the same name: a second hand entry is refused (21 Dec). */
+export function liveOnOffer<P extends Placed>(placements: P[], positionId: string, name: string): P | null {
+  return placements.find((p) => p.positionId === positionId && nameKey(p.candidateName) === nameKey(name) && !ENDED.includes(p.state)) ?? null;
+}
+
+/**
+ * When TA later places somebody an ops person already added by hand, TA's placement takes over the hand one
+ * instead of making a second (21 Dec): two placements for one person would draft two invoices.
+ */
+export function handTwin<P extends Placed>(placements: P[], positionId: string | null, name: string): P | null {
+  if (!positionId) return null;
+  return placements.find((p) => isHandPlacement(p.placementTaId) && p.positionId === positionId && nameKey(p.candidateName) === nameKey(name) && !ENDED.includes(p.state)) ?? null;
+}
+
 /** What the "Add to Offer and Joining" form needs: a name; a salary and a joining day only when typed. */
 export function readNewOffer(input: { name: string; salary: string; joinDate: string }):
   | { offer: { name: string; salary: number | null; joinDate: string | null } }

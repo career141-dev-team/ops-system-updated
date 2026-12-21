@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { guaranteeColumn, isHandPlacement, offerColumn, offerStage, readNewOffer } from "@/lib/offerBoard";
+import { guaranteeColumn, handTwin, isHandPlacement, liveOnOffer, offerColumn, offerStage, readNewOffer } from "@/lib/offerBoard";
 
 const day = 86_400_000;
 const p = { id: "p", candidateName: "A B", state: "placed", joinDate: 5 * day, joinedAt: null, monthlySalary: 100, offerLetterFileRef: "f" };
@@ -32,3 +32,16 @@ assert.ok("problem" in readNewOffer({ name: "Ann Perera", salary: "lots", joinDa
 assert.ok("problem" in readNewOffer({ name: "Ann Perera", salary: "", joinDate: "20/01/2027" }));
 assert.equal(isHandPlacement("hand:abc"), true);
 assert.equal(isHandPlacement("ta_p1"), false);
+
+// 21 Dec: one person, one placement - a hand entry and TA's later placement are the same person.
+const rows = [
+  { placementTaId: "hand:x1", positionId: "pos1", candidateName: "Ann  Perera", state: "placed" },
+  { placementTaId: "ta_p9", positionId: "pos1", candidateName: "Ben Silva", state: "no_show" },
+];
+assert.equal(handTwin(rows, "pos1", "ann perera")?.placementTaId, "hand:x1");
+assert.equal(handTwin(rows, "pos2", "Ann Perera"), null, "another position is another placement");
+assert.equal(handTwin(rows, null, "Ann Perera"), null);
+assert.equal(handTwin(rows, "pos1", "Ben Silva"), null, "only hand placements are taken over");
+assert.equal(liveOnOffer(rows, "pos1", " ANN PERERA ")?.placementTaId, "hand:x1");
+assert.equal(liveOnOffer(rows, "pos1", "Ben Silva"), null, "a no-show may be added again");
+console.log("ok hand twin");

@@ -128,10 +128,6 @@ function CallRecord({ meeting, invite, leadId }: { meeting: OpsMeeting; invite?:
   );
 }
 
-/** How the enquiry was captured, in pink so it reads apart from the industry and status tags. */
-function SourceTag({ lead }: { lead: OpsLead }) {
-  return <span className="t-label mb-3 block w-fit rounded-full bg-pink-soft px-2.5 py-1 text-pink">{sourceName(lead)}</span>;
-}
 
 const sourceName = (lead: OpsLead) => SOURCE_MEANINGS[lead.source as keyof typeof SOURCE_MEANINGS] ?? lead.source;
 const hidden = (leadId: string, back: string) => (
@@ -158,7 +154,6 @@ export function CheckEnquiryPanel({ lead, card, close, mayManage, near }: { lead
   ];
   return (
     <Panel step kicker="Check the enquiry" title={"Check the enquiry from " + lead.company} sub={["Enquiries", lead.company, sourceName(lead)].join(" > ")} closeHref={close}>
-      <SourceTag lead={lead} />
       <PanelMsg />
       <Why lines={why} />
       <Who name={lead.company} line={[sourceName(lead), lead.contactEmail || lead.contactPhone].filter(Boolean).join(" · ")} />
@@ -331,7 +326,6 @@ export function IntroCallPanel({
   ];
   return (
     <Panel step kicker="Intro call" title={"Intro call with " + lead.company} sub={["Enquiries", lead.company, "Intro call"].join(" > ")} closeHref={close}>
-      <SourceTag lead={lead} />
       <PanelMsg />
       <Why lines={why} />
       <Who name={lead.contactName || lead.company} line={"Contact on the enquiry" + (lead.contactPhone ? " · " + lead.contactPhone : "")} phone={lead.contactPhone} email={lead.contactEmail} />
@@ -486,7 +480,6 @@ export function SendAgreementPanel({
   const cover = esa ? coverEmail(wording, esa.fields, esa.mode ?? "final") : null;
   return (
     <Panel step kicker="Send the agreement" title={"Send the agreement to " + lead.company} sub={[lead.company, "Agreement v" + (esa?.version ?? 1)].join(" > ")} closeHref={close}>
-      <SourceTag lead={lead} />
       <PanelMsg />
       {heldIntro && <CallNotes meeting={heldIntro} leadId={lead.id} back={"/leads?panel=send-agreement&on=" + lead.id} mayManage={mayManage} />}
       {mayManage ? (
