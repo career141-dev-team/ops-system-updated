@@ -252,3 +252,36 @@ export function performanceOf(
 export function openTeamTasks(db: Pick<OpsDatabase, "tasks">, lead: OpsMember): OpsTask[] {
   return db.tasks.filter((t) => t.state === "open" && t.scope !== "personal" && canViewTask(lead, t)).sort((a, b) => a.dueAt - b.dueAt);
 }
+
+/* ── 2b · The task list under Task Assignment (21 Dec) ─────────────────────────────────────────────── */
+
+/** Her four buttons, plus the list a new task lands in. Each one filters the same list in the card. */
+export type TaskTab = "recent" | "reassign" | "deadline" | "done" | "overdue";
+export const TASK_TABS: { key: TaskTab; label: string }[] = [
+  { key: "recent", label: "Just assigned" },
+  { key: "reassign", label: "Reassign task" },
+  { key: "deadline", label: "Update deadline" },
+  { key: "done", label: "Track task completion" },
+  { key: "overdue", label: "View overdue tasks" },
+];
+export function taskTabOf(raw: unknown): TaskTab {
+  return TASK_TABS.some((t) => t.key === raw) ? (raw as TaskTab) : "recent";
+}
+/** Completion is tracked over the last week, so a task closed yesterday still shows who did it. */
+const DONE_WINDOW = 7 * 24 * HOUR;
+
+/** Shared team tasks only (the caller passes the lead's view, which never holds private notes). */
+export function taskTabRows(tab: TaskTab, teamTasks: OpsTask[], leadId: string, now: number): OpsTask[] {
+  const open = teamTasks.filter((t) => t.state === "open");
+  if (tab === "recent") return open.filter((t) => t.createdBy === leadId).sort((a, b) => b.createdAt - a.createdAt);
+  if (tab === "overdue") return open.filter((t) => t.dueAt < now).sort((a, b) => a.dueAt - b.dueAt);
+  if (tab === "done")
+    return teamTasks
+      .filter((t) => t.state === "done" && t.doneAt !== null && t.doneAt >= now - DONE_WINDOW)
+      .sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+  return [...open].sort((a, b) => a.dueAt - b.dueAt);
+}
+export function taskTabCounts(teamTasks: OpsTask[], leadId: string, now: number): Record<TaskTab, number> {
+  const n = (k: TaskTab) => taskTabRows(k, teamTasks, leadId, now).length;
+  return { recent: n("recent"), reassign: n("reassign"), deadline: n("deadline"), done: n("done"), overdue: n("overdue") };
+}

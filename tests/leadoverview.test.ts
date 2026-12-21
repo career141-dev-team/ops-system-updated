@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { OpsDatabase, OpsInbound, OpsMember, OpsTask } from "@/data/types";
-import { approvalRows, followKind, followUpRows, mailRows, openTeamTasks, performanceOf } from "@/lib/leadOverview";
+import { approvalRows, followKind, followUpRows, mailRows, openTeamTasks, performanceOf, taskTabCounts, taskTabOf, taskTabRows } from "@/lib/leadOverview";
 import type { LeadView } from "@/lib/myWorkView";
 import { scheduleSummary } from "@/lib/scheduleSummary";
 
@@ -121,4 +121,21 @@ test("the calendar lists hold exactly what the counts count", () => {
   assert.equal(s.lists.today[1].href, "/positions/p1?view=interviews");
   assert.equal(s.lists.confirmations.length, s.pendingConfirmations);
   assert.equal(s.lists.deadlines[0].href, "/tasks/t");
+});
+
+test("each Task Assignment button lists the right tasks, and a new task lands in Just assigned", () => {
+  const tasks = [
+    task({ id: "new", createdBy: "lead", createdAt: NOW, dueAt: NOW + HOUR }),
+    task({ id: "old", createdBy: "lead", createdAt: NOW - HOUR, dueAt: NOW - HOUR }),
+    task({ id: "other", createdBy: "m2", dueAt: NOW + 2 * HOUR }),
+    task({ id: "done", state: "done", doneAt: NOW - HOUR }),
+    task({ id: "longAgo", state: "done", doneAt: NOW - 8 * 24 * HOUR }),
+  ];
+  const ids = (k: Parameters<typeof taskTabRows>[0]) => taskTabRows(k, tasks, "lead", NOW).map((t) => t.id);
+  assert.deepEqual(ids("recent"), ["new", "old"]);
+  assert.deepEqual(ids("overdue"), ["old"]);
+  assert.deepEqual(ids("deadline"), ["old", "new", "other"]);
+  assert.deepEqual(ids("done"), ["done"]);
+  assert.equal(taskTabCounts(tasks, "lead", NOW).reassign, 3);
+  assert.equal(taskTabOf("nonsense"), "recent");
 });

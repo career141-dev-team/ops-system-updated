@@ -14,7 +14,7 @@ import { StatusSelect } from "@/app/(home)/StatusSelect";
 import { DayPlanView } from "@/app/(home)/DayPlanView";
 import { LeadWorkspace } from "@/app/(home)/LeadWorkspace";
 import { LeadOverview } from "@/app/(home)/LeadOverview";
-import { approvalRows, followUpRows, mailRows, openTeamTasks, performanceOf } from "@/lib/leadOverview";
+import { approvalRows, followUpRows, mailRows, openTeamTasks, performanceOf, taskTabCounts, taskTabOf, taskTabRows } from "@/lib/leadOverview";
 import { AttentionRow, ByLeadBadge, RailCard, Slot, StandsCard, StatStrip, TONE_DOT } from "@/app/(home)/parts";
 import { Card, EmptyState, PageTitle } from "@/app/ui/figma";
 import PhoneToday from "@/app/ui/phone/PhoneToday";
@@ -46,7 +46,7 @@ import { currentMember } from "@/lib/session";
  * The numbers, rows and rails come from `workView` (src/lib/myWorkView.ts), computed from the desk. Panels
  * (`?panel=call-client|write-result&on=<taskId>`) are drawers on this page.
  */
-type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string; kind?: string; src?: string | string[] };
+type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string; kind?: string; src?: string | string[]; tasks?: string };
 
 const pill = "rounded-full px-3.5 py-2 text-[12px] font-medium leading-4 ";
 const ghost = pill + "border border-rule bg-surface text-ink hover:bg-sunk";
@@ -756,6 +756,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 const mail = mailRows(db, now);
                 const src = ([] as string[]).concat(sp.src ?? []);
                 const nameOf = (id: string) => db.members.find((m) => m.id === id)?.name ?? "Unknown";
+                const taskTab = taskTabOf(sp.tasks);
                 return (
                   <LeadOverview
                     date={todayDate}
@@ -770,6 +771,12 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                     clients={db.clients}
                     positions={db.positions}
                     planHref={(id) => panel("review-plan", id)}
+                    tasks={{
+                      tab: taskTab,
+                      rows: taskTabRows(taskTab, leadView.teamTasks, member.id, now),
+                      counts: taskTabCounts(leadView.teamTasks, member.id, now),
+                      note: sp.tasks ? sp.msg : undefined,
+                    }}
                   />
                 );
               })()

@@ -5,11 +5,11 @@ import Icon from "@/app/Icon";
 import { finishTask, markMailDone } from "@/app/actions";
 import { reviewDayPlanAction } from "@/app/actions/dailyPlans";
 import { decideWithdrawalApprovalAction } from "@/app/actions/interviews";
-import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction } from "@/app/actions/tasks";
-import { panelInput, pillBrand, pillSecondary } from "@/app/ui/figma";
-import type { OpsClient, OpsMember, OpsPosition } from "@/data/types";
+import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction, reassignTaskAction, setTaskDeadlineAction } from "@/app/actions/tasks";
+import { panelInput, pillBrand, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import type { OpsClient, OpsMember, OpsPosition, OpsTask } from "@/data/types";
 import { PLAN_STATE_LABEL } from "@/lib/dailyPlans";
-import type { ApprovalAct, ApprovalRow, FollowRow, MailRow, MailTone, Performance } from "@/lib/leadOverview";
+import { TASK_TABS, type ApprovalAct, type ApprovalRow, type FollowRow, type MailRow, type MailTone, type Performance, type TaskTab } from "@/lib/leadOverview";
 import { clockOf, dayShort, dueLabel, type LeadView } from "@/lib/myWorkView";
 import type { ScheduleItem, ScheduleSummary } from "@/lib/scheduleSummary";
 import { PLACEMENTS } from "@/lib/taskPlacement";
@@ -54,6 +54,7 @@ export function LeadOverview({
   clients,
   positions,
   planHref,
+  tasks,
 }: {
   date: string;
   view: LeadView;
@@ -67,6 +68,7 @@ export function LeadOverview({
   clients: OpsClient[];
   positions: OpsPosition[];
   planHref: (memberId: string) => string;
+  tasks: { tab: TaskTab; rows: OpsTask[]; counts: Record<TaskTab, number>; note?: string };
 }) {
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "Unknown";
   const opsMembers = members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead"));
@@ -158,7 +160,7 @@ export function LeadOverview({
 
         <Box id="assign" icon="plus" title="Task Assignment & Management" sub="Assign work to the team without leaving the page." href="/?view=team">
           <form action={createTaskAction} className="flex flex-col gap-4">
-            <input type="hidden" name="back" value={BACK} />
+            <input type="hidden" name="back" value="/?tasks=recent#assign" />
             <div className="grid gap-x-4 gap-y-3.5 md:grid-cols-3">
               <Field label="Task description" req>
                 <input name="title" required minLength={2} placeholder="Enter task description" className={panelInput} />
@@ -208,12 +210,16 @@ export function LeadOverview({
             </Field>
             <div className="flex flex-wrap gap-2.5">
               <button type="submit" className={pillBrand}><Icon name="plus" />Assign new task</button>
-              <Link href="/?view=team" className={pillSecondary}><Icon name="refresh" />Reassign task</Link>
-              <Link href="/?view=team" className={pillSecondary}><Icon name="calendar" />Update deadline</Link>
-              <Link href="/?view=team" className={pillSecondary}><Icon name="reports" />Track task completion</Link>
-              <Link href="/?view=team" className={pillSecondary}><Icon name="alert" />View overdue tasks ({view.counts.teamOverdueTasks})</Link>
+              {TASK_TABS.filter((t) => t.key !== "recent").map((t) => (
+                <Link key={t.key} href={"/?tasks=" + t.key + "#assign"} scroll={false} className={tasks.tab === t.key ? pillPrimary : pillSecondary}>
+                  <Icon name={TAB_ICON[t.key]} />
+                  {t.label}
+                  {t.key === "overdue" && ` (${tasks.counts.overdue})`}
+                </Link>
+              ))}
             </div>
           </form>
+          <TaskList tab={tasks.tab} rows={tasks.rows} counts={tasks.counts} note={tasks.note} nameOf={nameOf} members={opsMembers} />
         </Box>
       </div>
 
@@ -458,6 +464,93 @@ function Sched({ icon, label, items }: { icon: IconName; label: string; items: S
     <Row icon={icon} label={label} n={items.length}>
       <More rows={items} render={(i) => <Item key={i.href + i.at} href={i.href} left={i.label} right={dayShort(i.at) + ", " + clockOf(i.at)} />} />
     </Row>
+  );
+}
+
+const TAB_ICON: Record<TaskTab, IconName> = { recent: "plus", reassign: "refresh", deadline: "calendar", done: "reports", overdue: "alert" };
+const TAB_LINE: Record<TaskTab, string> = {
+  recent: "Tasks you assigned that are still open, newest first. A task you add above lands here.",
+  reassign: "Every open team task. Pick a person and press Reassign; they get a bell.",
+  deadline: "Every open team task, soonest first. Set a new date and time and press Save; the owner gets a bell.",
+  done: "Team tasks finished in the last 7 days: who closed each one, when, and what they wrote.",
+  overdue: "Open team tasks past their deadline, oldest first. Reassign or move the deadline here.",
+};
+/** Colombo wall time for a datetime-local box. */
+const localInput = (at: number) => new Date(at + 5.5 * 3600_000).toISOString().slice(0, 16);
+
+/**
+ * The list under Task Assignment (21 Dec): her four buttons filter it, and each row carries the action that
+ * button is for, so she reassigns, moves a deadline or checks who finished what without leaving the Overview.
+ */
+function TaskList({ tab, rows, counts, note, nameOf, members }: { tab: TaskTab; rows: OpsTask[]; counts: Record<TaskTab, number>; note?: string; nameOf: (id: string) => string; members: OpsMember[] }) {
+  const back = "/?tasks=" + tab + "#assign";
+  const now = Date.now();
+  return (
+    <div className="flex flex-col gap-3 border-t border-rule pt-5">
+      {/* What the last button did, said where she pressed it rather than only at the top of the page. */}
+      {note && (
+        <p role="status" className="t-small flex items-center gap-2 rounded-[14px] bg-bg-brand px-4 py-2.5 font-medium text-brand">
+          <Icon name="check" size={16} />
+          {note}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="t-h3 text-ink">{TASK_TABS.find((t) => t.key === tab)?.label} · {counts[tab]}</h3>
+        {tab !== "recent" && (
+          <Link href="/?tasks=recent#assign" scroll={false} className="t-small font-medium text-brand hover:underline">
+            Back to just assigned ({counts.recent})
+          </Link>
+        )}
+      </div>
+      <p className="t-small text-ink-3">{TAB_LINE[tab]}</p>
+      {rows.length === 0 ? (
+        <p className="t-small rounded-[16px] bg-sunk px-4 py-3 text-ink-2">
+          {tab === "recent" ? "You have no open task you assigned. Assign one above." : tab === "overdue" ? "Nothing is overdue." : tab === "done" ? "No team task was finished in the last 7 days." : "No open team task."}
+        </p>
+      ) : (
+        <More
+          rows={rows}
+          render={(t) => {
+            const late = t.state === "open" && t.dueAt < now;
+            return (
+              <div key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 py-3.5">
+                <div className="min-w-0 flex-1 basis-60">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={"/tasks/" + t.id} className="t-body-m text-ink hover:underline">{t.title}</Link>
+                    <span className="rounded-full bg-sunk px-2 py-0.5 text-[11px] font-medium text-ink-2">{t.priority ?? "P3"}</span>
+                  </div>
+                  <p className={"t-small " + (late ? "text-danger" : "text-ink-3")}>
+                    {t.state === "done"
+                      ? `Done by ${nameOf(t.doneBy ?? t.assigneeId)} · ${dayShort(t.doneAt ?? now)}, ${clockOf(t.doneAt ?? now)}${t.outcome ? " · " + t.outcome : ""}`
+                      : `${nameOf(t.assigneeId)} · due ${dueLabel(t.dueAt)}${late ? " · overdue" : ""}${t.createdBy ? " · assigned by " + nameOf(t.createdBy) : ""}`}
+                  </p>
+                </div>
+                {t.state === "open" && (tab === "reassign" || tab === "overdue" || tab === "recent") && (
+                  <form action={reassignTaskAction} className="flex items-center gap-2">
+                    <input type="hidden" name="taskId" value={t.id} />
+                    <input type="hidden" name="back" value={back} />
+                    <select name="assigneeId" defaultValue={t.assigneeId} aria-label="Reassign to" className={panelInput + " !w-[170px]"}>
+                      {members.map((m) => (
+                        <option key={m.id} value={m.id}>{m.name}</option>
+                      ))}
+                    </select>
+                    <button type="submit" className={rowView}><Icon name="refresh" size={14} />Reassign</button>
+                  </form>
+                )}
+                {t.state === "open" && (tab === "deadline" || tab === "overdue") && (
+                  <form action={setTaskDeadlineAction} className="flex items-center gap-2">
+                    <input type="hidden" name="taskId" value={t.id} />
+                    <input type="hidden" name="back" value={back} />
+                    <input type="datetime-local" name="dueAt" required defaultValue={localInput(t.dueAt)} aria-label="New deadline" className={panelInput + " !w-[200px]"} />
+                    <button type="submit" className={rowOk}><Icon name="check" size={14} />Save</button>
+                  </form>
+                )}
+              </div>
+            );
+          }}
+        />
+      )}
+    </div>
   );
 }
 
