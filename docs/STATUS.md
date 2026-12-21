@@ -928,3 +928,14 @@ The Ops lead's M2 mockup and the 18 Dec meeting (checklist: section A of the rev
 - The board itself is one component, `app/(home)/TaskBoard.tsx`, shared with the Ops person's Tasks tab (the Lead's My own work was dropped in OPS-02). Team cards add the priority chip (P1-P2 High, P3 Medium, P4-P5 Low), the status chip, owner initials and who assigned it.
 - Clicking a card opens the task drawer with Lead actions: Reassign, Update deadline, Mark done (opens the task, so it still needs a line) and Add remarks (`addTaskRemarkAction`, kept in the audit as `task.remark`).
 - Not run on the Convex store.
+
+## 21 Dec - the preview shows a full working day (branch `sanjeev/demo-day`)
+
+The preview (https://ops-preview.career141.com, deploy/demo) used to start with no day plans and no
+Lead-assigned work, so the Overviews and the Team plans cards were mostly empty. On boot, and again
+for each new Colombo day, `src/data/demoDesk.ts` now adds two more invented Ops people and one working
+day from `src/lib/demoDay.ts` (pure, tested in `tests/demoday.test.ts`): a plan waiting for approval,
+one approved and one sent back; per person, Lead-assigned tasks that are due today, overdue, waiting,
+done, cancelled, transferred, blocked with an extension asked, and one carried from yesterday's EOD;
+and two booked interviews moved onto today. Due times count from the moment the site starts, so a late
+deploy still has work due today. JSON demo store only; never runs on Convex or a real desk.
