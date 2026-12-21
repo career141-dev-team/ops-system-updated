@@ -187,7 +187,7 @@ export function mailRows(db: Pick<OpsDatabase, "inbound" | "members" | "clients"
             ? "/mail?view=whatsapp"
             : "/mail/" + encodeURIComponent(threadKeyOf({ about, subject: m.subject, who: m.from, id: m.id })),
         assignedTo: owner(m),
-        action: m.readState === "actioned" ? "Done" : m.channel === "whatsapp" ? "Reply on WhatsApp" : m.readState === "new" ? "Read and reply" : "Reply",
+        action: m.readState === "actioned" ? "Done" : m.channel === "whatsapp" ? "Reply on WhatsApp" : m.readState === "new" ? "Read & reply" : "Reply",
         deadline,
         tone: m.readState === "actioned" ? "green" : deadline < now ? "red" : "amber",
       };

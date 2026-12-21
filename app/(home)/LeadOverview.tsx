@@ -5,6 +5,7 @@ import Icon from "@/app/Icon";
 import { reviewDayPlanAction } from "@/app/actions/dailyPlans";
 import { decideWithdrawalApprovalAction } from "@/app/actions/interviews";
 import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction } from "@/app/actions/tasks";
+import { panelInput, pillBrand, pillSecondary } from "@/app/ui/figma";
 import type { OpsClient, OpsMember, OpsPosition } from "@/data/types";
 import { PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import type { ApprovalAct, ApprovalRow, FollowRow, MailRow, MailTone, Performance } from "@/lib/leadOverview";
@@ -15,8 +16,14 @@ import { PLACEMENTS } from "@/lib/taskPlacement";
 type IconName = Parameters<typeof Icon>[0]["name"];
 
 const BACK = "/";
-const input = "h-7 w-full rounded-[10px] border border-rule bg-surface px-2.5 text-[12.5px] text-ink outline-none focus:border-ink-3";
-const btn = "inline-flex h-7 items-center gap-1.5 rounded-full border border-rule bg-surface px-3 text-[12px] font-medium text-ink hover:bg-sunk";
+/** How many rows a long list shows before "Load more" (A15). */
+const FIRST = 5;
+/** The small action button used inside a list row across My work (the removals, 18 Dec). */
+const rowBtn = "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-medium transition-colors";
+const rowView = rowBtn + " bg-sunk text-ink hover:bg-rule";
+const rowOk = rowBtn + " bg-bg-brand text-brand hover:brightness-95";
+const rowNo = rowBtn + " bg-danger-soft text-danger hover:brightness-95";
+const badge = "shrink-0 rounded-full px-3 py-1 text-[12px] font-medium";
 const PLAN_BADGE: Record<string, string> = {
   draft: "bg-sunk text-ink-2",
   submitted: "bg-warn-soft text-warn",
@@ -24,14 +31,14 @@ const PLAN_BADGE: Record<string, string> = {
   revision_required: "bg-danger-soft text-danger",
 };
 const MAIL_TONE: Record<MailTone, string> = { red: "bg-danger-soft text-danger", amber: "bg-warn-soft text-warn", green: "bg-bg-brand text-brand" };
-const MAIL_WORD: Record<MailTone, string> = { red: "RED ALERT", amber: "AMBER", green: "GREEN" };
+const MAIL_WORD: Record<MailTone, string> = { red: "Red", amber: "Amber", green: "Green" };
 const ACT_ICON: Record<ApprovalAct, IconName> = { plan: "calendar", rejection: "mail", removal: "user", task: "file", extension: "clock" };
 
 /**
- * The Lead's Overview tab (21 Dec, the Ops lead's M2 mockup): everything at one glance, in her grid -
- * six number cards; Team Day Plans beside Task Assignment; Pending Approvals beside Email & WhatsApp; then
- * Follow-ups, Calendar and Team Performance side by side. Our colours, one tint per card so they read apart.
- * Long lists scroll inside their own box, so the page itself fits one screen. Numbers come from lib/leadOverview.
+ * The Lead's Overview tab (21 Dec, the Ops lead's M2 mockup), in her grid: six number cards; Team Day Plans
+ * beside Task Assignment; Pending Approvals beside Email & WhatsApp; then Follow-ups, Calendar and Team
+ * Performance side by side. Drawn with the v6 card, type scale, fields and buttons, with their own spacing -
+ * the page scrolls rather than squeeze (owner, 21 Dec). Every number comes from lib/leadOverview.
  */
 export function LeadOverview({
   date,
@@ -67,7 +74,8 @@ export function LeadOverview({
   const shownMail = mail.filter((m) => (m.source === "Outlook" ? sources.outlook : sources.whatsapp));
   const firstSubmitted = view.teamPlans.find((r) => r.plan?.state === "submitted") ?? view.teamPlans[0];
   const pad = (n: number) => String(n).padStart(2, "0");
-  const short = (at: number) => dayShort(at).replace(/^\w+ /, "") + ", " + clockOf(at);
+  /** The mail table's dates without the weekday, so they fit their column. */
+  const whenShort = (at: number) => dayShort(at).replace(/^\w+ /, "") + ", " + clockOf(at);
 
   const cards: { label: string; line: string; n: number; icon: IconName; tint: string; ink: string; href: string }[] = [
     { label: "Plans Pending Approval", line: "Team day plans awaiting approval", n: view.counts.plansAwaitingApproval, icon: "calendar", tint: "bg-brand-tint", ink: "text-brand", href: "#plans" },
@@ -79,54 +87,57 @@ export function LeadOverview({
   ];
 
   return (
-    <div className="flex flex-col gap-3 xl:grid xl:h-[calc(100dvh-360px)] xl:min-h-[660px] xl:grid-rows-[auto_minmax(0,1fr)_minmax(0,1fr)_auto]">
-      {/* Row 1: the six number cards, one tint each. */}
-      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
+    <div className="flex flex-col gap-[22px]">
+      {/* The six number cards, one tint each so they read apart. */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         {cards.map((c) => (
-          <a key={c.label} href={c.href} className={"flex flex-col gap-0.5 rounded-[16px] px-3.5 py-2.5 ring-1 ring-card-line transition hover:brightness-[0.98] " + c.tint}>
-            <span className="flex items-center gap-2.5">
-              <Icon name={c.icon} size={20} className={c.ink} />
-              <span className={"text-[26px] font-semibold leading-none " + c.ink}>{pad(c.n)}</span>
+          <a key={c.label} href={c.href} className={"flex flex-col gap-2 rounded-[24px] px-6 py-5 ring-1 ring-card-line transition hover:brightness-[0.98] " + c.tint}>
+            <span className="flex items-center gap-3">
+              <Icon name={c.icon} size={24} className={c.ink} />
+              <span className={"t-num " + c.ink}>{pad(c.n)}</span>
             </span>
-            <span className="text-[13.5px] font-semibold text-ink">{c.label}</span>
-            <span className="truncate text-[11px] text-ink-2" title={c.line}>{c.line}</span>
+            <span className="t-body-m text-ink">{c.label}</span>
+            <span className="t-small text-ink-2">{c.line}</span>
           </a>
         ))}
       </div>
 
-      {/* Row 2: Team Day Plans | Task Assignment & Management. */}
-      <div className="grid min-h-0 gap-3 xl:grid-cols-[minmax(0,9fr)_minmax(0,11fr)]">
-        <Box id="plans" icon="clients" title="Team Day Plans" href="/?view=plans">
-          {/* Pick a person, then act: View, Edit, Add tasks and Request revisions open their plan; Approve saves. */}
-          <form method="get" action="/" className="flex min-h-0 flex-1 flex-col gap-2.5">
+      {/* Team Day Plans | Task Assignment & Management. */}
+      <div className="grid gap-[22px] xl:grid-cols-[minmax(0,9fr)_minmax(0,11fr)]">
+        <Box id="plans" icon="clients" title="Team Day Plans" sub={`Colombo date ${date}. Pick a team member, then act.`} href="/?view=plans">
+          {/* View, Edit, Add tasks and Request revisions open that person's plan; Approve saves at once. */}
+          <form method="get" action="/" className="flex flex-col gap-4">
             <input type="hidden" name="panel" value="review-plan" />
             <input type="hidden" name="date" value={date} />
             <input type="hidden" name="back" value={BACK} />
-            <div className="min-h-0 flex-1 overflow-y-auto rounded-[12px] ring-1 ring-rule">
-              <table className="w-full text-left text-[12.5px]">
-                <thead className="sticky top-0 bg-sunk text-[11.5px] font-semibold text-ink-2">
-                  <tr>
-                    <th className="py-2 pl-3 pr-2">Team Member</th>
-                    <th className="px-2 py-2 text-center">Planned Tasks</th>
-                    <th className="px-2 py-2 text-center">Additional Tasks</th>
-                    <th className="py-2 pl-2 pr-3">Status</th>
+            {/* A button that posts to a server action cannot carry its own name/value (React takes the name), so the
+                decision rides here; the buttons that only open the plan ignore it. */}
+            <input type="hidden" name="decision" value="approved" />
+            <div className="overflow-x-auto rounded-[16px] ring-1 ring-rule">
+              <table className="w-full text-left">
+                <thead className="bg-sunk">
+                  <tr className="t-micro text-ink-3">
+                    <th className="py-3 pl-4 pr-3 font-medium">Team Member</th>
+                    <th className="px-3 py-3 text-center font-medium">Planned Tasks</th>
+                    <th className="px-3 py-3 text-center font-medium">Additional Tasks</th>
+                    <th className="py-3 pl-3 pr-4 font-medium">Status</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="t-body text-ink">
                   {view.teamPlans.map((row) => {
                     const st = row.plan?.state ?? "draft";
                     return (
                       <tr key={row.member.id} className="border-t border-rule hover:bg-sunk/60">
-                        <td className="py-1.5 pl-3 pr-2">
-                          <label className="flex cursor-pointer items-center gap-2">
-                            <input type="radio" name="on" value={row.member.id} defaultChecked={row === firstSubmitted} className="size-3.5 accent-ink" />
+                        <td className="py-3 pl-4 pr-3">
+                          <label className="flex cursor-pointer items-center gap-3">
+                            <input type="radio" name="on" value={row.member.id} defaultChecked={row === firstSubmitted} className="size-4 accent-ink" />
                             {row.member.name}
                           </label>
                         </td>
-                        <td className="px-2 py-1.5 text-center">{row.plan ? row.plannedCount : "–"}</td>
-                        <td className="px-2 py-1.5 text-center">{row.plan ? row.addedCount : "–"}</td>
-                        <td className="py-1.5 pl-2 pr-3">
-                          <span className={"rounded-full px-2.5 py-0.5 text-[11px] font-medium " + PLAN_BADGE[st]}>{row.plan ? PLAN_STATE_LABEL[st] : "No plan yet"}</span>
+                        <td className="px-3 py-3 text-center">{row.plan ? row.plannedCount : "–"}</td>
+                        <td className="px-3 py-3 text-center">{row.plan ? row.addedCount : "–"}</td>
+                        <td className="py-3 pl-3 pr-4">
+                          <span className={badge + " " + PLAN_BADGE[st]}>{row.plan ? PLAN_STATE_LABEL[st] : "No plan yet"}</span>
                         </td>
                       </tr>
                     );
@@ -134,27 +145,27 @@ export function LeadOverview({
                 </tbody>
               </table>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              <button type="submit" className={btn}><Icon name="eye" size={14} />View</button>
-              <button type="submit" className={btn}><Icon name="pen" size={14} />Edit</button>
-              <button type="submit" className={btn}><Icon name="plus" size={14} />Add tasks or instructions</button>
-              <button type="submit" formAction={reviewDayPlanAction} name="decision" value="approved" className="inline-flex h-7 items-center gap-1.5 rounded-full border border-brand/30 bg-bg-brand px-3 text-[12px] font-medium text-brand hover:brightness-95">
-                <Icon name="check" size={14} />Approve
+            <div className="flex flex-wrap gap-2.5">
+              <button type="submit" className={pillSecondary}><Icon name="eye" />View</button>
+              <button type="submit" className={pillSecondary}><Icon name="pen" />Edit</button>
+              <button type="submit" className={pillSecondary}><Icon name="plus" />Add tasks or instructions</button>
+              <button type="submit" formAction={reviewDayPlanAction} className={pillBrand}>
+                <Icon name="check" />Approve
               </button>
-              <button type="submit" className={btn}><Icon name="refresh" size={14} />Request revisions</button>
+              <button type="submit" className={pillSecondary}><Icon name="refresh" />Request revisions</button>
             </div>
           </form>
         </Box>
 
-        <Box id="assign" icon="plus" title="Task Assignment & Management" href="/?view=team">
-          <form action={createTaskAction} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+        <Box id="assign" icon="plus" title="Task Assignment & Management" sub="Assign work to the team without leaving the page." href="/?view=team">
+          <form action={createTaskAction} className="flex flex-col gap-4">
             <input type="hidden" name="back" value={BACK} />
-            <div className="grid gap-x-3 gap-y-1 md:grid-cols-4">
-              <Field label="Task description" req wide>
-                <input name="title" required minLength={2} placeholder="Enter task description" className={input} />
+            <div className="grid gap-x-4 gap-y-3.5 md:grid-cols-3">
+              <Field label="Task description" req>
+                <input name="title" required minLength={2} placeholder="Enter task description" className={panelInput} />
               </Field>
               <Field label="Assigned team member" req>
-                <select name="assigneeId" required defaultValue="" className={input}>
+                <select name="assigneeId" required defaultValue="" className={panelInput}>
                   <option value="" disabled>Select team member</option>
                   {opsMembers.map((m) => (
                     <option key={m.id} value={m.id}>{m.name}</option>
@@ -162,7 +173,7 @@ export function LeadOverview({
                 </select>
               </Field>
               <Field label="Related position / client">
-                <select name="subject" defaultValue="" className={input}>
+                <select name="subject" defaultValue="" className={panelInput}>
                   <option value="">Select position / client</option>
                   {positions.map((p) => (
                     <option key={"p_" + p.id} value={"position:" + p.id}>Position · {p.title}</option>
@@ -173,7 +184,7 @@ export function LeadOverview({
                 </select>
               </Field>
               <Field label="Priority" req>
-                <select name="priority" required defaultValue="" className={input}>
+                <select name="priority" required defaultValue="" className={panelInput}>
                   <option value="" disabled>Select</option>
                   <option value="P1">P1 · Urgent</option>
                   <option value="P2">P2 · High</option>
@@ -183,109 +194,113 @@ export function LeadOverview({
                 </select>
               </Field>
               <Field label="Due date and time" req>
-                <input type="datetime-local" name="dueAt" required className={input} />
+                <input type="datetime-local" name="dueAt" required className={panelInput} />
               </Field>
               <Field label="Task status" req>
-                <select name="placement" required defaultValue="today" className={input}>
+                <select name="placement" required defaultValue="today" className={panelInput}>
                   {PLACEMENTS.map((p) => (
                     <option key={p.key} value={p.key}>{p.label}</option>
                   ))}
                 </select>
               </Field>
-              <Field label="Instructions / remarks">
-                <input name="instructions" placeholder="Add instructions or remarks…" className={input} />
-              </Field>
             </div>
-            <div className="mt-auto flex flex-wrap gap-1.5">
-              <button type="submit" className="inline-flex h-7 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[12px] font-medium text-surface hover:bg-brand-strong">
-                <Icon name="plus" size={14} />Assign new task
-              </button>
-              <Link href="/?view=team" className={btn}><Icon name="refresh" size={14} />Reassign</Link>
-              <Link href="/?view=team" className={btn}><Icon name="calendar" size={14} />Update deadline</Link>
-              <Link href="/?view=team" className={btn}><Icon name="reports" size={14} />Track completion</Link>
-              <Link href="/?view=team" className={btn}><Icon name="alert" size={14} />View overdue ({view.counts.teamOverdueTasks})</Link>
+            <Field label="Instructions / remarks">
+              <textarea name="instructions" rows={2} placeholder="Add instructions or remarks…" className={panelInput + " resize-none"} />
+            </Field>
+            <div className="flex flex-wrap gap-2.5">
+              <button type="submit" className={pillBrand}><Icon name="plus" />Assign new task</button>
+              <Link href="/?view=team" className={pillSecondary}><Icon name="refresh" />Reassign task</Link>
+              <Link href="/?view=team" className={pillSecondary}><Icon name="calendar" />Update deadline</Link>
+              <Link href="/?view=team" className={pillSecondary}><Icon name="reports" />Track task completion</Link>
+              <Link href="/?view=team" className={pillSecondary}><Icon name="alert" />View overdue tasks ({view.counts.teamOverdueTasks})</Link>
             </div>
           </form>
         </Box>
       </div>
 
-      {/* Row 3: Pending Approvals | Email & WhatsApp Monitoring. */}
-      <div className="grid min-h-0 gap-3 xl:grid-cols-[minmax(0,7fr)_minmax(0,12fr)]">
-        <Box id="approvals" icon="shield" title="Pending Approvals" count={approvals.length} href="/?view=approvals">
-          <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
-            {approvals.length === 0 ? (
-              <p className="text-[12.5px] text-ink-3">Nothing waiting for your decision.</p>
-            ) : (
-              approvals.map((r) => <ApprovalLine key={r.key} r={r} planHref={planHref} />)
-            )}
-          </div>
+      {/* Pending Approvals | Email & WhatsApp Monitoring. */}
+      <div className="grid gap-[22px] xl:grid-cols-[minmax(0,6fr)_minmax(0,13fr)]">
+        <Box id="approvals" icon="shield" title="Pending Approvals" sub="Decide the short ones here; View opens the full item." count={approvals.length} href="/?view=approvals">
+          {approvals.length === 0 ? (
+            <p className="t-small text-ink-3">Nothing waiting for your decision.</p>
+          ) : (
+            <More rows={approvals} render={(r) => <ApprovalLine key={r.key} r={r} planHref={planHref} />} />
+          )}
         </Box>
 
         <Box
           id="mail"
           icon="mail"
           title="Email & WhatsApp Monitoring"
+          sub="What came in and still wants an answer, from the mail and WhatsApp the desk logged."
           count={alerts.length}
           href="/mail"
-          extra={<span className="hidden shrink-0 rounded-full bg-bg-brand px-2.5 py-0.5 text-[11px] font-medium text-brand md:inline">Outlook &amp; WhatsApp Integration</span>}
+          extra={<span className={badge + " hidden bg-bg-brand text-brand md:inline"}>Outlook &amp; WhatsApp Integration</span>}
         >
-          <form method="get" action="/#mail" className="flex items-center gap-3 text-[12px] text-ink-2">
-            <span className="font-medium text-ink">Source:</span>
-            <label className="flex items-center gap-1.5"><input type="checkbox" name="src" value="outlook" defaultChecked={sources.outlook} className="size-3.5 accent-brand" />Outlook</label>
-            <label className="flex items-center gap-1.5"><input type="checkbox" name="src" value="whatsapp" defaultChecked={sources.whatsapp} className="size-3.5 accent-brand" />WhatsApp</label>
-            <button type="submit" className="text-[11.5px] font-medium text-brand hover:underline">Apply</button>
-            <span className="ml-auto hidden items-center gap-2.5 text-[10.5px] text-ink-2 lg:flex">
+          <form method="get" action="/#mail" className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <span className="t-body-m text-ink">Source:</span>
+            <label className="t-body flex items-center gap-2 text-ink"><input type="checkbox" name="src" value="outlook" defaultChecked={sources.outlook} className="size-4 accent-brand" />Outlook</label>
+            <label className="t-body flex items-center gap-2 text-ink"><input type="checkbox" name="src" value="whatsapp" defaultChecked={sources.whatsapp} className="size-4 accent-brand" />WhatsApp</label>
+            <button type="submit" className="t-small font-medium text-brand hover:underline">Apply</button>
+            <span className="t-small ml-auto flex flex-wrap items-center gap-4 text-ink-2">
               <Legend tone="red" word="Overdue / Unresolved" />
               <Legend tone="amber" word="Pending" />
               <Legend tone="green" word="Completed" />
             </span>
           </form>
-          <div className="min-h-0 flex-1 overflow-auto rounded-[12px] ring-1 ring-rule">
-            {shownMail.length === 0 ? (
-              <p className="p-3 text-[12.5px] text-ink-3">No email or WhatsApp message waits for an answer.</p>
-            ) : (
-              <table className="w-full table-fixed text-left text-[11.5px]">
+          {shownMail.length === 0 ? (
+            <p className="t-small text-ink-3">No email or WhatsApp message waits for an answer.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-[16px] ring-1 ring-rule">
+              <table className="w-full min-w-[720px] table-fixed text-left">
                 <colgroup>
-                  {[7, 11, 15, 21, 14, 12, 11, 9].map((w, i) => (
+                  {[8, 12, 17, 22, 13, 10, 11, 7].map((w, i) => (
                     <col key={i} style={{ width: w + "%" }} />
                   ))}
                 </colgroup>
-                <thead className="sticky top-0 bg-sunk text-[11px] font-semibold text-ink-2">
-                  <tr>
+                <thead className="bg-sunk">
+                  <tr className="t-micro text-ink-3">
                     {["Source", "Received", "From", "Query", "Assigned to", "Required action", "Deadline", "Status"].map((h) => (
-                      <th key={h} className="truncate px-2 py-1.5 first:pl-3">{h}</th>
+                      <th key={h} className="px-3 py-3 align-bottom font-medium first:pl-4">{h}</th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="[&_td]:overflow-hidden [&_td]:text-ellipsis [&_td]:whitespace-nowrap [&_td]:py-1">
-                  {shownMail.map((m) => (
-                    <tr key={m.id} className="border-t border-rule">
-                      <td className="py-1.5 pl-3 pr-2" title={m.source}><Icon name={m.source === "WhatsApp" ? "chat" : "mail"} size={15} className={m.source === "WhatsApp" ? "text-success" : "text-info"} /></td>
-                      <td className="whitespace-nowrap px-2 py-1.5">{short(m.receivedAt)}</td>
-                      <td className="max-w-[140px] truncate px-2 py-1.5" title={m.from}>{m.from}</td>
-                      <td className="max-w-[200px] px-2 py-1.5">
-                        {/* One line per message, so more of them show; the query itself opens the original. */}
-                        <Link href={m.threadHref} className="block truncate font-medium text-ink hover:text-info hover:underline" title={"View original " + (m.source === "WhatsApp" ? "message" : "email") + ": " + m.query}>
-                          {m.query}
+                <tbody className="text-[13px] leading-5 text-ink [&_td]:truncate">
+                  {shownMail.slice(0, 8).map((m) => (
+                    <tr key={m.id} className="border-t border-rule align-top">
+                      <td className="py-3 pl-4 pr-3" title={m.source}>
+                        <Icon name={m.source === "WhatsApp" ? "chat" : "mail"} size={18} className={m.source === "WhatsApp" ? "text-success" : "text-info"} />
+                      </td>
+                      <td className="px-3 py-3">{whenShort(m.receivedAt)}</td>
+                      <td className="px-3 py-3" title={m.from}>{m.from}</td>
+                      <td className="px-3 py-3">
+                        <p className="truncate font-medium text-ink" title={m.query}>{m.query}</p>
+                        <Link href={m.threadHref} className="block truncate text-info hover:underline">
+                          View original {m.source === "WhatsApp" ? "message" : "email"}
                         </Link>
                       </td>
-                      <td className="px-2 py-1.5">{m.assignedTo}</td>
-                      <td className="px-2 py-1.5">{m.action}</td>
-                      <td className={"whitespace-nowrap px-2 py-1.5 " + (m.tone === "red" ? "text-danger" : "")}>{short(m.deadline)}</td>
-                      <td className="px-2 py-1.5"><span className={"whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold " + MAIL_TONE[m.tone]}>{MAIL_WORD[m.tone]}</span></td>
+                      <td className="px-3 py-3">{m.assignedTo}</td>
+                      <td className="px-3 py-3">{m.action}</td>
+                      <td className={"px-3 py-3 " + (m.tone === "red" ? "text-danger" : "")}>{whenShort(m.deadline)}</td>
+                      <td className="py-3 pl-2 pr-3"><span className={"rounded-full px-2.5 py-1 text-[11.5px] font-medium " + MAIL_TONE[m.tone]}>{MAIL_WORD[m.tone]}</span></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            )}
-          </div>
+              {shownMail.length > 8 && (
+                <p className="t-small border-t border-rule px-4 py-3 text-ink-3">
+                  {shownMail.length - 8} more in the <Link href="/mail" className="text-brand hover:underline">Inbox</Link>.
+                </p>
+              )}
+            </div>
+          )}
         </Box>
       </div>
 
-      {/* Row 4: Follow-ups | Calendar | Team Performance. A count opens its list over the page, so nothing moves. */}
-      <div className="grid gap-3 md:grid-cols-3">
-        <Box id="followups" icon="bell" title="Follow-ups & Reminders" count={followTotal} href="/?view=team" open>
-          <div>
+      {/* Follow-ups | Calendar | Team Performance. Each count opens its list in place (▾). */}
+      <div className="grid gap-[22px] lg:grid-cols-3">
+        <Box id="followups" icon="bell" title="Follow-ups & Reminders" count={followTotal} href="/?view=team">
+          <Rows>
             {follow.map((r) => (
               <Row key={r.key} icon={FOLLOW_ICON[r.key]} label={r.label} n={r.tasks.length} red={r.key === "deadlines" && r.tasks.length > 0}>
                 {r.tasks.slice(0, 25).map((t) => (
@@ -293,11 +308,11 @@ export function LeadOverview({
                 ))}
               </Row>
             ))}
-          </div>
+          </Rows>
         </Box>
 
-        <Box id="calendar" icon="calendar" title="Calendar & Upcoming Schedule" count={schedule.todayInterviews + schedule.upcomingInterviews} href="/calendar" open>
-          <div>
+        <Box id="calendar" icon="calendar" title="Calendar & Upcoming Schedule" count={schedule.todayInterviews + schedule.upcomingInterviews} href="/calendar">
+          <Rows>
             <Sched icon="calendar" label="Today's interviews" items={schedule.lists.today} />
             <Sched icon="calendar" label="Upcoming interviews" items={schedule.lists.upcoming} />
             <Sched icon="clients" label="Client meetings" items={schedule.lists.client} />
@@ -307,11 +322,11 @@ export function LeadOverview({
               <Item href="/calendar" left="A candidate is booked twice at one time - open the calendar" right="" />
             </Row>
             <Sched icon="check" label="Pending interview confirmations" items={schedule.lists.confirmations} />
-          </div>
+          </Rows>
         </Box>
 
-        <Box id="performance" icon="reports" title="Team Performance & Task Tracking" href="/?view=plans" open>
-          <div>
+        <Box id="performance" icon="reports" title="Team Performance & Task Tracking" href="/?view=plans">
+          <Rows>
             {PERF.map(([key, label, icon]) => (
               <Row key={key} icon={icon} label={label} value={measure(perf.team, key)} red={(key === "overdue" || key === "queries") && perf.team[key] > 0}>
                 {perf.people.map(({ member, p }) => (
@@ -319,7 +334,7 @@ export function LeadOverview({
                 ))}
               </Row>
             ))}
-          </div>
+          </Rows>
         </Box>
       </div>
     </div>
@@ -349,26 +364,31 @@ function measure(p: Performance, key: (typeof PERF)[number][0]): string {
   return String(p[key]).padStart(2, "0");
 }
 
-function Box({ id, icon, title, count, href, extra, open, children }: { id: string; icon: IconName; title: string; count?: number; href: string; extra?: ReactNode; open?: boolean; children: ReactNode }) {
+/** The v6 card (28px corners, 28px padding, the h2 and its small line) with the section's icon, count and View. */
+function Box({ id, icon, title, sub, count, href, extra, children }: { id: string; icon: IconName; title: string; sub?: string; count?: number; href: string; extra?: ReactNode; children: ReactNode }) {
   return (
-    <section id={id} className={"flex min-h-0 scroll-mt-24 flex-col gap-2 rounded-[18px] bg-surface px-4 py-3 shadow-card " + (open ? "" : "overflow-hidden")}>
-      <div className="flex items-center gap-2.5">
-        <Icon name={icon} size={18} className="text-brand" />
-        <h2 className="truncate text-[15px] font-semibold text-ink">{title}</h2>
-        {extra}
-        <span className="flex-1" />
-        {count !== undefined && <span className="rounded-full bg-sunk px-2.5 py-0.5 text-[12px] font-medium text-ink">{count}</span>}
-        <Link href={href} className="text-[12px] font-medium text-brand hover:underline">View</Link>
+    <section id={id} className="flex min-w-0 scroll-mt-24 flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card">
+      <div className="flex items-start gap-3">
+        <Icon name={icon} size={24} className="mt-1 text-brand" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex flex-wrap items-center gap-3">
+            <h2 className="t-h2">{title}</h2>
+            {extra}
+          </span>
+          {sub && <p className="t-small text-ink-3">{sub}</p>}
+        </div>
+        {count !== undefined && <span className={badge + " mt-1 bg-sunk text-ink"}>{count}</span>}
+        <Link href={href} className="t-small mt-1 font-medium text-brand hover:underline">View</Link>
       </div>
       {children}
     </section>
   );
 }
 
-function Field({ label, req, wide, children }: { label: string; req?: boolean; wide?: boolean; children: ReactNode }) {
+function Field({ label, req, children }: { label: string; req?: boolean; children: ReactNode }) {
   return (
-    <label className={"flex flex-col gap-0.5 " + (wide ? "md:col-span-2" : "")}>
-      <span className="text-[11px] font-medium text-ink-2">
+    <label className="flex flex-col gap-1.5">
+      <span className="t-small text-ink-2">
         {label}
         {req && <span className="text-danger"> *</span>}
       </span>
@@ -377,43 +397,57 @@ function Field({ label, req, wide, children }: { label: string; req?: boolean; w
   );
 }
 
-function ApprovalLine({ r, planHref }: { r: ApprovalRow; planHref: (id: string) => string }) {
-  const ok = "inline-flex h-6 items-center gap-1 rounded-full bg-bg-brand px-2.5 text-[11px] font-medium text-brand hover:brightness-95";
-  const no = "inline-flex h-6 items-center gap-1 rounded-full bg-danger-soft px-2.5 text-[11px] font-medium text-danger hover:brightness-95";
-  const view = "inline-flex h-6 items-center gap-1 rounded-full border border-rule px-2.5 text-[11px] font-medium text-ink hover:bg-sunk";
+/** The first five, then "Load more" on the same page (A15). */
+function More<T>({ rows, render }: { rows: T[]; render: (row: T) => ReactNode }) {
   return (
-    <div className="flex items-center gap-2.5 border-b border-rule py-1.5 last:border-0">
-      <Icon name={ACT_ICON[r.act]} size={16} className="text-brand" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[12.5px] text-ink" title={r.title}>{r.title}</p>
-        <p className="truncate text-[11px] text-ink-3" title={r.sub}>{r.kind} · {r.sub}</p>
+    <div className="flex flex-col divide-y divide-rule">
+      {rows.slice(0, FIRST).map(render)}
+      {rows.length > FIRST && (
+        <details className="group">
+          <summary className="t-small cursor-pointer list-none py-3 font-medium text-brand hover:underline group-open:hidden">Load more ({rows.length - FIRST})</summary>
+          <div className="flex flex-col divide-y divide-rule">{rows.slice(FIRST).map(render)}</div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function ApprovalLine({ r, planHref }: { r: ApprovalRow; planHref: (id: string) => string }) {
+  return (
+    <div className="flex flex-col gap-3 py-3.5 first:pt-0 last:pb-0">
+      <div className="flex min-w-0 items-start gap-3">
+        <Icon name={ACT_ICON[r.act]} size={20} className="mt-0.5 text-brand" />
+        <div className="min-w-0 flex-1">
+          <p className="t-body-m text-ink">{r.title}</p>
+          <p className="t-small text-ink-3">{r.kind} · {r.sub}</p>
+        </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Link href={r.href} scroll={false} className={view}><Icon name="eye" size={12} />View</Link>
+      <div className="flex flex-wrap gap-2 pl-8">
+        <Link href={r.href} scroll={false} className={rowView}><Icon name="eye" size={14} />View</Link>
         {r.act === "plan" && r.memberId && (
           <>
-            <Post action={reviewDayPlanAction} fields={{ memberId: r.memberId, decision: "approved" }} cls={ok} icon="check" label="Approve" />
+            <Post action={reviewDayPlanAction} fields={{ memberId: r.memberId, decision: "approved" }} cls={rowOk} icon="check" label="Approve" />
             {/* Sending a plan back needs the reason: its drawer asks for it. */}
-            <Link href={planHref(r.memberId)} scroll={false} className={no}><Icon name="x" size={12} />Reject</Link>
+            <Link href={planHref(r.memberId)} scroll={false} className={rowNo}><Icon name="x" size={14} />Reject</Link>
           </>
         )}
         {r.act === "task" && r.taskId && (
           <>
-            <Post action={decideTaskApprovalAction} fields={{ taskId: r.taskId, decision: "approved" }} cls={ok} icon="check" label="Approve" />
+            <Post action={decideTaskApprovalAction} fields={{ taskId: r.taskId, decision: "approved" }} cls={rowOk} icon="check" label="Approve" />
             {/* Returning a task needs a comment: the Approvals tab has the box. */}
-            <Link href="/?view=approvals" className={no}><Icon name="x" size={12} />Reject</Link>
+            <Link href="/?view=approvals" className={rowNo}><Icon name="x" size={14} />Reject</Link>
           </>
         )}
         {r.act === "extension" && r.taskId && (
           <>
-            <Post action={decideDeadlineExtensionAction} fields={{ taskId: r.taskId, decision: "approved" }} cls={ok} icon="check" label="Approve" />
-            <Post action={decideDeadlineExtensionAction} fields={{ taskId: r.taskId, decision: "rejected" }} cls={no} icon="x" label="Reject" />
+            <Post action={decideDeadlineExtensionAction} fields={{ taskId: r.taskId, decision: "approved" }} cls={rowOk} icon="check" label="Approve" />
+            <Post action={decideDeadlineExtensionAction} fields={{ taskId: r.taskId, decision: "rejected" }} cls={rowNo} icon="x" label="Reject" />
           </>
         )}
         {r.act === "removal" && r.approvalId && r.interviewId && (
           <>
-            <Post action={decideWithdrawalApprovalAction} fields={{ approvalId: r.approvalId, interviewId: r.interviewId, decision: "approved" }} cls={ok} icon="check" label="Approve" />
-            <Post action={decideWithdrawalApprovalAction} fields={{ approvalId: r.approvalId, interviewId: r.interviewId, decision: "rejected" }} cls={no} icon="x" label="Reject" />
+            <Post action={decideWithdrawalApprovalAction} fields={{ approvalId: r.approvalId, interviewId: r.interviewId, decision: "approved" }} cls={rowOk} icon="check" label="Approve" />
+            <Post action={decideWithdrawalApprovalAction} fields={{ approvalId: r.approvalId, interviewId: r.interviewId, decision: "rejected" }} cls={rowNo} icon="x" label="Reject" />
           </>
         )}
       </div>
@@ -428,30 +462,34 @@ function Post({ action, fields, cls, icon, label }: { action: (f: FormData) => P
         <input key={k} type="hidden" name={k} value={v} />
       ))}
       <input type="hidden" name="back" value={BACK} />
-      <button type="submit" className={cls}><Icon name={icon} size={12} />{label}</button>
+      <button type="submit" className={cls}><Icon name={icon} size={14} />{label}</button>
     </form>
   );
 }
 
-/** A line with its count pill; the count opens the list over the page (a details), so the grid never moves. */
+function Rows({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col divide-y divide-rule">{children}</div>;
+}
+
+/** A line with its count pill; the count opens its list in place, under the line. */
 function Row({ icon, label, n, value, red, children }: { icon: IconName; label: string; n?: number; value?: string; red?: boolean; children: ReactNode }) {
-  const pill = (
-    <span className={"min-w-[42px] rounded-full px-2.5 py-px text-center text-[11.5px] font-semibold " + (red ? "bg-danger-soft text-danger" : "bg-bg-brand text-brand")}>
-      {value ?? String(n ?? 0).padStart(2, "0")}
-    </span>
-  );
   const line = (
     <>
-      <Icon name={icon} size={16} className="text-ink-2" />
-      <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{label}</span>
-      {pill}
+      <Icon name={icon} size={18} className="text-ink-2" />
+      <span className="t-body min-w-0 flex-1 text-ink">{label}</span>
+      <span className={badge + " min-w-[52px] text-center font-semibold " + (red ? "bg-danger-soft text-danger" : "bg-bg-brand text-brand")}>
+        {value ?? String(n ?? 0).padStart(2, "0")}
+      </span>
     </>
   );
-  if (n === 0) return <div className="flex items-center gap-2.5 border-b border-rule py-[2px] last:border-0">{line}</div>;
+  if (n === 0) return <div className="flex items-center gap-3 py-3 pr-7">{line}</div>;
   return (
-    <details className="group relative border-b border-rule last:border-0">
-      <summary className="-mx-1.5 flex cursor-pointer list-none items-center gap-2.5 rounded-[8px] px-1.5 py-[2px] hover:bg-sunk">{line}</summary>
-      <div className="absolute bottom-full left-0 right-0 z-20 mb-1 max-h-[300px] overflow-y-auto rounded-[14px] bg-surface px-3 py-1.5 shadow-card">{children}</div>
+    <details className="group">
+      <summary className="-mx-2 flex cursor-pointer list-none items-center gap-3 rounded-[12px] px-2 py-3 hover:bg-sunk">
+        {line}
+        <Icon name="chevron-down" size={16} className="text-ink-3 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="mb-3 flex flex-col divide-y divide-rule rounded-[16px] bg-sunk/70 px-4 py-1">{children}</div>
     </details>
   );
 }
@@ -468,8 +506,8 @@ function Sched({ icon, label, items }: { icon: IconName; label: string; items: S
 
 function Item({ href, left, right, red }: { href: string; left: string; right: string; red?: boolean }) {
   return (
-    <Link href={href} className="flex items-center justify-between gap-3 border-b border-rule py-1.5 text-[12px] last:border-0 hover:underline">
-      <span className="truncate text-ink">{left}</span>
+    <Link href={href} className="t-small flex items-center justify-between gap-3 py-2.5 hover:underline">
+      <span className="min-w-0 truncate text-ink">{left}</span>
       <span className={"shrink-0 " + (red ? "text-danger" : "text-ink-3")}>{right}</span>
     </Link>
   );
@@ -477,9 +515,9 @@ function Item({ href, left, right, red }: { href: string; left: string; right: s
 
 function Legend({ tone, word }: { tone: MailTone; word: string }) {
   return (
-    <span className="flex items-center gap-1">
-      <span aria-hidden="true" className={"size-1.5 rounded-full " + (tone === "red" ? "bg-danger" : tone === "amber" ? "bg-warn" : "bg-brand")} />
-      <b className={tone === "red" ? "text-danger" : tone === "amber" ? "text-warn" : "text-brand"}>{MAIL_WORD[tone]}</b> {word}
+    <span className="flex items-center gap-1.5">
+      <span aria-hidden="true" className={"size-2 rounded-full " + (tone === "red" ? "bg-danger" : tone === "amber" ? "bg-warn" : "bg-brand")} />
+      <b className={"font-medium " + (tone === "red" ? "text-danger" : tone === "amber" ? "text-warn" : "text-brand")}>{tone === "red" ? "Red alert" : MAIL_WORD[tone]}</b> {word}
     </span>
   );
 }
