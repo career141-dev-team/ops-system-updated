@@ -1,8 +1,7 @@
 import Link from "next/link";
 
-import { snoozeTaskAction } from "@/app/actions";
 import { toggleTaskStepAction } from "@/app/actions/setWorkflow";
-import { addTaskRemarkAction, reassignTaskAction } from "@/app/actions/tasks";
+import { addTaskRemarkAction, reassignTaskAction, setTaskDeadlineAction } from "@/app/actions/tasks";
 import Icon from "@/app/Icon";
 import { panelInput, pillGhost, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
@@ -183,13 +182,12 @@ export default function TaskDetailPanel({
                 Reassign
               </button>
             </form>
-            <form action={snoozeTaskAction} className="flex flex-wrap items-end gap-2">
+            <form action={setTaskDeadlineAction} className="flex flex-wrap items-end gap-2">
               <input type="hidden" name="taskId" value={task.id} />
               <input type="hidden" name="back" value={teamBack} />
-              <input type="hidden" name="to" value="tomorrow" />
               <label className={"t-small flex flex-col gap-1 text-ink-3 " + missing}>
                 New deadline
-                <input type="date" name="date" required className={panelInput + " !w-[170px] " + missingBox} />
+                <input type="datetime-local" name="dueAt" required className={panelInput + " !w-[210px] " + missingBox} />
                 <span className="hidden text-danger peer-user-invalid:block">Pick the new date.</span>
               </label>
               <label className={"t-small flex min-w-[200px] flex-1 flex-col gap-1 text-ink-3 " + missing}>
