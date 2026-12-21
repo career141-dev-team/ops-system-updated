@@ -3,9 +3,10 @@ import Link from "next/link";
 import { leadAddTaskToPlanAction, reviewDayPlanAction } from "@/app/actions/dailyPlans";
 import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { decideWithdrawalApprovalAction } from "@/app/actions/interviews";
-import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction, reassignTaskAction } from "@/app/actions/tasks";
+import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction } from "@/app/actions/tasks";
 import { StatStrip } from "@/app/(home)/parts";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
+import { TaskBoard, TeamChips } from "@/app/(home)/TaskBoard";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
@@ -14,6 +15,7 @@ import { PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import type { LeadView } from "@/lib/myWorkView";
 import { clockOf, dayShort, dueLabel } from "@/lib/myWorkView";
 import { STATUS_LABEL, statusOf } from "@/lib/taskPlacement";
+import { teamHref, type TeamBoard } from "@/lib/teamTasks";
 
 const PLAN_BADGE: Record<OpsDayPlan["state"], string> = {
   draft: "bg-sunk text-ink-2",
@@ -41,6 +43,8 @@ export function LeadWorkspace({
   overview,
   removals,
   rejections,
+  team = null,
+  tasks = [],
 }: {
   tab: "overview" | "plans" | "team" | "approvals";
   date: string;
@@ -52,6 +56,9 @@ export function LeadWorkspace({
   removals: { approvalId: string; interviewId: string; candidate: string; stage: string; where: string; reason: string; by: string }[];
   /** Rejection emails drafted by the team; only a Lead may send them (18 Dec). */
   rejections: { messageId: string; candidate: string; where: string; by: string }[];
+  /** Team tasks (OPS-01): the filtered board, built by teamBoard() in src/lib/teamTasks.ts. */
+  team?: TeamBoard | null;
+  tasks?: OpsTask[];
   members: OpsMember[];
   clients: OpsClient[];
   positions: OpsPosition[];
@@ -149,63 +156,103 @@ export function LeadWorkspace({
         </Card>
       )}
 
-      {/* Team Tasks Tab */}
-      {tab === "team" && (
-        <Card
-          title="All authorised team tasks"
-          sub="Private personal notes are never shown here. Assign, reassign, or inspect any shared task."
-          right={
-            <Link href={panelHref("assign-task")} scroll={false} className={pillPrimary}>
-              + Assign task
-            </Link>
-          }
-        >
-          {view.teamTasks.filter((t) => t.state === "open").length === 0 ? (
-            <EmptyState icon="check" title="No open team tasks." />
-          ) : (
-            <div className="flex flex-col divide-y divide-rule">
-              {view.teamTasks
-                .filter((t) => t.state === "open")
-                .map((t) => (
-                  <div key={t.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link href={"/tasks/" + t.id} className="t-body-m text-ink hover:underline">
-                          {t.title}
-                        </Link>
-                        <span className="rounded-full bg-sunk px-2 py-0.5 text-[11px] font-medium text-ink-2">
-                          {t.priority ?? "P3"}
-                        </span>
-                        {t.blockerNote && (
-                          <span className="rounded-full bg-danger/12 px-2 py-0.5 text-[11px] font-medium text-danger">
-                            Blocker: {t.blockerNote}
-                          </span>
-                        )}
-                      </div>
-                      <p className="t-small text-ink-3">
-                        Owner: {memberName(t.assigneeId)}
-                        {t.createdBy ? ` · Assigned by ${memberName(t.createdBy)}` : ""} · Due {dueLabel(t.dueAt)}
-                      </p>
-                    </div>
-                    <form action={reassignTaskAction} className="flex items-center gap-2">
-                      <input type="hidden" name="taskId" value={t.id} />
-                      <input type="hidden" name="back" value="/?view=team" />
-                      <select name="assigneeId" defaultValue={t.assigneeId} className={panelInput + " !w-[160px]"}>
-                        {opsMembers.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </select>
-                      <button type="submit" className={pillGhost}>
-                        Reassign
-                      </button>
-                    </form>
-                  </div>
-                ))}
+      {/* Team Tasks Tab: a board of cards with a team-member filter (OPS-01, the Ops lead's review 17-18 Dec) */}
+      {tab === "team" && team && (
+        <div className="flex flex-col gap-5">
+          <Card
+            title="All authorised team tasks"
+            sub="Private personal notes are never shown here. Pick a person and a status; click a card to read it."
+            right={
+              <Link href={panelHref("assign-task")} scroll={false} className={pillPrimary}>
+                + Assign task
+              </Link>
+            }
+          >
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap gap-2" aria-label="Team member">
+                {[{ id: null as string | null, name: "All", open: team.allOpen }, ...team.members].map((m) => {
+                  const on = team.member === m.id;
+                  return (
+                    <Link
+                      key={m.id ?? "all"}
+                      href={teamHref({ ...team, member: m.id })}
+                      aria-current={on ? "true" : undefined}
+                      className={"t-small rounded-full border px-3.5 py-2 font-medium " + (on ? "border-ink bg-ink text-ink-inverse" : "border-rule bg-surface text-ink hover:bg-sunk")}
+                    >
+                      {m.name} <span className={on ? "text-ink-inverse/70" : "text-ink-3"}>{m.open}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Status">
+                {team.groups.map((g) => {
+                  const on = team.status === g.key;
+                  return (
+                    <Link
+                      key={g.key}
+                      href={teamHref({ ...team, status: on ? null : g.key })}
+                      aria-current={on ? "true" : undefined}
+                      className={"flex flex-col gap-1 rounded-[14px] border px-3.5 py-3 " + (on ? "border-ink bg-ink text-ink-inverse" : "border-rule bg-surface text-ink hover:bg-sunk")}
+                    >
+                      <span className={"t-small " + (on ? "text-ink-inverse/80" : "text-ink-3")}>{g.label}</span>
+                      <span className={"text-[22px] font-medium leading-7 " + (!on && g.key === "overdue" && g.count ? "text-danger" : "")}>{g.count}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+              <form action="/" className="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="view" value="team" />
+                {team.member && <input type="hidden" name="member" value={team.member} />}
+                {team.status && <input type="hidden" name="status" value={team.status} />}
+                <input
+                  type="search"
+                  name="q"
+                  defaultValue={team.q}
+                  placeholder="Search task title, client or position"
+                  aria-label="Search task title, client or position"
+                  className={panelInput + " !w-[320px] max-w-full"}
+                />
+                <button type="submit" className={pillGhost}>
+                  Search
+                </button>
+                {team.q && (
+                  <Link href={teamHref({ ...team, q: null })} className="t-small text-ink-3 hover:underline">
+                    Clear
+                  </Link>
+                )}
+              </form>
             </div>
+          </Card>
+          {team.status === "transferred" || team.status === "cancelled" ? (
+            <Card title={team.status === "transferred" ? "Transferred today" : "Cancelled today"}>
+              {team.list.length === 0 ? (
+                <EmptyState icon="check" title="Nothing here." />
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {team.list.map((c) => (
+                    <article key={c.key} className="flex flex-col gap-1 rounded-[14px] border border-rule bg-surface p-3.5">
+                      <Link scroll={false} href={panelHref("task-detail", c.key)} className="t-body-m hover:text-brand hover:underline">
+                        {c.title}
+                      </Link>
+                      <p className="t-small text-ink-3">{c.sub}</p>
+                      <p className="t-small text-ink-3">{c.due}</p>
+                      <TeamChips team={c.team} />
+                    </article>
+                  ))}
+                </div>
+              )}
+            </Card>
+          ) : (
+            <TaskBoard
+              board={team.board}
+              tasks={tasks}
+              member={lead}
+              back={teamHref(team)}
+              panel={panelHref}
+              sub="Drag a card to another column to move it. Click a card to read it, reassign it or change its deadline."
+            />
           )}
-        </Card>
+        </div>
       )}
 
       {/* Approvals Tab */}

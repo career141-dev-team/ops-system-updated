@@ -3,13 +3,12 @@ import { redirect } from "next/navigation";
 import { scheduleSummary } from "@/lib/scheduleSummary";
 
 import Icon from "@/app/Icon";
-import { approveAllRoutine, approveAndSend, explainFirst, runClocksNow, snoozeTaskAction, startTestClock } from "@/app/actions";
+import { approveAllRoutine, approveAndSend, explainFirst, runClocksNow, startTestClock } from "@/app/actions";
 import CallPanel from "@/app/(home)/CallPanel";
 import { ActionCategoryCard, CategoryListDrawer } from "@/app/(home)/CategoryListDrawer";
 import TaskDetailPanel from "@/app/(home)/TaskDetailPanel";
-import TaskDrag from "@/app/(home)/TaskDrag";
+import { TaskBoard } from "@/app/(home)/TaskBoard";
 import CopyButton from "@/app/(home)/CopyButton";
-import { DeleteTaskFields, DeleteTaskForm } from "@/app/(home)/DeleteTask";
 import { StatusSelect } from "@/app/(home)/StatusSelect";
 import { DayPlanView } from "@/app/(home)/DayPlanView";
 import { LeadWorkspace } from "@/app/(home)/LeadWorkspace";
@@ -28,6 +27,7 @@ import { movedByOthers, thanksToSend } from "@/lib/scheduleSummary";
 import { acknowledgeRescheduleAction } from "@/app/actions/interviews";
 import { whatFirst, whatFirstKey } from "@/lib/whatFirst";
 import { listPendingApprovals } from "@/data/domains/approvals";
+import { getAuditBySubject } from "@/data/domains/files";
 import { getDayPlan, listDayPlansForDate } from "@/data/domains/dailyPlans";
 import type { OpsTask } from "@/data/types";
 import { testToolsShown } from "@/lib/clockPass";
@@ -35,12 +35,12 @@ import { computeEodSummary, nextPlanDateKey, pinnedToday, PLAN_STATE_LABEL, plan
 import { ACTIVITY, DRAFT_ACTIVITY } from "@/lib/activityKinds";
 import { draftKind, DRAFT_KINDS } from "@/lib/messages";
 import { firstName, greetingFor } from "@/lib/myWork";
-import { canViewTask, problemDeletingTask } from "@/lib/taskAccess";
-import { stepProgress } from "@/lib/taskSteps";
+import { canViewTask } from "@/lib/taskAccess";
 import { actionCategoriesFor, buildLeadView, clockOf, dayBounds, dayShort, draftCounts, draftLine, standsLine, workView } from "@/lib/myWorkView";
 import { hrefForSubject } from "@/lib/notificationLink";
 import { closeHref, panelHref } from "@/lib/panel";
 import { isLeadRole } from "@/lib/roles";
+import { teamBoard, teamHref } from "@/lib/teamTasks";
 import { currentMember } from "@/lib/session";
 
 /**
@@ -48,7 +48,7 @@ import { currentMember } from "@/lib/session";
  * The numbers, rows and rails come from `workView` (src/lib/myWorkView.ts), computed from the desk. Panels
  * (`?panel=call-client|write-result&on=<taskId>`) are drawers on this page.
  */
-type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string; kind?: string; src?: string | string[]; tasks?: string; iv?: string };
+type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string; kind?: string; src?: string | string[]; tasks?: string; iv?: string; member?: string; status?: string; q?: string };
 
 const pill = "rounded-full px-3.5 py-2 text-[12px] font-medium leading-4 ";
 const ghost = pill + "border border-rule bg-surface text-ink hover:bg-sunk";
@@ -103,6 +103,9 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const w = workView(db, member.id, now, (n, id) => panel(n, id), mail, plannedToday);
 
   const leadView = leadMode ? buildLeadView(db, member, todayPlans, pendingApprovals, now) : null;
+  // Team tasks: filter, group and search ride in the address, so a link can be sent (OPS-01).
+  const team = leadMode && view === "team" ? teamBoard(db, member, todayPlans, now, { member: sp.member, status: sp.status, q: sp.q }) : null;
+  const teamBack = team ? teamHref(team) : null;
   const categories = actionCategoriesFor(db, member, now, false);
   const reminderCats = categories.filter((c) => c.group === "reminders");
   const pendingCats = categories.filter((c) => c.group === "pending");
@@ -202,128 +205,18 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   );
   const endOfDay = dayBounds(now).end;
 
-  const cols = [
-    { key: "late", label: "Follow Up", dot: "bg-danger" },
-    { key: "today", label: "Today", dot: "bg-ink-3" },
-    { key: "waits", label: "Waiting for", dot: "bg-warn" },
-    { key: "later", label: "Later", dot: "bg-ink-3" },
-    { key: "done", label: "Completed", dot: "bg-brand" },
-  ] as const;
   // ── The board: the ops person's Tasks tab, and the Lead's My own work (16 Dec) ──
   const boardBack = leadMode ? "/?view=" + view : "/?view=tasks";
   const board = (
-    <Card title="Board" sub={"Drag a card to another column to move it. Today holds " + (leadMode ? "what is in the plan you started." : "what your Lead approved in your plan.")}>
-      <TaskDrag className="flex gap-4 overflow-x-auto pb-2">
-        {cols.map((col) => (
-          <div key={col.key} id={"col-" + col.key} data-column={col.key} className="flex min-w-[260px] flex-1 flex-col gap-3 rounded-[18px] bg-sunk p-3">
-            <p className="t-body-m flex items-center gap-2 px-1">
-              <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
-              <span className="flex-1">{col.label}</span>
-              <span className="t-small text-ink-3">{w.board[col.key].length}</span>
-            </p>
-            {/* Each column scrolls under its own heading (owner, 15 Dec). */}
-            <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-3 overflow-y-auto">
-            {col.key === "done" &&
-              w.board.done.map((t) => {
-                const full = db.tasks.find((x) => x.id === t.key);
-                const prog = stepProgress(full?.steps);
-                return (
-                  <article key={t.key} className="flex flex-col gap-1 rounded-[14px] bg-surface p-3.5">
-                    <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
-                    <Link scroll={false} href={panel("task-detail", t.key)} className="t-body-m text-left hover:text-brand hover:underline">
-                      {t.title}
-                    </Link>
-                    <p className="t-small text-ink-2">{t.sub}</p>
-                    <p className="t-small text-ink-3">{t.due}</p>
-                    {prog.total > 0 && (
-                      <span className="t-small w-fit rounded-full bg-sunk px-2.5 py-0.5 text-ink-2">
-                        {prog.done}/{prog.total} steps done
-                      </span>
-                    )}
-                    <div className="pt-2">
-                      <Link href={"/tasks/" + t.key} className={ghost}>
-                        Open and update
-                      </Link>
-                    </div>
-                  </article>
-                );
-              })}
-            {col.key !== "done" && w.board[col.key].map((t) => {
-              const full = db.tasks.find((x) => x.id === t.key);
-              const prog = stepProgress(full?.steps);
-              return (
-              <article key={t.key} data-card={t.key} draggable className="flex cursor-grab flex-col gap-1 rounded-[14px] bg-surface p-3.5 active:cursor-grabbing">
-                <span className={"t-label w-fit rounded-full px-2.5 py-1 " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
-                <Link scroll={false} href={panel("task-detail", t.key)} className="t-body-m text-left hover:text-brand hover:underline">
-                  {t.title}
-                </Link>
-                <p className="t-small text-ink-3">{t.sub}</p>
-                {t.byLead && <ByLeadBadge />}
-                {t.status && <StatusSelect taskId={t.key} status={t.status} />}
-                <p className={"t-small " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due}</p>
-                {finishOf(t.key)}
-                {prog.total > 0 && (
-                  <Link
-                    scroll={false}
-                    href={panel("task-detail", t.key)}
-                    className="t-small mt-0.5 w-fit rounded-full bg-bg-brand px-2.5 py-0.5 font-medium text-brand hover:underline"
-                  >
-                    {prog.done}/{prog.total} steps · {prog.left} left
-                  </Link>
-                )}
-                <div className="flex flex-wrap items-start gap-2 pt-2">
-                  <Link scroll={false} href={panel("task-detail", t.key)} className={ghost}>
-                    Details
-                  </Link>
-                  {/* Done opens the task: nothing closes without a line about what happened. */}
-                  {col.key !== "waits" && (
-                    <Link href={"/tasks/" + t.key} className={ghost}>
-                      Done
-                    </Link>
-                  )}
-                  <details className="w-full">
-                    <summary className={ghost + " inline-flex cursor-pointer"}>Move to</summary>
-                    <form action={snoozeTaskAction} className="mt-2 flex flex-col gap-2">
-                      <input type="hidden" name="taskId" value={t.key} />
-                      <input type="hidden" name="back" value={boardBack} />
-                      <label className="t-small flex flex-col gap-1 text-ink-3">
-                        Move to
-                        <select name="to" defaultValue="today" className="t-small rounded-[10px] bg-sunk px-2 py-1.5 text-ink">
-                          <option value="today">Today</option>
-                          <option value="tomorrow">Tomorrow</option>
-                        </select>
-                      </label>
-                      <label className="t-small flex flex-col gap-1 text-ink-3">
-                        Or a date (this wins)
-                        <input type="date" name="date" className="t-small rounded-[10px] bg-sunk px-2 py-1.5 text-ink" />
-                      </label>
-                      {t.system && (
-                        <label className="t-small flex flex-col gap-1 text-ink-3">
-                          Reason
-                          <input name="reason" placeholder="Why it is moving later than its deadline" className="t-small rounded-[10px] bg-sunk px-2 py-1.5 text-ink" />
-                        </label>
-                      )}
-                      <button type="submit" className={ghost}>
-                        Move
-                      </button>
-                    </form>
-                  </details>
-                  {full && !problemDeletingTask(member, full) && (
-                    <>
-                      <DeleteTaskForm taskId={t.key} back={boardBack} />
-                      <DeleteTaskFields taskId={t.key} />
-                    </>
-                  )}
-                </div>
-              </article>
-              );
-            })}
-            </div>
-            {w.board[col.key].length === 0 && <p className="t-small px-1 text-ink-3">Nothing here.</p>}
-          </div>
-        ))}
-      </TaskDrag>
-    </Card>
+    <TaskBoard
+      board={w.board}
+      tasks={db.tasks}
+      member={member}
+      back={boardBack}
+      panel={panel}
+      finishOf={finishOf}
+      sub={"Drag a card to another column to move it. Today holds " + (leadMode ? "what is in the plan you started." : "what your Lead approved in your plan.")}
+    />
   );
 
   // ── Today ──
@@ -709,6 +602,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
       ? db.tasks.find((t) => t.id === sp.on && canViewTask(member, t))
       : undefined;
   const open = (sp.panel === "call-client" || sp.panel === "write-result") && onTask ? sp.panel : null;
+  const remarks = detailTask && teamBack ? (await getAuditBySubject("task", detailTask.id)).filter((a) => a.action === "task.remark") : [];
 
   return (
     <div className="flex flex-col gap-[22px]">
@@ -753,6 +647,8 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             onId={sp.on ?? null}
             removals={removals}
             rejections={rejections}
+            team={team}
+            tasks={db.tasks}
             overview={
               view === "overview" &&
               (() => {
@@ -868,6 +764,8 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
           member={member}
           closeHref={closeHref(path, sp as Record<string, string | undefined>)}
           backHref={panel("task-detail", detailTask.id)}
+          teamBack={teamBack}
+          remarks={remarks}
         />
       )}
       {testToolsShown() && (

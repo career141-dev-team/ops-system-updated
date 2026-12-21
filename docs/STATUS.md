@@ -911,3 +911,11 @@ The Ops lead's M2 mockup and the 18 Dec meeting (checklist: section A of the rev
 - **6 Team Performance**: team totals and a card per person (assigned vs completed, overdue, plan %, follow-ups, queries, carried forward). Her own per-person measures are still to come (A39).
 - Rules: `src/lib/leadOverview.ts`, test `tests/leadoverview.test.ts`. Screen: `app/(home)/LeadOverview.tsx`, drawn inside `LeadWorkspace` so the plan drawer still opens. The old overview block and its schedule card are gone. `createTaskAction` also takes one `subject` box as `type:id`.
 - Walked on the local JSON store as the Ops lead. Not run on the Convex store.
+## 21 Dec - OPS-01 Team tasks: a board of cards with a team-member filter (branch `rayan/OPS-01`)
+
+- **My work > Team tasks (Lead only)** is now a board, not a list: member pills (All, then each Ops person with their open-task count), seven status groups with counts (Today / Pending / Overdue / Waiting for / Completed / Transferred / Cancelled), and search on task title, client or position. Filter, group and search ride in the address (`/?view=team&member=..&status=..&q=..`). Rule: `src/lib/teamTasks.ts` `teamBoard`; tests: `tests/teamtasks.test.ts`.
+- One task is in one group: Waiting for, then Overdue (past due), then Pending (marked Follow Up), then Today. Completed, Transferred and Cancelled count today's only.
+- **Transferred** needed new data: a Lead's reassign now stamps `transferredFromId` / `transferredAt` (optional schema fields), so transfers before this shipped are not shown. **Cancelled** is a task deleted today: a delete now stamps `doneAt`/`doneBy` (every other `doneAt` reader checks `state === "done"` first); older deletes are found by their `task.deleted` audit row.
+- The board itself is one component, `app/(home)/TaskBoard.tsx`, shared with the Ops person's Tasks tab and the Lead's My own work. Team cards add the priority chip (P1-P2 High, P3 Medium, P4-P5 Low), the status chip, owner initials and who assigned it.
+- Clicking a card opens the task drawer with Lead actions: Reassign, Update deadline, Mark done (opens the task, so it still needs a line) and Add remarks (`addTaskRemarkAction`, kept in the audit as `task.remark`).
+- Not run on the Convex store.

@@ -15,7 +15,8 @@ import { panelInput, pillBrand, pillPrimary, pillSecondary } from "@/app/ui/figm
 import type { OpsDayPlan, OpsInterview, OpsTask } from "@/data/types";
 import type { MailRow } from "@/lib/leadOverview";
 import { clockOf, dayShort, dueLabel } from "@/lib/myWorkView";
-import { assignedStatus, canSendPlan, interviewMode, PRIORITY_WORD, planStatus, type ListRow, type OpsCounts, type PlanStatus } from "@/lib/opsOverview";
+import { priorityChip } from "@/lib/teamTasks";
+import { assignedStatus, canSendPlan, interviewMode, planStatus, type ListRow, type OpsCounts, type PlanStatus } from "@/lib/opsOverview";
 
 type IconName = Parameters<typeof Icon>[0]["name"];
 
@@ -133,7 +134,7 @@ export function OpsOverview({
                 <tbody className="t-small text-ink">
                   {items.map((it) => {
                     const t = taskOf(it.taskId);
-                    const word = PRIORITY_WORD[t?.priority ?? "P3"];
+                    const word = priorityChip(t?.priority);
                     return (
                       <tr key={it.taskId} className="border-t border-rule align-top">
                         <td className="py-3 pl-4 pr-3">
@@ -303,7 +304,7 @@ function InterviewLine({ i, position, client }: { i: OpsInterview; position: str
 
 /** One task the Lead gave her, with every action from the mockup under its ⋯ (each saves through the task's own rule). */
 function AssignedLine({ t, nameOf }: { t: OpsTask; nameOf: (id: string) => string }) {
-  const word = PRIORITY_WORD[t.priority ?? "P3"];
+  const word = priorityChip(t.priority);
   const st = assignedStatus(t);
   const late = t.dueAt < Date.now();
   const back = "/#assigned";

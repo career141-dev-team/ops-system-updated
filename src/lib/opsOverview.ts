@@ -34,7 +34,6 @@ export function opsCounts(mine: OpsTask[], interviews: OpsInterview[], now: numb
 
 /* ── My Assigned Tasks: what somebody else gave me ─────────────────────────────────────────────── */
 
-export const PRIORITY_WORD: Record<string, "High" | "Medium" | "Low"> = { P1: "High", P2: "High", P3: "Medium", P4: "Low", P5: "Low" };
 export type AssignedStatus = "In Progress" | "Not Started" | "Pending";
 export function assignedStatus(t: Pick<OpsTask, "workState">): AssignedStatus {
   return t.workState === "in_progress" ? "In Progress" : t.workState === "waiting" ? "Pending" : "Not Started";

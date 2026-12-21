@@ -1,13 +1,18 @@
 import Link from "next/link";
 
 import { toggleTaskStepAction } from "@/app/actions/setWorkflow";
+import { addTaskRemarkAction, reassignTaskAction, setTaskDeadlineAction } from "@/app/actions/tasks";
 import Icon from "@/app/Icon";
-import { pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { panelInput, pillGhost, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
-import type { OpsDatabase, OpsMember, OpsTask } from "@/data/types";
+import type { OpsAuditEntry, OpsDatabase, OpsMember, OpsTask } from "@/data/types";
 import { contextOf, dayShort, dueLabel } from "@/lib/myWorkView";
 import { canEditTask } from "@/lib/taskAccess";
 import { stepProgress } from "@/lib/taskSteps";
+
+// A required field left empty turns red once the person tries to send the form (:user-invalid), not before.
+const missing = "has-[:user-invalid]:text-danger";
+const missingBox = "peer user-invalid:border-danger! user-invalid:ring-2 user-invalid:ring-danger/25";
 
 /**
  * 680px My Work task detail drawer (?panel=task-detail&on=<taskId>) (16 Dec Ops meeting).
@@ -20,12 +25,17 @@ export default function TaskDetailPanel({
   member,
   closeHref,
   backHref,
+  teamBack = null,
+  remarks = [],
 }: {
   db: OpsDatabase;
   task: OpsTask;
   member: OpsMember;
   closeHref: string;
   backHref: string;
+  /** On Team tasks (OPS-01): where the Lead's actions come back to, with the filter kept. */
+  teamBack?: string | null;
+  remarks?: OpsAuditEntry[];
 }) {
   const about = contextOf(db, task);
   const sub = [about.client, about.role].filter(Boolean).join(" · ") || "Task";
@@ -35,6 +45,7 @@ export default function TaskDetailPanel({
   const prog = stepProgress(steps);
   const remaining = steps.filter((s) => !s.done);
   const completed = steps.filter((s) => s.done);
+  const team = db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead"));
 
   return (
     <Panel kicker="Task details" title={task.title} sub={sub} closeHref={closeHref}>
@@ -150,6 +161,78 @@ export default function TaskDetailPanel({
           Open full task page
         </Link>
       </div>
+
+      {teamBack && task.state === "open" && (
+        <PanelSection title="Lead actions">
+          <div className="flex flex-col gap-4">
+            <form action={reassignTaskAction} className="flex flex-wrap items-end gap-2">
+              <input type="hidden" name="taskId" value={task.id} />
+              <input type="hidden" name="back" value={teamBack} />
+              <label className="t-small flex flex-col gap-1 text-ink-3">
+                Reassign to
+                <select name="assigneeId" defaultValue={task.assigneeId} className={panelInput + " !w-[220px]"}>
+                  {team.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" className={pillGhost}>
+                Reassign
+              </button>
+            </form>
+            <form action={setTaskDeadlineAction} className="flex flex-wrap items-end gap-2">
+              <input type="hidden" name="taskId" value={task.id} />
+              <input type="hidden" name="back" value={teamBack} />
+              <label className={"t-small flex flex-col gap-1 text-ink-3 " + missing}>
+                New deadline
+                <input type="datetime-local" name="dueAt" required className={panelInput + " !w-[210px] " + missingBox} />
+                <span className="hidden text-danger peer-user-invalid:block">Pick the new date.</span>
+              </label>
+              <label className={"t-small flex min-w-[200px] flex-1 flex-col gap-1 text-ink-3 " + missing}>
+                Reason
+                <input name="reason" required minLength={3} placeholder="Why the deadline moves" className={panelInput + " " + missingBox} />
+                <span className="hidden text-danger peer-user-invalid:block">Write why the deadline moves.</span>
+              </label>
+              <button type="submit" className={pillGhost}>
+                Update deadline
+              </button>
+            </form>
+            {/* Nothing closes without a line about what happened: Mark done opens the task to write it. */}
+            <div>
+              <Link href={`/tasks/${task.id}`} className={pillGhost}>
+                Mark done
+              </Link>
+            </div>
+            <form action={addTaskRemarkAction} className="flex flex-col gap-2">
+              <input type="hidden" name="taskId" value={task.id} />
+              <input type="hidden" name="back" value={teamBack} />
+              <label className="t-small flex flex-col gap-1 text-ink-3">
+                Add remarks
+                <textarea name="remark" rows={2} required className={panelInput} />
+              </label>
+              <div>
+                <button type="submit" className={pillGhost}>
+                  Add remarks
+                </button>
+              </div>
+            </form>
+            {remarks.length > 0 && (
+              <ul className="flex flex-col gap-2">
+                {remarks.map((r) => (
+                  <li key={r.id} className="t-small rounded-[12px] bg-sunk px-3.5 py-2.5 text-ink-2">
+                    {r.reason}
+                    <span className="block text-ink-3">
+                      {db.members.find((m) => m.id === r.actorId)?.name ?? "Someone"} · {dayShort(r.at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </PanelSection>
+      )}
     </Panel>
   );
 }

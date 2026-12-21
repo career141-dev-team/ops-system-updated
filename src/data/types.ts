@@ -135,6 +135,9 @@ export interface OpsTask {
   extensionRequestedDueAt?: number | null;
   extensionReason?: string | null;
   carriedFromDate?: string | null;
+  /** Who had it before a Lead reassigned it, and when: the Team tasks Transferred group (OPS-01). */
+  transferredFromId?: Id | null;
+  transferredAt?: number | null;
 }
 
 export type DayPlanState = "draft" | "submitted" | "approved" | "revision_required";
