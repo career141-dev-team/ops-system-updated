@@ -794,6 +794,8 @@ export default defineSchema({
     extensionRequestedDueAt: v.optional(v.union(v.number(), v.null())),
     extensionReason: v.optional(v.union(v.string(), v.null())),
     carriedFromDate: v.optional(v.union(v.string(), v.null())),
+    transferredFromId: v.optional(v.union(v.string(), v.null())),
+    transferredAt: v.optional(v.union(v.number(), v.null())),
   })
     .index("by_assignee_state", ["assigneeId", "state"])
     .index("by_creator", ["createdBy"])

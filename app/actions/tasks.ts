@@ -512,7 +512,9 @@ export async function reassignTaskAction(formData: FormData): Promise<void> {
   if (!target) redirect(withMsg(back, "Pick an active team member."));
 
   const prevAssignee = task.assigneeId;
-  await updateManagedTask(taskId, { assigneeId: target.id }, member.id, "task.reassigned", "Reassigned to " + target.name);
+  // Who it left, so the Team tasks Transferred group can show it under them (OPS-01).
+  const moved = prevAssignee !== target.id ? { transferredFromId: prevAssignee, transferredAt: Date.now() } : {};
+  await updateManagedTask(taskId, { assigneeId: target.id, ...moved }, member.id, "task.reassigned", "Reassigned to " + target.name);
 
   if (target.id !== member.id) {
     await notifyMember({
@@ -542,6 +544,23 @@ export async function reassignTaskAction(formData: FormData): Promise<void> {
   revalidatePath("/");
   revalidatePath("/tasks/" + taskId);
   redirect(withMsg(back, "Task reassigned to " + target.name + "."));
+}
+
+/** A Lead adds a remark to a team task from the Team tasks drawer (OPS-01). It is kept in the audit, with who and when. */
+export async function addTaskRemarkAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/?view=team");
+  const remark = String(formData.get("remark") ?? "").trim();
+  if (!can(member, "task.reassign")) redirect(withMsg(back, refusal("task.reassign")));
+  const task = (await desk()).tasks.find((t) => t.id === taskId);
+  if (!task || task.scope === "personal") redirect(withMsg(back, "That task cannot take a remark."));
+  if (!remark) redirect(withMsg(back, "Write the remark first."));
+  await updateManagedTask(taskId, {}, member.id, "task.remark", remark.slice(0, 1000));
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, "Remark added."));
 }
 
 /** Drag a card to another column of the Tasks board. Answers with a sentence only when it could not move. */
@@ -631,7 +650,8 @@ export async function deleteTaskAction(formData: FormData): Promise<void> {
   if (problem) redirect(withMsg(back, problem));
   if (reason.length < 3) redirect(withMsg(back, "Say in a few words why you are deleting it."));
 
-  await updateManagedTask(taskId, { state: "dismissed", outcome: "Deleted: " + reason }, member.id, "task.deleted", reason);
+  // doneAt says when: the Team tasks Cancelled group counts today's (OPS-01); every doneAt reader checks state "done" first.
+  await updateManagedTask(taskId, { state: "dismissed", outcome: "Deleted: " + reason, doneBy: member.id, doneAt: Date.now() }, member.id, "task.deleted", reason);
   const today = planDateKey();
   for (const date of [today, nextPlanDateKey(today, db.holidays.map((h) => h.date))]) {
     const plan = await getDayPlan(member.id, date);
