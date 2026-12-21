@@ -1128,6 +1128,9 @@ export async function markMailDone(formData: FormData): Promise<void> {
   needs(member, "task.do", "/mail");
   await markInboundActioned(String(formData.get("inboundId") ?? ""), member.id);
   revalidatePath("/mail");
+  revalidatePath("/");
+  // The Lead Overview marks mail dealt with too (21 Dec) and stays where it is.
+  if (String(formData.get("back") ?? "") === "/") redirect(withMsg("/", "Marked as dealt with."));
   redirect(mailBack(formData) + "msg=" + encodeURIComponent("Archived: marked as dealt with."));
 }
 

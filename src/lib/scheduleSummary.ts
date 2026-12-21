@@ -15,9 +15,9 @@ export const SCHEDULE_AHEAD_DAYS = 14;
 export const DEADLINE_AHEAD_DAYS = 7;
 const LIVE_INTERVIEW = new Set(["booked", "agreed", "reconfirmed"]);
 
-type Interview = { candidateName: string; state: string; at: number | null; calendarLengthMin?: number | null };
-type Meeting = { kind: string; state: string; at: number };
-type Task = { state: string; dueAt: number; scope?: string };
+type Interview = { id?: string; positionId?: string | null; candidateName: string; state: string; at: number | null; calendarLengthMin?: number | null };
+type Meeting = { id?: string; kind: string; state: string; at: number };
+type Task = { id?: string; title?: string; state: string; dueAt: number; scope?: string };
 
 export interface ScheduleSummary {
   todayInterviews: number;
@@ -29,6 +29,14 @@ export interface ScheduleSummary {
   pendingConfirmations: number;
   /** When the next one is, for the row's second line; null when there is none. */
   next: { today: number | null; upcoming: number | null; client: number | null; internal: number | null; deadline: number | null };
+  /** The same rows as lists, soonest first, so the Lead Overview opens a count in place (21 Dec, A25). */
+  lists: Record<"today" | "upcoming" | "client" | "internal" | "deadlines" | "confirmations", ScheduleItem[]>;
+}
+
+export interface ScheduleItem {
+  at: number;
+  label: string;
+  href: string;
 }
 
 export function scheduleSummary(db: { interviews: Interview[]; meetings: Meeting[]; tasks: Task[] }, now: number): ScheduleSummary {
@@ -53,6 +61,12 @@ export function scheduleSummary(db: { interviews: Interview[]; meetings: Meeting
   }
 
   const first = (xs: number[]) => (xs.length ? Math.min(...xs) : null);
+  const soonest = (a: ScheduleItem, b: ScheduleItem) => a.at - b.at;
+  const ivItem = (i: Interview & { at: number }): ScheduleItem => ({
+    at: i.at,
+    label: i.candidateName,
+    href: i.positionId ? "/positions/" + i.positionId + "?view=interviews" : "/calendar",
+  });
   const clientM = meetings.filter((m) => m.kind !== "internal");
   const internalM = meetings.filter((m) => m.kind === "internal");
   const due = db.tasks.filter((t) => t.state === "open" && t.scope !== "personal" && t.dueAt >= start && t.dueAt < end + DEADLINE_AHEAD_DAYS * DAY);
@@ -65,6 +79,14 @@ export function scheduleSummary(db: { interviews: Interview[]; meetings: Meeting
     deadlines: due.length,
     conflicts,
     pendingConfirmations: [...today, ...upcoming].filter((i) => i.state !== "reconfirmed").length,
+    lists: {
+      today: today.map(ivItem).sort(soonest),
+      upcoming: upcoming.map(ivItem).sort(soonest),
+      client: clientM.map((m) => ({ at: m.at, label: "Client meeting", href: "/calendar" })).sort(soonest),
+      internal: internalM.map((m) => ({ at: m.at, label: "Internal meeting", href: "/calendar" })).sort(soonest),
+      deadlines: due.map((t) => ({ at: t.dueAt, label: t.title ?? "Task", href: t.id ? "/tasks/" + t.id : "/?view=team" })).sort(soonest),
+      confirmations: [...today, ...upcoming].filter((i) => i.state !== "reconfirmed").map(ivItem).sort(soonest),
+    },
     next: {
       today: first(today.map((i) => i.at)),
       upcoming: first(upcoming.map((i) => i.at)),
