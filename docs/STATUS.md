@@ -897,7 +897,7 @@ on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.
 
 ## 21 Dec - Lead Overview tab, "Decisions Awaiting Me" (branch `sanjeev/lead-overview`)
 
-The Ops lead's M2 mockup and the 18 Dec meeting (checklist: section A of the review list). The Lead's first My work tab is now **Overview**: one page that scrolls, six number cards that jump to their section, then six sections in her order, each with its count and a **View** into the full tab.
+The Ops lead's M2 mockup and the 18 Dec meeting (checklist: section A of the review list). The Lead's first My work tab is now **Overview**: everything at one glance in her mockup's grid, without scrolling the page (on a 1536 x 1024 screen) - six number cards in six tints of our colours, then Team Day Plans beside Task Assignment, Pending Approvals beside Email & WhatsApp, and Follow-ups, Calendar and Team Performance side by side. Long lists scroll inside their own box; a count in the bottom row opens its list upward, over the page.
 
 - **1 Pending Approvals**: daily plans, rejection emails, candidate removals, gated tasks and deadline extensions in one list, first five then *Load more*. Short ones are decided in place (Approve; Reject / Request revisions asks the reason first); a rejection email only opens (it is long).
 - **2 Task & Assignments**: Team Day Plans as a table (member, planned, additional, status) with View · Edit, Add tasks or instructions, Approve, Request revisions; the five task buttons; the assignment form on the page (description, member, related position / client, priority, status, due, instructions); Tasks assigned by me.

@@ -759,7 +759,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 return (
                   <LeadOverview
                     date={todayDate}
-                    lead={member}
                     view={leadView}
                     approvals={approvalRows(leadView, removals, rejections, nameOf, (id) => panel("review-plan", id))}
                     follow={followUpRows(openTeamTasks(db, member), now)}

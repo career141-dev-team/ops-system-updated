@@ -157,7 +157,8 @@ export async function reviewDayPlanAction(formData: FormData): Promise<void> {
   const back = String(formData.get("back") ?? "/?view=plans");
   if (!can(member, "plan.review")) redirect(withMsg(back, refusal("plan.review")));
 
-  const targetMemberId = String(formData.get("memberId") ?? "").trim();
+  // The Lead Overview's Team Day Plans table picks the person with a radio named "on" (21 Dec).
+  const targetMemberId = String(formData.get("memberId") ?? formData.get("on") ?? "").trim();
   const date = String(formData.get("date") ?? "").trim() || planDateKey();
   const decision = String(formData.get("decision") ?? "").trim();
   const comment = String(formData.get("comment") ?? "").trim();
