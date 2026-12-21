@@ -894,3 +894,16 @@ on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.
 - **"+ Add to Offer and Joining"** (green, top right): adds a person by hand as offered and waiting to join (`addToOfferAndJoiningAction` in `app/actions/positions.ts`, `addHandPlacement` in `src/data/desk.ts`, `tabs/offer/AddOffer.tsx`). Such a placement has a `hand:` id; TA does not know it, so `queueTaWrite` sends nothing about it (`src/lib/offerBoard.ts`: `HAND_PREFIX`, `readNewOffer`). Tests: `tests/offerboard.test.ts`.
 - **21 Dec fix**: a hand placement now runs the same steps as one from TA (`afterNewPlacement` in `src/data/desk.ts`: the same-day Accounts notice, the missing-fields task, the replacement check, the joining-day clocks). When TA later places the same person on the same position it takes the hand row over (`handTwin`), so one person is one placement and one invoice; a second hand entry is refused (`liveOnOffer`). The pink enquiry source tag was dropped (the source already shows on the panel). Tests: `tests/handplacement.test.ts`, `tests/offerboard.test.ts`.
 - Not run on the Convex store or against the real TA System.
+
+## 21 Dec - Lead Overview tab, "Decisions Awaiting Me" (branch `sanjeev/lead-overview`)
+
+The Ops lead's M2 mockup and the 18 Dec meeting (checklist: section A of the review list). The Lead's first My work tab is now **Overview**: one page that scrolls, six number cards that jump to their section, then six sections in her order, each with its count and a **View** into the full tab.
+
+- **1 Pending Approvals**: daily plans, rejection emails, candidate removals, gated tasks and deadline extensions in one list, first five then *Load more*. Short ones are decided in place (Approve; Reject / Request revisions asks the reason first); a rejection email only opens (it is long).
+- **2 Task & Assignments**: Team Day Plans as a table (member, planned, additional, status) with View · Edit, Add tasks or instructions, Approve, Request revisions; the five task buttons; the assignment form on the page (description, member, related position / client, priority, status, due, instructions); Tasks assigned by me.
+- **3 Follow-ups & Reminders**: candidate, client, interview feedback, offer and joining, internal, and important deadlines, each count opening its list in place (▾).
+- **4 Calendar & Upcoming Schedules**: the seven rows, each opening its list in place (`scheduleSummary` now returns `lists` beside the counts).
+- **5 Email & WhatsApp**: mail and WhatsApp the desk logged that still want an answer, plus what was dealt with today; red past 24 hours, amber inside, green done; Outlook / WhatsApp ticks.
+- **6 Team Performance**: team totals and a card per person (assigned vs completed, overdue, plan %, follow-ups, queries, carried forward). Her own per-person measures are still to come (A39).
+- Rules: `src/lib/leadOverview.ts`, test `tests/leadoverview.test.ts`. Screen: `app/(home)/LeadOverview.tsx`, drawn inside `LeadWorkspace` so the plan drawer still opens. The old overview block and its schedule card are gone. `createTaskAction` also takes one `subject` box as `type:id`.
+- Walked on the local JSON store as the Ops lead. Not run on the Convex store.

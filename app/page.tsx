@@ -13,6 +13,8 @@ import { DeleteTaskFields, DeleteTaskForm } from "@/app/(home)/DeleteTask";
 import { StatusSelect } from "@/app/(home)/StatusSelect";
 import { DayPlanView } from "@/app/(home)/DayPlanView";
 import { LeadWorkspace } from "@/app/(home)/LeadWorkspace";
+import { LeadOverview } from "@/app/(home)/LeadOverview";
+import { approvalRows, followUpRows, mailRows, openTeamTasks, performanceOf } from "@/lib/leadOverview";
 import { AttentionRow, ByLeadBadge, RailCard, Slot, StandsCard, StatStrip, TONE_DOT } from "@/app/(home)/parts";
 import { Card, EmptyState, PageTitle } from "@/app/ui/figma";
 import PhoneToday from "@/app/ui/phone/PhoneToday";
@@ -44,7 +46,7 @@ import { currentMember } from "@/lib/session";
  * The numbers, rows and rails come from `workView` (src/lib/myWorkView.ts), computed from the desk. Panels
  * (`?panel=call-client|write-result&on=<taskId>`) are drawers on this page.
  */
-type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string; kind?: string };
+type SP = { msg?: string; view?: string; panel?: string; on?: string; d?: string; import?: string; kind?: string; src?: string | string[] };
 
 const pill = "rounded-full px-3.5 py-2 text-[12px] font-medium leading-4 ";
 const ghost = pill + "border border-rule bg-surface text-ink hover:bg-sunk";
@@ -131,7 +133,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
 
   const tabs = leadMode
     ? [
-        { key: "overview", label: "Lead overview", href: "/", count: leadDecisions },
+        { key: "overview", label: "Overview", href: "/", count: leadDecisions },
         { key: "plans", label: "Team plans", href: "/?view=plans", count: leadView?.counts.plansAwaitingApproval ?? 0 },
         { key: "team", label: "Team tasks", href: "/?view=team", count: leadView?.counts.teamOpenTasks ?? 0 },
         { key: "approvals", label: "Approvals", href: "/?view=approvals", count: leadView?.counts.taskApprovalsPending ?? 0 },
@@ -158,7 +160,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     tasks: "Tasks",
   };
   const subs: Record<string, string> = {
-    overview: `Lead view · ${leadDecisions} ${leadDecisions === 1 ? "decision" : "decisions"} awaiting you · ${dayShort(now)}`,
+    overview: `Team overview · Daily management · ${dayShort(now)}`,
     plans: `${leadView?.counts.plansAwaitingApproval ?? 0} awaiting approval · ${todayDate}`,
     team: `${leadView?.counts.teamOpenTasks ?? 0} open team tasks · ${leadView?.counts.teamOverdueTasks ?? 0} overdue · ${dayShort(now)}`,
     approvals: `${leadView?.counts.taskApprovalsPending ?? 0} task sign-off(s) awaiting your decision · ${dayShort(now)}`,
@@ -726,7 +728,13 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         </div>
       )}
       <div className={"flex flex-col gap-[22px] " + (view === "today" ? "max-md:hidden" : "")}>
-        <PageTitle title={titles[view]} sub={subs[view]} tabs={tabs} active={view} />
+        <PageTitle
+          title={titles[view]}
+          sub={subs[view]}
+          tabs={tabs}
+          active={view}
+          right={view === "overview" && leadMode ? <span className="rounded-full bg-brand/15 px-3 py-1 text-[12px] font-medium text-brand">Lead View</span> : undefined}
+        />
         {leadMode && leadView && leadViews.has(view) ? (
           <LeadWorkspace
             tab={view as "overview" | "plans" | "team" | "approvals"}
@@ -740,16 +748,32 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             closeHref={closeHref(path, sp as Record<string, string | undefined>)}
             openPanel={sp.panel ?? null}
             onId={sp.on ?? null}
-            schedule={scheduleSummary(db, now)}
             removals={removals}
             rejections={rejections}
-            followUps={
-              <ActionCategoryCard
-                title="Calls & follow-ups"
-                sub="What you have to ring or follow up on. Click a row to open it."
-                categories={reminderCats}
-                panelHrefFor={(key) => panel("category", key)}
-              />
+            overview={
+              view === "overview" &&
+              (() => {
+                const mail = mailRows(db, now);
+                const src = ([] as string[]).concat(sp.src ?? []);
+                const nameOf = (id: string) => db.members.find((m) => m.id === id)?.name ?? "Unknown";
+                return (
+                  <LeadOverview
+                    date={todayDate}
+                    lead={member}
+                    view={leadView}
+                    approvals={approvalRows(leadView, removals, rejections, nameOf, (id) => panel("review-plan", id))}
+                    follow={followUpRows(openTeamTasks(db, member), now)}
+                    schedule={scheduleSummary(db, now)}
+                    mail={mail}
+                    sources={src.length ? { outlook: src.includes("outlook"), whatsapp: src.includes("whatsapp") } : { outlook: true, whatsapp: true }}
+                    perf={performanceOf(leadView, mail, now)}
+                    members={db.members}
+                    clients={db.clients}
+                    positions={db.positions}
+                    planHref={(id) => panel("review-plan", id)}
+                  />
+                );
+              })()
             }
           />
         ) : view === "plan" ? (

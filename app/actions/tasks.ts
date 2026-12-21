@@ -80,8 +80,10 @@ export async function createTaskAction(formData: FormData): Promise<void> {
   const priority = validPriority(String(formData.get("priority") ?? "P3"));
   const estRaw = Number(formData.get("estimatedMinutes") ?? "");
   const estimatedMinutes = Number.isFinite(estRaw) && estRaw > 0 ? Math.min(480, Math.round(estRaw)) : null;
-  const subjectType = String(formData.get("subjectType") ?? "").trim() || null;
-  const subjectId = String(formData.get("subjectId") ?? "").trim() || null;
+  // The Lead Overview's one "Related position / client" box sends both as "type:id" (21 Dec).
+  const [pickedType, pickedId] = String(formData.get("subject") ?? "").split(":");
+  const subjectType = String(formData.get("subjectType") ?? "").trim() || (pickedId ? pickedType : "") || null;
+  const subjectId = String(formData.get("subjectId") ?? "").trim() || pickedId || null;
   const rawDue = String(formData.get("dueAt") ?? "").trim();
   const placed = placeNewTask(
     { placement: String(formData.get("placement") ?? "today"), dueAt: rawDue ? parseDueAt(rawDue, Date.now()) : null, waitingOn: String(formData.get("waitingOn") ?? "") },
