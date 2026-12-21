@@ -229,6 +229,38 @@ export async function updateTaskProgressAction(formData: FormData): Promise<void
   redirect(withMsg(back, "Progress updated."));
 }
 
+/**
+ * A remark on an open task (21 Dec, the Ops person's Overview "Add remarks"): written to the task's history,
+ * and the person who assigned it gets a bell. Nothing about the task changes.
+ */
+export async function addTaskRemarkAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/tasks/" + taskId);
+  if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
+  const remark = String(formData.get("remark") ?? "").trim();
+  if (remark.length < 2) redirect(withMsg(back, "Write the remark first."));
+  const task = (await desk()).tasks.find((t) => t.id === taskId);
+  if (!task || !canEditTask(member, task)) redirect(withMsg(back, "You cannot add a remark to this task."));
+  await updateManagedTask(taskId, {}, member.id, "task.remark", remark.slice(0, 500));
+  if (task.createdBy && task.createdBy !== member.id) {
+    await notifyMember({
+      recipientId: task.createdBy,
+      type: "task.remark",
+      title: "Remark on " + task.title,
+      body: `${member.name}: ${remark.slice(0, 200)}`,
+      subjectType: "task",
+      subjectId: taskId,
+      link: "/tasks/" + taskId,
+      priority: "normal",
+    });
+  }
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, "Remark added."));
+}
+
 /** Member submits a gated (or voluntary) task for Ops Lead approval. */
 export async function requestTaskApprovalAction(formData: FormData): Promise<void> {
   const member = await currentMember();

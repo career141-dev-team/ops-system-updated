@@ -21,18 +21,18 @@ const BACK = "/";
 const FIRST = 5;
 /** The small action button used inside a list row across My work (the removals, 18 Dec). */
 const rowBtn = "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-medium transition-colors";
-const rowView = rowBtn + " bg-sunk text-ink hover:bg-rule";
-const rowOk = rowBtn + " bg-bg-brand text-brand hover:brightness-95";
-const rowNo = rowBtn + " bg-danger-soft text-danger hover:brightness-95";
-const badge = "shrink-0 rounded-full px-3 py-1 text-[12px] font-medium";
+export const rowView = rowBtn + " bg-sunk text-ink hover:bg-rule";
+export const rowOk = rowBtn + " bg-bg-brand text-brand hover:brightness-95";
+export const rowNo = rowBtn + " bg-danger-soft text-danger hover:brightness-95";
+export const badge = "shrink-0 rounded-full px-3 py-1 text-[12px] font-medium";
 const PLAN_BADGE: Record<string, string> = {
   draft: "bg-sunk text-ink-2",
   submitted: "bg-warn-soft text-warn",
   approved: "bg-bg-brand text-brand",
   revision_required: "bg-danger-soft text-danger",
 };
-const MAIL_TONE: Record<MailTone, string> = { red: "bg-danger-soft text-danger", amber: "bg-warn-soft text-warn", green: "bg-bg-brand text-brand" };
-const MAIL_WORD: Record<MailTone, string> = { red: "Red alert", amber: "Amber", green: "Green" };
+export const MAIL_TONE: Record<MailTone, string> = { red: "bg-danger-soft text-danger", amber: "bg-warn-soft text-warn", green: "bg-bg-brand text-brand" };
+export const MAIL_WORD: Record<MailTone, string> = { red: "Red alert", amber: "Amber", green: "Green" };
 const ACT_ICON: Record<ApprovalAct, IconName> = { plan: "calendar", rejection: "mail", removal: "user", task: "file", extension: "clock" };
 
 /**
@@ -330,7 +330,7 @@ function measure(p: Performance, key: (typeof PERF)[number][0]): string {
 }
 
 /** The v6 card (28px corners, 28px padding, the h2 and its small line) with the section's icon, count and View. */
-function Box({ id, icon, title, sub, count, href, extra, children }: { id: string; icon: IconName; title: string; sub?: string; count?: number; href: string; extra?: ReactNode; children: ReactNode }) {
+export function Box({ id, icon, title, sub, count, href, extra, children }: { id: string; icon: IconName; title: string; sub?: string; count?: number; href: string; extra?: ReactNode; children: ReactNode }) {
   return (
     <section id={id} className="flex min-w-0 scroll-mt-24 flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card">
       <div className="flex items-start gap-3">
@@ -350,7 +350,7 @@ function Box({ id, icon, title, sub, count, href, extra, children }: { id: strin
   );
 }
 
-function Field({ label, req, children }: { label: string; req?: boolean; children: ReactNode }) {
+export function Field({ label, req, children }: { label: string; req?: boolean; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5">
       <span className="t-small text-ink-2">
@@ -363,7 +363,7 @@ function Field({ label, req, children }: { label: string; req?: boolean; childre
 }
 
 /** The first five, then "Load more" on the same page (A15). */
-function More<T>({ rows, render, first = FIRST }: { rows: T[]; render: (row: T) => ReactNode; first?: number }) {
+export function More<T>({ rows, render, first = FIRST }: { rows: T[]; render: (row: T) => ReactNode; first?: number }) {
   return (
     <div className="flex flex-col divide-y divide-rule">
       {rows.slice(0, first).map(render)}
@@ -432,12 +432,12 @@ function Post({ action, fields, cls, icon, label }: { action: (f: FormData) => P
   );
 }
 
-function Rows({ children }: { children: ReactNode }) {
+export function Rows({ children }: { children: ReactNode }) {
   return <div className="flex flex-col divide-y divide-rule">{children}</div>;
 }
 
 /** A line with its count pill; the count opens its list in place, under the line. */
-function Row({ icon, label, n, value, red, children }: { icon: IconName; label: string; n?: number; value?: string; red?: boolean; children: ReactNode }) {
+export function Row({ icon, label, n, value, red, children }: { icon: IconName; label: string; n?: number; value?: string; red?: boolean; children: ReactNode }) {
   const line = (
     <>
       <Icon name={icon} size={18} className="text-ink-2" />
@@ -555,7 +555,7 @@ function TaskList({ tab, rows, counts, note, nameOf, members }: { tab: TaskTab; 
 }
 
 /** One email or WhatsApp message: who, what, by when, and what she can do with it right here. */
-function MailLine({ m }: { m: MailRow }) {
+export function MailLine({ m }: { m: MailRow }) {
   const wa = m.source === "WhatsApp";
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4 first:pt-1 last:pb-1">
@@ -591,7 +591,7 @@ function MailLine({ m }: { m: MailRow }) {
 }
 
 /** A follow-up task: open it, or close it here with the one line of what happened (the owner's rule). */
-function TaskLine({ id, title, meta, red }: { id: string; title: string; meta: string; red: boolean }) {
+export function TaskLine({ id, title, meta, red }: { id: string; title: string; meta: string; red: boolean }) {
   return (
     <div className="flex flex-col gap-2 py-2.5">
       <div className="t-small flex flex-col gap-0.5">
@@ -611,7 +611,7 @@ function TaskLine({ id, title, meta, red }: { id: string; title: string; meta: s
   );
 }
 
-function Item({ href, left, right, red }: { href: string; left: string; right: string; red?: boolean }) {
+export function Item({ href, left, right, red }: { href: string; left: string; right: string; red?: boolean }) {
   return (
     <Link href={href} className="t-small flex items-center justify-between gap-3 py-2.5 hover:underline">
       <span className="min-w-0 truncate text-ink">{left}</span>
@@ -620,7 +620,7 @@ function Item({ href, left, right, red }: { href: string; left: string; right: s
   );
 }
 
-function Legend({ tone, word }: { tone: MailTone; word: string }) {
+export function Legend({ tone, word }: { tone: MailTone; word: string }) {
   return (
     <span className="flex items-center gap-1.5">
       <span aria-hidden="true" className={"size-2 rounded-full " + (tone === "red" ? "bg-danger" : tone === "amber" ? "bg-warn" : "bg-brand")} />
