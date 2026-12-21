@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { groupOf, priorityChip, statusChip, teamBoard, teamHref } from "@/lib/teamTasks";
+import { groupOf, priorityChip, statusChip, teamBoard, teamCounts, teamHref } from "@/lib/teamTasks";
 import type { OpsDatabase, OpsMember, OpsTask } from "@/data/types";
 
 const H = 3_600_000;
@@ -104,4 +104,15 @@ test("an unknown member or status is ignored; the address keeps the filter", () 
   assert.equal(v.member, null);
   assert.equal(v.status, null);
   assert.equal(teamHref({ member: "a", status: "overdue", q: "lanka tea" }), "/?view=team&member=a&status=overdue&q=lanka+tea");
+});
+
+test("plan cards: each person's counts equal the board filtered to them (OPS-02)", () => {
+  const db = dbOf(TASKS);
+  const counts = teamCounts(db, LEAD, [], NOW);
+  for (const id of ["a", "b"]) {
+    const board = Object.fromEntries(teamBoard(db, LEAD, [], NOW, { member: id }).groups.map((g) => [g.key, g.count]));
+    assert.deepEqual(counts.get(id), board, id);
+  }
+  assert.equal(counts.get("a")?.transferred, 1);
+  assert.equal(counts.has("lead"), false);
 });

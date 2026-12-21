@@ -80,20 +80,9 @@ export function groupOf(
   return t.dueAt < end || plannedToday.has(t.id) ? "today" : null;
 }
 
-export function teamBoard(
-  db: OpsDatabase,
-  lead: OpsMember,
-  todayPlans: OpsDayPlan[],
-  now: number,
-  pick: { member?: string | null; status?: string | null; q?: string | null },
-): TeamBoard {
+/** Every task the Lead may see, each (task, group) pair once; shared by the board and the plan cards so they agree. */
+function placeTasks(db: OpsDatabase, lead: OpsMember, todayPlans: OpsDayPlan[], now: number) {
   const { start, end } = dayBounds(now);
-  const team = db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead"));
-  const member = pick.member && team.some((m) => m.id === pick.member) ? pick.member : null;
-  const status = (TEAM_GROUPS.find((g) => g.key === pick.status)?.key ?? null) as TeamGroup | null;
-  const q = (pick.q ?? "").trim();
-  const needle = q.toLowerCase();
-
   // Never another person's private notes (same base set as the Lead view).
   const tasks = db.tasks.filter((t) => t.scope !== "personal" && canViewTask(lead, t));
   const planned = new Set(todayPlans.filter((p) => p.state === "approved" || p.approvedAt).flatMap((p) => p.items.map((i) => i.taskId)));
@@ -101,6 +90,44 @@ export function teamBoard(
     (db.audit ?? []).filter((a) => a.action === "task.deleted" && a.subjectType === "task" && a.at >= start && a.at < end).map((a) => a.subjectId),
   );
   const transferredToday = (t: OpsTask) => !!t.transferredFromId && (t.transferredAt ?? 0) >= start && (t.transferredAt ?? 0) < end;
+  // A task transferred today also counts in its own group for the new owner.
+  const placed: { t: OpsTask; g: TeamGroup | null }[] = [];
+  for (const t of tasks) {
+    placed.push({ t, g: groupOf(t, now, planned, deletedToday) });
+    if (transferredToday(t)) placed.push({ t, g: "transferred" });
+  }
+  return { tasks, planned, placed };
+}
+
+/** Transferred belongs to the person it left: it counts for who had it, not who has it now. */
+const ownerOf = (t: OpsTask, g: TeamGroup | null) => (g === "transferred" ? t.transferredFromId : t.assigneeId);
+
+/** Each person's counts by group, for the Team plans cards (OPS-02); the same numbers as the board filtered to them. */
+export function teamCounts(db: OpsDatabase, lead: OpsMember, todayPlans: OpsDayPlan[], now: number): Map<string, Record<TeamGroup, number>> {
+  const out = new Map<string, Record<TeamGroup, number>>();
+  for (const { t, g } of placeTasks(db, lead, todayPlans, now).placed) {
+    const who = ownerOf(t, g);
+    if (!g || !who) continue;
+    const row = out.get(who) ?? (Object.fromEntries(TEAM_GROUPS.map((x) => [x.key, 0])) as Record<TeamGroup, number>);
+    row[g] += 1;
+    out.set(who, row);
+  }
+  return out;
+}
+
+export function teamBoard(
+  db: OpsDatabase,
+  lead: OpsMember,
+  todayPlans: OpsDayPlan[],
+  now: number,
+  pick: { member?: string | null; status?: string | null; q?: string | null },
+): TeamBoard {
+  const team = db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead"));
+  const member = pick.member && team.some((m) => m.id === pick.member) ? pick.member : null;
+  const status = (TEAM_GROUPS.find((g) => g.key === pick.status)?.key ?? null) as TeamGroup | null;
+  const q = (pick.q ?? "").trim();
+  const needle = q.toLowerCase();
+  const { tasks, planned, placed } = placeTasks(db, lead, todayPlans, now);
   const nameOf = (id: string | null | undefined) => (id ? (db.members.find((m) => m.id === id)?.name ?? null) : null);
 
   const ctx = new Map(tasks.map((t) => [t.id, contextOf(db, t)]));
@@ -109,8 +136,7 @@ export function teamBoard(
     const c = ctx.get(t.id);
     return [t.title, c?.client, c?.role].some((s) => s && s.toLowerCase().includes(needle));
   };
-  // Transferred belongs to the person it left: the filter looks at who had it, not who has it now.
-  const ownedBy = (t: OpsTask, g: TeamGroup | null) => !member || (g === "transferred" ? t.transferredFromId === member : t.assigneeId === member);
+  const ownedBy = (t: OpsTask, g: TeamGroup | null) => !member || ownerOf(t, g) === member;
 
   const card = (t: OpsTask, chip: StatusChip): TeamCard => {
     const c = ctx.get(t.id);
@@ -135,12 +161,6 @@ export function teamBoard(
     };
   };
 
-  // Every (task, group) pair once; a task transferred today also counts in its own group for the new owner.
-  const placed: { t: OpsTask; g: TeamGroup | null }[] = [];
-  for (const t of tasks) {
-    placed.push({ t, g: groupOf(t, now, planned, deletedToday) });
-    if (transferredToday(t)) placed.push({ t, g: "transferred" });
-  }
   const seen = placed.filter(({ t, g }) => matches(t) && ownedBy(t, g));
 
   const groups = TEAM_GROUPS.map((g) => ({ key: g.key, label: g.label, count: seen.filter((p) => p.g === g.key).length }));

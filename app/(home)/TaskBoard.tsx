@@ -54,7 +54,7 @@ export function TeamChips({ team }: { team: TeamCard["team"] }) {
 }
 
 /**
- * The task board (owner, 15-16 Dec): the Ops person's Tasks tab, the Lead's My own work, and Team tasks (OPS-01).
+ * The task board (owner, 15-16 Dec): the Ops person's Tasks tab, and Team tasks (OPS-01).
  * Drag a card to another column to move it.
  */
 export function TaskBoard({
