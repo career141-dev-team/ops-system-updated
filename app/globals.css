@@ -710,3 +710,22 @@ dialog.send-modal.popup-box::backdrop {
 body:has(dialog.send-modal[open]) {
   overflow: hidden;
 }
+
+/* A number that jumps to a place on the same page (18 Dec): the place clears the sticky bar and lights up once,
+   so the eye lands on it. */
+:target {
+  scroll-margin-top: 96px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :target {
+    animation: target-flash 1.6s ease-out;
+  }
+}
+@keyframes target-flash {
+  from {
+    box-shadow: 0 0 0 3px var(--color-brand);
+  }
+  to {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}

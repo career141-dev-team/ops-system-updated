@@ -6132,6 +6132,7 @@ export async function startInterview(formData: FormData): Promise<void> {
   const position = positionForOpening(db, openingTaId);
   const now = Date.now();
   const interview = await addInterview({
+      bookedBy: member.id,
     applicationTaId,
     openingTaId,
     positionId: position?.id ?? null,
@@ -6228,6 +6229,7 @@ export async function startCandidateMeeting(formData: FormData): Promise<void> {
     await cancelClocksFor(db, "interview", iv.id, member.id, "A time was agreed.", ["slots.chase", "interview.report"]);
   } else {
     const made = await addInterview({
+      bookedBy: member.id,
       applicationTaId,
       openingTaId: openingTaId as string,
       positionId,

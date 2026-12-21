@@ -3,6 +3,7 @@ import "server-only";
 import { convexMutation, convexQuery, usingConvex } from "./convexClient";
 import { samplePlacements } from "@/data/samplePlacements";
 import { SAMPLE_PREFIX, sampleOpenings } from "./sampleOpenings";
+import { sampleWorkday } from "./sampleWorkday";
 import { sampleDesk } from "./sampleDesk";
 import { spreadSampleOwners } from "@/lib/sampleOwners";
 import { fillSamplePositions } from "@/lib/sampleFill";
@@ -2789,6 +2790,10 @@ export async function loadOpeningsSample(ownerId: Id, now = Date.now()): Promise
     agreements: typeof staged.agreements; clientSets: typeof staged.clientSets; inbound: typeof staged.inbound;
     placements: typeof money.placements; invoices: typeof money.invoices; guarantees: typeof money.guarantees; ads: typeof rows.ads;
   } & Record<string, unknown[]>;
+  // Workday examples (18 Dec): every My work card the Ops lead asked for has one row to show.
+  const workday = sampleWorkday(spread as unknown as { interviews: OpsInterview[]; positions: OpsPosition[] }, repo.all().members, now);
+  (spread as Record<string, unknown[]>).approvals = [...((spread as Record<string, unknown[]>).approvals ?? []), ...workday.approvals];
+  (spread as Record<string, unknown[]>).messages = [...((spread as Record<string, unknown[]>).messages ?? []), ...workday.messages];
   const backup = repo.addSample(spread as Partial<Record<keyof OpsDatabase, unknown[]>>);
   const counts = Object.fromEntries(Object.entries(spread).map(([key, list]) => [key, list.length]));
   const db = repo.all();
@@ -3632,6 +3637,8 @@ export async function chaseThePayment(
 export async function addInterview(
   input: Omit<OpsInterview, "id" | "createdAt" | "updatedAt">,
 ): Promise<OpsInterview> {
+  // A time set at the start counts as booked now (18 Dec, the interview sheet).
+  if (input.at !== null && input.bookedAt == null) input = { ...input, bookedAt: Date.now(), bookedBy: input.bookedBy ?? input.ownerId };
   if (!usingConvex()) return repo.addInterview(input);
   return (await convexMutation<OpsInterview>("ops/data:addInterview", input)) as OpsInterview;
 }
@@ -3643,6 +3650,8 @@ export async function patchInterview(
   what: string,
   reason: string | null = null,
 ): Promise<void> {
+  // Every time set or moved is a booking, whoever's screen did it (18 Dec, the interview sheet).
+  if (typeof patch.at === "number") patch = { ...patch, bookedAt: Date.now(), bookedBy: by };
   if (!usingConvex()) {
     repo.patchInterview(interviewId, patch, by, what, reason);
     return;

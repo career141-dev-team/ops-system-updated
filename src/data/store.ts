@@ -155,7 +155,8 @@ export const repo = {
     const backup = path.join(dir, "ops.before-sample-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json");
     fs.copyFileSync(file, backup);
     for (const [key, list] of Object.entries(rows)) {
-      (db as unknown as Record<string, unknown[]>)[key].push(...(list ?? []));
+      // A table an older store never had (approvals is optional) starts empty rather than failing the load.
+      ((db as unknown as Record<string, unknown[]>)[key] ??= []).push(...(list ?? []));
     }
     save();
     return backup;

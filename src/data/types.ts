@@ -1076,7 +1076,8 @@ export interface OpsInterview {
    * Every time a booked interview moved to a new agreed time (16 Nov): the round stays, and this
    * is the history. Missing on older interviews, which never moved.
    */
-  reschedules?: { from: number; to: number; by: Id; at: number; reason: string }[];
+  /** seenAt (18 Dec): when the position's main Ops owner acknowledged a move somebody else made. */
+  reschedules?: { from: number; to: number; by: Id; at: number; reason: string; seenAt?: number }[];
   at: number | null;
   format: string;
   /** Addresses of the people interviewing, who get the invite. */
@@ -1090,6 +1091,9 @@ export interface OpsInterview {
   /** Whose calendar holds it (email) and how long it is, so a move or cancel reaches the right event (21 Nov). */
   calendarOrganiser?: string | null;
   calendarLengthMin?: number | null;
+  /** When the time was last set or moved, and by whom (18 Dec): the interview sheet's "what I booked today". */
+  bookedAt?: number | null;
+  bookedBy?: Id | null;
   inviteMessageId: Id | null;
   attendedAt: number | null;
   /** What the client decided after it: next, selected or rejected. */

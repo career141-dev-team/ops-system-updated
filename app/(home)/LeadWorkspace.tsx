@@ -1,7 +1,9 @@
+import { colomboDate } from "@/lib/calendar";
 import Link from "next/link";
 
 import { leadAddTaskToPlanAction, reviewDayPlanAction } from "@/app/actions/dailyPlans";
 import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
+import { decideWithdrawalApprovalAction } from "@/app/actions/interviews";
 import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction, reassignTaskAction } from "@/app/actions/tasks";
 import { StatStrip } from "@/app/(home)/parts";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
@@ -12,7 +14,9 @@ import type { OpsClient, OpsDayPlan, OpsMember, OpsPosition, OpsTask } from "@/d
 import { PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import type { LeadView } from "@/lib/myWorkView";
 import { clockOf, dayShort, dueLabel } from "@/lib/myWorkView";
+import type { ScheduleSummary } from "@/lib/scheduleSummary";
 import { STATUS_LABEL, statusOf } from "@/lib/taskPlacement";
+import { ACTIVITY } from "@/lib/activityKinds";
 
 const PLAN_BADGE: Record<OpsDayPlan["state"], string> = {
   draft: "bg-sunk text-ink-2",
@@ -38,12 +42,20 @@ export function LeadWorkspace({
   openPanel,
   onId,
   followUps,
+  schedule,
+  removals,
+  rejections,
 }: {
   tab: "overview" | "plans" | "team" | "approvals";
   date: string;
   lead: OpsMember;
   view: LeadView;
   followUps: React.ReactNode;
+  schedule: ScheduleSummary;
+  /** Withdrawal requests the Ops person already sent (18 Dec): fetched before, never shown on the work day. */
+  removals: { approvalId: string; interviewId: string; candidate: string; stage: string; where: string; reason: string; by: string }[];
+  /** Rejection emails drafted by the team; only a Lead may send them (18 Dec). */
+  rejections: { messageId: string; candidate: string; where: string; by: string }[];
   members: OpsMember[];
   clients: OpsClient[];
   positions: OpsPosition[];
@@ -57,7 +69,7 @@ export function LeadWorkspace({
   const reviewRow = openPanel === "review-plan" && onId ? view.teamPlans.find((r) => r.member.id === onId) ?? null : null;
 
   const decisionsTotal =
-    view.counts.plansAwaitingApproval + view.counts.taskApprovalsPending + view.counts.extensionRequestsPending;
+    view.counts.plansAwaitingApproval + view.counts.taskApprovalsPending + view.counts.extensionRequestsPending + removals.length + rejections.length;
 
   return (
     <div className="flex flex-col gap-5">
@@ -65,18 +77,21 @@ export function LeadWorkspace({
         stats={[
           {
             label: "Decisions awaiting me",
+            href: "/#decisions",
             value: decisionsTotal,
-            caption: `${view.counts.plansAwaitingApproval} plans · ${view.counts.taskApprovalsPending} tasks · ${view.counts.extensionRequestsPending} ext`,
+            caption: `${view.counts.plansAwaitingApproval} plans · ${view.counts.taskApprovalsPending} tasks · ${view.counts.extensionRequestsPending} ext${removals.length ? ` · ${removals.length} removal` + (removals.length > 1 ? "s" : "") : ""}${rejections.length ? ` · ${rejections.length} rejection email` + (rejections.length > 1 ? "s" : "") : ""}`,
             tone: decisionsTotal ? "warn" : "ink",
           },
           {
             label: "Team overdue",
+            href: "/?view=team",
             value: view.counts.teamOverdueTasks,
             caption: `${view.counts.teamBlockedTasks} blocked`,
             tone: view.counts.teamOverdueTasks ? "danger" : "ink",
           },
           {
             label: "Plan completion",
+            href: "/?view=plans",
             value: view.teamPerformance.planCompletionPct !== null ? view.teamPerformance.planCompletionPct : 0,
             caption:
               view.teamPerformance.plannedTotal > 0
@@ -86,13 +101,15 @@ export function LeadWorkspace({
           },
           {
             label: "Completed today",
+            href: "/?view=plans",
             value: view.teamPerformance.completedToday,
             caption: `${view.teamPerformance.carriedForwardTotal} carried forward`,
           },
           {
             label: "Drafts to review",
+            href: "/?view=approve",
             value: view.counts.draftsPending,
-            caption: `${view.counts.upcomingInterviewsToday} interviews today`,
+            caption: "to read and send",
             tone: view.counts.draftsPending ? "warn" : "ink",
           },
         ]}
@@ -101,7 +118,7 @@ export function LeadWorkspace({
       {/* Lead Overview: Decisions first, then Team Plans snapshot, then Assigned by Me */}
       {tab === "overview" && (
         <div className="flex flex-col gap-5">
-            <Card title="Decisions awaiting me" sub="Plans, gated tasks and deadline extensions.">
+            <Card id="decisions" title="Decisions awaiting me" sub="Plans, gated tasks, deadline extensions, candidate removals and rejection emails.">
               {decisionsTotal === 0 ? (
                 <p className="t-small text-ink-3">Nothing waiting for your decision right now.</p>
               ) : (
@@ -131,6 +148,53 @@ export function LeadWorkspace({
                       <p className="t-small text-ink-3">{memberName(t.assigneeId)} · {t.approvalNote ?? "Ready for review"}</p>
                     </Link>
                   ))}
+                  {removals.map((r) => (
+                    <div key={"rm_" + r.approvalId} className="-mx-2 flex flex-col gap-3 rounded-[12px] px-2 py-3 hover:bg-sunk">
+                      <div className="min-w-0">
+                        <p className="t-body-m flex items-center gap-2 text-ink">
+                          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-danger" />
+                          <span className="truncate">Remove {r.candidate} from the process?</span>
+                        </p>
+                        <p className="t-small mt-0.5 truncate pl-4 text-ink-3" title="Chasing is paused. Remove takes them out and drafts the client notice for you to review.">
+                          {r.stage}{r.where ? " · " + r.where : ""} · {r.reason} · asked by {memberName(r.by)}
+                        </p>
+                      </div>
+                      <div className="flex gap-2 pl-4">
+                        {(["approved", "rejected"] as const).map((d) => (
+                          <form key={d} action={decideWithdrawalApprovalAction}>
+                            <input type="hidden" name="approvalId" value={r.approvalId} />
+                            <input type="hidden" name="interviewId" value={r.interviewId} />
+                            <input type="hidden" name="decision" value={d} />
+                            <input type="hidden" name="back" value="/" />
+                            <button
+                              type="submit"
+                              className={"rounded-full px-4 py-2 text-[13px] font-medium " + (d === "approved" ? "bg-danger/12 text-danger hover:bg-danger/20" : "bg-sunk text-ink hover:bg-rule")}
+                            >
+                              {d === "approved" ? "Remove" : "Keep in process"}
+                            </button>
+                          </form>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {rejections.map((r) => (
+                    <div key={"rj_" + r.messageId} className="-mx-2 flex flex-col gap-3 rounded-[12px] px-2 py-3 hover:bg-sunk">
+                      <div className="min-w-0">
+                        <p className="t-body-m flex items-center gap-2 text-ink">
+                          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warn" />
+                          <span className="truncate">Send the rejection email to {r.candidate}?</span>
+                        </p>
+                        <p className="t-small mt-0.5 truncate pl-4 text-ink-3">
+                          {r.where ? r.where + " · " : ""}drafted by {memberName(r.by)} · only a Lead can send it
+                        </p>
+                      </div>
+                      <div className="flex gap-2 pl-4">
+                        <Link href={"/messages/" + r.messageId} className="rounded-full bg-sunk px-4 py-2 text-[13px] font-medium text-ink hover:bg-rule">
+                          Read and send
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
                   {view.pendingExtensions.map((t) => (
                     <div key={"ext_" + t.id} className="rounded-[14px] border border-rule p-3">
                       <p className="t-small font-medium text-info">Deadline Extension</p>
@@ -159,7 +223,11 @@ export function LeadWorkspace({
                 </div>
               )}
             </Card>
-            {followUps}
+            {/* Two lists side by side, the same look (18 Dec): what to chase, and what is booked. */}
+            <div className="grid items-start gap-5 md:grid-cols-2">
+              {followUps}
+              <ScheduleCard s={schedule} />
+            </div>
             <Card
               title="Team Day Plans"
               sub={`Colombo date ${date} · Click any member to review, approve, or request revisions.`}
@@ -582,5 +650,43 @@ export function LeadWorkspace({
         </Panel>
       )}
     </div>
+  );
+}
+
+/**
+ * Calendar & Upcoming Schedule (18 Dec, the Ops lead's Lead View design): seven counts read from interviews, meetings
+ * and tasks the desk already holds (lib/scheduleSummary). Drawn like "Calls & follow-ups" beside it - a dot, the
+ * name, when the next one is, the count - so the two read as one pair. Each row opens where the detail lives.
+ */
+function ScheduleCard({ s }: { s: ScheduleSummary }) {
+  const when = (at: number | null, none: string) => (at === null ? none : "Next " + dayShort(at) + ", " + clockOf(at));
+  // Today's interviews open the interview sheet set to today (18 Dec), the table the team screenshots for the groups.
+  const today = colomboDate(Date.now());
+  const rows: { dot: string; label: string; n: number; line: string; href: string; alert?: boolean }[] = [
+    { dot: ACTIVITY.meeting.dot, label: "Today's interviews", n: s.todayInterviews, line: when(s.next.today, "None today"), href: `/calendar?view=table&from=${today}&to=${today}` },
+    { dot: ACTIVITY.meeting.dot, label: "Upcoming interviews", n: s.upcomingInterviews, line: when(s.next.upcoming, "None in the next two weeks"), href: "/calendar" },
+    { dot: ACTIVITY.call.dot, label: "Client meetings", n: s.clientMeetings, line: when(s.next.client, "None booked"), href: "/calendar" },
+    { dot: ACTIVITY.task.dot, label: "Internal meetings", n: s.internalMeetings, line: when(s.next.internal, "None booked"), href: "/calendar" },
+    { dot: ACTIVITY.followup.dot, label: "Important deadlines", n: s.deadlines, line: s.next.deadline === null ? "Nothing due this week" : "First due " + dayShort(s.next.deadline), href: "/?view=team" },
+    { dot: "bg-danger", label: "Schedule conflicts", n: s.conflicts, line: s.conflicts ? "A candidate is booked twice at one time" : "No clashes", href: "/calendar", alert: s.conflicts > 0 },
+    { dot: ACTIVITY.followup.dot, label: "Pending interview confirmations", n: s.pendingConfirmations, line: "Booked, not yet reconfirmed", href: "/calendar" },
+  ];
+  return (
+    <Card title="Calendar & schedule" sub="Interviews and meetings in the next two weeks. Click a row to open it.">
+      <div className="flex flex-col divide-y divide-rule">
+        {rows.map((r) => (
+          <Link key={r.label} href={r.href} className="-mx-2 flex items-center justify-between gap-3 rounded-[12px] px-2 py-3 transition-colors hover:bg-sunk">
+            <div className="min-w-0 flex-1">
+              <p className="t-body-m flex items-center gap-2 text-ink">
+                <span aria-hidden="true" className={"size-2 shrink-0 rounded-full " + r.dot} />
+                <span className="truncate">{r.label}</span>
+              </p>
+              <p className="t-small truncate text-ink-3">{r.line}</p>
+            </div>
+            <span className={"shrink-0 rounded-full px-3 py-1 text-[12px] font-medium " + (r.alert ? "bg-danger/12 text-danger" : "bg-sunk text-ink")}>{r.n}</span>
+          </Link>
+        ))}
+      </div>
+    </Card>
   );
 }

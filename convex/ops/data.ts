@@ -1354,6 +1354,8 @@ export const addInterview = internalMutation({
     calendarEventId: v.optional(v.union(v.string(), v.null())),
     calendarOrganiser: v.optional(v.union(v.string(), v.null())),
     calendarLengthMin: v.optional(v.union(v.number(), v.null())),
+    bookedAt: v.optional(v.union(v.number(), v.null())),
+    bookedBy: v.optional(v.union(v.string(), v.null())),
     attendedAt: v.union(v.number(), v.null()),
     decision: v.union(v.string(), v.null()),
     decisionReason: v.union(v.string(), v.null()),

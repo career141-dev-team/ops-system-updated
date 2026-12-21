@@ -860,6 +860,28 @@ released; until then the card says nobody is shortlisted.
 | The invented "SAMPLE CANDIDATE" is gone from the stand-in; on a real-sign-in site still reading the stand-in (`OPS_TA_FAKE=on`) the card says so, shows nobody and the button refuses | `standInOnRealSite` in `src/lib/ta.ts` |
 | Tests | `tests/taPull.test.ts` |
 
+## 18 Dec - The interview sheet (branch `sanjeev/interview-sheet`)
+
+The team kept a per-TA Excel sheet ("CLIENT INTERVIEW SUMMERY SHEET") and screenshotted the day's bookings into the
+WhatsApp groups. Calendar → Table view is now that sheet, column for column (`SHEET_COLUMNS` in `app/calendar/page.tsx`):
+client, position, candidate, contact, email, date, time, mode, status (with Rescheduled), TA, round, decision, next
+action, feedback, last updated - all read from the bookings (`src/lib/interviewSummary.ts`). Quick filters "Booked by
+me today" / "Booked today" / "All", plus Booked on / Booked by. **Copy as image** (`app/calendar/CopyTableImage.tsx`)
+draws the table on a canvas and puts a PNG on the clipboard for Ctrl+V in WhatsApp; it downloads the PNG where the
+clipboard refuses. Every time set or moved now stamps `bookedAt` / `bookedBy` on the interview (`desk.ts` patch/add);
+older interviews fall back to their last move or creation. Contact and email come from TA's shortlist row or a
+hand-added candidate, not from the CV. My work's "Today's interviews" opens the sheet set to today.
+
+## 18 Dec - My work for the Ops lead (branch `sanjeev/lead-calendar-card`)
+
+From the Ops lead's Lead View design and her Positions document, only what the work day was missing (nothing already elsewhere is repeated).
+
+- **Lead overview.** Calendar & schedule card (`src/lib/scheduleSummary.ts` `scheduleSummary`: today/upcoming interviews, client/internal meetings, deadlines, same-candidate clashes, unconfirmed) beside Calls & follow-ups. Every stat tile opens where its number lives, same-page ones scroll to the section.
+- **Decisions awaiting me** now also shows candidate removals (the existing withdrawal approval; was fetched but never drawn) with Remove / Keep in process, and rejection (M5) drafts only a Lead may send, with Read and send. Counted in the tile and the greeting line.
+- **My own work / Ops day.** "Interviews moved by someone else" (`movedByOthers`; Acknowledge saves `reschedules[].seenAt`, optional schema field) and "Thank-you emails to send" (`thanksToSend`: attended in the last 7 days, no M4 drafted or sent). Each card hidden when empty. Board columns fill the width.
+- **Where it stands** offers "Ask AURA why this first" (the existing `explainFirst`); the rules still choose the order.
+- Tests: `tests/scheduleSummary.test.ts`. Not run on Convex. The phone layout shows none of these yet.
+
 **The live site must read the live TA System** for any of this to show real people: on the VPS set
 `OPS_TA_FAKE=off`, `OPS_TA_READS_ENABLED=on`, `OPS_TA_BASE_URL` and `OPS_TA_TOKEN` (a server change; owner's go-ahead).
 

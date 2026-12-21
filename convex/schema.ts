@@ -614,7 +614,7 @@ export default defineSchema({
     slotAnswers: v.optional(v.array(v.object({ at: v.number(), free: v.boolean() }))),
     slotLoops: v.number(),
     reschedules: v.optional(
-      v.array(v.object({ from: v.number(), to: v.number(), by: v.string(), at: v.number(), reason: v.string() })),
+      v.array(v.object({ from: v.number(), to: v.number(), by: v.string(), at: v.number(), reason: v.string(), seenAt: v.optional(v.number()) })),
     ),
     at: v.union(v.number(), v.null()),
     format: v.string(),
@@ -625,6 +625,8 @@ export default defineSchema({
     calendarEventId: v.optional(v.union(v.string(), v.null())),
     calendarOrganiser: v.optional(v.union(v.string(), v.null())),
     calendarLengthMin: v.optional(v.union(v.number(), v.null())),
+    bookedAt: v.optional(v.union(v.number(), v.null())),
+    bookedBy: v.optional(v.union(v.string(), v.null())),
     attendedAt: v.union(v.number(), v.null()),
     decision: v.union(v.string(), v.null()),
     decisionReason: v.union(v.string(), v.null()),
