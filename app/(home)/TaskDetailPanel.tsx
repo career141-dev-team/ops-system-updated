@@ -11,6 +11,10 @@ import { contextOf, dayShort, dueLabel } from "@/lib/myWorkView";
 import { canEditTask } from "@/lib/taskAccess";
 import { stepProgress } from "@/lib/taskSteps";
 
+// A required field left empty turns red once the person tries to send the form (:user-invalid), not before.
+const missing = "has-[:user-invalid]:text-danger";
+const missingBox = "peer user-invalid:border-danger! user-invalid:ring-2 user-invalid:ring-danger/25";
+
 /**
  * 680px My Work task detail drawer (?panel=task-detail&on=<taskId>) (16 Dec Ops meeting).
  * Clicking any task in My Work opens this drawer showing all subtasks, what still needs to be completed,
@@ -183,13 +187,15 @@ export default function TaskDetailPanel({
               <input type="hidden" name="taskId" value={task.id} />
               <input type="hidden" name="back" value={teamBack} />
               <input type="hidden" name="to" value="tomorrow" />
-              <label className="t-small flex flex-col gap-1 text-ink-3">
+              <label className={"t-small flex flex-col gap-1 text-ink-3 " + missing}>
                 New deadline
-                <input type="date" name="date" required className={panelInput + " !w-[170px]"} />
+                <input type="date" name="date" required className={panelInput + " !w-[170px] " + missingBox} />
+                <span className="hidden text-danger peer-user-invalid:block">Pick the new date.</span>
               </label>
-              <label className="t-small flex min-w-[200px] flex-1 flex-col gap-1 text-ink-3">
+              <label className={"t-small flex min-w-[200px] flex-1 flex-col gap-1 text-ink-3 " + missing}>
                 Reason
-                <input name="reason" required minLength={3} placeholder="Why the deadline moves" className={panelInput} />
+                <input name="reason" required minLength={3} placeholder="Why the deadline moves" className={panelInput + " " + missingBox} />
+                <span className="hidden text-danger peer-user-invalid:block">Write why the deadline moves.</span>
               </label>
               <button type="submit" className={pillGhost}>
                 Update deadline
