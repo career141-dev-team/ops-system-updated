@@ -106,9 +106,8 @@ export function LeadOverview({
       {/* Team Day Plans | Task Assignment & Management. */}
       <div className="grid gap-[22px] xl:grid-cols-[minmax(0,9fr)_minmax(0,11fr)]">
         <Box id="plans" icon="clients" title="Team Day Plans" sub={`Colombo date ${date}. Pick a team member, then act.`} href="/?view=plans">
-          {/* View, Edit, Add tasks and Request revisions open that person's plan; Approve saves at once. */}
+          {/* View, Add tasks and Request revisions open that person's plan, Edit opens the edit screen; Approve saves at once. */}
           <form method="get" action="/" className="flex flex-col gap-4">
-            <input type="hidden" name="panel" value="review-plan" />
             <input type="hidden" name="date" value={date} />
             <input type="hidden" name="back" value={BACK} />
             {/* A button that posts to a server action cannot carry its own name/value (React takes the name), so the
@@ -147,13 +146,13 @@ export function LeadOverview({
               </table>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              <button type="submit" className={pillSecondary}><Icon name="eye" />View</button>
-              <button type="submit" className={pillSecondary}><Icon name="pen" />Edit</button>
-              <button type="submit" className={pillSecondary}><Icon name="plus" />Add tasks or instructions</button>
+              <button type="submit" name="panel" value="review-plan" className={pillSecondary}><Icon name="eye" />View</button>
+              <button type="submit" name="panel" value="edit-plan" className={pillSecondary}><Icon name="pen" />Edit</button>
+              <button type="submit" name="panel" value="review-plan" className={pillSecondary}><Icon name="plus" />Add tasks or instructions</button>
               <button type="submit" formAction={reviewDayPlanAction} className={pillBrand}>
                 <Icon name="check" />Approve
               </button>
-              <button type="submit" className={pillSecondary}><Icon name="refresh" />Request revisions</button>
+              <button type="submit" name="panel" value="review-plan" className={pillSecondary}><Icon name="refresh" />Request revisions</button>
             </div>
           </form>
         </Box>
