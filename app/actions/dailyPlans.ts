@@ -1,5 +1,6 @@
 "use server";
 
+import { safeBack, withMsg as withMsgAhead } from "@/lib/back";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -22,9 +23,8 @@ import { can, isLeadRole, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 
 function withMsg(href: string, msg: string): string {
-  const safe = href.startsWith("/") && !href.startsWith("//") ? href : "/";
-  const sep = safe.includes("?") ? "&" : "?";
-  return safe + sep + "msg=" + encodeURIComponent(msg);
+  // The message goes before any #fragment, so the Overview's cards come back to themselves (21 Dec).
+  return withMsgAhead(safeBack(href, "/"), msg);
 }
 
 function parseColomboTimeOnDate(date: string, hhmm: string): number | null {
@@ -71,7 +71,8 @@ export async function saveDayPlanAction(formData: FormData): Promise<void> {
   await saveDayPlan(member.id, date, { items }, member.id, "dayPlan.saved", null);
 
   revalidatePath("/");
-  redirect(withMsg("/?view=approve", "Plan saved."));
+  // Back to the plan the person was on (21 Dec: it went to the Drafts tab, which is a different list).
+  redirect(withMsg(back, "Plan saved."));
 }
 
 /** Submit (or resubmit after revision) the member's Daily Plan to the Ops Lead for approval. */
@@ -157,7 +158,8 @@ export async function reviewDayPlanAction(formData: FormData): Promise<void> {
   const back = String(formData.get("back") ?? "/?view=plans");
   if (!can(member, "plan.review")) redirect(withMsg(back, refusal("plan.review")));
 
-  const targetMemberId = String(formData.get("memberId") ?? "").trim();
+  // The Lead Overview's Team Day Plans table picks the person with a radio named "on" (21 Dec).
+  const targetMemberId = String(formData.get("memberId") ?? formData.get("on") ?? "").trim();
   const date = String(formData.get("date") ?? "").trim() || planDateKey();
   const decision = String(formData.get("decision") ?? "").trim();
   const comment = String(formData.get("comment") ?? "").trim();
