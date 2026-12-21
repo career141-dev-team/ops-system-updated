@@ -189,7 +189,7 @@ export default function TaskDetailPanel({
               </label>
               <label className="t-small flex min-w-[200px] flex-1 flex-col gap-1 text-ink-3">
                 Reason
-                <input name="reason" placeholder="Why the deadline moves" className={panelInput} />
+                <input name="reason" required minLength={3} placeholder="Why the deadline moves" className={panelInput} />
               </label>
               <button type="submit" className={pillGhost}>
                 Update deadline
