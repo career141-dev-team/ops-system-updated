@@ -100,7 +100,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           ) : (
             <div data-stagger className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
               {visible.map((c) => (
-                <article key={c.id} className="relative flex min-h-[220px] flex-col gap-3 rounded-[20px] bg-surface p-4 shadow-card transition-shadow hover:z-10 hover:shadow-float focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20">
+                <article key={c.id} className="relative flex flex-col gap-3 rounded-[20px] bg-surface p-4 shadow-card transition-shadow hover:z-10 hover:shadow-float focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20">
                   <div className="flex items-start gap-2.5">
                     <span aria-hidden="true" className={"t-label flex size-10 shrink-0 items-center justify-center rounded-[14px] " + TILE_TONE[c.stageTone]}>
                       {c.tile}
@@ -152,7 +152,6 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     </div>
                   </div>
                   <div className="mt-auto flex flex-col gap-3">
-                    <span className={"t-label w-fit rounded-full px-3 py-1.5 " + (PILL_TONE[c.chip.tone] ?? PILL_TONE.neutral)}>{c.chip.text}</span>
                     <div className="flex items-center justify-between gap-2">
                       <CircleStack
                         href={panelHref("/clients", sp, "contacts", c.id)}

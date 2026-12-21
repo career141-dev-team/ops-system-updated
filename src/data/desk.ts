@@ -7,6 +7,7 @@ import { sampleWorkday } from "./sampleWorkday";
 import { sampleDesk } from "./sampleDesk";
 import { spreadSampleOwners } from "@/lib/sampleOwners";
 import { fillSamplePositions } from "@/lib/sampleFill";
+import { HAND_PREFIX, handTwin } from "@/lib/offerBoard";
 import { repo } from "./store";
 import { seed } from "./seed";
 import { currentWording } from "@/lib/candidateTemplates";
@@ -2994,6 +2995,132 @@ export async function takePlacement(
   return takePlacementFrom(placementTaId, answer.data, now);
 }
 
+/**
+ * The fee rule off the signed agreement (the client's signature is enough since 17 Nov; the countersignature
+ * follows), not off today's settings. Shared by a placement from TA and one added by hand.
+ */
+function feeRuleFor(db: OpsDatabase, client: OpsClient | null) {
+  const agreement = client?.leadId
+    ? [...db.agreements].reverse().find((a) => a.leadId === client.leadId && (a.state === "signed" || a.state === "countersigned"))
+    : null;
+  const feeMonths = Number(agreement?.fields.feeMonths ?? 1) || 1;
+  const feeBasis = String(agreement?.fields.feeBasis ?? "gross");
+  // 26 Nov (Nov 25 ops meeting): the fee for a non-Sri Lankan, kept on the placement like feeMonths so a later
+  // change to the agreement cannot move an invoice. Agreements signed before this said "x 2" in clause 5.2.
+  const expatFeeMonths = Number(agreement?.fields.expatFeeMonths) || 2 * feeMonths;
+  // 26 Nov (clause 5.4): paymentDays from the signed agreement, copied onto the placement.
+  const rawPaymentDays = Number(agreement?.fields.paymentDays);
+  const paymentDays = Number.isFinite(rawPaymentDays) && rawPaymentDays > 0 ? rawPaymentDays : undefined;
+  return { feeMonths, feeBasis, expatFeeMonths, paymentDays };
+}
+
+/**
+ * "Add to Offer and Joining" (18 Dec, the Ops lead): puts somebody on the tab by hand, as offered and waiting to join.
+ * Ops only: TA does not know this placement, so nothing about it is ever sent to TA (see `queueTaWrite`).
+ */
+export async function addHandPlacement(
+  positionId: Id,
+  who: { name: string; applicationTaId: string | null; salary: number | null; currency: string; joinDate: number | null },
+  by: Id,
+): Promise<OpsPlacement | null> {
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) return null;
+  const client = position.clientId ? clientIn(db, position.clientId) : null;
+  const rule = feeRuleFor(db, client);
+  const id = HAND_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const placement = await addPlacement({
+    placementTaId: id,
+    applicationTaId: who.applicationTaId ?? id,
+    openingTaId: position.openingTaId ?? "",
+    positionId,
+    clientId: client?.id ?? null,
+    candidateName: who.name,
+    state: "placed",
+    monthlySalary: who.salary,
+    basicSalary: null,
+    allowances: 0,
+    package: who.salary ? who.currency + " " + who.salary.toLocaleString("en-GB") + " a month" : "",
+    currency: who.currency,
+    offerLetterFileRef: null,
+    joinDate: who.joinDate,
+    joinedAt: null,
+    dojHistory: [],
+    feeMonths: rule.feeMonths,
+    expatFeeMonths: rule.expatFeeMonths,
+    ...(rule.paymentDays !== undefined ? { paymentDays: rule.paymentDays } : {}),
+    feeBasis: rule.feeBasis,
+    isReplacementOf: null,
+    invoiceId: null,
+    reason: null,
+    noShowChoice: null,
+    ownerId: by,
+  });
+  // 21 Dec: the same steps as a placement from TA - the same-day notice to Accounts, the missing-fields task,
+  // the replacement check and the joining-day clocks. Without them a hand entry was never invoiced on time.
+  await afterNewPlacement(placement, position, client, rule, "hand");
+  return placement;
+}
+
+/**
+ * What follows every new placement, whether TA sent it or an ops person added it by hand (21 Dec): one path,
+ * so a hand entry is never missed by Accounts, the joining-day clocks or the replacement rule.
+ */
+async function afterNewPlacement(
+  placement: OpsPlacement,
+  position: OpsPosition | null,
+  client: OpsClient | null,
+  rule: ReturnType<typeof feeRuleFor>,
+  from: "ta" | "hand",
+  now = Date.now(),
+): Promise<void> {
+  const db = await desk();
+  // The same-day notice, which is the whole point of this step. Internal, so
+  // it needs nobody's approval - it never leaves the company.
+  const accounts = db.members.filter((m) => m.active && (m.role === "accounts" || m.id === placement.ownerId));
+  await draftMessage({
+    channel: "internal",
+    to: accounts.map((m) => m.email).filter(Boolean),
+    subject: "Placed today: " + placement.candidateName + (position ? " - " + position.title : ""),
+    body: [
+      placement.candidateName + " has been placed" + (client ? " at " + client.name : "") + ".",
+      "",
+      "Package: " + (placement.monthlySalary ? money(placement.monthlySalary, placement.currency) + " a month" : "not given"),
+      "Joining: " + (placement.joinDate ? colomboDateInWords(placement.joinDate) : "not given"),
+      "Fee: " + feeInWords({ feeMonths: rule.feeMonths, feeBasis: rule.feeBasis }),
+      "",
+      "The invoice is drafted on the day they join, due " + (rule.paymentDays ?? numberOf(db, "invoice.dueDays", DUE_DAYS)) + " days after their first working day.",
+    ].join("\n"),
+    templateKey: "placement.notice",
+    subjectType: "placement",
+    subjectId: placement.id,
+  });
+
+  // Anything TA could not give us stops the invoice later, so it is asked for
+  // now rather than on the joining day.
+  const missing = missingPlacementFields(placement);
+  if (missing.length) {
+    await createTask({
+      kind: "record",
+      title: "Missing from the placement: " + missing.join(", "),
+      body:
+        (from === "ta" ? "The TA System sent this placement without " : "This placement was added by hand without ") +
+        missing.join(" and ") +
+        ". The invoice cannot be built without the package, so it is asked for now rather than on the joining day.",
+      assigneeId: placement.ownerId,
+      dueAt: now,
+      subjectType: "placement",
+      subjectId: placement.id,
+      link: "/placements/" + placement.id,
+    });
+  }
+
+  // A placement on an opening whose guarantee is looking for a replacement is
+  // that replacement: nothing is invoiced for it (Phase 7 step 5).
+  if (placement.openingTaId) await takeReplacement(placement.id, placement.openingTaId, now);
+  await startJoinClocks(placement, now);
+}
+
 /** The second half of a placement arriving; see takeClientSetReadyWith. */
 export async function takePlacementFrom(
   placementTaId: string,
@@ -3006,19 +3133,33 @@ export async function takePlacementFrom(
   const position = theirs.openingId ? positionForOpening(db, theirs.openingId) : null;
   const client = position?.clientId ? clientIn(db, position.clientId) : null;
 
-  // The fee rule off the signed agreement (the client's signature is enough since 17 Nov; the countersignature
-  // follows), not off today's settings.
-  const agreement = client?.leadId
-    ? [...db.agreements].reverse().find((a) => a.leadId === client.leadId && (a.state === "signed" || a.state === "countersigned"))
-    : null;
-  const feeMonths = Number(agreement?.fields.feeMonths ?? 1) || 1;
-  const feeBasis = String(agreement?.fields.feeBasis ?? "gross");
-  // 26 Nov (Nov 25 ops meeting): the fee for a non-Sri Lankan, kept on the placement like feeMonths so a later
-  // change to the agreement cannot move an invoice. Agreements signed before this said "x 2" in clause 5.2.
-  const expatFeeMonths = Number(agreement?.fields.expatFeeMonths) || 2 * feeMonths;
-  // 26 Nov (clause 5.4): paymentDays from the signed agreement, copied onto the placement.
-  const rawPaymentDays = Number(agreement?.fields.paymentDays);
-  const paymentDays = Number.isFinite(rawPaymentDays) && rawPaymentDays > 0 ? rawPaymentDays : undefined;
+  const rule = feeRuleFor(db, client);
+  const { feeMonths, feeBasis, expatFeeMonths, paymentDays } = rule;
+
+  // 21 Dec: somebody an ops person already put on Offer and Joining by hand. TA's placement takes that row over
+  // (TA's ids, and whatever the hand entry left blank), so one person is one placement and one invoice.
+  const twin = handTwin(db.placements, position?.id ?? null, theirs.candidateName ?? "");
+  if (twin) {
+    const joinDate = twin.joinDate ?? theirs.joinDateMs ?? null;
+    await patchPlacement(
+      twin.id,
+      {
+        placementTaId,
+        applicationTaId: theirs.applicationId ?? twin.applicationTaId,
+        openingTaId: theirs.openingId ?? twin.openingTaId,
+        monthlySalary: twin.monthlySalary ?? theirs.placedSalary ?? null,
+        package: twin.package || theirs.package || "",
+        offerLetterFileRef: twin.offerLetterFileRef ?? theirs.offerLetterFileId ?? null,
+        joinDate,
+      },
+      null,
+      "placement.fromTa",
+      "The TA System placed the person added here by hand, so the two are kept as one placement.",
+    );
+    const merged = { ...twin, placementTaId, joinDate };
+    if (!twin.joinDate && joinDate) await startJoinClocks(merged, now);
+    return merged;
+  }
 
   // 26 Nov (Nov 25 ops meeting): read the placed candidate's prepared CV for nationality, as a suggestion for Ops to confirm.
   const nationalityFromCv = await readPlacementNationalityFromCv(db, theirs.applicationId ?? "");
@@ -3055,50 +3196,7 @@ export async function takePlacementFrom(
     ownerId: position?.ownerId ?? db.members.find((m) => m.active && m.role === "ops_owner")?.id ?? "m_owner",
   });
 
-  // The same-day notice, which is the whole point of this step. Internal, so
-  // it needs nobody's approval - it never leaves the company.
-  const accounts = db.members.filter((m) => m.active && (m.role === "accounts" || m.id === placement.ownerId));
-  await draftMessage({
-    channel: "internal",
-    to: accounts.map((m) => m.email).filter(Boolean),
-    subject: "Placed today: " + placement.candidateName + (position ? " - " + position.title : ""),
-    body: [
-      placement.candidateName + " has been placed" + (client ? " at " + client.name : "") + ".",
-      "",
-      "Package: " + (placement.monthlySalary ? money(placement.monthlySalary, placement.currency) + " a month" : "not given"),
-      "Joining: " + (placement.joinDate ? colomboDateInWords(placement.joinDate) : "not given"),
-      "Fee: " + feeInWords({ feeMonths, feeBasis }),
-      "",
-      "The invoice is drafted on the day they join, due " + (paymentDays ?? numberOf(db, "invoice.dueDays", DUE_DAYS)) + " days after their first working day.",
-    ].join("\n"),
-    templateKey: "placement.notice",
-    subjectType: "placement",
-    subjectId: placement.id,
-  });
-
-  // Anything TA could not give us stops the invoice later, so it is asked for
-  // now rather than on the joining day.
-  const missing = missingPlacementFields(placement);
-  if (missing.length) {
-    await createTask({
-      kind: "record",
-      title: "Missing from the placement: " + missing.join(", "),
-      body:
-        "The TA System sent this placement without " +
-        missing.join(" and ") +
-        ". The invoice cannot be built without the package, so it is asked for now rather than on the joining day.",
-      assigneeId: placement.ownerId,
-      dueAt: now,
-      subjectType: "placement",
-      subjectId: placement.id,
-      link: "/placements/" + placement.id,
-    });
-  }
-
-  // A placement on an opening whose guarantee is looking for a replacement is
-  // that replacement: nothing is invoiced for it (Phase 7 step 5).
-  await takeReplacement(placement.id, placement.openingTaId, now);
-  await startJoinClocks(placement, now);
+  await afterNewPlacement(placement, position, client, rule, "ta", now);
   return placement;
 }
 
@@ -4842,6 +4940,10 @@ export async function queueTaWrite(
   body: Record<string, unknown>,
   subject: { type: string; id: Id } | null = null,
 ): Promise<OpsOutboxItem> {
+  // A placement added by hand in Ops (18 Dec) is not in TA: telling TA about it would only fail, so nothing is queued.
+  if (path.includes("/placements/" + HAND_PREFIX)) {
+    return { id: "", path, body, idempotencyKey: "", state: "sent", attempts: 0, lastError: null, nextTryAt: null, subjectType: subject?.type ?? null, subjectId: subject?.id ?? null, createdAt: Date.now(), sentAt: Date.now() };
+  }
   const input = {
     path,
     body,
