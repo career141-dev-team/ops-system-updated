@@ -28,7 +28,7 @@ export interface Escalation {
 }
 
 export function escalationFor(
-  task: Pick<OpsTask, "state" | "dueAt" | "assigneeId" | "subjectType" | "title" | "scope">,
+  task: Pick<OpsTask, "state" | "dueAt" | "assigneeId" | "subjectType" | "title" | "scope" | "transferredAt">,
   members: Pick<OpsMember, "id" | "role" | "active">[],
   rules: EscalationRules,
   now: number,
@@ -36,7 +36,9 @@ export function escalationFor(
   if (task.state !== "open") return null;
   // Escalating hands the task over, and a private note must never change hands.
   if (task.scope === "personal") return null;
-  const lateHours = (now - task.dueAt) / HOUR;
+  // A Lead handing a late task to someone is a decision, not neglect (21 Dec, OPS-01): the clocks took a task
+  // reassigned 77 hours late straight back to the Lead. The new holder gets the same hours from the handover.
+  const lateHours = (now - Math.max(task.dueAt, task.transferredAt ?? 0)) / HOUR;
   if (lateHours < rules.leadAfterHours) return null;
 
   const pick = (role: OpsMember["role"]) => members.find((m) => m.active && m.role === role) ?? null;
