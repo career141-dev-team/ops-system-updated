@@ -89,6 +89,33 @@ export function mergePlanItems(
   });
 }
 
+/**
+ * A Lead's edit of a member's plan (OPS-02): drop the removed tasks, set minutes (5-480, else none) and remarks,
+ * reorder by the numbers given (ties keep the old order), and number them 1, 2, 3 again.
+ */
+export function editPlanItems(
+  items: OpsDayPlanItem[],
+  edits: Record<Id, { order?: number; estimatedMinutes?: number | null; remarks?: string; remove?: boolean }>,
+): OpsDayPlanItem[] {
+  return items
+    .filter((i) => !edits[i.taskId]?.remove)
+    .map((i) => {
+      const e = edits[i.taskId] ?? {};
+      const mins = e.estimatedMinutes === undefined ? i.estimatedMinutes : e.estimatedMinutes;
+      return {
+        item: {
+          ...i,
+          estimatedMinutes: mins !== null && Number.isFinite(mins) && mins >= 5 ? Math.min(480, Math.round(mins)) : null,
+          remarks: e.remarks === undefined ? i.remarks : e.remarks.trim(),
+        },
+        at: Number.isFinite(e.order) ? (e.order as number) : i.order,
+        was: i.order,
+      };
+    })
+    .sort((a, b) => a.at - b.at || a.was - b.was)
+    .map(({ item }, idx) => ({ ...item, order: idx + 1 }));
+}
+
 export interface PlanPerformance {
   plannedTotal: number;
   plannedCompleted: number;

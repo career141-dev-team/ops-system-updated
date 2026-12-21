@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { leadAddTaskToPlanAction, reviewDayPlanAction } from "@/app/actions/dailyPlans";
+import { leadAddTaskToPlanAction, leadEditPlanAction, reviewDayPlanAction } from "@/app/actions/dailyPlans";
 import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { decideWithdrawalApprovalAction } from "@/app/actions/interviews";
 import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction } from "@/app/actions/tasks";
@@ -15,7 +15,7 @@ import { PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import type { LeadView } from "@/lib/myWorkView";
 import { clockOf, dayShort, dueLabel } from "@/lib/myWorkView";
 import { STATUS_LABEL, statusOf } from "@/lib/taskPlacement";
-import { teamHref, type TeamBoard } from "@/lib/teamTasks";
+import { teamHref, type TeamBoard, type TeamGroup } from "@/lib/teamTasks";
 
 const PLAN_BADGE: Record<OpsDayPlan["state"], string> = {
   draft: "bg-sunk text-ink-2",
@@ -23,6 +23,23 @@ const PLAN_BADGE: Record<OpsDayPlan["state"], string> = {
   approved: "bg-brand/15 text-brand",
   revision_required: "bg-danger/12 text-danger",
 };
+
+/** Plan status in the Ops lead's words on the Team plans cards (OPS-02). A draft is not a plan yet. */
+const CARD_PLAN_LABEL: Record<OpsDayPlan["state"], string> = {
+  draft: "No plan yet",
+  submitted: "Pending Approval",
+  approved: "Approved",
+  revision_required: "Revision Required",
+};
+const cardBtn = "t-small rounded-full border border-rule bg-surface px-4 py-2 font-medium text-ink hover:bg-sunk";
+const CARD_COUNTS: { key: TeamGroup; label: string }[] = [
+  { key: "today", label: "Today's" },
+  { key: "pending", label: "Pendings" },
+  { key: "overdue", label: "Overdues" },
+  { key: "completed", label: "Completed" },
+  { key: "transferred", label: "Transferred" },
+  { key: "cancelled", label: "Cancelled" },
+];
 
 /**
  * Ops Lead supervision workspace (14 Dec, P3):
@@ -45,6 +62,7 @@ export function LeadWorkspace({
   rejections,
   team = null,
   tasks = [],
+  counts,
 }: {
   tab: "overview" | "plans" | "team" | "approvals";
   date: string;
@@ -59,6 +77,8 @@ export function LeadWorkspace({
   /** Team tasks (OPS-01): the filtered board, built by teamBoard() in src/lib/teamTasks.ts. */
   team?: TeamBoard | null;
   tasks?: OpsTask[];
+  /** Each person's task counts by group, for the Team plans cards (teamCounts, OPS-02). */
+  counts?: Map<string, Record<TeamGroup, number>>;
   members: OpsMember[];
   clients: OpsClient[];
   positions: OpsPosition[];
@@ -69,6 +89,7 @@ export function LeadWorkspace({
 }) {
   const memberName = (id: string) => members.find((m) => m.id === id)?.name ?? "Unknown";
   const opsMembers = members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead"));
+  const editRow = openPanel === "edit-plan" && onId ? view.teamPlans.find((r) => r.member.id === onId) ?? null : null;
   const reviewRow = openPanel === "review-plan" && onId ? view.teamPlans.find((r) => r.member.id === onId) ?? null : null;
 
   const decisionsTotal =
@@ -123,33 +144,65 @@ export function LeadWorkspace({
       {/* The Overview tab is its own page (21 Dec, LeadOverview); the drawers below still serve it. */}
       {tab === "overview" && overview}
 
-      {/* Team Plans Tab */}
+      {/* Team Plans Tab: one card per person (OPS-02, the Ops lead's review 17-18 Dec) */}
       {tab === "plans" && (
-        <Card
-          title={`Team Day Plans · ${date}`}
-          sub="Compare planned vs added tasks, review End-of-Day notes, and approve or request revisions."
-        >
-          <div className="flex flex-col divide-y divide-rule">
+        <Card title={`Team Day Plans · ${date}`} sub="Each person's plan and today's tasks. Click a number to see those tasks.">
+          <div className="grid gap-3 md:grid-cols-2">
             {view.teamPlans.map((row) => {
               const st = row.plan?.state ?? "draft";
+              const n = counts?.get(row.member.id);
+              const review = (at: string) => panelHref("review-plan", row.member.id) + "#" + at;
               return (
-                <div key={row.member.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                  <div>
+                <article key={row.member.id} className="flex flex-col gap-3 rounded-[14px] border border-rule bg-surface p-4">
+                  <div className="flex items-center justify-between gap-3">
                     <p className="t-body-m text-ink">{row.member.name}</p>
-                    <p className="t-small text-ink-3">
-                      {row.plannedCount} planned · {row.addedCount} added mid-day · {row.completedCount} completed today
-                      {row.planCompletionPct !== null ? ` · ${row.planCompletionPct}% plan completion` : ""}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className={"rounded-full px-3 py-1 text-[12px] font-medium " + PLAN_BADGE[st]}>
-                      {row.plan ? PLAN_STATE_LABEL[st] : "No plan yet"}
+                    <span className={"shrink-0 rounded-full px-3 py-1 text-[12px] font-medium " + (row.plan && st !== "draft" ? PLAN_BADGE[st] : PLAN_BADGE.draft)}>
+                      {row.plan ? CARD_PLAN_LABEL[st] : "No plan yet"}
                     </span>
-                    <Link href={panelHref("review-plan", row.member.id)} scroll={false} className={pillGhost}>
-                      Review
-                    </Link>
                   </div>
-                </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {CARD_COUNTS.map((c) => {
+                      const v = n?.[c.key] ?? 0;
+                      return (
+                        <Link
+                          key={c.key}
+                          href={teamHref({ member: row.member.id, status: c.key })}
+                          className="flex flex-col gap-0.5 rounded-[12px] border border-rule px-2.5 py-2 hover:bg-sunk"
+                        >
+                          <span className="t-small text-ink-3">{c.label}</span>
+                          <span className={"text-[18px] font-medium leading-6 " + (c.key === "overdue" && v ? "text-danger" : "text-ink")}>{v}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Link href={panelHref("review-plan", row.member.id)} scroll={false} className={cardBtn}>
+                      View
+                    </Link>
+                    <Link href={panelHref("edit-plan", row.member.id)} scroll={false} className={cardBtn}>
+                      Edit
+                    </Link>
+                    <Link href={review("plan-add-task")} scroll={false} className={cardBtn}>
+                      + Add tasks or instructions
+                    </Link>
+                    {row.plan?.state === "submitted" && (
+                      <>
+                        <form action={reviewDayPlanAction}>
+                          <input type="hidden" name="memberId" value={row.member.id} />
+                          <input type="hidden" name="date" value={date} />
+                          <input type="hidden" name="back" value="/?view=plans" />
+                          <button type="submit" name="decision" value="approved" className={pillPrimary}>
+                            Approve
+                          </button>
+                        </form>
+                        {/* A revision needs a comment, so it opens the plan at the comment box. */}
+                        <Link href={review("plan-decision")} scroll={false} className={cardBtn}>
+                          Request revisions
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                </article>
               );
             })}
           </div>
@@ -348,6 +401,7 @@ export function LeadWorkspace({
             </PanelSection>
           )}
 
+          <div id="plan-add-task" />
           <PanelSection title="Add a task directly to this plan">
             <PanelMsg />
             <form action={leadAddTaskToPlanAction} className="flex flex-col gap-2.5">
@@ -384,6 +438,7 @@ export function LeadWorkspace({
 
           {reviewRow.plan && (
             <PanelSection title="Lead decision">
+              <div id="plan-decision" />
               <form action={reviewDayPlanAction} className="flex flex-col gap-3">
                 <input type="hidden" name="memberId" value={reviewRow.member.id} />
                 <input type="hidden" name="date" value={date} />
@@ -406,6 +461,55 @@ export function LeadWorkspace({
               </form>
             </PanelSection>
           )}
+        </Panel>
+      )}
+
+      {/* 680px Drawer: the Lead edits a member's plan (OPS-02) */}
+      {editRow && (
+        <Panel title={`${editRow.member.name} · Edit plan (${date})`} sub="Change the order, minutes or remarks, or take a task off the plan." closeHref={closeHref} boxed>
+          <PanelSection title="Planned & added tasks">
+            <PanelMsg />
+            {!editRow.plan || editRow.plan.items.length === 0 ? (
+              <p className="t-small text-ink-3">No tasks on this member&apos;s plan yet.</p>
+            ) : (
+              <form action={leadEditPlanAction} className="flex flex-col gap-3">
+                <input type="hidden" name="memberId" value={editRow.member.id} />
+                <input type="hidden" name="date" value={date} />
+                <input type="hidden" name="back" value={closeHref} />
+                <div className="flex flex-col divide-y divide-rule">
+                  {editRow.plan.items.map((item) => {
+                    const task = view.teamTasks.find((t) => t.id === item.taskId);
+                    return (
+                      <div key={item.taskId} className="flex flex-col gap-2 py-3">
+                        <p className="t-body-m text-ink">{task ? task.title : item.taskId}</p>
+                        <div className="grid grid-cols-[80px_100px_1fr] gap-2">
+                          <label className="flex flex-col gap-1">
+                            <span className="t-small text-ink-3">Order</span>
+                            <input type="number" name={"order_" + item.taskId} min={1} defaultValue={item.order} className={panelInput} />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="t-small text-ink-3">Mins</span>
+                            <input type="number" name={"mins_" + item.taskId} min={5} max={480} defaultValue={item.estimatedMinutes ?? ""} className={panelInput} />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="t-small text-ink-3">Remarks</span>
+                            <input name={"remarks_" + item.taskId} defaultValue={item.remarks} className={panelInput} />
+                          </label>
+                        </div>
+                        <label className="flex cursor-pointer items-center gap-2.5">
+                          <input type="checkbox" name={"remove_" + item.taskId} className="size-4 accent-ink" />
+                          <span className="t-small text-ink-2">Take off the plan (the task stays)</span>
+                        </label>
+                      </div>
+                    );
+                  })}
+                </div>
+                <button type="submit" className={pillPrimary + " self-start"}>
+                  Save plan
+                </button>
+              </form>
+            )}
+          </PanelSection>
         </Panel>
       )}
 

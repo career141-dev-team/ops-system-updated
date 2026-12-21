@@ -13,6 +13,7 @@ import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import {
   buildCarryForwardItems,
   computeEodSummary,
+  editPlanItems,
   mergePlanItems,
   nextPlanDateKey,
   planDateKey,
@@ -294,6 +295,49 @@ export async function leadAddTaskToPlanAction(formData: FormData): Promise<void>
   revalidatePath("/");
   revalidatePath("/notifications");
   redirect(withMsg(back, "Task added to member's plan.") + "&saved=1");
+}
+
+/** A Lead edits a member's plan (OPS-02): remove tasks, change order, minutes and remarks. The plan's state stays. */
+export async function leadEditPlanAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const back = String(formData.get("back") ?? "/?view=plans");
+  if (!can(member, "plan.review") || !can(member, "task.assign")) redirect(withMsg(back, refusal("plan.review")));
+
+  const targetMemberId = String(formData.get("memberId") ?? "").trim();
+  const date = String(formData.get("date") ?? "").trim() || planDateKey();
+  const existing = await getDayPlan(targetMemberId, date);
+  if (!existing) redirect(withMsg(back, "There is no plan to edit yet."));
+
+  const num = (v: FormDataEntryValue | null) => (v === null || String(v).trim() === "" ? null : Number(v));
+  const edits = Object.fromEntries(
+    existing.items.map((i) => [
+      i.taskId,
+      {
+        order: num(formData.get("order_" + i.taskId)) ?? undefined,
+        estimatedMinutes: num(formData.get("mins_" + i.taskId)),
+        remarks: String(formData.get("remarks_" + i.taskId) ?? i.remarks),
+        remove: formData.get("remove_" + i.taskId) === "on",
+      },
+    ]),
+  );
+  const items = editPlanItems(existing.items, edits);
+  const removed = existing.items.length - items.length;
+  await saveDayPlan(targetMemberId, date, { items }, member.id, "dayPlan.lead_edited", removed ? `Lead removed ${removed} task(s)` : "Lead edited the plan");
+
+  await notifyMember({
+    recipientId: targetMemberId,
+    type: "dayPlan.lead_edited",
+    title: `Ops Lead changed your ${date} plan`,
+    body: `${member.name} changed your plan${removed ? ` and took ${removed} task(s) off it` : ""}.`,
+    subjectType: "dayPlan",
+    subjectId: existing.id,
+    link: "/?view=plan",
+    priority: "normal",
+  });
+
+  revalidatePath("/");
+  redirect(withMsg(back, "Plan saved."));
 }
 
 /**

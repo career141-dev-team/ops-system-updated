@@ -878,7 +878,7 @@ From the Ops lead's Lead View design and her Positions document, only what the w
 
 - **Lead overview.** Calendar & schedule card (`src/lib/scheduleSummary.ts` `scheduleSummary`: today/upcoming interviews, client/internal meetings, deadlines, same-candidate clashes, unconfirmed) beside Calls & follow-ups. Every stat tile opens where its number lives, same-page ones scroll to the section.
 - **Decisions awaiting me** now also shows candidate removals (the existing withdrawal approval; was fetched but never drawn) with Remove / Keep in process, and rejection (M5) drafts only a Lead may send, with Read and send. Counted in the tile and the greeting line.
-- **My own work / Ops day.** "Interviews moved by someone else" (`movedByOthers`; Acknowledge saves `reschedules[].seenAt`, optional schema field) and "Thank-you emails to send" (`thanksToSend`: attended in the last 7 days, no M4 drafted or sent). Each card hidden when empty. Board columns fill the width.
+- **My own work / Ops day** (the Lead's My own work was dropped in OPS-02, 21 Dec). "Interviews moved by someone else" (`movedByOthers`; Acknowledge saves `reschedules[].seenAt`, optional schema field) and "Thank-you emails to send" (`thanksToSend`: attended in the last 7 days, no M4 drafted or sent). Each card hidden when empty. Board columns fill the width.
 - **Where it stands** offers "Ask AURA why this first" (the existing `explainFirst`); the rules still choose the order.
 - Tests: `tests/scheduleSummary.test.ts`. Not run on Convex. The phone layout shows none of these yet.
 
@@ -894,6 +894,14 @@ on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.
 - **"+ Add to Offer and Joining"** (green, top right): adds a person by hand as offered and waiting to join (`addToOfferAndJoiningAction` in `app/actions/positions.ts`, `addHandPlacement` in `src/data/desk.ts`, `tabs/offer/AddOffer.tsx`). Such a placement has a `hand:` id; TA does not know it, so `queueTaWrite` sends nothing about it (`src/lib/offerBoard.ts`: `HAND_PREFIX`, `readNewOffer`). Tests: `tests/offerboard.test.ts`.
 - **21 Dec fix**: a hand placement now runs the same steps as one from TA (`afterNewPlacement` in `src/data/desk.ts`: the same-day Accounts notice, the missing-fields task, the replacement check, the joining-day clocks). When TA later places the same person on the same position it takes the hand row over (`handTwin`), so one person is one placement and one invoice; a second hand entry is refused (`liveOnOffer`). The pink enquiry source tag was dropped (the source already shows on the panel). Tests: `tests/handplacement.test.ts`, `tests/offerboard.test.ts`.
 - Not run on the Convex store or against the real TA System.
+
+## 21 Dec - OPS-02 Team plans: one card per person, and tab clean-up (branch `rayan/OPS2`)
+
+- **My work > Team plans (Lead only)** is one card per Ops person: the plan chip (Pending Approval amber / Approved green / Revision Required red / No plan yet grey; a draft counts as no plan yet), six counts (Today's / Pendings / Overdues / Completed / Transferred / Cancelled), each a link to Team tasks filtered to that person and status, and the buttons View / Edit / Add tasks or instructions / Approve / Request revisions. Approve and Request revisions show only on a submitted plan; Request revisions opens the plan at the comment box (a comment is required). Counts: `teamCounts` in `src/lib/teamTasks.ts`, the same placement as the board, so the two always agree; test in `tests/teamtasks.test.ts`.
+- **Edit** (new): the Lead changes a member's plan - order, minutes, remarks, or takes a task off it (the task stays). Rule `editPlanItems` in `src/lib/dailyPlans.ts` (test in `tests/dailyPlans.test.ts`), action `leadEditPlanAction`, audited as `dayPlan.lead_edited`, and the member is told. The plan's state does not change.
+- The Lead's **My own work** tab is gone ("My Plan is enough"); `/?view=today` lands on Overview. Open: the two cards that tab carried for a Lead, "Interviews moved by someone else" and "Thank-you emails to send", are now on no Lead screen (they stay on the Ops person's day). If a Lead owns positions, they need a place on the Lead Overview.
+- The + button's **Task** panel ticks one or more people, one task each (like the Note since 15 Dec). The Lead's "+ Assign task" panel still takes one person.
+- Not run on the Convex store; Approve, Request revisions and Edit's save were not clicked on the local app (the sample desk has no submitted plan).
 
 ## 21 Dec - Ops person Overview tab (M1, branch `sanjeev/lead-overview`)
 
@@ -911,11 +919,12 @@ The Ops lead's M2 mockup and the 18 Dec meeting (checklist: section A of the rev
 - **6 Team Performance**: team totals and a card per person (assigned vs completed, overdue, plan %, follow-ups, queries, carried forward). Her own per-person measures are still to come (A39).
 - Rules: `src/lib/leadOverview.ts`, test `tests/leadoverview.test.ts`. Screen: `app/(home)/LeadOverview.tsx`, drawn inside `LeadWorkspace` so the plan drawer still opens. The old overview block and its schedule card are gone. `createTaskAction` also takes one `subject` box as `type:id`.
 - Walked on the local JSON store as the Ops lead. Not run on the Convex store.
+
 ## 21 Dec - OPS-01 Team tasks: a board of cards with a team-member filter (branch `rayan/OPS-01`)
 
 - **My work > Team tasks (Lead only)** is now a board, not a list: member pills (All, then each Ops person with their open-task count), seven status groups with counts (Today / Pending / Overdue / Waiting for / Completed / Transferred / Cancelled), and search on task title, client or position. Filter, group and search ride in the address (`/?view=team&member=..&status=..&q=..`). Rule: `src/lib/teamTasks.ts` `teamBoard`; tests: `tests/teamtasks.test.ts`.
 - One task is in one group: Waiting for, then Overdue (past due), then Pending (marked Follow Up), then Today. Completed, Transferred and Cancelled count today's only.
 - **Transferred** needed new data: a Lead's reassign now stamps `transferredFromId` / `transferredAt` (optional schema fields), so transfers before this shipped are not shown. **Cancelled** is a task deleted today: a delete now stamps `doneAt`/`doneBy` (every other `doneAt` reader checks `state === "done"` first); older deletes are found by their `task.deleted` audit row.
-- The board itself is one component, `app/(home)/TaskBoard.tsx`, shared with the Ops person's Tasks tab and the Lead's My own work. Team cards add the priority chip (P1-P2 High, P3 Medium, P4-P5 Low), the status chip, owner initials and who assigned it.
+- The board itself is one component, `app/(home)/TaskBoard.tsx`, shared with the Ops person's Tasks tab (the Lead's My own work was dropped in OPS-02). Team cards add the priority chip (P1-P2 High, P3 Medium, P4-P5 Low), the status chip, owner initials and who assigned it.
 - Clicking a card opens the task drawer with Lead actions: Reassign, Update deadline, Mark done (opens the task, so it still needs a line) and Add remarks (`addTaskRemarkAction`, kept in the audit as `task.remark`).
 - Not run on the Convex store.

@@ -40,7 +40,7 @@ import { actionCategoriesFor, buildLeadView, clockOf, dayBounds, dayShort, draft
 import { hrefForSubject } from "@/lib/notificationLink";
 import { closeHref, panelHref } from "@/lib/panel";
 import { isLeadRole } from "@/lib/roles";
-import { teamBoard, teamHref } from "@/lib/teamTasks";
+import { teamBoard, teamCounts, teamHref } from "@/lib/teamTasks";
 import { currentMember } from "@/lib/session";
 
 /**
@@ -77,7 +77,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   // Two-level role routing: Ops Lead / Admin open on Lead View; Ops Person opens on Team View.
   const leadViews = new Set(["overview", "plans", "team", "approvals"]);
   const view = leadMode
-    ? sp.view === "plans" || sp.view === "team" || sp.view === "approvals" || sp.view === "today" || sp.view === "plan" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks"
+    ? sp.view === "plans" || sp.view === "team" || sp.view === "approvals" || sp.view === "plan" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks"
       ? sp.view
       : "overview"
     : sp.view === "plan" || sp.view === "approve" || sp.view === "calls" || sp.view === "tasks" || sp.view === "today"
@@ -142,7 +142,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         { key: "plans", label: "Team plans", href: "/?view=plans", count: leadView?.counts.plansAwaitingApproval ?? 0 },
         { key: "team", label: "Team tasks", href: "/?view=team", count: leadView?.counts.teamOpenTasks ?? 0 },
         { key: "approvals", label: "Approvals", href: "/?view=approvals", count: leadView?.counts.taskApprovalsPending ?? 0 },
-        { key: "today", label: "My own work", href: "/?view=today", count: w.counts.today },
         { key: "plan", label: "My plan", href: "/?view=plan", count: myPlan?.items.length ?? 0 },
         { key: "approve", label: "Drafts", href: "/?view=approve", count: w.counts.approve },
       ]
@@ -205,7 +204,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   );
   const endOfDay = dayBounds(now).end;
 
-  // ── The board: the ops person's Tasks tab, and the Lead's My own work (16 Dec) ──
+  // ── The board: the ops person's Tasks tab (the Lead's My own work was dropped, OPS-02) ──
   const boardBack = leadMode ? "/?view=" + view : "/?view=tasks";
   const board = (
     <TaskBoard
@@ -231,7 +230,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
           { label: "Waiting on others", href: "/?view=tasks#col-waits", value: w.waitsCount, caption: "explicit dependencies" },
         ]}
       />
-      {leadMode && board}
       {(thanks.length > 0 || moved.length > 0) && (
       <div className="grid items-start gap-5 md:grid-cols-2">
       {thanks.length > 0 && (
@@ -649,6 +647,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             rejections={rejections}
             team={team}
             tasks={db.tasks}
+            counts={view === "plans" ? teamCounts(db, member, todayPlans, now) : undefined}
             overview={
               view === "overview" &&
               (() => {

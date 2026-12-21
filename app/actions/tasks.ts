@@ -15,6 +15,7 @@ import { putBytes } from "@/data/fileStore";
 import type { TaskPriority, TaskScope } from "@/data/types";
 import { COLOMBO_OFFSET_MS, nextNineAm } from "@/lib/calendar";
 import { mergePlanItems, nextPlanDateKey, planDateKey } from "@/lib/dailyPlans";
+import { noteRecipients } from "@/lib/quickAdd";
 import { keyFor, mimeFor, problemWithUpload, safeName, sha256 } from "@/lib/files";
 import { can, isLeadRole, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
@@ -98,92 +99,98 @@ export async function createTaskAction(formData: FormData): Promise<void> {
   const fileProblem = problemWithFiles(files);
   if (fileProblem) redirect(withMsg(back, fileProblem));
 
-  const assigningToOther = Boolean(requestedAssignee && requestedAssignee !== member.id);
-  if (assigningToOther && !can(member, "task.assign")) {
+  const db = await desk();
+  // The + Task panel ticks several people (OPS-02): one task each, so each finishes their own.
+  const picked = formData.getAll("for").map(String);
+  const people = picked.length
+    ? noteRecipients(picked, db.members.filter((m) => m.active).map((m) => m.id), member.id)
+    : [requestedAssignee || member.id];
+  const others = people.filter((id) => id !== member.id).length;
+  if (others && !can(member, "task.assign")) {
     redirect(withMsg(back, refusal("task.assign")));
   }
-
-  const db = await desk();
-  let assigneeId = member.id;
-  if (requestedAssignee) {
-    const target = db.members.find((m) => m.id === requestedAssignee && m.active);
-    if (!target) redirect(withMsg(back, "Pick an active team member."));
-    assigneeId = target.id;
+  if (!picked.length && requestedAssignee && !db.members.some((m) => m.id === requestedAssignee && m.active)) {
+    redirect(withMsg(back, "Pick an active team member."));
   }
 
-  const scope: TaskScope = assigningToOther ? "team" : scopeRaw === "personal" ? "personal" : "team";
-  const link =
-    subjectType === "position" && subjectId
-      ? "/positions/" + subjectId
-      : subjectType === "client" && subjectId
-        ? "/clients/" + subjectId
-        : null;
+  let intoPlan = false;
+  for (const assigneeId of people) {
+    const assigningToOther = assigneeId !== member.id;
+    const scope: TaskScope = assigningToOther ? "team" : scopeRaw === "personal" ? "personal" : "team";
+    const link =
+      subjectType === "position" && subjectId
+        ? "/positions/" + subjectId
+        : subjectType === "client" && subjectId
+          ? "/clients/" + subjectId
+          : null;
 
-  const created = await createManagedTask(
-    {
-      kind: requiresApproval ? "approve" : "remind",
-      title,
-      body: body || instructions || title,
-      assigneeId,
-      dueAt,
-      state: "open",
-      subjectType,
-      subjectId,
-      link,
-      outcome: null,
-      doneBy: null,
-      doneAt: null,
-      createdBy: member.id,
-      scope,
-      priority,
-      estimatedMinutes,
-      expectedFinishAt: null,
-      workState,
-      waitingOn,
-      followUp,
-      nextCheckAt: null,
-      requiresApproval: assigningToOther ? requiresApproval : false,
-      approvalState: "none",
-      approvedBy: null,
-      approvedAt: null,
-      approvalNote: null,
-      instructions,
-      blockerNote: null,
-      extensionRequestedDueAt: null,
-      extensionReason: null,
-      carriedFromDate: null,
-    },
-    member.id,
-  );
+    const created = await createManagedTask(
+      {
+        kind: requiresApproval ? "approve" : "remind",
+        title,
+        body: body || instructions || title,
+        assigneeId,
+        dueAt,
+        state: "open",
+        subjectType,
+        subjectId,
+        link,
+        outcome: null,
+        doneBy: null,
+        doneAt: null,
+        createdBy: member.id,
+        scope,
+        priority,
+        estimatedMinutes,
+        expectedFinishAt: null,
+        workState,
+        waitingOn,
+        followUp,
+        nextCheckAt: null,
+        requiresApproval: assigningToOther ? requiresApproval : false,
+        approvalState: "none",
+        approvedBy: null,
+        approvedAt: null,
+        approvalNote: null,
+        instructions,
+        blockerNote: null,
+        extensionRequestedDueAt: null,
+        extensionReason: null,
+        carriedFromDate: null,
+      },
+      member.id,
+    );
 
-  await saveTaskFiles(created.id, files, member.id);
+    await saveTaskFiles(created.id, files, member.id);
 
-  const planDate = String(formData.get("planDate") ?? "").trim();
-  // A task for another day is not part of today's plan.
-  const intoPlan = /^\d{4}-\d{2}-\d{2}$/.test(planDate) && assigneeId === member.id && scope === "team" && dueAt < dayBounds(Date.now()).end;
-  if (intoPlan) {
-    const plan = await getDayPlan(member.id, planDate);
-    const ids = [...(plan?.items ?? []).map((i) => i.taskId), created.id];
-    const items = mergePlanItems(plan, ids, { [created.id]: { estimatedMinutes } });
-    await saveDayPlan(member.id, planDate, { items }, member.id, "dayPlan.saved", null);
-  }
+    const planDate = String(formData.get("planDate") ?? "").trim();
+    // A task for another day is not part of today's plan.
+    const mine = /^\d{4}-\d{2}-\d{2}$/.test(planDate) && assigneeId === member.id && scope === "team" && dueAt < dayBounds(Date.now()).end;
+    if (mine) {
+      intoPlan = true;
+      const plan = await getDayPlan(member.id, planDate);
+      const ids = [...(plan?.items ?? []).map((i) => i.taskId), created.id];
+      const items = mergePlanItems(plan, ids, { [created.id]: { estimatedMinutes } });
+      await saveDayPlan(member.id, planDate, { items }, member.id, "dayPlan.saved", null);
+    }
 
-  if (assigningToOther) {
-    await notifyMember({
-      recipientId: assigneeId,
-      type: "task.assigned",
-      title: "New task assigned: " + title,
-      body: `${member.name} assigned you a ${priority} task${requiresApproval ? " (requires lead approval)" : ""}.`,
-      subjectType: "task",
-      subjectId: created.id,
-      link: "/tasks/" + created.id,
-      priority: priority === "P1" ? "urgent" : "high",
-    });
+    if (assigningToOther) {
+      await notifyMember({
+        recipientId: assigneeId,
+        type: "task.assigned",
+        title: "New task assigned: " + title,
+        body: `${member.name} assigned you a ${priority} task${requiresApproval ? " (requires lead approval)" : ""}.`,
+        subjectType: "task",
+        subjectId: created.id,
+        link: "/tasks/" + created.id,
+        priority: priority === "P1" ? "urgent" : "high",
+      });
+    }
   }
 
   revalidatePath("/");
   revalidatePath("/notifications");
-  redirect(withMsg(String(formData.get("done") ?? back), assigningToOther ? "Task assigned." : intoPlan ? "Task added to your plan." : "Task added."));
+  redirect(withMsg(String(formData.get("done") ?? back), others > 1 ? `Assigned to ${others} people.` : others ? "Task assigned." : intoPlan ? "Task added to your plan." : "Task added."));
 }
 
 /** Attach files (screenshots, saved emails, messages) to a task that already exists. */
