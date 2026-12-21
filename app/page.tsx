@@ -230,7 +230,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
           { label: "Waiting on others", href: "/?view=tasks#col-waits", value: w.waitsCount, caption: "explicit dependencies" },
         ]}
       />
-      {leadMode && board}
       {(thanks.length > 0 || moved.length > 0) && (
       <div className="grid items-start gap-5 md:grid-cols-2">
       {thanks.length > 0 && (

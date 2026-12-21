@@ -475,3 +475,10 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - A stored candidate template nobody edited shows and sends this wording; one a person edited on the Templates screen keeps their words, and those are now what is sent.
 - A position has at most three interview rounds: Stage 1, Stage 2 and the Final. After the Final the client selects or rejects. A candidate the client moves on waits at the top of the next round's table until an interview is assigned.
 - M4, M5 and M6 are drafted from the interview's row menu and approved like any other draft; M5 needs the Ops Lead. The JD is not attached to the Stage 1 email automatically: Ops holds the JD as text, not a file.
+
+## 21 Dec: Team plans as cards, no "My own work" for the Lead (Rayan, branch `rayan/OPS2`, OPS-02)
+- From the Ops lead's review (17-18 Dec): Team plans is one card per team member with the plan status, six counts that open Team tasks for that person and status, and the review buttons on the card. The review panel stays for reading the plan and for Request revisions, which needs a reason.
+- **Edit means the Lead changes the plan** (owner's call, 21 Dec): reorder, change minutes or remarks, or take a task off it. The task itself stays with the person, the change is in the audit log and the person is told. The plan's status does not move.
+- **The Lead has no "My own work" tab** ("My Plan is enough"). The Lead's own tasks are planned and worked from My plan.
+- **The + button's Task goes to one or more people, one task each**, like the Note. Her "takes one person" was the Task panel (owner's call, 21 Dec); the Note already took several. The "+ Assign task" panel on Team tasks still takes one.
+- Open: the "Interviews moved by someone else" and "Thank-you emails to send" cards lived only on My own work for a Lead; where a Lead sees them now is not decided.

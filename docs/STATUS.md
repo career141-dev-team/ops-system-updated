@@ -878,7 +878,7 @@ From the Ops lead's Lead View design and her Positions document, only what the w
 
 - **Lead overview.** Calendar & schedule card (`src/lib/scheduleSummary.ts` `scheduleSummary`: today/upcoming interviews, client/internal meetings, deadlines, same-candidate clashes, unconfirmed) beside Calls & follow-ups. Every stat tile opens where its number lives, same-page ones scroll to the section.
 - **Decisions awaiting me** now also shows candidate removals (the existing withdrawal approval; was fetched but never drawn) with Remove / Keep in process, and rejection (M5) drafts only a Lead may send, with Read and send. Counted in the tile and the greeting line.
-- **My own work / Ops day.** "Interviews moved by someone else" (`movedByOthers`; Acknowledge saves `reschedules[].seenAt`, optional schema field) and "Thank-you emails to send" (`thanksToSend`: attended in the last 7 days, no M4 drafted or sent). Each card hidden when empty. Board columns fill the width.
+- **My own work / Ops day** (the Lead's My own work was dropped in OPS-02, 21 Dec). "Interviews moved by someone else" (`movedByOthers`; Acknowledge saves `reschedules[].seenAt`, optional schema field) and "Thank-you emails to send" (`thanksToSend`: attended in the last 7 days, no M4 drafted or sent). Each card hidden when empty. Board columns fill the width.
 - **Where it stands** offers "Ask AURA why this first" (the existing `explainFirst`); the rules still choose the order.
 - Tests: `tests/scheduleSummary.test.ts`. Not run on Convex. The phone layout shows none of these yet.
 
@@ -899,7 +899,7 @@ on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.
 
 - **My work > Team plans (Lead only)** is one card per Ops person: the plan chip (Pending Approval amber / Approved green / Revision Required red / No plan yet grey; a draft counts as no plan yet), six counts (Today's / Pendings / Overdues / Completed / Transferred / Cancelled), each a link to Team tasks filtered to that person and status, and the buttons View / Edit / Add tasks or instructions / Approve / Request revisions. Approve and Request revisions show only on a submitted plan; Request revisions opens the plan at the comment box (a comment is required). Counts: `teamCounts` in `src/lib/teamTasks.ts`, the same placement as the board, so the two always agree; test in `tests/teamtasks.test.ts`.
 - **Edit** (new): the Lead changes a member's plan - order, minutes, remarks, or takes a task off it (the task stays). Rule `editPlanItems` in `src/lib/dailyPlans.ts` (test in `tests/dailyPlans.test.ts`), action `leadEditPlanAction`, audited as `dayPlan.lead_edited`, and the member is told. The plan's state does not change.
-- The Lead's **My own work** tab is gone ("My Plan is enough"); `/?view=today` lands on the Lead overview.
+- The Lead's **My own work** tab is gone ("My Plan is enough"); `/?view=today` lands on Overview. Open: the two cards that tab carried for a Lead, "Interviews moved by someone else" and "Thank-you emails to send", are now on no Lead screen (they stay on the Ops person's day). If a Lead owns positions, they need a place on the Lead Overview.
 - The + button's **Task** panel ticks one or more people, one task each (like the Note since 15 Dec). The Lead's "+ Assign task" panel still takes one person.
 - Not run on the Convex store; Approve, Request revisions and Edit's save were not clicked on the local app (the sample desk has no submitted plan).
 
