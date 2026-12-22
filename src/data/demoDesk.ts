@@ -13,7 +13,10 @@ export async function loadDemoDesk(): Promise<void> {
   if (!owner) return console.error("[demo] no people in the store, so the demo desk was not loaded");
   const done = await loadOpeningsSample(owner.id);
   console.log("[demo] " + (done.ok ? "demo desk loaded" : done.why));
-  if (done.ok) await giveSampleCvsFiles(owner.id);
+  if (done.ok) {
+    await giveSampleCvsFiles(owner.id);
+    addSampleMailWithAttachments();
+  }
   loadDemoDay();
   // The site stays up for days; each new Colombo day gets its own plans and tasks (checked hourly).
   setInterval(loadDemoDay, 3_600_000).unref?.();
@@ -119,4 +122,23 @@ async function giveSampleCvsFiles(by: string): Promise<void> {
     }
     repo.patchClientSet(set.id, { candidates }, by, "clientSet.demo_cvs");
   }
+}
+
+/**
+ * One invented client email carrying CVs, so the Inbox shows its attachment links (21 Dec, Task 9). The preview has
+ * no Microsoft connection, so opening one says the file comes from Outlook; on the live system it opens.
+ */
+function addSampleMailWithAttachments(): void {
+  const db = repo.all();
+  const base = db.inbound.find((m) => m.channel === "email" && m.direction !== "out" && m.clientId);
+  if (!base) return;
+  const { id: _id, readState: _r, ...rest } = base;
+  repo.recordInbound({
+    ...rest,
+    providerId: "smp_mail_with_cvs",
+    subject: "CVs for the next round",
+    body: "Hello, please find the two CVs we discussed attached. Could you check their notice periods? Thank you.",
+    attachments: ["CV - Sample Candidate A.pdf", "CV - Sample Candidate B.docx"],
+    receivedAt: Date.now() - 2 * 3_600_000,
+  });
 }
