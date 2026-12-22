@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { Card, DataTable, PageTitle, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { Card, DataTable, PageTitle, StatusChip, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel from "@/app/ui/Panel";
 import { PanelMsg } from "@/app/ui/PanelBack";
 import CopyButton from "@/app/(clients)/CopyButton";
@@ -29,7 +29,7 @@ import {
 import { contactsFor } from "@/lib/contacts";
 import { colomboDateTimeInput, defaultHiringInterviewAt, hiringInterviewersFrom, problemWithBookingStage } from "@/lib/hiring";
 import { FORMAT_MEANINGS, weekDays, type InterviewFormat } from "@/lib/interviews";
-import { SUMMARY_MODES, SUMMARY_STATUSES, filterSummary, summaryRows } from "@/lib/interviewSummary";
+import { FLAG_FILL, FLAG_ROW, FLAG_TONE, SHEET_COLUMNS, SUMMARY_MODES, SUMMARY_STATUSES, filterSummary, flagOf, flagOfStatus, sheetCells, summaryRows } from "@/lib/interviewSummary";
 import CopyTableImage from "./CopyTableImage";
 import { colomboDate } from "@/lib/calendar";
 import { closeHref, panelHref } from "@/lib/panel";
@@ -267,6 +267,9 @@ export default async function CalendarPage({
                           </span>
                           <span className="t-body-m">{c.title}</span>
                           <span className="t-small text-ink-3">{c.sub}</span>
+                          {c.iv && flagOf(c.iv) && (
+                            <StatusChip label={flagOf(c.iv) === "withdrawal" ? "Withdrew" : "Rescheduled"} tone={FLAG_TONE[flagOf(c.iv)!]} />
+                          )}
                         </Link>
                       );
                     })}
@@ -434,7 +437,6 @@ export default async function CalendarPage({
 }
 
 /** The team's Excel sheet columns, in its order (18 Dec). */
-const SHEET_COLUMNS = ["CLIENT", "POSITION", "CANDIDATE", "CONTACT", "EMAIL", "DATE", "TIME", "MODE", "STATUS", "TA", "ROUND", "DECISION", "NEXT ACTION", "FEEDBACK", "LAST UPDATED"];
 
 /**
  * The interview summary (23 Nov): every client and internal interview as a row, filterable, in the team's words.
@@ -546,15 +548,23 @@ async function InterviewTable({
             title={title}
             fileName={"interviews-" + (sp.bookedOn ?? today)}
             columns={SHEET_COLUMNS}
-            rows={rows.map((r) => [r.client, r.position, r.candidate, r.phone, r.email, r.at ? dayWord(r.at) : "", r.at ? clockOf(r.at) : "", r.mode ?? "", r.status, r.ta, r.round, r.decision, r.nextAction, r.feedback, r.updatedAt ? dayWord(r.updatedAt) : ""])}
+            rows={rows.map(sheetCells)}
+            fills={rows.map((r) => {
+              const flag = flagOfStatus(r.status);
+              return flag ? FLAG_FILL[flag] : null;
+            })}
           />
         )}
       </div>
       <DataTable
         columns={SHEET_COLUMNS.map((label) => ({ label, className: "whitespace-nowrap !text-[13px]" }))}
-        rows={rows.map((r) => ({
+        rows={rows.map((r) => {
+          // Rescheduled amber, Withdrew red, on the row and its chip (21 Dec, the Ops lead).
+          const flag = flagOfStatus(r.status);
+          return {
           key: r.id,
           href: r.href,
+          className: flag ? FLAG_ROW[flag] : "",
           cells: [
             r.client,
             r.position || "—",
@@ -564,7 +574,7 @@ async function InterviewTable({
             r.at ? dayWord(r.at) : "—",
             r.at ? clockOf(r.at) : "—",
             r.mode ?? "—",
-            r.status,
+            flag ? <StatusChip key="s" label={r.status} tone={FLAG_TONE[flag]} /> : r.status,
             r.ta || "—",
             r.round || "—",
             r.decision || "—",
@@ -574,7 +584,8 @@ async function InterviewTable({
             </span>,
             r.updatedAt ? dayWord(r.updatedAt) : "—",
           ],
-        }))}
+          };
+        })}
         empty={<p className="t-body text-ink-3">No interviews match. Clear the filters, or start one with Start a Discussion.</p>}
       />
     </Card>

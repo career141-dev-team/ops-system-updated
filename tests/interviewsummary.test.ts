@@ -86,3 +86,32 @@ test("the sheet's columns come from the booking, the set and the decision", asyn
   assert.equal(decisionWords(null, "withdrew"), "Dropped");
   assert.equal(nextActionOf({ state: "slots", at: null, slots: [NOW], scheduler: "us", decision: null }, NOW), "Get candidate confirmation");
 });
+
+// The position's Interviews tab (21 Dec, the Ops lead): the TA column was "—" on every row, and a reschedule or a
+// withdrawal must stand out in every table.
+test("an interview's TA is its own TA, else the set's, else the position's primary TA", async () => {
+  const { interviewTa } = await import("@/lib/interviewSummary");
+  const names = (id: string) => ({ ta1: "Haifa", ta2: "Jasmin" })[id] ?? null;
+  assert.equal(interviewTa({ interviewTaId: "ta2" }, "Sanduni", "ta1", names), "Jasmin");
+  assert.equal(interviewTa({ interviewTaId: null }, "Sanduni", "ta1", names), "Sanduni");
+  assert.equal(interviewTa({}, "", "ta1", names), "Haifa", "an empty set name falls through");
+  assert.equal(interviewTa({ interviewTaId: "gone" }, null, null, names), "");
+});
+
+test("a withdrawal is red and a moved time amber, on the tab and the sheet alike", async () => {
+  const { flagOf, flagOfStatus, sheetCells, SHEET_COLUMNS } = await import("@/lib/interviewSummary");
+  const move = [{ from: NOW, to: NOW + DAY }];
+  assert.equal(flagOf({ state: "booked", reschedules: move }), "rescheduled");
+  assert.equal(flagOf({ state: "booked", reschedules: move }, true), "withdrawal", "a withdrawal asked for outranks the move");
+  assert.equal(flagOf({ state: "withdrew" }), "withdrawal");
+  assert.equal(flagOf({ state: "attended", reschedules: move }), null, "once held, an old move is not news");
+  assert.equal(flagOf({ state: "booked" }), null);
+  assert.equal(flagOfStatus("Rescheduled"), "rescheduled");
+  assert.equal(flagOfStatus("Withdrew"), "withdrawal");
+  assert.equal(flagOfStatus("Scheduled"), null);
+  const [row] = summaryRows(db, NOW).filter((r) => r.candidate === "Nimal");
+  const cells = sheetCells(row);
+  assert.equal(cells.length, SHEET_COLUMNS.length);
+  assert.equal(SHEET_COLUMNS.length, 15);
+  assert.deepEqual([cells[0], cells[2], cells[7], cells[8]], ["Acme Ltd", "Nimal", "Online", "Scheduled"]);
+});
