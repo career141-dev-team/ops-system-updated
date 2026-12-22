@@ -115,3 +115,31 @@ export function inWorkingHours(at: number): boolean {
   const hour = colomboHour(at);
   return hour >= 8 && hour < 20;
 }
+
+/** Office hours, Colombo: 09:00 to 18:00 on a working day. */
+export const OFFICE_OPENS = 9;
+export const OFFICE_CLOSES = 18;
+
+/**
+ * Office hours forward (21 Dec, for "unanswered for 4 working hours turns red"): only time between
+ * 09:00 and 18:00 on a working day counts, so a message that lands on Friday evening is due Monday
+ * morning, not at midnight on Saturday.
+ */
+export function addWorkingHours(at: number, hours: number, holidays: string[] = []): number {
+  let left = hours * HOUR;
+  let t = at;
+  while (left > 0) {
+    const day = Math.floor((t + COLOMBO_OFFSET_MS) / DAY) * DAY - COLOMBO_OFFSET_MS;
+    const opens = day + OFFICE_OPENS * HOUR;
+    const closes = day + OFFICE_CLOSES * HOUR;
+    if (!isWorkingDay(t, holidays) || t >= closes) {
+      t = day + DAY + OFFICE_OPENS * HOUR;
+      continue;
+    }
+    if (t < opens) t = opens;
+    const step = Math.min(left, closes - t);
+    t += step;
+    left -= step;
+  }
+  return t;
+}

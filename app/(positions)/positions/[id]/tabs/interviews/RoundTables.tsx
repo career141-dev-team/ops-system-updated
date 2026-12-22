@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Card, StatusChip, type Tone } from "@/app/ui/figma";
 import { ROUND_DECISIONS } from "@/lib/interviews";
 import type { RoundBucket } from "@/lib/interviewRounds";
+import { FLAG_ROW, FLAG_TONE, flagOf, interviewTa } from "@/lib/interviewSummary";
 import { panelHref } from "@/lib/panel";
 import { sendHref } from "@/lib/sendModal";
 import { columnOf, dayWords, slotWords, timesThatFit } from "@/lib/roleInterviews";
@@ -113,9 +114,23 @@ export function RoundSection({
   const path = `/positions/${c.position.id}`;
   const all = sp.all === title;
   const rows = final || all ? bucket.interviews : bucket.interviews.slice(0, 3);
-  const taOf = (iv: Iv) => (c.taSide.ok ? c.taSide.data : []).find((p) => p.id === iv.interviewTaId)?.fullName.split(" ")[0] ?? "—";
+  // The Calendar sheet's rule (#117): the interview's TA, else the set's, else the position's primary TA (21 Dec: was "—").
+  const taNameOf = (id: string) => (c.taSide.ok ? c.taSide.data : []).find((p) => p.id === id)?.fullName.split(" ")[0] ?? null;
+  // The candidate's own TA, else whoever sent their set (the Sets tab's "Shared by").
+  const setTaOf = (iv: Iv) => {
+    const set = c.itsSets.find((s) => s.candidates.some((x) => x.applicationTaId === iv.applicationTaId));
+    return set?.candidates.find((x) => x.applicationTaId === iv.applicationTaId)?.taName || set?.sentByTa;
+  };
+  // A position not linked to the TA System has no TA to name: say so, rather than a bare dash that looks like a fault.
+  const noTa = c.position.openingTaId ? "—" : "Not linked to TA";
+  const taOf = (iv: Iv) => interviewTa(iv, setTaOf(iv), c.position.primaryTaId, taNameOf) || noTa;
+  // A withdrawal (asked or done) is red, a moved time amber, on the row and its chip (21 Dec, the Ops lead).
+  const flagFor = (iv: Iv) => flagOf(iv, bucket.withdrawals.some((w) => w.interviewId === iv.id && w.approval === "Pending"));
   const when = (iv: Iv) => (iv.at ? slotWords(iv.at) : "—");
   const status = (iv: Iv) => {
+    const flag = flagFor(iv);
+    if (flag === "withdrawal") return <StatusChip label={iv.state === "withdrew" ? "Withdrawn" : "Withdrawal pending"} tone={FLAG_TONE.withdrawal} />;
+    if (flag === "rescheduled") return <StatusChip label="Rescheduled" tone={FLAG_TONE.rescheduled} />;
     const [label, tone] = STATUS[iv.state] ?? [iv.state, "neutral" as Tone];
     return <StatusChip label={label} tone={tone} />;
   };
@@ -127,7 +142,7 @@ export function RoundSection({
 
   const interviews = (
     <Card title={title} right={<span className="t-small rounded-full bg-sunk px-2.5 py-0.5">{bucket.interviews.length + waiting.length}</span>}>
-      <Table head={final ? ["Candidate", "Date & time", "TA", "Client feedback", "Status", ""] : ["Candidate", "Date & time", "TA", "Status", ""]}>
+      <Table head={final ? ["Candidate", "Interview Date & Time", "TA", "Client Feedback", "Status", "Actions"] : ["Candidate", "Interview Date & Time", "TA", "Status", "Actions"]}>
         {waiting.map((w) => (
           <tr key={"waiting-" + w.applicationTaId} className="bg-brand-tint/40">
             <td className={td}>
@@ -152,7 +167,7 @@ export function RoundSection({
         ))}
         {rows.length === 0 && waiting.length === 0 && <Empty cols={final ? 6 : 5} words="Nobody yet." />}
         {rows.map((iv) => (
-          <tr key={iv.id}>
+          <tr key={iv.id} className={flagFor(iv) ? FLAG_ROW[flagFor(iv)!] : undefined}>
             <td className={td}>{who(iv)}</td>
             <td className={td + " whitespace-nowrap"}>{when(iv)}</td>
             <td className={td}>{taOf(iv)}</td>
@@ -175,17 +190,16 @@ export function RoundSection({
       )}
     </Card>
   );
-  return (
-    <div className="grid gap-[22px] pg-xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]">
-      {interviews}
+  const reschedules = (
       <Card title="Reschedules" right={<span className="t-small rounded-full bg-sunk px-2.5 py-0.5">{bucket.reschedules.length}</span>}>
-        <Table head={["Candidate", "Stage", "New date & time", "Reason", "Status"]}>
-          {bucket.reschedules.length === 0 && <Empty cols={5} words="Nothing has moved." />}
+        <Table head={["Candidate", "Stage", "New date & time", "TA", "Reason", "Status"]}>
+          {bucket.reschedules.length === 0 && <Empty cols={6} words="Nothing has moved." />}
           {bucket.reschedules.map((r) => (
-            <tr key={r.interviewId}>
+            <tr key={r.interviewId} className={FLAG_ROW.rescheduled}>
               <td className={td + " font-medium"}>{r.candidateName}</td>
               <td className={td}>{r.stage}</td>
               <td className={td + " whitespace-nowrap"}>{slotWords(r.to)}</td>
+              <td className={td}>{(() => { const iv = bucket.interviews.find((i) => i.id === r.interviewId); return iv ? taOf(iv) : noTa; })()}</td>
               <td className={td}>{r.reason || "—"}</td>
               <td className={td}>
                 <StatusChip label={r.confirmed ? "Confirmed" : "Pending"} tone={r.confirmed ? "ok" : "warn"} />
@@ -194,21 +208,42 @@ export function RoundSection({
           ))}
         </Table>
       </Card>
+  );
+  const withdrawals = (
       <Card title="Withdrawals" right={<span className="t-small rounded-full bg-sunk px-2.5 py-0.5">{bucket.withdrawals.length}</span>}>
         <Table head={["Candidate", "Requested on", "Reason", "Approval"]}>
           {bucket.withdrawals.length === 0 && <Empty cols={4} words="No withdrawals." />}
           {bucket.withdrawals.map((w) => (
-            <tr key={w.interviewId}>
+            <tr key={w.interviewId} className={FLAG_ROW.withdrawal}>
               <td className={td + " font-medium"}>{w.candidateName}</td>
               <td className={td + " whitespace-nowrap"}>{dayWords(w.requestedAt)}</td>
               <td className={td}>{w.reason || "—"}</td>
               <td className={td}>
-                <StatusChip label={w.approval === "Pending" ? "Pending (Lead approval)" : "Approved"} tone={w.approval === "Pending" ? "warn" : "ok"} />
+                <StatusChip label={w.approval === "Pending" ? "Pending (Lead approval)" : "Approved"} tone={FLAG_TONE.withdrawal} />
               </td>
             </tr>
           ))}
         </Table>
       </Card>
+  );
+  // Finals take the whole width (Pic 05); their moves and withdrawals show under them only when there are some.
+  if (final)
+    return (
+      <>
+        {interviews}
+        {bucket.reschedules.length + bucket.withdrawals.length > 0 && (
+          <div className="grid gap-[22px] pg-xl:grid-cols-2">
+            {reschedules}
+            {withdrawals}
+          </div>
+        )}
+      </>
+    );
+  return (
+    <div className="grid gap-[22px] pg-xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]">
+      {interviews}
+      {reschedules}
+      {withdrawals}
     </div>
   );
 }

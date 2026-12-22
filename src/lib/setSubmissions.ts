@@ -19,12 +19,17 @@ type SetLike = {
   state: string;
   sentAt: number | null;
   sentByTa?: string | null;
+  /** When TA's approved set mail reached us, and when the set was made: the day the CVs were shared (21 Dec, D2). */
+  approvedAtMail?: number | null;
+  createdAt?: number;
   candidates: {
     applicationTaId: string;
     name: string;
     fileId: string | null;
     decision?: string | null;
     decisionReason?: string | null;
+    /** Ops' own remark on the row (21 Dec, D4). Falls back to the client's reason when not typed. */
+    remarks?: string;
     shortlistStage?: "internal" | "external";
     age?: string;
     notice?: string;
@@ -55,7 +60,10 @@ export type SubmissionRow = {
   fromTa?: boolean;
   status: SubmissionStatus;
   remarks: string;
+  /** When the client was sent it; null until a set goes. */
   at: number | null;
+  /** When TA shared the CV with us: on every row, sent or not (21 Dec, D2). */
+  sharedAt: number | null;
   taName: string;
   age: string;
   notice: string;
@@ -94,6 +102,7 @@ export function submissionRows(sets: SetLike[], directorShortlist: TaShortlistPe
       status: "Shared" as SubmissionStatus,
       remarks: "Director shortlisted in the TA System",
       at: p.shortlistedAt,
+      sharedAt: p.shortlistedAt,
       taName: "",
       age: "",
       notice: p.noticePeriodDays !== null ? noticeInWords(p.noticePeriodDays) : (p.noticePeriodText ?? ""),
@@ -121,8 +130,9 @@ function inSets(sets: SetLike[]): SubmissionRow[] {
           external,
           fileId: x.fileId,
           status: (external ? "Shortlisted" : x.decision === "rejected" ? "Rejected" : "Shared") as SubmissionStatus,
-          remarks: x.decisionReason ?? "",
+          remarks: x.remarks?.trim() || x.decisionReason || "",
           at: s.sentAt,
+          sharedAt: s.approvedAtMail ?? s.createdAt ?? s.sentAt,
           taName: x.taName ?? s.sentByTa ?? "",
           age: x.age ?? "",
           notice: x.notice ?? "",
@@ -137,13 +147,27 @@ function inSets(sets: SetLike[]): SubmissionRow[] {
     );
 }
 
-export function filterSubmissions(rows: SubmissionRow[], f: { q?: string; kind?: string; status?: string; fs?: string }): SubmissionRow[] {
+/** The filters of Pic 04 (21 Dec, D5): candidate name · TA · Set · CV status · Shortlist type. */
+export function filterSubmissions(rows: SubmissionRow[], f: { q?: string; ta?: string; kind?: string; status?: string; fs?: string }): SubmissionRow[] {
   const q = (f.q ?? "").trim().toLowerCase();
   return rows.filter(
     (r) =>
       (!q || r.name.toLowerCase().includes(q)) &&
+      (!f.ta || r.taName === f.ta) &&
       (f.kind !== "internal" && f.kind !== "external" ? true : (f.kind === "external") === r.external) &&
       (!f.status || r.status === f.status) &&
       (!f.fs || String(r.setNumber) === f.fs),
   );
+}
+
+/** A CV's size as the table shows it, "1.2 MB" or "340 KB" (21 Dec, D1). */
+export function fileSizeWords(bytes: number | null | undefined): string {
+  if (!bytes || bytes < 0) return "";
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
+  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+/** The day a CV was shared, the way Pic 04 writes it: "10 Dec 2026", Colombo time. */
+export function sharedDay(at: number): string {
+  return new Date(at + 5.5 * 3_600_000).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 }

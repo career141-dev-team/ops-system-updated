@@ -65,12 +65,12 @@ test("approvals: plans first; a rejection email only opens, it is never approved
   assert.equal(rows[1].sub, "Accountant · drafted by Asha");
 });
 
-test("email & WhatsApp: red past a day, amber inside it, green when dealt with today; our own mail never counts", () => {
+test("email & WhatsApp: red after 4 office hours, amber inside them, green when dealt with today; our own mail never counts", () => {
   const db = {
     members: [member("m1", "Asha")],
     clients: [{ id: "c1", name: "Acme", ownerId: "m1" }],
     inbound: [
-      mail({ id: "old", receivedAt: NOW - 30 * HOUR, clientId: "c1" }),
+      mail({ id: "old", receivedAt: NOW - 70 * HOUR, clientId: "c1" }), // Friday 12:30: due Friday 16:30
       mail({ id: "new", receivedAt: NOW - HOUR, channel: "whatsapp", mailbox: "nobody@x.test" }),
       mail({ id: "done", readState: "actioned", receivedAt: NOW - HOUR }),
       mail({ id: "doneBefore", readState: "actioned", receivedAt: NOW - 3 * 86_400_000 }),

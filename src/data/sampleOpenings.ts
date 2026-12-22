@@ -260,7 +260,11 @@ export function sampleOpenings(now: number, ownerId: string): SampleRows {
       billingEmail: "accounts@" + c.key + ".example.test",
       billingAddress: "No. 12, Main Street, " + c.city,
       groupName: c.name + " · Career 141",
-      contacts: [{ name: c.hr, email: c.hrEmail, phone: "077 000 " + String(4100 + c.key.length * 13), role: "hr" }],
+      // A job title and a second person on every sample client, so the profile's contact cards (21 Dec) show all four lines.
+      contacts: [
+        { name: c.hr, email: c.hrEmail, phone: "077 000 " + String(4100 + c.key.length * 13), role: "hr", designation: "HR Manager" },
+        { name: "Sample Finance Head", email: "finance@" + c.key + ".example.test", phone: "+94 77 000 00" + String(10 + c.key.length), role: "finance", designation: "Finance Manager" },
+      ],
       notes: "",
       reason: null,
       ownerId,
@@ -345,7 +349,14 @@ export function sampleOpenings(now: number, ownerId: string): SampleRows {
           decision: s.state === "sent" ? decided(p.id) : null,
           decisionReason: s.state === "sent" && decided(p.id) === "rejected" ? "Not enough fleet experience." : null,
           decidedAt: s.state === "sent" && decided(p.id) ? ago(1) : null,
+          // The table TA's set mail carries (21 Dec, Sets D6), so the consolidated mail fills on the sample desk.
+          notice: "1 month",
+          currentCompany: "Sample Company",
+          currentDesignation: o.title,
+          currentRemuneration: "LKR 250,000",
+          expectedRemuneration: "LKR 300,000",
         })),
+        sentByTa: "Sample TA",
         dueAt: s.state === "ready" ? now + 3 * DAY : null,
         sentAt: receivedAt,
         sentMessageId: null,

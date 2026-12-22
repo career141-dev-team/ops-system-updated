@@ -5541,7 +5541,6 @@ export async function saveContact(formData: FormData): Promise<void> {
     phone: String(formData.get("phone") ?? "").trim(),
     role: String(formData.get("role") ?? "").trim().toLowerCase() || "hr",
     designation: String(formData.get("designation") ?? "").trim(),
-    linkedinUrl: String(formData.get("linkedinUrl") ?? "").trim(),
   };
   const problem = problemWithContact(person);
   if (problem) back(problem);
@@ -5577,7 +5576,6 @@ export async function editContact(formData: FormData): Promise<void> {
     phone: String(formData.get("phone") ?? "").trim(),
     role: String(formData.get("role") ?? "").trim().toLowerCase() || "hr",
     designation: String(formData.get("designation") ?? "").trim(),
-    linkedinUrl: String(formData.get("linkedinUrl") ?? "").trim(),
   };
   const problem = problemWithContact(person);
   if (problem) back(problem);
@@ -5586,7 +5584,9 @@ export async function editContact(formData: FormData): Promise<void> {
   if (!have.some((c) => c.email.toLowerCase() === oldEmail)) back("That contact is not on the list any more.");
   if (person.email.toLowerCase() !== oldEmail && have.some((c) => c.email.toLowerCase() === person.email.toLowerCase())) back("That address is already on the list.");
 
-  const contacts = have.map((c) => (c.email.toLowerCase() === oldEmail ? person : c));
+  // No LinkedIn on contacts any more (21 Dec, Asma): the form has no box for it, and a link saved before stays.
+  const keep = (c: ContactRow) => (c.linkedinUrl ? { ...person, linkedinUrl: c.linkedinUrl } : person);
+  const contacts = have.map((c) => (c.email.toLowerCase() === oldEmail ? keep(c) : c));
   if (scope === "position") await patchPosition(id, { contacts }, member.id, "position.contactEdited", person.email);
   else await patchClient(id, { contacts }, member.id, "client.contactEdited", oldEmail + " -> " + person.email);
   revalidatePath(here);

@@ -2,12 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { Card, DataTable, PageTitle, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { Card, PageTitle, StatusChip, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel from "@/app/ui/Panel";
 import { PanelMsg } from "@/app/ui/PanelBack";
 import CopyButton from "@/app/(clients)/CopyButton";
 import { ExternalInterviewForm, InternalInterviewForm } from "./StartInterviewForms";
-import { desk, switchedOn, taRosterPeople, textOf } from "@/data/desk";
+import { desk, switchedOn, textOf } from "@/data/desk";
 import { listEvents, teamsFake } from "@/lib/graphCalendar";
 import {
   CALENDAR_CATEGORY_FILTERS,
@@ -29,9 +29,7 @@ import {
 import { contactsFor } from "@/lib/contacts";
 import { colomboDateTimeInput, defaultHiringInterviewAt, hiringInterviewersFrom, problemWithBookingStage } from "@/lib/hiring";
 import { FORMAT_MEANINGS, weekDays, type InterviewFormat } from "@/lib/interviews";
-import { SUMMARY_MODES, SUMMARY_STATUSES, filterSummary, summaryRows } from "@/lib/interviewSummary";
-import CopyTableImage from "./CopyTableImage";
-import { colomboDate } from "@/lib/calendar";
+import { FLAG_TONE, flagOf } from "@/lib/interviewSummary";
 import { closeHref, panelHref } from "@/lib/panel";
 import { can, isLeadRole } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
@@ -69,7 +67,8 @@ export default async function CalendarPage({
   const who = whoFrom(sp.who, show);
   const kind = kindFrom(sp.kind, show);
   const mayManage = can(me, "client.manage");
-  const table = sp.view === "table";
+  // The table view moved into each position's Interviews tab (21 Dec, Asma); the Calendar is the week.
+  const table = false;
   // One team member's week, for a Lead (review item 10). Anyone else is ignored.
   const lead = isLeadRole(me);
   const person = lead ? sp.person : undefined;
@@ -158,11 +157,6 @@ export default async function CalendarPage({
       <PageTitle
         title="Calendar"
         sub="Your week and the team's"
-        tabs={[
-          { key: "week", label: "Week view", href: here({}) },
-          { key: "table", label: "Table view", href: "/calendar?view=table" },
-        ]}
-        active={table ? "table" : "week"}
         right={
           <div className="flex flex-wrap items-center gap-3">
             {mayManage && (
@@ -196,7 +190,6 @@ export default async function CalendarPage({
           Teams / Outlook events are missing from this week: {outlookProblem}
         </p>
       )}
-      {table && <InterviewTable db={db} now={now} sp={sp} me={me} />}
       <nav className={"flex flex-wrap items-center gap-3" + (table ? " hidden" : "")} aria-label="Show">
         <div className="flex flex-wrap items-center gap-1.5">
           {CALENDAR_WHO_FILTERS.map((f) => (
@@ -267,6 +260,9 @@ export default async function CalendarPage({
                           </span>
                           <span className="t-body-m">{c.title}</span>
                           <span className="t-small text-ink-3">{c.sub}</span>
+                          {c.iv && flagOf(c.iv) && (
+                            <StatusChip label={flagOf(c.iv) === "withdrawal" ? "Withdrew" : "Rescheduled"} tone={FLAG_TONE[flagOf(c.iv)!]} />
+                          )}
                         </Link>
                       );
                     })}
@@ -434,149 +430,4 @@ export default async function CalendarPage({
 }
 
 /** The team's Excel sheet columns, in its order (18 Dec). */
-const SHEET_COLUMNS = ["CLIENT", "POSITION", "CANDIDATE", "CONTACT", "EMAIL", "DATE", "TIME", "MODE", "STATUS", "TA", "ROUND", "DECISION", "NEXT ACTION", "FEEDBACK", "LAST UPDATED"];
 
-/**
- * The interview summary (23 Nov): every client and internal interview as a row, filterable, in the team's words.
- * 18 Dec: the team's whole Excel sheet ("CLIENT INTERVIEW SUMMERY SHEET"), column for column, read from the
- * bookings, so "what I booked today" is one screenshot or one copy into the WhatsApp group, and nobody types it twice.
- */
-async function InterviewTable({
-  db,
-  now,
-  sp,
-  me,
-}: {
-  db: Awaited<ReturnType<typeof desk>>;
-  now: number;
-  sp: { client?: string; mode?: string; status?: string; from?: string; to?: string; bookedOn?: string; bookedBy?: string };
-  me: { id: string; name: string };
-}) {
-  const roster = await taRosterPeople(db);
-  const taNameOf = (id: string) => (roster.ok ? roster.data : []).find((p) => p.id === id)?.fullName.split(" ")[0] ?? null;
-  const all = summaryRows(db, now, taNameOf);
-  const rows = filterSummary(all, { client: sp.client, mode: sp.mode, status: sp.status, from: sp.from, to: sp.to, bookedOn: sp.bookedOn, bookedBy: sp.bookedBy });
-  const today = colomboDate(now);
-  const field = "rounded-[10px] bg-surface px-3 py-2 text-[14px] text-ink outline-none";
-  const nameOf = (id: string | null) => db.members.find((m) => m.id === id)?.name ?? "";
-  const mineToday = sp.bookedBy === me.id && sp.bookedOn === today;
-  const title =
-    "Interviews" +
-    (sp.bookedBy || sp.bookedOn ? " booked" : "") +
-    (sp.bookedBy ? " by " + nameOf(sp.bookedBy) : "") +
-    (sp.bookedOn ? " on " + dayWord(Date.parse(sp.bookedOn + "T12:00:00+05:30")) : "");
-  const quick = (label: string, href: string, on: boolean) => (
-    <Link href={href} className={"rounded-full px-4 py-2 text-[13px] font-medium " + (on ? "bg-ink text-surface" : "bg-sunk text-ink hover:bg-rule")}>
-      {label}
-    </Link>
-  );
-  return (
-    <Card className="gap-4 !p-6">
-      <div className="flex flex-wrap items-center gap-2">
-        {quick("Booked by me today", `/calendar?view=table&bookedBy=${me.id}&bookedOn=${today}`, mineToday)}
-        {quick("Booked today", `/calendar?view=table&bookedOn=${today}`, !sp.bookedBy && sp.bookedOn === today)}
-        {quick("All interviews", "/calendar?view=table", !sp.bookedBy && !sp.bookedOn)}
-      </div>
-      <form method="get" action="/calendar" className="flex flex-wrap items-end gap-3">
-        <input type="hidden" name="view" value="table" />
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Client</span>
-          <input name="client" defaultValue={sp.client ?? ""} placeholder="Any client" className={field} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Mode</span>
-          <select name="mode" defaultValue={sp.mode ?? ""} className={field}>
-            <option value="">Any</option>
-            {SUMMARY_MODES.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Status</span>
-          <select name="status" defaultValue={sp.status ?? ""} className={field}>
-            <option value="">Any</option>
-            {SUMMARY_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Interview from</span>
-          <input type="date" name="from" defaultValue={sp.from ?? ""} className={field} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Interview to</span>
-          <input type="date" name="to" defaultValue={sp.to ?? ""} className={field} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Booked on</span>
-          <input type="date" name="bookedOn" defaultValue={sp.bookedOn ?? ""} className={field} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Booked by</span>
-          <select name="bookedBy" defaultValue={sp.bookedBy ?? ""} className={field}>
-            <option value="">Anyone</option>
-            {db.members
-              .filter((m) => m.active)
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <button type="submit" className={pillSecondary}>
-          Filter
-        </button>
-        <Link href="/calendar?view=table" className="t-small pb-2 text-ink-3 hover:underline">
-          Clear
-        </Link>
-      </form>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="t-body-m">
-          {title} <span className="t-small text-ink-3">· {rows.length} of {all.length}</span>
-        </p>
-        {rows.length > 0 && (
-          <CopyTableImage
-            title={title}
-            fileName={"interviews-" + (sp.bookedOn ?? today)}
-            columns={SHEET_COLUMNS}
-            rows={rows.map((r) => [r.client, r.position, r.candidate, r.phone, r.email, r.at ? dayWord(r.at) : "", r.at ? clockOf(r.at) : "", r.mode ?? "", r.status, r.ta, r.round, r.decision, r.nextAction, r.feedback, r.updatedAt ? dayWord(r.updatedAt) : ""])}
-          />
-        )}
-      </div>
-      <DataTable
-        columns={SHEET_COLUMNS.map((label) => ({ label, className: "whitespace-nowrap !text-[13px]" }))}
-        rows={rows.map((r) => ({
-          key: r.id,
-          href: r.href,
-          cells: [
-            r.client,
-            r.position || "—",
-            r.candidate,
-            r.phone || "—",
-            r.email || "—",
-            r.at ? dayWord(r.at) : "—",
-            r.at ? clockOf(r.at) : "—",
-            r.mode ?? "—",
-            r.status,
-            r.ta || "—",
-            r.round || "—",
-            r.decision || "—",
-            r.nextAction || "—",
-            <span key="f" className="block max-w-[220px] truncate" title={r.feedback}>
-              {r.feedback || "—"}
-            </span>,
-            r.updatedAt ? dayWord(r.updatedAt) : "—",
-          ],
-        }))}
-        empty={<p className="t-body text-ink-3">No interviews match. Clear the filters, or start one with Start a Discussion.</p>}
-      />
-    </Card>
-  );
-}

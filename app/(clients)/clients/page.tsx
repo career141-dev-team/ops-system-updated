@@ -25,7 +25,8 @@ import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
-import { ClientsHead, Msg, PILL_TONE, RailCard, StandsCard, TILE_TONE } from "../parts";
+import { contactFace } from "@/lib/contacts";
+import { ClientsHead, EDGE_TONE, Msg, PILL_TONE, RailCard, StandsCard, TILE_TONE } from "../parts";
 import { deleteClientAction } from "@/app/actions";
 import PopupBox from "@/app/ui/PopupBox";
 import CircleStack from "@/app/ui/CircleStack";
@@ -100,7 +101,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           ) : (
             <div data-stagger className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
               {visible.map((c) => (
-                <article key={c.id} className="relative flex flex-col gap-3 rounded-[20px] bg-surface p-4 shadow-card transition-shadow hover:z-10 hover:shadow-float focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20">
+                // Colours by where the client stands (21 Dec, Asma): the top edge and the chip share the status tone.
+                <article key={c.id} className={"relative flex flex-col gap-3 rounded-[20px] border-t-4 bg-surface p-4 shadow-card " + EDGE_TONE[c.chip.tone] + " transition-shadow hover:z-10 hover:shadow-float focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20"}>
                   <div className="flex items-start gap-2.5">
                     <span aria-hidden="true" className={"t-label flex size-10 shrink-0 items-center justify-center rounded-[14px] " + TILE_TONE[c.stageTone]}>
                       {c.tile}
@@ -110,6 +112,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                         {c.name}
                       </Link>
                       {c.about && <p className="t-small truncate text-ink-3">{c.about}</p>}
+                      <div className="pt-1.5">
+                        <StatusChip label={c.chip.text} tone={c.chip.tone} />
+                      </div>
                     </div>
                     <details className="relative z-20 shrink-0 self-start open:z-30">
                       <summary aria-label={"More about " + c.name} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full text-ink-3 hover:bg-sunk hover:text-ink [&::-webkit-details-marker]:hidden">
@@ -151,6 +156,35 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                       <span className="t-small">Placed this year</span>
                     </div>
                   </div>
+                  {/* Who to call, on the card itself (21 Dec, Asma E1: "directly on the face of the card, no button click"). */}
+                  {c.contacts.length > 0 && (
+                    <div className="relative z-10 flex flex-col gap-2">
+                      {c.contacts.slice(0, 2).map((p, i) => {
+                        const f = contactFace(p);
+                        return (
+                          <div key={i} className="t-small flex flex-col gap-0.5 rounded-[14px] bg-sunk px-3 py-2">
+                            <span className="truncate font-medium text-ink">{f.name}</span>
+                            <span className="truncate text-ink-3">{f.designation ?? "No job title written down"}</span>
+                            {f.phone && (
+                              <a href={"tel:" + f.phone.replace(/[^\d+]/g, "")} className="truncate text-ink-2 hover:text-brand hover:underline">
+                                {f.phone}
+                              </a>
+                            )}
+                            {f.email && (
+                              <a href={"mailto:" + f.email} className="truncate text-ink-2 hover:text-brand hover:underline">
+                                {f.email}
+                              </a>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {c.contacts.length > 2 && (
+                        <Link href={panelHref("/clients", sp, "contacts", c.id)} scroll={false} className="t-small text-brand hover:underline">
+                          {c.contacts.length - 2} more contact{c.contacts.length > 3 ? "s" : ""}
+                        </Link>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-auto flex flex-col gap-3">
                     <div className="flex items-center justify-between gap-2">
                       <CircleStack

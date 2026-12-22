@@ -893,7 +893,7 @@ export function DataTable({
   empty,
 }: {
   columns: { label: string; align?: "left" | "right"; className?: string }[];
-  rows: { key: string; cells: ReactNode[]; href?: string }[];
+  rows: { key: string; cells: ReactNode[]; href?: string; className?: string }[];
   empty?: ReactNode;
 }) {
   if (rows.length === 0 && empty) return <>{empty}</>;
@@ -911,7 +911,7 @@ export function DataTable({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.key} className="border-b border-rule last:border-b-0 hover:bg-sunk/50">
+            <tr key={row.key} className={"border-b border-rule last:border-b-0 hover:bg-sunk/50 " + (row.className ?? "")}>
               {row.cells.map((cell, i) => (
                 <td key={i} className={"t-body px-3 py-3.5 first:pl-0 last:pr-0 " + (columns[i]?.align === "right" ? "text-right " : "") + (columns[i]?.className ?? "")}>
                   {i === 0 && row.href ? (

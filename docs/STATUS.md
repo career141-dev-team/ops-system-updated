@@ -939,3 +939,21 @@ one approved and one sent back; per person, Lead-assigned tasks that are due tod
 done, cancelled, transferred, blocked with an extension asked, and one carried from yesterday's EOD;
 and two booked interviews moved onto today. Due times count from the moment the site starts, so a late
 deploy still has work due today. JSON demo store only; never runs on Convex or a real desk.
+
+## 21-22 Dec - the rest of Asma's review (branch `sanjeev/asma-round-2`)
+
+Rayan's tasks 3-10 from her 17-18 Dec review, built in parallel and joined on one branch:
+- **Sets:** the CV table in her column order (Shared by, Date shared, CV with size/View/Download, CV status,
+  Shortlist type, Set, Remarks), her filters and info line; the consolidated mail now fills all 8 columns.
+- **Interviews:** TA on every row (`interviewTa`), reschedule amber / withdrawal red everywhere incl. the
+  Calendar, the Rescheduled reminder and Withdrawal Approval banners, Finals, Set and TA apart, clear copy
+  buttons, and the 15-column Interview sheet with Copy as image.
+- **Offer and Joining:** always shown, her Candidate (4) and Client (3) checklists, acceptance date,
+  pre-joining follow-ups and joining confirmations (`placement.offerJoining`).
+- **Position:** History coloured by type, 5 tabs (Requirement and Adverts reachable from Overview), Finals in
+  the header, one status colour map (`src/lib/stageColours.ts`), Overview cards on phones.
+- **Clients:** contacts on the face of the profile, no LinkedIn, coloured cards.
+- **Inbox:** attachment names open the file, fetched from Microsoft on the click (`/api/mail/[id]/attachment`).
+- **WhatsApp:** Internal group updates and Client group updates upload boxes (`chatKind`).
+- **Email & WhatsApp:** red after 4 working hours (`addWorkingHours`, 09:00-18:00 Colombo).
+- The post-interview email stays press-to-send (owner, 21 Dec).

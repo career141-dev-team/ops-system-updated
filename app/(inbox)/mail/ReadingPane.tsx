@@ -9,6 +9,8 @@ import MailFrame from "./MailFrame";
 import EnquirySuggestion from "./EnquirySuggestion";
 import { looksLikeEnquiry } from "@/lib/enquiryFromMail";
 import { ourDomains } from "@/lib/graphMail";
+import { viewHref } from "@/lib/files";
+import { mailAttachmentHref } from "@/lib/mailAttachment";
 import { fileThisMail, finishTask, markMailDone, readInbound, replyInThread } from "@/app/actions";
 import { DeleteDraftBox, DeleteDraftButton } from "@/app/ui/DeleteDraft";
 import { pillPrimary, pillSecondary } from "@/app/ui/figma";
@@ -19,6 +21,7 @@ import { bubbleWhen, firstName, initialsOf } from "@/lib/myWork";
 import MailMenu, { RemoveButton } from "./MailMenu";
 
 const micro = "t-micro text-ink-3";
+const chip = "rounded-full border border-rule bg-sunk px-3 py-1 t-small text-ink hover:text-brand hover:underline";
 
 /**
  * The reading pane of Inbox I1 (151:351), used by the Inbox and by the whole-conversation page.
@@ -80,6 +83,9 @@ export default function ReadingPane({
   // The newest unsent mail of yours here: what "Delete Draft" beside Send throws away.
   const doomed = [...thread.items].reverse().find((i) => i.direction === "out" && db.messages.some((m) => m.id === i.id && canDeleteDraft(m)));
   const line = <div className="h-px w-full bg-rule" />;
+  // Our own sent mail carries its files in the file store; an email that arrived names them only.
+  const filesOf = (messageId: string) =>
+    (db.messages.find((m) => m.id === messageId)?.attachmentFileIds ?? []).flatMap((fid) => db.files.filter((f) => f.id === fid));
 
   return (
     <section className="flex min-w-0 flex-1 flex-col gap-6 rounded-[28px] inbox-item bg-surface px-9 py-8">
@@ -118,10 +124,14 @@ export default function ReadingPane({
             ) : (
               <p className="t-body whitespace-pre-wrap break-words text-ink-2">{item.body.trim()}</p>
             )}
-            {item.attachmentNames.length > 0 && (
+            {/* Each file opens or downloads (21 Dec, Asma): an email's from the mailbox on the click, ours from the file store. */}
+            {(item.attachmentNames.length > 0 || filesOf(item.id).length > 0) && (
               <div className="flex flex-wrap gap-2">
                 {item.attachmentNames.map((name) => (
-                  <span key={name} className="rounded-full border border-rule bg-sunk px-3 py-1 t-small text-ink">{name}</span>
+                  <a key={name} href={mailAttachmentHref(item.id, name)} target="_blank" rel="noreferrer" className={chip}>{name}</a>
+                ))}
+                {filesOf(item.id).map((f) => (
+                  <a key={f.id} href={viewHref(f)} target="_blank" rel="noreferrer" className={chip}>{f.name}</a>
                 ))}
               </div>
             )}

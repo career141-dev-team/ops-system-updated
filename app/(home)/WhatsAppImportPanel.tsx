@@ -10,6 +10,7 @@ import {
 import FilePicker from "@/app/ui/FilePicker";
 import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
 import type { OpsClient, OpsClientSet, OpsPosition, OpsWhatsAppImport } from "@/data/types";
+import { CHAT_KINDS, chatKindLabel, TEXT_ONLY_LINE } from "@/lib/whatsappChatKind";
 import { buildInternalCandidatePool, matchShortNamesToInternalShortlist } from "@/lib/whatsappMatcher";
 
 const STATUS_BADGE: Record<OpsWhatsAppImport["status"], string> = {
@@ -53,55 +54,63 @@ export function WhatsAppImportPanel({
     <div className="flex flex-col gap-5">
       <Card
         title="Upload WhatsApp chat export (.txt or .zip)"
-        sub="Upload-only: export a chat without media from WhatsApp, upload it here, preview parsed messages, and review cited AI suggestions before any task is created."
+        sub="Upload-only: export a chat without media from WhatsApp, upload it in the box for its group, preview parsed messages, and review cited AI suggestions before any task is created."
         right={
           <span className="rounded-full bg-sunk px-3 py-1 text-[12px] font-medium text-ink-2">
             Upload-only · No live WhatsApp
           </span>
         }
       >
-        <form action={uploadWhatsAppExportAction} className="grid gap-3 md:grid-cols-2">
-          <input type="hidden" name="back" value={baseHref} />
-          <label className="flex flex-col gap-1 md:col-span-2">
-            <span className="t-small text-ink-3">WhatsApp export file (.txt or .zip, max 25 MB) *</span>
-            <FilePicker name="file" accept=".txt,.zip" required />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="t-small text-ink-3">Chat label</span>
-            <input name="chatLabel" placeholder="e.g. Lanka Solar Tech - Hiring Group" className={panelInput} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="t-small text-ink-3">Export timezone (used for &ldquo;tomorrow&rdquo;)</span>
-            <input name="timezone" defaultValue="Asia/Colombo" className={panelInput} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="t-small text-ink-3">Linked client (optional)</span>
-            <select name="clientId" defaultValue="" className={panelInput}>
-              <option value="">None</option>
-              {clients.slice(0, 50).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="t-small text-ink-3">Linked position (optional)</span>
-            <select name="positionId" defaultValue="" className={panelInput}>
-              <option value="">None</option>
-              {positions.slice(0, 50).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="md:col-span-2 pt-1">
-            <button type="submit" className={pillPrimary}>
-              Upload &amp; preview chat
-            </button>
-          </div>
-        </form>
+        <p className="rounded-[12px] bg-warn/10 px-3.5 py-2.5 t-small text-warn">{TEXT_ONLY_LINE}</p>
+        {/* Two boxes (21 Dec, Asma): an internal instruction and a client's query are never mixed. */}
+        <div className="grid gap-4 pg-lg:grid-cols-2">
+          {CHAT_KINDS.map(({ kind, title }) => (
+            <form key={kind} action={uploadWhatsAppExportAction} className="grid gap-3 rounded-[16px] border border-rule p-4 md:grid-cols-2">
+              <input type="hidden" name="back" value={baseHref} />
+              <input type="hidden" name="chatKind" value={kind} />
+              <p className="t-body-m text-ink md:col-span-2">{title}</p>
+              <label className="flex flex-col gap-1 md:col-span-2">
+                <span className="t-small text-ink-3">WhatsApp export file (.txt or .zip, max 25 MB) *</span>
+                <FilePicker name="file" accept=".txt,.zip" required />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="t-small text-ink-3">Chat label</span>
+                <input name="chatLabel" placeholder={kind === "internal" ? "e.g. Ops team group" : "e.g. Sample Client - Hiring Group"} className={panelInput} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="t-small text-ink-3">Export timezone (used for &ldquo;tomorrow&rdquo;)</span>
+                <input name="timezone" defaultValue="Asia/Colombo" className={panelInput} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="t-small text-ink-3">Linked client (optional)</span>
+                <select name="clientId" defaultValue="" className={panelInput}>
+                  <option value="">None</option>
+                  {clients.slice(0, 50).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="t-small text-ink-3">Linked position (optional)</span>
+                <select name="positionId" defaultValue="" className={panelInput}>
+                  <option value="">None</option>
+                  {positions.slice(0, 50).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="md:col-span-2 pt-1">
+                <button type="submit" className={pillPrimary}>
+                  Upload &amp; preview chat
+                </button>
+              </div>
+            </form>
+          ))}
+        </div>
       </Card>
 
       <div className="grid items-start gap-5 pg-lg:grid-cols-[320px_minmax(0,1fr)]">
@@ -132,7 +141,7 @@ export function WhatsAppImportPanel({
                       </span>
                     </div>
                     <p className="t-small text-ink-3">
-                      {imp.messageCount} msgs · {imp.senders.length} senders
+                      {chatKindLabel(imp.chatKind)} · {imp.messageCount} msgs · {imp.senders.length} senders
                       {pending > 0 ? ` · ${pending} to review` : ""}
                     </p>
                     {imp.lastMessageAt && <p className="t-small text-ink-3">Last msg: {imp.lastMessageAt}</p>}
@@ -148,7 +157,7 @@ export function WhatsAppImportPanel({
           <div className="flex flex-col gap-5">
             <Card
               title={active.chatLabel}
-              sub={`${active.fileName} · ${active.messageCount} messages · ${active.timezone}`}
+              sub={`${chatKindLabel(active.chatKind)} · ${active.fileName} · ${active.messageCount} messages · ${active.timezone}`}
               right={
                 <span className={"rounded-full px-3 py-1 text-[12px] font-medium " + STATUS_BADGE[active.status]}>
                   {active.status}

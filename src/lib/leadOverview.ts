@@ -9,10 +9,11 @@ import type { OpsDatabase, OpsInbound, OpsMember, OpsTask } from "@/data/types";
 import { canViewTask } from "@/lib/taskAccess";
 import { dayBounds, type LeadView } from "@/lib/myWorkView";
 import { threadKeyOf } from "@/lib/mailbox";
+import { addWorkingHours } from "@/lib/calendar";
 
 const HOUR = 3_600_000;
-/** An email or WhatsApp message unanswered this long is a red alert (the Ops lead: "red alert overdue"). */
-export const REPLY_WITHIN_HOURS = 24;
+/** An email or WhatsApp message unanswered for this many office hours is a red alert (owner, 21 Dec: 4 working hours). */
+export const REPLY_WITHIN_HOURS = 4;
 
 /* ── 1 · Pending Approvals ─────────────────────────────────────────────────── */
 
@@ -174,7 +175,7 @@ export function mailRows(db: Pick<OpsDatabase, "inbound" | "members" | "clients"
   return db.inbound
     .filter((m) => m.direction !== "out" && (m.readState !== "actioned" || m.receivedAt >= start))
     .map((m): MailRow => {
-      const deadline = m.receivedAt + REPLY_WITHIN_HOURS * HOUR;
+      const deadline = addWorkingHours(m.receivedAt, REPLY_WITHIN_HOURS);
       const about = m.subjectType && m.subjectId ? { type: m.subjectType, id: m.subjectId } : null;
       return {
         id: m.id,

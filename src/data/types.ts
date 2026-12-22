@@ -306,6 +306,8 @@ export interface OpsWhatsAppImport {
   id: Id;
   uploaderId: Id;
   chatLabel: string;
+  /** Which upload box it came in by (21 Dec): an internal group or a client's. Older uploads have none. */
+  chatKind?: "internal" | "client";
   fileName: string;
   fileHash: string;
   fileKey: string | null;
@@ -782,6 +784,8 @@ export interface OpsClientSet {
     decision?: string | null;
     decisionReason?: string | null;
     decidedAt?: number | null;
+    /** Ops' own remark on the Sets table row (21 Dec, Asma D4). */
+    remarks?: string;
     /** Our own team's interview before the CV goes (owner, 16 Nov). */
     internalInterview?: { by: string; at: number; outcome: "pass" | "hold" | "fail"; notes: string } | null;
     /** 16 Dec Ops meeting: Internal Shortlist (approved set) vs External Shortlist (client picked for interview). */
@@ -1146,6 +1150,17 @@ export interface OpsReferenceRequest {
  * money depends on, with the agreement's fee rule copied onto it so a rule
  * changed next year cannot change an invoice already sent.
  */
+/** The Ops lead's own Offer and Joining record on a placement (21 Dec, D17-D21). Rules: src/lib/offerJoining.ts. */
+export interface OfferJoining {
+  acceptedAt?: number | null;
+  /** Keys of the candidate and client checklists that are done. */
+  ticks?: string[];
+  followUps?: { at: number; outcome: string; notes: string; by: Id | null }[];
+  candidateConfirmed?: boolean;
+  clientConfirmed?: boolean;
+  remarks?: string;
+}
+
 export interface OpsPlacement {
   id: Id;
   // 26 Nov: the Nov 25 ops meeting: expat fee, payment days, nationality, payment details, testimonials.
@@ -1208,6 +1223,8 @@ export interface OpsPlacement {
   reason: string | null;
   /** What the client chose after a no-show: replace, or stop. */
   noShowChoice: string | null;
+  /** The Ops lead's checklists, follow-ups and joining confirmations (21 Dec, D17-D21); none on older rows. */
+  offerJoining?: OfferJoining;
   ownerId: Id;
   createdAt: number;
   updatedAt: number;

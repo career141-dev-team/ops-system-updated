@@ -9,6 +9,7 @@
  *   so the table never calls a client's decision a candidate's.
  */
 import { colomboDate } from "@/lib/calendar";
+import { clockOf, dayWord } from "@/lib/calendarBoard";
 import type { OpsDatabase } from "@/data/types";
 
 export type SummaryStatus = "Scheduled" | "Rescheduled" | "Pending" | "Attended" | "Withdrew" | "No-show" | "Cancelled";
@@ -44,6 +45,46 @@ export interface SummaryRow {
   /** When the time was last set or moved, and by whom. */
   bookedAt: number | null;
   bookedBy: string | null;
+}
+
+/**
+ * Who the TA is for one interview (#117, and the position's Interviews tab 21 Dec, where the column read "—" on every
+ * row): the TA put on the interview, else the TA who sent the candidate in a set, else the position's primary TA.
+ */
+export function interviewTa(
+  iv: { interviewTaId?: string | null },
+  setTaName: string | null | undefined,
+  primaryTaId: string | null | undefined,
+  taNameOf: (taId: string) => string | null,
+): string {
+  return (iv.interviewTaId ? taNameOf(iv.interviewTaId) : null) || setTaName || (primaryTaId ? taNameOf(primaryTaId) : null) || "";
+}
+
+/**
+ * What must not be missed in a table (21 Dec, the Ops lead: reschedules and withdrawals "must not be missed in confined
+ * tables"): a withdrawal - asked for or done - is red, an interview whose time moved is amber.
+ */
+export type InterviewFlag = "rescheduled" | "withdrawal" | null;
+
+export function flagOf(iv: { state: string; reschedules?: unknown[] }, withdrawalAsked = false): InterviewFlag {
+  if (withdrawalAsked || iv.state === "withdrew") return "withdrawal";
+  if ((iv.reschedules ?? []).length && !["cancelled", "no_show", "attended"].includes(iv.state)) return "rescheduled";
+  return null;
+}
+
+export const flagOfStatus = (status: SummaryStatus): InterviewFlag => (status === "Withdrew" ? "withdrawal" : status === "Rescheduled" ? "rescheduled" : null);
+
+/** The chip tone, the row's tint, and the same tint in the copied picture. */
+export const FLAG_TONE = { rescheduled: "warn", withdrawal: "danger" } as const;
+export const FLAG_ROW = { rescheduled: "bg-warn-soft", withdrawal: "bg-bg-danger" } as const;
+export const FLAG_FILL = { rescheduled: "#fcf5e3", withdrawal: "#fdeceb" } as const;
+
+/** The team's Excel sheet, column for column (18 Dec), shared by the Calendar and the position's schedule (21 Dec). */
+export const SHEET_COLUMNS = ["CLIENT", "POSITION", "CANDIDATE", "CONTACT", "EMAIL", "DATE", "TIME", "MODE", "STATUS", "TA", "ROUND", "DECISION", "NEXT ACTION", "FEEDBACK", "LAST UPDATED"];
+
+/** One row as the sheet's 15 cells; "" where the desk does not hold it. */
+export function sheetCells(r: SummaryRow): string[] {
+  return [r.client, r.position, r.candidate, r.phone, r.email, r.at ? dayWord(r.at) : "", r.at ? clockOf(r.at) : "", r.mode ?? "", r.status, r.ta, r.round, r.decision, r.nextAction, r.feedback, r.updatedAt ? dayWord(r.updatedAt) : ""];
 }
 
 const ROUND_WORDS = ["", "First round", "Second round", "Third round"];
@@ -119,11 +160,7 @@ export function summaryRows(db: OpsDatabase, now: number, taNameOf: (taId: strin
       .find((c) => c.applicationTaId === iv.applicationTaId);
     const manualId = (iv.applicationTaId ?? "").startsWith("manual:") ? iv.applicationTaId.slice("manual:".length) : iv.applicationTaId;
     const manual = (position?.manualCandidates ?? []).find((m) => m.id === manualId);
-    const ta =
-      (iv.interviewTaId ? taNameOf(iv.interviewTaId) : null) ??
-      inSet?.taName ??
-      (position?.primaryTaId ? taNameOf(position.primaryTaId) : null) ??
-      "";
+    const ta = interviewTa(iv, inSet?.taName, position?.primaryTaId, taNameOf);
     // Booked before 18 Dec: no stamp, so its last move, else the day it was made with a time.
     const moved = (iv.reschedules ?? []).at(-1);
     const last = iv.bookedAt
