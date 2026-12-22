@@ -401,14 +401,13 @@ export function LeadWorkspace({
             </PanelSection>
           )}
 
-          <div id="plan-add-task" />
           <PanelSection title="Add a task directly to this plan">
             <PanelMsg />
             <form action={leadAddTaskToPlanAction} className="flex flex-col gap-2.5">
               <PanelBack id="lead-add-task" />
               <input type="hidden" name="memberId" value={reviewRow.member.id} />
               <input type="hidden" name="date" value={date} />
-              <input name="title" required placeholder="New task title for today's plan" className={panelInput} />
+              <input id="plan-add-task" name="title" required placeholder="New task title for today's plan" className={panelInput} />
               <input name="instructions" placeholder="Optional instructions (audited)" className={panelInput} />
               <div className="grid gap-2.5 md:grid-cols-3">
                 <label className="flex flex-col gap-1">
@@ -438,20 +437,23 @@ export function LeadWorkspace({
 
           {reviewRow.plan && (
             <PanelSection title="Lead decision">
-              <div id="plan-decision" />
               <form action={reviewDayPlanAction} className="flex flex-col gap-3">
                 <input type="hidden" name="memberId" value={reviewRow.member.id} />
                 <input type="hidden" name="date" value={date} />
                 <input type="hidden" name="back" value={closeHref} />
+                {/* Required for a revision only: the browser refuses an empty one here, so the drawer stays open. */}
                 <textarea
+                  id="plan-decision"
                   name="comment"
+                  required
+                  minLength={3}
                   rows={2}
                   defaultValue={reviewRow.plan.reviewComment ?? ""}
                   placeholder="Optional note on approval, or required feedback when requesting revision..."
                   className={panelInput}
                 />
                 <div className="flex gap-2">
-                  <button type="submit" name="decision" value="approved" className={pillPrimary}>
+                  <button type="submit" name="decision" value="approved" formNoValidate className={pillPrimary}>
                     Approve plan
                   </button>
                   <button type="submit" name="decision" value="revision_required" className={pillGhost}>

@@ -897,11 +897,12 @@ on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.
 
 ## 21 Dec - OPS-02 Team plans: one card per person, and tab clean-up (branch `rayan/OPS2`)
 
-- **My work > Team plans (Lead only)** is one card per Ops person: the plan chip (Pending Approval amber / Approved green / Revision Required red / No plan yet grey; a draft counts as no plan yet), six counts (Today's / Pendings / Overdues / Completed / Transferred / Cancelled), each a link to Team tasks filtered to that person and status, and the buttons View / Edit / Add tasks or instructions / Approve / Request revisions. Approve and Request revisions show only on a submitted plan; Request revisions opens the plan at the comment box (a comment is required). Counts: `teamCounts` in `src/lib/teamTasks.ts`, the same placement as the board, so the two always agree; test in `tests/teamtasks.test.ts`.
+- **My work > Team plans (Lead only)** is one card per Ops person and Ops lead: the plan chip (Pending Approval amber / Approved green / Revision Required red / No plan yet grey; a draft counts as no plan yet), six counts (Today's / Pendings / Overdues / Completed / Transferred / Cancelled), each a link to Team tasks filtered to that person and status, and the buttons View / Edit / Add tasks or instructions / Approve / Request revisions. Approve and Request revisions show only on a submitted plan; Request revisions opens the plan at the comment box (a comment is required). Counts: `teamCounts` in `src/lib/teamTasks.ts`, the same placement as the board, so the two always agree; test in `tests/teamtasks.test.ts`.
 - **Edit** (new): the Lead changes a member's plan - order, minutes, remarks, or takes a task off it (the task stays). Rule `editPlanItems` in `src/lib/dailyPlans.ts` (test in `tests/dailyPlans.test.ts`), action `leadEditPlanAction`, audited as `dayPlan.lead_edited`, and the member is told. The plan's state does not change.
 - The Lead's **My own work** tab is gone ("My Plan is enough"); `/?view=today` lands on Overview. Open: the two cards that tab carried for a Lead, "Interviews moved by someone else" and "Thank-you emails to send", are now on no Lead screen (they stay on the Ops person's day). If a Lead owns positions, they need a place on the Lead Overview.
 - The + button's **Task** panel ticks one or more people, one task each (like the Note since 15 Dec). The Lead's "+ Assign task" panel still takes one person.
-- Not run on the Convex store; Approve, Request revisions and Edit's save were not clicked on the local app (the sample desk has no submitted plan).
+- **22 Dec fix** (branch `rayan/OPS-02-revisions`): Request revisions opened the plan with the cursor in the add-task box, and an empty comment shut the drawer. A link that names a field (`#plan-decision`, `#plan-add-task`) now opens the drawer at that field (`app/ui/PanelOpen.tsx`), and the comment is required for a revision only, so an empty one is refused in place.
+- Not run on the Convex store. The fix was walked on the local JSON demo desk, and Rayan walked every OPS-02 step on the preview (before the fix), both on 22 Dec.
 
 ## 21 Dec - Ops person Overview tab (M1, branch `sanjeev/lead-overview`)
 
@@ -922,12 +923,12 @@ The Ops lead's M2 mockup and the 18 Dec meeting (checklist: section A of the rev
 
 ## 21 Dec - OPS-01 Team tasks: a board of cards with a team-member filter (branch `rayan/OPS-01`)
 
-- **My work > Team tasks (Lead only)** is now a board, not a list: member pills (All, then each Ops person with their open-task count), seven status groups with counts (Today / Pending / Overdue / Waiting for / Completed / Transferred / Cancelled), and search on task title, client or position. Filter, group and search ride in the address (`/?view=team&member=..&status=..&q=..`). Rule: `src/lib/teamTasks.ts` `teamBoard`; tests: `tests/teamtasks.test.ts`.
+- **My work > Team tasks (Lead only)** is now a board, not a list: member pills (All, then each Ops person and Ops lead with their open-task count), seven status groups with counts (Today / Pending / Overdue / Waiting for / Completed / Transferred / Cancelled), and search on task title, client or position. Filter, group and search ride in the address (`/?view=team&member=..&status=..&q=..`). Rule: `src/lib/teamTasks.ts` `teamBoard`; tests: `tests/teamtasks.test.ts`.
 - One task is in one group: Waiting for, then Overdue (past due), then Pending (marked Follow Up), then Today. Completed, Transferred and Cancelled count today's only.
-- **Transferred** needed new data: a Lead's reassign now stamps `transferredFromId` / `transferredAt` (optional schema fields), so transfers before this shipped are not shown. **Cancelled** is a task deleted today: a delete now stamps `doneAt`/`doneBy` (every other `doneAt` reader checks `state === "done"` first); older deletes are found by their `task.deleted` audit row.
+- **Transferred** needed new data: a Lead's reassign now stamps `transferredFromId` / `transferredAt` (optional schema fields), so transfers before this shipped are not shown. A task keeps only its latest move: moved twice in a day, it shows under the last person it left. **Cancelled** is a task deleted today: a delete now stamps `doneAt`/`doneBy` (every other `doneAt` reader checks `state === "done"` first); older deletes are found by their `task.deleted` audit row.
 - The board itself is one component, `app/(home)/TaskBoard.tsx`, shared with the Ops person's Tasks tab (the Lead's My own work was dropped in OPS-02). Team cards add the priority chip (P1-P2 High, P3 Medium, P4-P5 Low), the status chip, owner initials and who assigned it.
-- Clicking a card opens the task drawer with Lead actions: Reassign, Update deadline, Mark done (opens the task, so it still needs a line) and Add remarks (`addTaskRemarkAction`, kept in the audit as `task.remark`).
-- Not run on the Convex store.
+- Clicking a card opens the task drawer with Lead actions: Reassign, Update deadline (a reason is asked for), Mark done (opens the task, so it still needs a line) and Add remarks (`addTaskRemarkAction`, kept in the audit as `task.remark`).
+- Rayan walked it on the preview on 22 Dec. Not run on the Convex store.
 
 ## 21 Dec - the preview shows a full working day (branch `sanjeev/demo-day`)
 
