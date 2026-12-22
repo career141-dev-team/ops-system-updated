@@ -51,17 +51,14 @@ export default async function Interviews({ c, sp }: TabProps) {
   const mayAck = me.id === position.ownerId || isLeadRole(me);
 
   // Phase 6: Client-safe screenshot schedule + Lead-approved withdrawal requests
-  const scheduleMode = sp.schedule === "client";
   const roundFilter = sp.round ? Number(sp.round) : null;
   // The emails are read only for the screenshot view (a manual candidate's, else the one on the CV).
-  const emails = scheduleMode ? new Map(await Promise.all(itsInterviews.map(async (iv) => [iv.id, await addressOf(c, iv)] as const))) : new Map<string, string>();
+  const emails = new Map(await Promise.all(itsInterviews.map(async (iv) => [iv.id, await addressOf(c, iv)] as const)));
   const taNameOf = (id: string) => (c.taSide.ok ? c.taSide.data : []).find((p) => p.id === id)?.fullName.split(" ")[0] ?? null;
   // The team's 15-column sheet, this position only (21 Dec, Task 5): the Calendar's rows, so the two never disagree.
-  const clientSchedule = scheduleMode
-    ? summaryRows(c.db, c.now, taNameOf)
+  const clientSchedule = summaryRows(c.db, c.now, taNameOf)
         .filter((r) => r.kind === "client" && itsInterviews.some((iv) => iv.id === r.id && (!roundFilter || iv.round === roundFilter)))
-        .map((r) => ({ ...r, email: r.email || emails.get(r.id) || "" }))
-    : [];
+        .map((r) => ({ ...r, email: r.email || emails.get(r.id) || "" }));
   const scheduleTitle = `Interview Schedule — ${c.clientName} · ${position.title}`;
   const roundsAvailable = [...new Set(itsInterviews.map((iv) => iv.round))].sort((a, b) => a - b);
 
@@ -172,71 +169,7 @@ export default async function Interviews({ c, sp }: TabProps) {
 
   return (
     <>
-      {scheduleMode ? (
-        <section className="flex flex-col gap-4 rounded-[28px] bg-surface p-7 shadow-card">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="t-h2 text-ink">{scheduleTitle}</h2>
-              <p className="t-small text-ink-3">
-                The team&apos;s interview sheet for this position · Sri Lanka time · Copy it as a picture for the client&apos;s WhatsApp group
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {clientSchedule.length > 0 && (
-                <CopyTableImage
-                  title={scheduleTitle}
-                  fileName={"interviews-" + position.id}
-                  columns={SHEET_COLUMNS}
-                  rows={clientSchedule.map(sheetCells)}
-                  fills={clientSchedule.map((r) => {
-                    const flag = flagOfStatus(r.status);
-                    return flag ? FLAG_FILL[flag] : null;
-                  })}
-                />
-              )}
-              <Link href={`${path}?view=interviews`} className={line}>
-                Back to board
-              </Link>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href={`${path}?view=interviews&schedule=client`}
-              className={!roundFilter ? solid : line}
-            >
-              All rounds
-            </Link>
-            {roundsAvailable.map((r) => (
-              <Link
-                key={r}
-                href={`${path}?view=interviews&schedule=client&round=${r}`}
-                className={roundFilter === r ? solid : line}
-              >
-                Round {r}
-              </Link>
-            ))}
-          </div>
-          {clientSchedule.length === 0 ? (
-            <EmptyState icon="calendar" title="No scheduled interviews match this filter">
-              Confirmed and pending interviews appear here, one row each, ready to screenshot.
-            </EmptyState>
-          ) : (
-            <DataTable
-              columns={SHEET_COLUMNS.map((label) => ({ label, className: "whitespace-nowrap !text-[13px]" }))}
-              rows={clientSchedule.map((r) => {
-                // Rescheduled amber, Withdrew red, as on the Calendar (21 Dec).
-                const flag = flagOfStatus(r.status);
-                return {
-                  key: r.id,
-                  className: flag ? FLAG_ROW[flag] : "",
-                  cells: sheetCells(r).map((v, i) => (i === 8 && flag ? <StatusChip key="s" label={v} tone={FLAG_TONE[flag]} /> : v || "—")),
-                };
-              })}
-            />
-          )}
-        </section>
-      ) : (
-        <>
+      <>
           <Card title="Recruitment progress">
             <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-6 pg-xl:grid-cols-12">
               {strip.map(([value, label, sub], i) => (
@@ -323,7 +256,7 @@ export default async function Interviews({ c, sp }: TabProps) {
                 <CopyButton text={feedbackGroupText} label="Copy shortlist for the Feedback group" className={line} />
                 <CopyButton text={clientGroupText} label="Copy Client group" className={line} />
                 <CopyButton text={interviewGroupText} label="Copy Interview group" className={line} />
-                <Link href={`${path}?view=interviews&schedule=client`} className={line}>
+                <Link href={`${path}?view=interviews#sheet`} className={line}>
                   Interview sheet
                 </Link>
               </div>
@@ -466,8 +399,68 @@ export default async function Interviews({ c, sp }: TabProps) {
               <RoundSection title="Finals" bucket={rounds[3]} c={c} sp={sp} final waiting={toFinal} />
             </>
           )}
+
+          {/* The team's interview sheet, under the rounds at a glance (21 Dec, Asma: "under the position", moved off the Calendar). */}
+        <section id="sheet" className="flex flex-col gap-4 rounded-[28px] bg-surface p-7 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="t-h2 text-ink">{scheduleTitle}</h2>
+              <p className="t-small text-ink-3">
+                Every interview for this position, one row each · Sri Lanka time · Copy it as a picture for the client&apos;s WhatsApp group
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {clientSchedule.length > 0 && (
+                <CopyTableImage
+                  title={scheduleTitle}
+                  fileName={"interviews-" + position.id}
+                  columns={SHEET_COLUMNS}
+                  rows={clientSchedule.map(sheetCells)}
+                  fills={clientSchedule.map((r) => {
+                    const flag = flagOfStatus(r.status);
+                    return flag ? FLAG_FILL[flag] : null;
+                  })}
+                />
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`${path}?view=interviews#sheet`}
+              className={!roundFilter ? solid : line}
+            >
+              All rounds
+            </Link>
+            {roundsAvailable.map((r) => (
+              <Link
+                key={r}
+                href={`${path}?view=interviews&round=${r}#sheet`}
+                className={roundFilter === r ? solid : line}
+              >
+                Round {r}
+              </Link>
+            ))}
+          </div>
+          {clientSchedule.length === 0 ? (
+            <EmptyState icon="calendar" title="No scheduled interviews match this filter">
+              Confirmed and pending interviews appear here, one row each, ready to screenshot.
+            </EmptyState>
+          ) : (
+            <DataTable
+              columns={SHEET_COLUMNS.map((label) => ({ label, className: "whitespace-nowrap !text-[13px]" }))}
+              rows={clientSchedule.map((r) => {
+                // Rescheduled amber, Withdrew red, as on the Calendar (21 Dec).
+                const flag = flagOfStatus(r.status);
+                return {
+                  key: r.id,
+                  className: flag ? FLAG_ROW[flag] : "",
+                  cells: sheetCells(r).map((v, i) => (i === 8 && flag ? <StatusChip key="s" label={v} tone={FLAG_TONE[flag]} /> : v || "—")),
+                };
+              })}
+            />
+          )}
+        </section>
         </>
-      )}
 
       {assignTarget && (
         <AssignInterviewModal

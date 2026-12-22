@@ -1,4 +1,6 @@
+import { consolidatedDefaults } from "@/lib/consolidatedMail";
 import Link from "next/link";
+import { Fragment } from "react";
 
 import { recheckSetMailsAction, saveSetRemarksAction, toggleExternalShortlistAction } from "@/app/actions/setWorkflow";
 import Icon from "@/app/Icon";
@@ -170,7 +172,8 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
               </thead>
               <tbody className="divide-y divide-rule">
                 {shown.map((r) => (
-                  <tr key={r.key} className="align-middle">
+                  <Fragment key={r.key}>
+                  <tr className="align-middle">
                     <td className="px-3 py-2.5">
                       {mayManage && r.setId && (
                         <input
@@ -187,6 +190,11 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
                       <Link href={`${path}/candidates/${encodeURIComponent(r.applicationTaId)}`} className="font-medium text-ink hover:text-brand hover:underline">
                         {r.name}
                       </Link>
+                      {sentOf(r, itsSets) && (
+                        <details className="mt-0.5">
+                          <summary className="t-small cursor-pointer list-none text-brand hover:underline">Details sent</summary>
+                        </details>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-ink-2">{r.taName || "—"}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-ink-2">{r.sharedAt ? sharedDay(r.sharedAt) : "—"}</td>
@@ -252,6 +260,16 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
                       )}
                     </td>
                   </tr>
+                  {/* Opens under its row when "Details sent" is pressed (the row before has an open details). */}
+                  {sentOf(r, itsSets) && (
+                    <tr className="hidden bg-sunk/60 [tr:has(details[open])+&]:table-row">
+                      <td />
+                      <td colSpan={9} className="px-3 py-3">
+                        <SentDetails lines={sentOf(r, itsSets)!} />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -271,6 +289,38 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
 }
 
 /** The CV as Pic 04 draws it: the file's name and size, View and Download (21 Dec, D1). */
+/**
+ * What the email said about this candidate (21 Dec, Asma's W2 note "CVs and email details": the candidate information and
+ * notes shared in the email stay viewable from Sets) - the same fields the consolidated mail fills from.
+ */
+function sentOf(r: SubmissionRow, sets: TabProps["c"]["itsSets"]): [string, string][] | null {
+  const c = sets.find((s) => s.id === r.setId)?.candidates.find((x) => x.applicationTaId === r.applicationTaId);
+  if (!c) return null;
+  const d = consolidatedDefaults(c);
+  const lines: [string, string][] = [
+    ["Notice", d.notice],
+    ["Current company", d.company],
+    ["Current designation", d.designation],
+    ["Current remuneration", d.currentRem],
+    ["Expected remuneration", d.expectedRem],
+    ["Notes", d.notes],
+  ];
+  return lines.some(([, v]) => v) ? lines : null;
+}
+
+function SentDetails({ lines }: { lines: [string, string][] }) {
+  return (
+    <dl className="t-small grid grid-cols-[repeat(5,minmax(0,1fr))] gap-x-4 gap-y-2">
+      {lines.map(([k, v]) => (
+        <div key={k} className={k === "Notes" ? "col-span-5" : ""}>
+          <dt className="text-ink-3">{k}</dt>
+          <dd className="whitespace-pre-line text-ink">{v || "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function CvCell({ r, file }: { r: SubmissionRow; file?: { name: string; size: number } }) {
   if (r.fileId) {
     const size = fileSizeWords(file?.size);

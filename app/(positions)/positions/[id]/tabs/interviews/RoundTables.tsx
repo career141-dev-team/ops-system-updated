@@ -116,8 +116,14 @@ export function RoundSection({
   const rows = final || all ? bucket.interviews : bucket.interviews.slice(0, 3);
   // The Calendar sheet's rule (#117): the interview's TA, else the set's, else the position's primary TA (21 Dec: was "—").
   const taNameOf = (id: string) => (c.taSide.ok ? c.taSide.data : []).find((p) => p.id === id)?.fullName.split(" ")[0] ?? null;
-  const setTaOf = (iv: Iv) => c.itsSets.flatMap((s) => s.candidates).find((x) => x.applicationTaId === iv.applicationTaId)?.taName;
-  const taOf = (iv: Iv) => interviewTa(iv, setTaOf(iv), c.position.primaryTaId, taNameOf) || "—";
+  // The candidate's own TA, else whoever sent their set (the Sets tab's "Shared by").
+  const setTaOf = (iv: Iv) => {
+    const set = c.itsSets.find((s) => s.candidates.some((x) => x.applicationTaId === iv.applicationTaId));
+    return set?.candidates.find((x) => x.applicationTaId === iv.applicationTaId)?.taName || set?.sentByTa;
+  };
+  // A position not linked to the TA System has no TA to name: say so, rather than a bare dash that looks like a fault.
+  const noTa = c.position.openingTaId ? "—" : "Not linked to TA";
+  const taOf = (iv: Iv) => interviewTa(iv, setTaOf(iv), c.position.primaryTaId, taNameOf) || noTa;
   // A withdrawal (asked or done) is red, a moved time amber, on the row and its chip (21 Dec, the Ops lead).
   const flagFor = (iv: Iv) => flagOf(iv, bucket.withdrawals.some((w) => w.interviewId === iv.id && w.approval === "Pending"));
   const when = (iv: Iv) => (iv.at ? slotWords(iv.at) : "—");
@@ -186,13 +192,14 @@ export function RoundSection({
   );
   const reschedules = (
       <Card title="Reschedules" right={<span className="t-small rounded-full bg-sunk px-2.5 py-0.5">{bucket.reschedules.length}</span>}>
-        <Table head={["Candidate", "Stage", "New date & time", "Reason", "Status"]}>
-          {bucket.reschedules.length === 0 && <Empty cols={5} words="Nothing has moved." />}
+        <Table head={["Candidate", "Stage", "New date & time", "TA", "Reason", "Status"]}>
+          {bucket.reschedules.length === 0 && <Empty cols={6} words="Nothing has moved." />}
           {bucket.reschedules.map((r) => (
             <tr key={r.interviewId} className={FLAG_ROW.rescheduled}>
               <td className={td + " font-medium"}>{r.candidateName}</td>
               <td className={td}>{r.stage}</td>
               <td className={td + " whitespace-nowrap"}>{slotWords(r.to)}</td>
+              <td className={td}>{(() => { const iv = bucket.interviews.find((i) => i.id === r.interviewId); return iv ? taOf(iv) : noTa; })()}</td>
               <td className={td}>{r.reason || "—"}</td>
               <td className={td}>
                 <StatusChip label={r.confirmed ? "Confirmed" : "Pending"} tone={r.confirmed ? "ok" : "warn"} />

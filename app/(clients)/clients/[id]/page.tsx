@@ -302,8 +302,10 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                                 </a>
                               )}
                               {f.email && (
-                                <a href={"mailto:" + f.email} className="t-small w-fit break-all text-ink hover:text-brand hover:underline">
-                                  {f.email}
+                                <a href={"mailto:" + f.email} className="t-small w-fit text-ink [overflow-wrap:anywhere] hover:text-brand hover:underline">
+                                  {/* Breaks at the @ when it must, never in the middle of a word. */}
+                                  {f.email.split("@")[0]}
+                                  <wbr />@{f.email.split("@").slice(1).join("@")}
                                 </a>
                               )}
                             </div>

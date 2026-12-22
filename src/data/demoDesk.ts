@@ -78,6 +78,8 @@ export function loadDemoDay(now = Date.now()): void {
   console.log(`[demo] demo day loaded: ${tasks.length} tasks, ${plans.length} plans`);
 }
 
+const SAMPLE_TAS = ["Sample TA Nadee", "Sample TA Ruvini", "Sample TA Kasun"];
+
 /** A one-page PDF that says what it is, so the sample sets show a CV file with a name and size (21 Dec). */
 function samplePdf(title: string): Uint8Array {
   const text = title.replace(/[()\\]/g, "");
@@ -105,10 +107,26 @@ function samplePdf(title: string): Uint8Array {
 async function giveSampleCvsFiles(by: string): Promise<void> {
   const db = repo.all();
   for (const set of db.clientSets) {
-    if (!set.candidates.some((c) => !c.fileId)) continue;
+    if (!set.candidates.some((c) => !c.fileId || !c.phone || !c.email || !c.notice)) continue;
     const position = db.positions.find((p) => p.openingTaId === set.openingTaId);
+    // Different TAs on different sets, so "Shared by" shows who sent which CV (invented names).
+    const ta = SAMPLE_TAS[set.setNumber % SAMPLE_TAS.length];
     const candidates = [];
-    for (const c of set.candidates) {
+    for (const [n, c0] of set.candidates.entries()) {
+      // Invented contact details, so the Interview sheet's CONTACT and EMAIL columns are filled on the preview.
+      const slug = c0.name.toLowerCase().replace(/[^a-z]+/g, ".").replace(/^\.|\.$/g, "");
+      const c = {
+        ...c0,
+        taName: ta,
+        phone: c0.phone || `+94 77 100 ${String(1000 + ((set.setNumber * 37 + n * 11) % 9000)).slice(-4)}`,
+        email: c0.email || `${slug}@example.test`,
+        notice: c0.notice || ["Immediate", "1 month", "2 months", "3 months"][n % 4],
+        currentCompany: c0.currentCompany || "Sample Company",
+        currentDesignation: c0.currentDesignation || set.role,
+        currentRemuneration: c0.currentRemuneration || `LKR ${200 + n * 25},000`,
+        expectedRemuneration: c0.expectedRemuneration || `LKR ${250 + n * 25},000`,
+        notes: c0.notes || `› Total experience - ${5 + ((n * 3) % 9)} yr\n› Currently at ${c0.currentCompany || "Sample Company"}\n› Led a team of ${3 + (n % 6)}`,
+      };
       if (c.fileId) {
         candidates.push(c);
         continue;
@@ -120,7 +138,7 @@ async function giveSampleCvsFiles(by: string): Promise<void> {
       const file = repo.addFile({ kind: "cv", key, name, size: bytes.byteLength, mime: "application/pdf", sha256: sha256(bytes), subjectType: "position", subjectId: position?.id ?? null, madeFrom: null, uploadedBy: by });
       candidates.push({ ...c, fileId: file.id, problem: null });
     }
-    repo.patchClientSet(set.id, { candidates }, by, "clientSet.demo_cvs");
+    repo.patchClientSet(set.id, { candidates, sentByTa: ta }, by, "clientSet.demo_cvs");
   }
 }
 

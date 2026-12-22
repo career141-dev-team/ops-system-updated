@@ -25,6 +25,7 @@ import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
+import { contactFace } from "@/lib/contacts";
 import { ClientsHead, EDGE_TONE, Msg, PILL_TONE, RailCard, StandsCard, TILE_TONE } from "../parts";
 import { deleteClientAction } from "@/app/actions";
 import PopupBox from "@/app/ui/PopupBox";
@@ -155,6 +156,35 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                       <span className="t-small">Placed this year</span>
                     </div>
                   </div>
+                  {/* Who to call, on the card itself (21 Dec, Asma E1: "directly on the face of the card, no button click"). */}
+                  {c.contacts.length > 0 && (
+                    <div className="relative z-10 flex flex-col gap-2">
+                      {c.contacts.slice(0, 2).map((p, i) => {
+                        const f = contactFace(p);
+                        return (
+                          <div key={i} className="t-small flex flex-col gap-0.5 rounded-[14px] bg-sunk px-3 py-2">
+                            <span className="truncate font-medium text-ink">{f.name}</span>
+                            <span className="truncate text-ink-3">{f.designation ?? "No job title written down"}</span>
+                            {f.phone && (
+                              <a href={"tel:" + f.phone.replace(/[^\d+]/g, "")} className="truncate text-ink-2 hover:text-brand hover:underline">
+                                {f.phone}
+                              </a>
+                            )}
+                            {f.email && (
+                              <a href={"mailto:" + f.email} className="truncate text-ink-2 hover:text-brand hover:underline">
+                                {f.email}
+                              </a>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {c.contacts.length > 2 && (
+                        <Link href={panelHref("/clients", sp, "contacts", c.id)} scroll={false} className="t-small text-brand hover:underline">
+                          {c.contacts.length - 2} more contact{c.contacts.length > 3 ? "s" : ""}
+                        </Link>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-auto flex flex-col gap-3">
                     <div className="flex items-center justify-between gap-2">
                       <CircleStack
