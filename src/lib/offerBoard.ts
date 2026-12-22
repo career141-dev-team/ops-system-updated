@@ -15,6 +15,8 @@ export interface PlacementRow {
   joinedAt: number | null;
   monthlySalary: number | null;
   offerLetterFileRef: string | null;
+  /** The Ops lead's acceptance date (21 Dec): recorded by hand, it counts as accepted like the signed letter. */
+  offerJoining?: { acceptedAt?: number | null } | null;
 }
 
 export type OfferColumn = "offer" | "missing" | "joining" | "joined" | "didNotJoin";
@@ -31,14 +33,16 @@ export function offerColumn(p: PlacementRow, addressKnown: boolean): OfferColumn
 
 /**
  * The step of Offered, Accepted, Details collection, Pre-joining follow-up, Joined (1 to 5) a placement is at now;
- * 0 for one that did not join or was cancelled (15 Dec). The signed offer letter back is what "accepted" means.
+ * 0 for one that did not join or was cancelled (15 Dec). The signed offer letter back is what "accepted" means,
+ * and so is an acceptance date recorded by hand (21 Dec).
  */
 export function offerStage(p: PlacementRow, addressKnown: boolean): 0 | 1 | 2 | 3 | 4 | 5 {
   const col = offerColumn(p, addressKnown);
+  const accepted = Boolean(p.offerLetterFileRef || p.offerJoining?.acceptedAt);
   if (col === "joined") return 5;
   if (col === "joining") return 4;
-  if (col === "missing") return p.offerLetterFileRef ? 3 : 1;
-  if (col === "offer") return p.offerLetterFileRef ? 2 : 1;
+  if (col === "missing") return accepted ? 3 : 1;
+  if (col === "offer") return accepted ? 2 : 1;
   return 0;
 }
 

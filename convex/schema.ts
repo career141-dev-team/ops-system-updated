@@ -555,6 +555,8 @@ export default defineSchema({
     invoiceId: v.union(v.string(), v.null()),
     reason: v.union(v.string(), v.null()),
     noShowChoice: v.union(v.string(), v.null()),
+    // 21 Dec: the Ops lead's checklists, follow-ups and joining confirmations (D17-D21); none on older rows.
+    offerJoining: v.optional(v.any()),
     ownerId: v.string(),
     createdAt: v.number(),
     updatedAt: v.number(),

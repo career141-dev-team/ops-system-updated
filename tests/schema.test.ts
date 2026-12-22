@@ -61,7 +61,9 @@ const MAY_BE_OPTIONAL = ["inReplyToProviderId", "cc", "createdBy", "removedAt", 
   // The interview sheet (18 Dec): an interview booked before has none, and the sheet falls back to its last move.
   "bookedAt", "bookedBy",
   // Team tasks (OPS-01): set only when a Lead reassigns a task, so older tasks have none.
-  "transferredFromId", "transferredAt"];
+  "transferredFromId", "transferredAt",
+  // Offer and Joining checklists (21 Dec, D17-D21): an older placement has none, and reads as nothing ticked.
+  "offerJoining"];
 
 test("only the fields we have thought about are optional in the schema", () => {
   const optional = [...schema.matchAll(/^\s+([a-zA-Z][a-zA-Z0-9]*): v\.optional\(/gm)].map((m) => m[1]);
