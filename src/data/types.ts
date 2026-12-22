@@ -1150,6 +1150,17 @@ export interface OpsReferenceRequest {
  * money depends on, with the agreement's fee rule copied onto it so a rule
  * changed next year cannot change an invoice already sent.
  */
+/** The Ops lead's own Offer and Joining record on a placement (21 Dec, D17-D21). Rules: src/lib/offerJoining.ts. */
+export interface OfferJoining {
+  acceptedAt?: number | null;
+  /** Keys of the candidate and client checklists that are done. */
+  ticks?: string[];
+  followUps?: { at: number; outcome: string; notes: string; by: Id | null }[];
+  candidateConfirmed?: boolean;
+  clientConfirmed?: boolean;
+  remarks?: string;
+}
+
 export interface OpsPlacement {
   id: Id;
   // 26 Nov: the Nov 25 ops meeting: expat fee, payment days, nationality, payment details, testimonials.
@@ -1212,6 +1223,8 @@ export interface OpsPlacement {
   reason: string | null;
   /** What the client chose after a no-show: replace, or stop. */
   noShowChoice: string | null;
+  /** The Ops lead's checklists, follow-ups and joining confirmations (21 Dec, D17-D21); none on older rows. */
+  offerJoining?: OfferJoining;
   ownerId: Id;
   createdAt: number;
   updatedAt: number;

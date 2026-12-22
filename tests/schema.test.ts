@@ -63,7 +63,9 @@ const MAY_BE_OPTIONAL = ["inReplyToProviderId", "cc", "createdBy", "removedAt", 
   // Team tasks (OPS-01): set only when a Lead reassigns a task, so older tasks have none.
   "transferredFromId", "transferredAt",
   // WhatsApp upload box (21 Dec): an upload from before the internal/client boxes has none.
-  "chatKind"];
+  "chatKind",
+  // Offer and Joining checklists (21 Dec, D17-D21): an older placement has none, and reads as nothing ticked.
+  "offerJoining"];
 
 test("only the fields we have thought about are optional in the schema", () => {
   const optional = [...schema.matchAll(/^\s+([a-zA-Z][a-zA-Z0-9]*): v\.optional\(/gm)].map((m) => m[1]);

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { draftInvoiceForPlacement, markJoined, requestPaymentDetails, savePlacementPhone } from "@/app/actions";
+import { recordFollowUp, saveAcceptanceDate, tickOfferCheck } from "@/app/actions/offerJoining";
 import Icon from "@/app/Icon";
 import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { Avatar, Card, EmptyState, StatusChip, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
@@ -9,6 +10,7 @@ import { statusWords } from "@/lib/accountsBoard";
 import { colomboDateInWords } from "@/lib/calendar";
 import { feeMonthsFor, isExpat, moneyWhole } from "@/lib/money";
 import { guaranteeDay, missingInWords, offerStage } from "@/lib/offerBoard";
+import { CANDIDATE_CHECKS, CLIENT_CHECKS, FOLLOW_UP_OUTCOMES, reminderWords } from "@/lib/offerJoining";
 import { closeHref, panelHref } from "@/lib/panel";
 import { can } from "@/lib/roles";
 
@@ -17,7 +19,7 @@ import CopyButton from "./offer/CopyButton";
 import AddOffer from "./offer/AddOffer";
 import OfferPanels, { shortDay } from "./offer/panels";
 
-const PANELS = ["record-address", "move-doj", "offer-declined", "did-not-join", "confirm-nationality", "testimonial"];
+const PANELS = ["record-address", "move-doj", "offer-declined", "did-not-join", "confirm-nationality", "testimonial", "joining-edit"];
 const DAY = 86_400_000;
 const small = " !px-3 !py-[7px] !text-[12px] !leading-4";
 
@@ -32,8 +34,28 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function Checklist({ title, items }: { title: string; items: [string, boolean][] }) {
-  const done = items.filter(([, ok]) => ok).length;
+/**
+ * One checklist. With `tick` (placement id and where to land), each item is a button that ticks or unticks it
+ * (21 Dec, the Ops lead's own lists); without, it only reads the desk (the items invoicing needs).
+ */
+function Checklist({ title, items, tick }: { title: string; items: [string, string, boolean][]; tick?: { placementId: string; back: string } }) {
+  const done = items.filter(([, , ok]) => ok).length;
+  const mark = (ok: boolean) => (
+    <span className={"flex size-4 shrink-0 items-center justify-center rounded-full " + (ok ? "bg-brand text-ink-inverse" : "border border-rule")}>{ok && <Icon name="check" size={10} />}</span>
+  );
+  const rows = items.map(([key, label, ok]) =>
+    tick ? (
+      <button key={key} type="submit" name="key" value={key} aria-pressed={ok} className={"t-small flex items-center gap-2 rounded-[8px] text-left hover:bg-sunk " + (ok ? "text-ink" : "text-ink-3")}>
+        {mark(ok)}
+        {label}
+      </button>
+    ) : (
+      <span key={key} className={"t-small flex items-center gap-2 " + (ok ? "text-ink" : "text-ink-3")}>
+        {mark(ok)}
+        {label}
+      </span>
+    ),
+  );
   return (
     <div className="flex flex-col gap-1.5 border-b border-rule pb-3 last:border-0">
       <span className="t-body-m">{title}</span>
@@ -43,20 +65,23 @@ function Checklist({ title, items }: { title: string; items: [string, boolean][]
       <span className="h-1.5 w-full rounded-[3px] bg-rule">
         <span className="block h-1.5 rounded-[3px] bg-brand" style={{ width: (done / items.length) * 100 + "%" }} />
       </span>
-      {items.map(([label, ok]) => (
-        <span key={label} className={"t-small flex items-center gap-2 " + (ok ? "text-ink" : "text-ink-3")}>
-          <span className={"flex size-4 shrink-0 items-center justify-center rounded-full " + (ok ? "bg-brand text-ink-inverse" : "border border-rule")}>{ok && <Icon name="check" size={10} />}</span>
-          {label}
-        </span>
-      ))}
+      {tick ? (
+        <form action={tickOfferCheck} className="flex flex-col gap-1.5">
+          <input type="hidden" name="placementId" value={tick.placementId} />
+          <input type="hidden" name="back" value={tick.back} />
+          {rows}
+        </form>
+      ) : (
+        rows
+      )}
     </div>
   );
 }
 
 /**
  * Offer and Joining (Pic 06, 15 Dec): the five steps with how many people are at each, the people on the left and the
- * one chosen on the right as five cards. A step shows only what the desk holds; NIC, bank details and the follow-up
- * outcomes are not recorded yet, so they are not drawn.
+ * one chosen on the right as five cards. Always drawn, even with nobody placed (21 Dec, the Ops lead: "the view
+ * itself must still be visible"): the steps read zero and the candidates panel says so.
  */
 export default function Offer({ c, sp }: TabProps) {
   const { db, itsPlacements, now, client, clientName } = c;
@@ -80,6 +105,10 @@ export default function Offer({ c, sp }: TabProps) {
     };
   });
   const sel = cards.find((x) => x.pl.id === sp.on) ?? cards.find((x) => x.pl.state === "placed") ?? cards[0] ?? null;
+  const here = sel ? `${path}?view=offer&on=${sel.pl.id}` : `${path}?view=offer`;
+  const oj = sel?.pl.offerJoining ?? {};
+  const ticked = (key: string) => Boolean(oj.ticks?.includes(key));
+  const accepted = Boolean(sel?.pl.offerLetterFileRef || oj.acceptedAt);
   const atStage = (n: number) => cards.filter((x) => x.stage === n).length;
 
   const contact = client?.contacts?.[0] ?? null;
@@ -116,17 +145,14 @@ export default function Offer({ c, sp }: TabProps) {
           ) : undefined
         }
       >
-        {cards.length === 0 || !sel ? (
-          <EmptyState title="Nobody has been placed on this role yet">A placement appears here when the TA System places somebody.</EmptyState>
-        ) : (
-          <>
+        <>
             {/* The process as a progress bar (18 Dec, the Ops lead): the line fills up to the chosen candidate's step. */}
             <ol className="relative grid grid-cols-5 gap-2" aria-label="Progress of the chosen candidate">
               <span aria-hidden className="absolute left-[10%] right-[10%] top-4 h-[3px] -translate-y-1/2 rounded-full bg-rule" />
-              <span aria-hidden className="absolute left-[10%] top-4 h-[3px] -translate-y-1/2 rounded-full bg-brand" style={{ width: Math.max(0, Math.min(4, sel.stage - 1)) * 20 + "%" }} />
+              <span aria-hidden className="absolute left-[10%] top-4 h-[3px] -translate-y-1/2 rounded-full bg-brand" style={{ width: Math.max(0, Math.min(4, (sel?.stage ?? 1) - 1)) * 20 + "%" }} />
               {STAGES.map((name, i) => {
-                const done = sel.stage > i + 1;
-                const current = sel.stage === i + 1;
+                const done = Boolean(sel && sel.stage > i + 1);
+                const current = sel?.stage === i + 1;
                 return (
                   <li key={name} className="relative flex flex-col items-center gap-1 text-center">
                     <span className={"flex size-8 items-center justify-center rounded-full text-[14px] font-medium " + (done ? "bg-brand text-ink-inverse" : current ? "border-2 border-brand bg-surface text-brand" : "border border-rule bg-surface text-ink-3")}>
@@ -142,15 +168,20 @@ export default function Offer({ c, sp }: TabProps) {
             <div className="flex flex-col gap-[18px] pg-lg:flex-row">
               <nav aria-label="Candidates" className="flex shrink-0 flex-col gap-2 pg-lg:w-[260px]">
                 <p className="t-body-m px-1">Candidates ({cards.length})</p>
+                {cards.length === 0 && (
+                  <p className="t-small rounded-[16px] border border-dashed border-rule px-3.5 py-3 text-ink-3">
+                    Nobody yet. Somebody appears here when the TA System places them{mayManage ? ", or add them yourself" : ""}.
+                  </p>
+                )}
                 {cards.map((x) => (
                   <Link
                     key={x.pl.id}
                     scroll={false}
                     href={`${path}?view=offer&on=${x.pl.id}`}
-                    aria-current={x.pl.id === sel.pl.id ? "true" : undefined}
-                    className={"flex items-center gap-3 rounded-[16px] border px-3.5 py-3 " + (x.pl.id === sel.pl.id ? "border-brand bg-bg-brand" : "border-rule hover:bg-sunk")}
+                    aria-current={x.pl.id === sel?.pl.id ? "true" : undefined}
+                    className={"flex items-center gap-3 rounded-[16px] border px-3.5 py-3 " + (x.pl.id === sel?.pl.id ? "border-brand bg-bg-brand" : "border-rule hover:bg-sunk")}
                   >
-                    <Avatar name={x.pl.candidateName} size="36" tone={x.pl.id === sel.pl.id ? "brand" : "neutral"} />
+                    <Avatar name={x.pl.candidateName} size="36" tone={x.pl.id === sel?.pl.id ? "brand" : "neutral"} />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="t-body-m truncate">{x.pl.candidateName}</span>
                       <span className="t-small truncate text-ink-3">{x.stage ? STAGES[x.stage - 1] : x.pl.state === "no_show" ? "Did not join" : "Not placed"}</span>
@@ -160,6 +191,13 @@ export default function Offer({ c, sp }: TabProps) {
                 ))}
               </nav>
 
+              {!sel ? (
+                <div className="min-w-0 flex-1">
+                  <EmptyState title="Nobody has been placed on this role yet">
+                    The five steps fill in when the TA System places somebody{mayManage ? ", or when you add them with Add to Offer and Joining" : ""}.
+                  </EmptyState>
+                </div>
+              ) : (
               <div className="flex min-w-0 flex-1 flex-col gap-3.5">
                 <div className="flex items-center gap-3">
                   <Avatar name={sel.pl.candidateName} size="48" tone="brand" />
@@ -192,7 +230,7 @@ export default function Offer({ c, sp }: TabProps) {
                       <Row label="Expected joining" value={sel.pl.joinDate ? shortDay(sel.pl.joinDate) : null} />
                       {sel.pl.offerLetterFileRef && (
                         <a href={`/api/files/${sel.pl.offerLetterFileRef}/view`} target="_blank" rel="noreferrer" className={pillSecondary + small + " w-fit"}>
-                          <Icon name="file" size={13} /> View the signed letter
+                          <Icon name="file" size={13} /> View Offer
                         </a>
                       )}
                     </>,
@@ -200,28 +238,42 @@ export default function Offer({ c, sp }: TabProps) {
                   {stageCard(
                     2,
                     <>
-                      <Row label="Acceptance confirmation" value={<StatusChip label={sel.pl.offerLetterFileRef ? "Confirmed" : "Waiting"} tone={sel.pl.offerLetterFileRef ? "ok" : "warn"} />} />
-                      <Row label="Agreed package" value={sel.pl.monthlySalary ? moneyWhole(sel.pl.monthlySalary, sel.pl.currency) : null} />
-                      <Row label="Confirmed joining" value={sel.pl.joinDate ? shortDay(sel.pl.joinDate) : null} />
+                      <Row label="Acceptance Date" value={oj.acceptedAt ? shortDay(oj.acceptedAt) : null} />
+                      {mayManage && (
+                        <form action={saveAcceptanceDate} className="flex gap-2">
+                          <input type="hidden" name="placementId" value={sel.pl.id} />
+                          <input type="hidden" name="back" value={here} />
+                          <input type="date" name="acceptedAt" required defaultValue={oj.acceptedAt ? new Date(oj.acceptedAt).toISOString().slice(0, 10) : ""} aria-label="Acceptance Date" className={panelInput + " !py-1.5 !text-[13px]"} />
+                          <button type="submit" className={pillSecondary + small + " shrink-0"}>Save</button>
+                        </form>
+                      )}
+                      <Row label="Acceptance Confirmation" value={<StatusChip label={accepted ? "Confirmed" : "Waiting"} tone={accepted ? "ok" : "warn"} />} />
+                      <Row label="Agreed Package" value={sel.pl.monthlySalary ? moneyWhole(sel.pl.monthlySalary, sel.pl.currency) : null} />
+                      <Row label="Confirmed Joining" value={sel.pl.joinDate ? shortDay(sel.pl.joinDate) : null} />
+                      {sel.pl.offerLetterFileRef ? (
+                        <a href={`/api/files/${sel.pl.offerLetterFileRef}/view`} target="_blank" rel="noreferrer" className={pillSecondary + small + " w-fit"}>
+                          <Icon name="file" size={13} /> View Confirmation
+                        </a>
+                      ) : (
+                        <p className="t-small text-ink-3">No signed letter on file yet.</p>
+                      )}
                     </>,
                   )}
                   {stageCard(
                     3,
                     <>
+                      <Checklist title="Candidate Details" items={CANDIDATE_CHECKS.map(([k, label]) => [k, label, ticked(k)])} tick={mayManage ? { placementId: sel.pl.id, back: here } : undefined} />
+                      <Checklist title="Client Details" items={CLIENT_CHECKS.map(([k, label]) => [k, label, ticked(k)])} tick={mayManage ? { placementId: sel.pl.id, back: here } : undefined} />
+                      {/* What the invoice needs (kept, 21 Dec): read from the desk, not ticked by hand. */}
                       <Checklist
-                        title="Candidate details"
+                        title="For the invoice"
                         items={[
-                          ["Phone number", Boolean(sel.pl.candidatePhone)],
-                          ["Nationality confirmed", Boolean(sel.pl.nationalityConfirmedAt && sel.pl.nationality)],
-                          ["Signed offer letter back", Boolean(sel.pl.offerLetterFileRef)],
-                        ]}
-                      />
-                      <Checklist
-                        title="Client details"
-                        items={[
-                          ["Invoice address", sel.known],
-                          ["Package recorded", Boolean(sel.pl.monthlySalary)],
-                          ["Joining day agreed", Boolean(sel.pl.joinDate)],
+                          ["phone", "Phone number", Boolean(sel.pl.candidatePhone)],
+                          ["nationality", "Nationality confirmed", Boolean(sel.pl.nationalityConfirmedAt && sel.pl.nationality)],
+                          ["letter", "Signed offer letter back", Boolean(sel.pl.offerLetterFileRef)],
+                          ["address", "Invoice address", sel.known],
+                          ["package", "Package recorded", Boolean(sel.pl.monthlySalary)],
+                          ["joining", "Joining day agreed", Boolean(sel.pl.joinDate)],
                         ]}
                       />
                       {sel.problems.map((p, i) => (
@@ -246,20 +298,28 @@ export default function Offer({ c, sp }: TabProps) {
                   )}
                   {stageCard(
                     4,
-                    sel.pl.joinDate ? (
+                    <>
+                    <p className="t-small text-ink-3">Automated reminders and candidate confirmation.</p>
+                    {sel.pl.joinDate ? (
                       <>
-                        {[
-                          ["2 weeks before joining", sel.pl.joinDate - 14 * DAY],
-                          ["1 day before joining", sel.pl.joinDate - DAY],
-                        ].map(([label, at]) => (
-                          <div key={label as string} className="flex items-center gap-2 rounded-[14px] bg-surface px-3 py-2.5">
-                            <Icon name="calendar" size={16} className="text-ink-3" />
-                            <span className="flex flex-col">
-                              <span className="t-body-m">{label}</span>
-                              <span className="t-small text-ink-3">{shortDay(at as number)}</span>
-                            </span>
-                          </div>
-                        ))}
+                        {(
+                          [
+                            ["2 weeks before joining", sel.pl.joinDate - 14 * DAY, "doj.remind.fortnight"],
+                            ["1 day before joining", sel.pl.joinDate - DAY, "doj.remind.day"],
+                          ] as const
+                        ).map(([label, at, kind]) => {
+                          const words = reminderWords(db.timers, sel.pl.id, kind);
+                          return (
+                            <div key={label} className="flex items-start gap-2 rounded-[14px] bg-surface px-3 py-2.5">
+                              <Icon name="calendar" size={16} className="mt-0.5 text-ink-3" />
+                              <span className="flex flex-col items-start gap-1">
+                                <span className="t-body-m">{label}</span>
+                                <span className="t-small text-ink-3">{shortDay(at)}</span>
+                                <StatusChip label={words} tone={words === "Not scheduled" ? "neutral" : "ok"} />
+                              </span>
+                            </div>
+                          );
+                        })}
                         {sel.pl.dojHistory.map((m) => (
                           <p key={m.at} className="t-small text-ink-3">
                             Moved {m.from ? shortDay(m.from) : "unset"} → {shortDay(m.to)}: {m.reason}
@@ -270,13 +330,40 @@ export default function Offer({ c, sp }: TabProps) {
                         )}
                       </>
                     ) : (
-                      <p className="t-small text-ink-3">The follow-ups are dated from the joining day. Record it first.</p>
-                    ),
+                      <p className="t-small text-ink-3">The reminders are dated from the joining day. Record it first.</p>
+                    )}
+                    {(oj.followUps ?? []).slice(-3).reverse().map((f) => (
+                      <p key={f.at} className="t-small text-ink-2">
+                        {shortDay(f.at)} · <strong className="font-medium text-ink">{f.outcome}</strong>{f.notes ? ": " + f.notes : ""}
+                      </p>
+                    ))}
+                    {mayManage && (
+                      <form action={recordFollowUp} className="flex flex-col gap-2 border-t border-rule pt-2.5">
+                        <input type="hidden" name="placementId" value={sel.pl.id} />
+                        <input type="hidden" name="back" value={here} />
+                        <label className="t-small text-ink-3" htmlFor={"outcome-" + sel.pl.id}>Follow-up outcome</label>
+                        <select id={"outcome-" + sel.pl.id} name="outcome" required defaultValue="" className={panelInput + " !py-1.5 !text-[13px]"}>
+                          <option value="" disabled>Select outcome</option>
+                          {FOLLOW_UP_OUTCOMES.map((o) => <option key={o} value={o}>{o}</option>)}
+                        </select>
+                        <textarea name="notes" rows={2} maxLength={1000} placeholder="Add notes..." aria-label="Notes" className={panelInput + " !py-1.5 !text-[13px]"} />
+                        <button type="submit" className={pillPrimary + small}><Icon name="check" size={13} /> Record follow-up</button>
+                      </form>
+                    )}
+                    </>,
                   )}
                   {stageCard(
                     5,
                     <>
-                      <Row label="Actual joining date" value={sel.pl.state === "joined" ? shortDay(sel.pl.joinedAt ?? sel.pl.joinDate ?? now) : sel.pl.state === "no_show" ? "Did not turn up" : null} />
+                      <Row label="Actual Joining Date" value={sel.pl.state === "joined" ? shortDay(sel.pl.joinedAt ?? sel.pl.joinDate ?? now) : sel.pl.state === "no_show" ? "Did not turn up" : null} />
+                      <Row label="Candidate Confirmation" value={<StatusChip label={oj.candidateConfirmed ? "Confirmed" : "Pending"} tone={oj.candidateConfirmed ? "ok" : "neutral"} />} />
+                      <Row label="Client Confirmation" value={<StatusChip label={oj.clientConfirmed ? "Confirmed" : "Pending"} tone={oj.clientConfirmed ? "ok" : "neutral"} />} />
+                      <Row label="Joining Remarks" value={oj.remarks || null} />
+                      {mayManage && (
+                        <Link scroll={false} href={open("joining-edit", sel.pl.id)} className={pillSecondary + small + " w-fit"}>
+                          <Icon name="pen" size={13} /> Edit
+                        </Link>
+                      )}
                       {sel.pl.nationalityConfirmedAt && sel.pl.nationality && (
                         <p className="t-small text-ink-2">
                           Nationality: <strong className="font-medium text-ink">{sel.pl.nationality}</strong> ({isExpat(sel.pl.nationality) ? `Expat · ${feeMonthsFor(sel.pl)} mo` : `Local · ${feeMonthsFor(sel.pl)} mo`})
@@ -320,9 +407,9 @@ export default function Offer({ c, sp }: TabProps) {
                   )}
                 </div>
               </div>
+              )}
             </div>
-          </>
-        )}
+        </>
       </Card>
     </>
   );
