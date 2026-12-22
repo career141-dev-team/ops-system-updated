@@ -901,7 +901,8 @@ on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.
 - **Edit** (new): the Lead changes a member's plan - order, minutes, remarks, or takes a task off it (the task stays). Rule `editPlanItems` in `src/lib/dailyPlans.ts` (test in `tests/dailyPlans.test.ts`), action `leadEditPlanAction`, audited as `dayPlan.lead_edited`, and the member is told. The plan's state does not change.
 - The Lead's **My own work** tab is gone ("My Plan is enough"); `/?view=today` lands on Overview. Open: the two cards that tab carried for a Lead, "Interviews moved by someone else" and "Thank-you emails to send", are now on no Lead screen (they stay on the Ops person's day). If a Lead owns positions, they need a place on the Lead Overview.
 - The + button's **Task** panel ticks one or more people, one task each (like the Note since 15 Dec). The Lead's "+ Assign task" panel still takes one person.
-- Not run on the Convex store; Approve, Request revisions and Edit's save were not clicked on the local app (the sample desk has no submitted plan).
+- **22 Dec fix** (branch `rayan/OPS-02-revisions`): Request revisions opened the plan with the cursor in the add-task box, and an empty comment shut the drawer. A link that names a field (`#plan-decision`, `#plan-add-task`) now opens the drawer at that field (`app/ui/PanelOpen.tsx`), and the comment is required for a revision only, so an empty one is refused in place.
+- Not run on the Convex store. The fix was walked on the local JSON demo desk, and Rayan walked every OPS-02 step on the preview (before the fix), both on 22 Dec.
 
 ## 21 Dec - Ops person Overview tab (M1, branch `sanjeev/lead-overview`)
 
