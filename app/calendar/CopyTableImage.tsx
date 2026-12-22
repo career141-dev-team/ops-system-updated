@@ -9,11 +9,24 @@ import Icon from "@/app/Icon";
  * as they did with a screenshot of their Excel sheet. The table is drawn on a canvas here (no screenshot library),
  * put on the clipboard as a PNG, and downloaded instead where the browser will not allow that.
  */
-export default function CopyTableImage({ title, columns, rows, fileName }: { title: string; columns: string[]; rows: string[][]; fileName: string }) {
+export default function CopyTableImage({
+  title,
+  columns,
+  rows,
+  fileName,
+  fills,
+}: {
+  title: string;
+  columns: string[];
+  rows: string[][];
+  fileName: string;
+  /** A row's background in the picture (21 Dec: a reschedule amber, a withdrawal red), null for white. */
+  fills?: (string | null)[];
+}) {
   const [said, setSaid] = useState<string | null>(null);
 
   async function copy() {
-    const blob = await draw(title, columns, rows);
+    const blob = await draw(title, columns, rows, fills);
     if (!blob) return setSaid("Could not draw it");
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
@@ -42,7 +55,7 @@ export default function CopyTableImage({ title, columns, rows, fileName }: { tit
 }
 
 /** The sheet as a picture: a title, a green header row and bordered cells, like the team's Excel sheet. */
-function draw(title: string, columns: string[], rows: string[][]): Promise<Blob | null> {
+function draw(title: string, columns: string[], rows: string[][], fills: (string | null)[] = []): Promise<Blob | null> {
   const scale = 2; // sharp on a phone
   const font = "13px Arial, sans-serif";
   const bold = "bold 13px Arial, sans-serif";
@@ -74,10 +87,10 @@ function draw(title: string, columns: string[], rows: string[][]): Promise<Blob 
   ctx.textBaseline = "middle";
   ctx.fillText(title, padX, titleH / 2);
 
-  const line = (cells: string[], y: number, header: boolean) => {
+  const line = (cells: string[], y: number, header: boolean, fill: string | null = null) => {
     let x = 0;
-    if (header) {
-      ctx.fillStyle = "#1f7a4d";
+    if (header || fill) {
+      ctx.fillStyle = header ? "#1f7a4d" : fill!;
       ctx.fillRect(0, y, width, rowH);
     }
     cells.forEach((cell, i) => {
@@ -90,7 +103,7 @@ function draw(title: string, columns: string[], rows: string[][]): Promise<Blob 
     });
   };
   line(columns, titleH, true);
-  rows.forEach((r, i) => line(r, titleH + rowH * (i + 1), false));
+  rows.forEach((r, i) => line(r, titleH + rowH * (i + 1), false, fills[i] ?? null));
 
   return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
 }
