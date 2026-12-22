@@ -249,7 +249,8 @@ export default async function Interviews({ c, sp }: TabProps) {
             </div>
           </Card>
 
-          {(moved && sp.ack !== ackKey) || pendingWithdrawals.length > 0 ? (
+          {/* The withdrawal banner always shows, as in her picture (Pic 05); with none waiting it is calm grey. */}
+          {
             <div className="grid gap-[22px] pg-lg:grid-cols-2">
               {moved && sp.ack !== ackKey && (
                 <section className="relative flex flex-col gap-3 rounded-[28px] bg-warn-soft px-6 py-5">
@@ -283,8 +284,8 @@ export default async function Interviews({ c, sp }: TabProps) {
                   </div>
                 </section>
               )}
-              {pendingWithdrawals.length > 0 && (
-                <section className="flex items-center gap-4 rounded-[28px] bg-bg-danger px-6 py-5">
+              {(
+                <section className={"flex items-center gap-4 rounded-[28px] px-6 py-5 " + (pendingWithdrawals.length > 0 ? "bg-bg-danger" : "bg-sunk")}>
                   <span className="min-w-0 flex-1">
                     <p className="t-h3">Withdrawal Approval Required</p>
                     <p className="t-small text-ink-2">Withdrawal requests require Lead approval. Candidates cannot be directly removed from the process.</p>
@@ -295,7 +296,7 @@ export default async function Interviews({ c, sp }: TabProps) {
                 </section>
               )}
             </div>
-          ) : null}
+          }
 
           {/* Shortlisted candidates ready to assign interviews (External default | Internal toggle) */}
           <Card

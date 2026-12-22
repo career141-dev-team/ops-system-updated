@@ -1,4 +1,6 @@
 import { loadOpeningsSample } from "@/data/desk";
+import { putBytes } from "@/data/fileStore";
+import { keyFor, safeName, sha256 } from "@/lib/files";
 import { repo } from "@/data/store";
 import { colomboDate } from "@/lib/calendar";
 import { demoDay, type DemoPlace } from "@/lib/demoDay";
@@ -11,6 +13,7 @@ export async function loadDemoDesk(): Promise<void> {
   if (!owner) return console.error("[demo] no people in the store, so the demo desk was not loaded");
   const done = await loadOpeningsSample(owner.id);
   console.log("[demo] " + (done.ok ? "demo desk loaded" : done.why));
+  if (done.ok) await giveSampleCvsFiles(owner.id);
   loadDemoDay();
   // The site stays up for days; each new Colombo day gets its own plans and tasks (checked hourly).
   setInterval(loadDemoDay, 3_600_000).unref?.();
@@ -70,4 +73,50 @@ export function loadDemoDay(now = Date.now()): void {
     .slice(0, 2)
     .forEach((i, n) => repo.patchInterview(i.id, { at: start + (n ? 16 : 14.5) * 3_600_000 }, lead.id, "interview.demo_today"));
   console.log(`[demo] demo day loaded: ${tasks.length} tasks, ${plans.length} plans`);
+}
+
+/** A one-page PDF that says what it is, so the sample sets show a CV file with a name and size (21 Dec). */
+function samplePdf(title: string): Uint8Array {
+  const text = title.replace(/[()\\]/g, "");
+  const body = `BT /F1 18 Tf 72 760 Td (${text}) Tj 0 -28 Td /F1 11 Tf (Invented sample CV for the Ops preview. Not a real person.) Tj ET`;
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${body.length} >>\nstream\n${body}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let out = "%PDF-1.4\n";
+  const at: number[] = [];
+  objs.forEach((o, i) => {
+    at.push(out.length);
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + at.map((n) => String(n).padStart(10, "0") + " 00000 n \n").join("");
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new TextEncoder().encode(out);
+}
+
+/** Every sample set candidate without a CV file gets one, once, when the sample desk is first loaded. */
+async function giveSampleCvsFiles(by: string): Promise<void> {
+  const db = repo.all();
+  for (const set of db.clientSets) {
+    if (!set.candidates.some((c) => !c.fileId)) continue;
+    const position = db.positions.find((p) => p.openingTaId === set.openingTaId);
+    const candidates = [];
+    for (const c of set.candidates) {
+      if (c.fileId) {
+        candidates.push(c);
+        continue;
+      }
+      const name = safeName(`CV - ${c.name}.pdf`);
+      const bytes = samplePdf(`${c.name} - ${set.role}`);
+      const key = keyFor("cv", "clientSet", set.openingTaId, name);
+      await putBytes(key, bytes, "application/pdf");
+      const file = repo.addFile({ kind: "cv", key, name, size: bytes.byteLength, mime: "application/pdf", sha256: sha256(bytes), subjectType: "position", subjectId: position?.id ?? null, madeFrom: null, uploadedBy: by });
+      candidates.push({ ...c, fileId: file.id, problem: null });
+    }
+    repo.patchClientSet(set.id, { candidates }, by, "clientSet.demo_cvs");
+  }
 }
