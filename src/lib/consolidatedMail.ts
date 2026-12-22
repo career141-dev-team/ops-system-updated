@@ -21,6 +21,42 @@ export interface ConsolidatedCandidateRow {
   sourceSetNumber: number;
 }
 
+/** The eight columns of the consolidated mail, in Asma's order (21 Dec, D6). */
+export const CONSOLIDATED_COLUMNS = [
+  "NO",
+  "NAME",
+  "NOTICE",
+  "NOTES",
+  "CURRENT COMPANY",
+  "CURRENT DESIGNATION",
+  "CURRENT REMUNERATION",
+  "EXPECTED REMUNERATION",
+] as const;
+
+/**
+ * What the consolidated mail's boxes start with, from what the set already holds (21 Dec, D6): the table TA's
+ * approved set mail carried. Before this every box started empty and Ops retyped the whole table.
+ * Notes come only from that client table, never from our internal interview notes.
+ */
+export function consolidatedDefaults(c: {
+  notice?: string;
+  notes?: string;
+  currentCompany?: string;
+  currentDesignation?: string;
+  currentRemuneration?: string;
+  expectedRemuneration?: string;
+}): { notice: string; notes: string; company: string; designation: string; currentRem: string; expectedRem: string } {
+  const t = (v: string | undefined) => (v ?? "").trim();
+  return {
+    notice: t(c.notice),
+    notes: t(c.notes),
+    company: t(c.currentCompany),
+    designation: t(c.currentDesignation),
+    currentRem: t(c.currentRemuneration),
+    expectedRem: t(c.expectedRemuneration),
+  };
+}
+
 /** Strict HTML entity escaping so candidate names, companies, or notes can never inject markup. */
 export function escapeHtml(value: string): string {
   return String(value ?? "")
@@ -40,11 +76,11 @@ export function consolidatedMailSubject(clientName: string, roleTitle: string): 
  * Merge and deduplicate candidates across one or more CV sets for a position.
  * Later set numbers take precedence when the same `applicationTaId` appears more than once.
  */
-export function consolidateSetCandidates(
-  sets: { setNumber: number; candidates: SetCandidate[] }[],
-): { candidates: (SetCandidate & { sourceSetNumber: number })[]; duplicateCount: number } {
+export function consolidateSetCandidates<C extends SetCandidate>(
+  sets: { setNumber: number; candidates: C[] }[],
+): { candidates: (C & { sourceSetNumber: number })[]; duplicateCount: number } {
   const ordered = [...sets].sort((a, b) => a.setNumber - b.setNumber);
-  const byApp = new Map<string, SetCandidate & { sourceSetNumber: number }>();
+  const byApp = new Map<string, C & { sourceSetNumber: number }>();
   let duplicates = 0;
   for (const s of ordered) {
     for (const c of s.candidates) {
@@ -116,24 +152,25 @@ export function renderConsolidatedHtmlTable(
   const tdStyle =
     "border:1px solid #d5dbe1;padding:8px 10px;text-align:left;font-size:12px;color:#1f2937;vertical-align:top;";
 
+  // The eight columns the client reads, in the order of the EOD table (21 Dec, Asma D6): never merged into one cell.
+  const cellsOf = (r: ConsolidatedCandidateRow, idx: number) => [
+    String(idx + 1),
+    r.name,
+    r.noticePeriod,
+    r.clientSafeNotes,
+    r.currentCompany,
+    r.currentDesignation,
+    r.currentRemuneration,
+    r.expectedRemuneration,
+  ];
   const htmlRows = rows
-    .map((r, idx) => {
-      const roleLine = [r.currentDesignation, r.currentCompany].filter(Boolean).join(" — ") || "—";
-      const remLine =
-        r.currentRemuneration || r.expectedRemuneration
-          ? `Current: ${r.currentRemuneration || "—"} | Expected: ${r.expectedRemuneration || "—"}`
-          : "—";
-      return [
-        "<tr>",
-        `<td style="${tdStyle}">${idx + 1}</td>`,
-        `<td style="${tdStyle}"><strong>${escapeHtml(r.name)}</strong></td>`,
-        `<td style="${tdStyle}">${escapeHtml(roleLine)}</td>`,
-        `<td style="${tdStyle}">${escapeHtml(remLine)}</td>`,
-        `<td style="${tdStyle}">${escapeHtml(r.noticePeriod || "—")}</td>`,
-        `<td style="${tdStyle}">${escapeHtml(r.clientSafeNotes || "—")}</td>`,
-        "</tr>",
-      ].join("");
-    })
+    .map((r, idx) =>
+      "<tr>" +
+      cellsOf(r, idx)
+        .map((v, j) => `<td style="${tdStyle}">${j === 1 ? `<strong>${escapeHtml(v)}</strong>` : escapeHtml(v || "—")}</td>`)
+        .join("") +
+      "</tr>",
+    )
     .join("\n");
 
   const html = [
@@ -142,12 +179,7 @@ export function renderConsolidatedHtmlTable(
     `<p>${escapeHtml(intro)}</p>`,
     `<table style="border-collapse:collapse;width:100%;margin:14px 0;">`,
     `<thead><tr>`,
-    `<th style="${thStyle}">#</th>`,
-    `<th style="${thStyle}">Candidate</th>`,
-    `<th style="${thStyle}">Current Role &amp; Company</th>`,
-    `<th style="${thStyle}">Remuneration</th>`,
-    `<th style="${thStyle}">Notice Period</th>`,
-    `<th style="${thStyle}">Notes</th>`,
+    ...CONSOLIDATED_COLUMNS.map((h) => `<th style="${thStyle}">${h}</th>`),
     `</tr></thead>`,
     `<tbody>`,
     htmlRows,
@@ -158,14 +190,9 @@ export function renderConsolidatedHtmlTable(
     `</div>`,
   ].join("\n");
 
-  const textRows = rows.map((r, idx) => {
-    const roleLine = [r.currentDesignation, r.currentCompany].filter(Boolean).join(" — ") || "—";
-    const remLine =
-      r.currentRemuneration || r.expectedRemuneration
-        ? `Current: ${r.currentRemuneration || "—"} / Expected: ${r.expectedRemuneration || "—"}`
-        : "—";
-    return `${idx + 1}. ${r.name} | ${roleLine} | ${remLine} | Notice: ${r.noticePeriod || "—"} | Notes: ${r.clientSafeNotes || "—"}`;
-  });
+  const textRows = rows.map((r, idx) =>
+    [`${idx + 1}. ${r.name}`, ...cellsOf(r, idx).slice(2).map((v, j) => `${CONSOLIDATED_COLUMNS[j + 2]}: ${v || "—"}`)].join(" | "),
+  );
 
   const text = [
     greeting,

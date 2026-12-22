@@ -36,6 +36,37 @@ function withMsg(href: string, msg: string): string {
 }
 
 /**
+ * Ops' remark on one CV row of the Sets table, typed in place (21 Dec, Asma D4). Blank clears it, and the row shows the
+ * client's reason again. Kept on the set's candidate so it stays with the submission history.
+ */
+export async function saveSetRemarksAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const setId = String(formData.get("setId") ?? "").trim();
+  const applicationTaId = String(formData.get("applicationTaId") ?? "").trim();
+  const remarks = String(formData.get("remarks") ?? "").trim().slice(0, 500);
+  const back = safeBack(formData.get("back"), `/positions/${positionId}?view=sets`);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const set = clientSetIn(await desk(), setId);
+  if (!set) redirect(withMsg(back, "That set no longer exists."));
+  const cand = set.candidates.find((c) => c.applicationTaId === applicationTaId);
+  if (!cand) redirect(withMsg(back, "That candidate is not in this set."));
+  if ((cand.remarks ?? "") === remarks) redirect(back);
+
+  await patchClientSet(
+    set.id,
+    { candidates: set.candidates.map((c) => (c.applicationTaId === applicationTaId ? { ...c, remarks } : c)) },
+    member.id,
+    "clientSet.remarks",
+    remarks ? `Remarks on ${cand.name}: ${remarks}` : `Remarks on ${cand.name} cleared`,
+  );
+  if (positionId) revalidatePath(`/positions/${positionId}`);
+  redirect(withMsg(back, "Remarks saved."));
+}
+
+/**
  * One-click manual toggle between Internal Shortlist and External Shortlist on the Sets tab (16 Dec).
  * Marking External Shortlist also creates/updates the "Schedule interviews" task due TODAY with subtasks.
  */

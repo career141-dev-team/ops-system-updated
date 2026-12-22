@@ -43,7 +43,7 @@ export default async function Sets({ c, sp }: TabProps) {
   return (
     <>
       <DirectorShortlist c={c} />
-      <Submissions c={c} sp={sp} />
+      <Submissions c={c} sp={sp} revisions={revisions} />
       <SubmissionHistory c={c} revisions={revisions} />
       <SetTabs c={c} sp={sp} windowDays={windowDays} summary={tracking.summary} />
       {mayManage && (
