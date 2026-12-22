@@ -362,6 +362,42 @@ export async function fullMessageBody(address: string, providerId: string): Prom
   }
 }
 
+/** The biggest file the Inbox fetches for somebody to open (21 Dec). Larger ones are opened in Outlook. */
+export const MAX_OPEN_BYTES = 25 * 1024 * 1024;
+
+/**
+ * One named file off one email, for the Inbox's "open the attachment" (21 Dec, Asma). Fetched on the click,
+ * never kept. The caller has already checked the email is ours and the name is one it carried; this only
+ * talks to Microsoft, and every way it cannot answers with a sentence a person can read.
+ */
+export async function fetchMailAttachment(
+  address: string,
+  providerId: string,
+  name: string,
+): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; status: number; reason: string }> {
+  if (!readerEnabled() || !graphReady()) {
+    return { ok: false, status: 503, reason: "Microsoft is not set up on this machine, so the file cannot be fetched from the mailbox. Open it in Outlook." };
+  }
+  try {
+    const access = await token();
+    if (!access) return { ok: false, status: 502, reason: "Microsoft would not give us a token, so the file cannot be fetched. Try again in a minute." };
+    const signal = AbortSignal.timeout(30_000);
+    const base = GRAPH + encodeURIComponent(address) + "/messages/" + encodeURIComponent(providerId) + "/attachments";
+    const list = await fetch(base + "?$select=id,name,isInline,size", { headers: { authorization: "Bearer " + access }, signal });
+    if (!list.ok) return { ok: false, status: 502, reason: "The email could not be read from the mailbox (" + list.status + ")." };
+    const json = (await list.json()) as { value?: { id: string; name?: string; isInline?: boolean; size?: number }[] };
+    const hit = (json.value ?? []).find((a) => !a.isInline && String(a.name ?? "").slice(0, 200) === name);
+    if (!hit) return { ok: false, status: 404, reason: "That file is no longer on the email in the mailbox." };
+    if ((hit.size ?? 0) > MAX_OPEN_BYTES) return { ok: false, status: 413, reason: "That file is over 25 MB. Open it in Outlook." };
+    const r = await fetch(base + "/" + encodeURIComponent(hit.id) + "/$value", { headers: { authorization: "Bearer " + access }, signal });
+    if (!r.ok) return { ok: false, status: 502, reason: "The file could not be fetched from the mailbox (" + r.status + ")." };
+    return { ok: true, bytes: new Uint8Array(await r.arrayBuffer()) };
+  } catch (e) {
+    const timedOut = (e as Error)?.name === "TimeoutError";
+    return { ok: false, status: 504, reason: timedOut ? "The mailbox did not answer in time. Try again." : "The file could not be fetched from the mailbox." };
+  }
+}
+
 /**
  * Download non-inline CV file attachments from a Graph message (16 Dec, approved set-mail ingestion).
  * Returns [] cleanly when Graph is off or credentials are absent (local dev / tests).
