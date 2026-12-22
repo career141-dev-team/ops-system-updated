@@ -9,6 +9,7 @@ import { panelHref } from "@/lib/panel";
 import { closeSendHref } from "@/lib/sendModal";
 import { resolveRoleTab } from "@/lib/roleTabs";
 import { shortlistCounts } from "@/lib/shortlistCounts";
+import { STAGE_PILL } from "@/lib/stageColours";
 import { currentMember } from "@/lib/session";
 
 import BookMeeting from "./tabs/BookMeeting";
@@ -30,21 +31,13 @@ function stageWord(c: RoleCtx): { label: string; dot: string; wrap: string } {
   const n = c.numbers;
   const hold = c.hold;
   if (c.position.stage === "closed") return { label: "Closed", dot: "bg-ink-faint", wrap: "bg-sunk text-ink-2" };
-  if (hold) return { label: hold.state === "proposed" ? "Hold proposed" : "On hold", dot: "bg-danger", wrap: "bg-bg-danger text-danger" };
+  if (hold) return { ...STAGE_PILL.hold, label: hold.state === "proposed" ? "Hold proposed" : "On hold" };
   const warn = { dot: "bg-warn", wrap: "bg-warn-soft text-warn" };
   const info = { dot: "bg-info", wrap: "bg-info-soft text-info" };
   const ok = { dot: "bg-brand", wrap: "bg-bg-brand text-brand" };
   // The stage picked on the landing page card is the position's word everywhere (16 Dec).
   const picked = c.position.boardStage;
-  if (picked)
-    return {
-      priority: { label: "Priority", ...warn },
-      active: { label: "Active", ...ok },
-      fence: { label: "Fence", ...info },
-      hold: { label: "On hold", dot: "bg-danger", wrap: "bg-bg-danger text-danger" },
-      placed: { label: "Placed", ...ok },
-      lost: { label: "Lost", dot: "bg-ink-faint", wrap: "bg-sunk text-ink-2" },
-    }[picked];
+  if (picked) return STAGE_PILL[picked];
   if (n.placed.of !== null && n.placed.done >= n.placed.of) return { label: "Filled", ...ok };
   if (n.guarantee.n > 0 && n.interviews.n === 0 && n.withClient.n === 0) return { label: "Guarantee", ...ok };
   if (n.joining.n > 0 && n.interviews.n === 0) return { label: "Joining", ...info };
@@ -254,21 +247,23 @@ export default async function PositionPage({
           "bg-warn-soft text-warn",
           "Interviews",
           sl.interviews,
-          sl.finals > 0 ? `${sl.scheduledInterviews} scheduled · ${sl.finals} final` : sl.scheduledInterviews > 0 ? `${sl.scheduledInterviews} scheduled` : "",
+          sl.scheduledInterviews > 0 ? `${sl.scheduledInterviews} scheduled` : "",
           to("interviews"),
         )}
         <div className="mx-1 hidden h-[70px] w-px bg-rule pg-lg:block" />
-        {cell("flag", "bg-bg-brand text-brand", "Offered", sl.offered, `${sl.joined} joined`, to("offer"))}
+        {/* D23 (Asma, Pic 03): the 4th number is Finals, candidates in a final-round interview (shortlistCounts). */}
+        {cell("flag", "bg-bg-brand text-brand", "Finals", sl.finals, "", to("interviews"))}
       </section>
 
+      {/* Requirement and Adverts is not a tab any more (D25, Asma: "I don't need this section"); its page stays,
+          opened from the Overview cards' links, and reads as part of the Overview. */}
       <PillTabs
-        active={tabKey}
+        active={tabKey === "requirement" ? "overview" : tabKey}
         items={[
           { key: "overview", label: "Overview", href: to("overview") },
           { key: "sets", label: "Sets", count: sl.sets || undefined, href: to("sets") },
           { key: "interviews", label: "Interviews", count: sl.interviews || undefined, href: to("interviews") },
           { key: "offer", label: "Offer and Joining", count: sl.offered || undefined, href: to("offer") },
-          { key: "requirement", label: "Requirement and Adverts", href: to("requirement") },
           { key: "history", label: "History", href: to("history") },
         ]}
       />

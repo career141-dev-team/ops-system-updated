@@ -20,6 +20,7 @@ import { contactsFor } from "@/lib/contacts";
 import { BOARD_STAGES, orderRegisterSummary, positionTileCounts, primaryTileOf, type PositionTileInput, type PositionTileKey } from "@/lib/positionMetrics";
 import { COUNT_TITLES, countItems, isCountKind, onPosition, type CountItem } from "@/lib/positionCounts";
 import { PRIORITIES, isPriority } from "@/lib/priority";
+import { STAGE_PILL } from "@/lib/stageColours";
 import { backupsOf } from "@/lib/positionPeople";
 import { can } from "@/lib/roles";
 import { colomboIsoWeek } from "@/lib/weekNumber";
@@ -72,15 +73,8 @@ const TILES: { key: PositionTileKey; label: string; sub: string; icon: IconName;
   { key: "lost", label: "Lost", sub: "Closed (lost)", icon: "x", tint: "bg-bg-danger text-danger", bg: "bg-bg-danger", cls: "text-danger" },
 ];
 
-/** The pill beside a title: the same word as the tile the role is counted in. */
-const STATUS_PILL = {
-  priority: { label: "Priority", dot: "bg-warn", wrap: "bg-warn-soft text-warn" },
-  active: { label: "Active", dot: "bg-brand", wrap: "bg-bg-brand text-brand" },
-  fence: { label: "Fence", dot: "bg-info", wrap: "bg-info-soft text-info" },
-  hold: { label: "On hold", dot: "bg-danger", wrap: "bg-bg-danger text-danger" },
-  placed: { label: "Placed", dot: "bg-brand", wrap: "bg-bg-brand text-brand" },
-  lost: { label: "Lost", dot: "bg-ink-faint", wrap: "bg-sunk text-ink-2" },
-} as const;
+/** The pill beside a title: the same word and colour as the tile the role is counted in (src/lib/stageColours.ts). */
+const STATUS_PILL = STAGE_PILL;
 
 const BOX_LABEL: Record<StepKey, string> = { ta: "TA", sets: "Sets", interv: "Interviews", offer: "Offer", join: "Joining" };
 

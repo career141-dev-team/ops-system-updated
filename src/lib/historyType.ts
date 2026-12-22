@@ -54,3 +54,29 @@ const STATUS: Record<string, string> = {
 
 /** A short word for the Status column; "Recorded" when the action says nothing more. */
 export const historyStatus = (action: string): string => STATUS[action.split(".")[1] ?? ""] ?? "Recorded";
+
+/** The colours a history line may carry; the same words as the design kit's tones. */
+export type HistoryTone = "ok" | "warn" | "danger" | "violet" | "info" | "neutral";
+
+/**
+ * The colour of a history line (D22, Asma 18 Dec: "use distinct colours"): the timeline dot, the type chip and the
+ * Status chip all take it, so a line reads at a glance. Completed/Approved/Booked/Accepted green, Rescheduled amber,
+ * Withdrawal red, Updated violet, Set shared/Submitted blue. A cancelled step is red whatever its type.
+ */
+const TONE: Record<HistoryType, HistoryTone> = {
+  "Position creation": "ok",
+  "Status change": "ok",
+  "Interview booking": "ok",
+  "Offer & joining update": "ok",
+  "Interview reschedule": "warn",
+  "Withdrawal approval": "danger",
+  "Requirement change": "violet",
+  "Assignment & transfer": "violet",
+  "CV submission": "info",
+  "Shortlist change": "info",
+  Message: "neutral",
+  Call: "neutral",
+  Other: "neutral",
+};
+
+export const historyTone = (type: HistoryType, status?: string): HistoryTone => (status === "Cancelled" ? "danger" : TONE[type]);
