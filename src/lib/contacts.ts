@@ -93,3 +93,27 @@ export function setRecipients(parts: Parameters<typeof contactsFor>[0]): string[
     .filter((c) => positionOnly.has(c.email.toLowerCase()) || c.role === "hr")
     .map((c) => c.email);
 }
+
+/**
+ * What a client's profile shows for one contact, on the card itself (21 Dec, Asma: "Name · Designation ·
+ * Number · Email directly on the face of the card, no button click"). Before this the overview showed the
+ * name and "HR · gets the CV sets"; the job title, number and email sat behind "Details, stage and owner".
+ * An empty line is null, so the page leaves it out rather than drawing a dash.
+ */
+export function contactFace(c: { name?: string | null; email?: string | null; phone?: string | null; role?: string | null; designation?: string | null }): {
+  name: string;
+  designation: string | null;
+  sends: string | null;
+  phone: string | null;
+  email: string | null;
+} {
+  const email = (c.email ?? "").trim();
+  const role = (c.role ?? "").trim().toLowerCase();
+  return {
+    name: (c.name ?? "").trim() || email || "No name written down",
+    designation: (c.designation ?? "").trim() || null,
+    sends: role === "hr" ? "Gets the CV sets" : null,
+    phone: (c.phone ?? "").trim() || null,
+    email: email || null,
+  };
+}

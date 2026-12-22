@@ -260,7 +260,11 @@ export function sampleOpenings(now: number, ownerId: string): SampleRows {
       billingEmail: "accounts@" + c.key + ".example.test",
       billingAddress: "No. 12, Main Street, " + c.city,
       groupName: c.name + " · Career 141",
-      contacts: [{ name: c.hr, email: c.hrEmail, phone: "077 000 " + String(4100 + c.key.length * 13), role: "hr" }],
+      // A job title and a second person on every sample client, so the profile's contact cards (21 Dec) show all four lines.
+      contacts: [
+        { name: c.hr, email: c.hrEmail, phone: "077 000 " + String(4100 + c.key.length * 13), role: "hr", designation: "HR Manager" },
+        { name: "Sample Finance Head", email: "finance@" + c.key + ".example.test", phone: "+94 77 000 00" + String(10 + c.key.length), role: "finance", designation: "Finance Manager" },
+      ],
       notes: "",
       reason: null,
       ownerId,

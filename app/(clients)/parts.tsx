@@ -42,6 +42,15 @@ export const TILE_TONE: Record<string, string> = {
 export const TILE_CYCLE = ["brand", "warn", "info", "violet", "danger", "neutral"] as const;
 
 /** The status pill on a client card: the tone's soft colour behind its own text (v6 C1 "state pill"). */
+/** A client card's top edge, in its status tone (21 Dec, Asma: colours on the client cards). */
+export const EDGE_TONE: Record<string, string> = {
+  brand: "border-brand",
+  warn: "border-warn",
+  info: "border-info",
+  danger: "border-danger",
+  neutral: "border-rule-strong",
+};
+
 export const PILL_TONE: Record<string, string> = {
   brand: "bg-bg-brand text-brand",
   ok: "bg-bg-brand text-brand",

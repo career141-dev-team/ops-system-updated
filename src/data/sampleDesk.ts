@@ -343,7 +343,7 @@ export function sampleDesk(now: number, ownerId: string, holidays: string[] = []
         id: P + "cl_" + s.k, leadId, taClientId, name: s.company, nameKey: nameKey(s.company), stage: c.stage,
         billingName: bill ? s.company + " (Pvt) Ltd" : "", billingEmail: bill ? "accounts@" + s.k + ".example.test" : "",
         billingAddress: bill ? "No. 4, Temple Road, " + s.city : "", groupName: bill ? s.company + " · Career 141" : "",
-        contacts: [{ name: s.hr, email: emailOf(s), phone: phone(s, i), role: "hr" }],
+        contacts: [{ name: s.hr, email: emailOf(s), phone: phone(s, i), role: "hr", designation: "HR Manager" }],
         notes: c.billing === false ? "Billing details held: the client's accounts team has not given them yet." : "",
         reason: c.reason ?? null, ownerId, createdAt: ago(s.ago - 2), updatedAt: ago(2),
       });
