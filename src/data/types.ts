@@ -782,6 +782,8 @@ export interface OpsClientSet {
     decision?: string | null;
     decisionReason?: string | null;
     decidedAt?: number | null;
+    /** Ops' own remark on the Sets table row (21 Dec, Asma D4). */
+    remarks?: string;
     /** Our own team's interview before the CV goes (owner, 16 Nov). */
     internalInterview?: { by: string; at: number; outcome: "pass" | "hold" | "fail"; notes: string } | null;
     /** 16 Dec Ops meeting: Internal Shortlist (approved set) vs External Shortlist (client picked for interview). */
