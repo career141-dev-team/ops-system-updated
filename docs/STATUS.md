@@ -923,12 +923,12 @@ The Ops lead's M2 mockup and the 18 Dec meeting (checklist: section A of the rev
 
 ## 21 Dec - OPS-01 Team tasks: a board of cards with a team-member filter (branch `rayan/OPS-01`)
 
-- **My work > Team tasks (Lead only)** is now a board, not a list: member pills (All, then each Ops person with their open-task count), seven status groups with counts (Today / Pending / Overdue / Waiting for / Completed / Transferred / Cancelled), and search on task title, client or position. Filter, group and search ride in the address (`/?view=team&member=..&status=..&q=..`). Rule: `src/lib/teamTasks.ts` `teamBoard`; tests: `tests/teamtasks.test.ts`.
+- **My work > Team tasks (Lead only)** is now a board, not a list: member pills (All, then each Ops person and Ops lead with their open-task count), seven status groups with counts (Today / Pending / Overdue / Waiting for / Completed / Transferred / Cancelled), and search on task title, client or position. Filter, group and search ride in the address (`/?view=team&member=..&status=..&q=..`). Rule: `src/lib/teamTasks.ts` `teamBoard`; tests: `tests/teamtasks.test.ts`.
 - One task is in one group: Waiting for, then Overdue (past due), then Pending (marked Follow Up), then Today. Completed, Transferred and Cancelled count today's only.
-- **Transferred** needed new data: a Lead's reassign now stamps `transferredFromId` / `transferredAt` (optional schema fields), so transfers before this shipped are not shown. **Cancelled** is a task deleted today: a delete now stamps `doneAt`/`doneBy` (every other `doneAt` reader checks `state === "done"` first); older deletes are found by their `task.deleted` audit row.
+- **Transferred** needed new data: a Lead's reassign now stamps `transferredFromId` / `transferredAt` (optional schema fields), so transfers before this shipped are not shown. A task keeps only its latest move: moved twice in a day, it shows under the last person it left. **Cancelled** is a task deleted today: a delete now stamps `doneAt`/`doneBy` (every other `doneAt` reader checks `state === "done"` first); older deletes are found by their `task.deleted` audit row.
 - The board itself is one component, `app/(home)/TaskBoard.tsx`, shared with the Ops person's Tasks tab (the Lead's My own work was dropped in OPS-02). Team cards add the priority chip (P1-P2 High, P3 Medium, P4-P5 Low), the status chip, owner initials and who assigned it.
-- Clicking a card opens the task drawer with Lead actions: Reassign, Update deadline, Mark done (opens the task, so it still needs a line) and Add remarks (`addTaskRemarkAction`, kept in the audit as `task.remark`).
-- Not run on the Convex store.
+- Clicking a card opens the task drawer with Lead actions: Reassign, Update deadline (a reason is asked for), Mark done (opens the task, so it still needs a line) and Add remarks (`addTaskRemarkAction`, kept in the audit as `task.remark`).
+- Rayan walked it on the preview on 22 Dec. Not run on the Convex store.
 
 ## 21 Dec - the preview shows a full working day (branch `sanjeev/demo-day`)
 
