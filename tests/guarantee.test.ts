@@ -170,7 +170,8 @@ test("joining starts the guarantee; day 75 warns and day 90 closes it", async ()
   const desk = await import("@/data/desk");
   repo.reset();
 
-  const now = Date.now();
+  // Fixed date inside the seeded 2026 holiday list so 60 working days always spans holidays.
+  const now = Date.UTC(2026, 10, 15, 6, 0);
   const placement = repo.addPlacement({
     placementTaId: "ta_p1",
     applicationTaId: "ta_a4",
@@ -239,7 +240,8 @@ test("a leaver on a paid fee reopens the position; on an unpaid one it closes", 
   const desk = await import("@/data/desk");
   repo.reset();
 
-  const now = Date.now();
+  // Fixed date inside the seeded 2026 holiday list so 60 working days always spans holidays.
+  const now = Date.UTC(2026, 10, 15, 6, 0);
   const base = {
     placementTaId: "ta_p1",
     applicationTaId: "ta_a4",
@@ -357,7 +359,8 @@ test("a fee paid after the guarantee started still makes it hold", async () => {
   const desk = await import("@/data/desk");
   repo.reset();
 
-  const now = Date.now();
+  // Fixed date inside the seeded 2026 holiday list so 60 working days always spans holidays.
+  const now = Date.UTC(2026, 10, 15, 6, 0);
   const placement = repo.addPlacement({
     placementTaId: "ta_p1",
     applicationTaId: "ta_a4",
