@@ -163,18 +163,6 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
         sub={`Career141's own hiring candidates${openCount > 0 ? ` · ${openCount} open` : ""}`}
         right={
           <div className="flex flex-wrap items-center gap-3">
-            {mayManage && (mode === "vacancies" || mode === "sourcing") && (
-              <>
-                <Link href={panelHref("/hiring", sp, "add-scoop")} scroll={false} className={pillSecondary}>
-                  <Icon name="plus" size={16} />
-                  Add a Scoop
-                </Link>
-                <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillSecondary}>
-                  <Icon name="plus" size={16} />
-                  Add a vacancy
-                </Link>
-              </>
-            )}
             <Link
               href={panelHref("/hiring", sp, "followups")}
               scroll={false}
@@ -262,7 +250,7 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
       ) : view.vacancies.length === 0 ? (
         <Card>
           <EmptyState icon="briefcase" title="No vacancies here yet">
-            Click &ldquo;Add a vacancy&rdquo; above to open a Career141 internal vacancy and start tracking applicants.
+            There are no Career141 internal vacancies to show.
           </EmptyState>
         </Card>
       ) : (
