@@ -130,6 +130,7 @@ export interface Applicant {
   stage: ApplicantStage;
   /** When the CV came, or the last step happened: how long they have waited counts from here. */
   since: number;
+  createdAt?: number;
   /** The one line on the card ("CV came 18 Nov", "No answer 17 Nov · try 2 of 3"). */
   detail: string;
   /** Called and tried so far, of 3. */
@@ -224,6 +225,7 @@ export function hiringView(db: unknown, sample: HiringView | null): HiringView {
           phone: a.phone,
           stage: a.stage,
           since: a.updatedAt,
+          createdAt: a.createdAt,
           detail: a.detail,
           tries: a.tries,
           interviewRound: a.interviewRound ?? null,

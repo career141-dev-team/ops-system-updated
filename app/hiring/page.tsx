@@ -8,6 +8,7 @@ import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import CvDropZone from "./CvDropZone";
 import HiringInterviewsPanels from "./HiringInterviewsPanels";
+import HiringReportsTab from "./HiringReportsTab";
 import InterviewsTab from "./InterviewsTab";
 import OfferDetailsPanel from "./OfferDetailsPanel";
 import OffersHiresTab from "./OffersHiresTab";
@@ -41,6 +42,7 @@ import {
   resolveOfferBucket,
 } from "@/lib/hiringOffers";
 import { hiringSample } from "@/lib/hiringSample";
+import { buildHiringReport, resolveHiringReportPeriod } from "@/lib/hiringReports";
 import { FUNNEL, STAGE_LABEL, applicantRows, filterApplicants, pageOf, type ApplicantRow } from "@/lib/hiringTable";
 import { closeHref, panelHref } from "@/lib/panel";
 import { filterHiringSourcingRows, hiringSourcingRows } from "@/lib/hiringSourcing";
@@ -127,6 +129,8 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
   // The page lists our vacancies; each one's pipeline is on its own page (owner, 27 Nov).
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const mode = resolveHiringTab(one("view") || undefined);
+  const reportPeriod = resolveHiringReportPeriod(one("reportPeriod"));
+  const hiringReport = buildHiringReport(view, now, reportPeriod);
   const followUps = hiringFollowUps(view, now);
   const allInterviews = hiringInterviewRows(view);
   const interviewFilters = {
@@ -238,7 +242,9 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
         />
       ) : mode === "candidates" ? (
         <HiringTable rows={applicantRows(view)} vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))} filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q") }} page={Number(one("page")) || 1} />
-      ) : mode === "overview" || mode === "pipeline" || mode === "reports" ? (
+      ) : mode === "reports" ? (
+        <HiringReportsTab report={hiringReport} />
+      ) : mode === "overview" || mode === "pipeline" ? (
         <Card>
           <EmptyState
             icon="briefcase"
