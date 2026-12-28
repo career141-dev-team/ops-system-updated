@@ -1478,6 +1478,7 @@ export interface OpsApplicant {
   tries: number;
   /** Which interview round they are in, 1 to 3 (27 Nov). Optional: older rows are on the first. */
   interviewRound?: number;
+  interviewStatus?: "scheduled" | "completed" | "not_attended" | "withdrawn" | null;
   detail: string;
   checkResults: Record<string, string>;
   interviewAt: number | null;

@@ -196,6 +196,7 @@ import {
   problemWithNextRound,
   roundOf,
 } from "@/lib/hiring";
+import { problemWithInterviewStatusUpdate } from "@/lib/hiringInterviews";
 import {
   problemWithHistoryCorrection,
   problemWithInviteBack,
@@ -10540,7 +10541,7 @@ export async function bookHiringInterview(formData: FormData): Promise<void> {
   }
   await patchApplicant(
     applicantId,
-    { stage: "interview", interviewRound: round, interviewAt, place, interviewer, detail: `Interview ${round} · ${place} (${interviewer})`, ...(online ? { name: candidate.name, email: candidate.email } : {}), ...(keepOld ? {} : { joinUrl, graphEventId }) },
+    { stage: "interview", interviewRound: round, interviewStatus: "scheduled", interviewAt, place, interviewer, detail: `Interview ${round} · ${place} (${interviewer})`, ...(online ? { name: candidate.name, email: candidate.email } : {}), ...(keepOld ? {} : { joinUrl, graphEventId }) },
     member.id,
     "applicant.interviewBooked",
     `Booked with ${interviewer} (${place})`,
@@ -10639,6 +10640,73 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
   revalidatePath(`/hiring/${vacancyId}`);
   revalidatePath("/hiring");
   redirect(shut + confirmed("Interview result saved.", shut));
+}
+
+/** Internal hiring: mark an interview as Attended (completed), Not Attended, or Withdrawn from the Interviews subtab. */
+export async function updateHiringInterviewStatus(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const applicantId = String(formData.get("applicantId") ?? "").trim();
+  const vacancyId = String(formData.get("vacancyId") ?? "").trim();
+  const dest = backTo(formData, "/hiring?view=interviews");
+  const shut = safeBack(formData.get("done"), dest);
+  if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
+  const status = String(formData.get("status") ?? "").trim();
+  const reason = String(formData.get("reason") ?? "").trim();
+  const problem = problemWithInterviewStatusUpdate(status);
+  if (problem) redirect(withMsg(dest, problem));
+
+  const db = await desk();
+  const row = db.applicants.find((a) => a.id === applicantId);
+  if (!row) redirect(withMsg(dest, "That applicant is gone."));
+
+  if (status === "completed") {
+    await patchApplicant(
+      applicantId,
+      { interviewStatus: "completed", detail: "Interview attended" },
+      member.id,
+      "applicant.interviewAttended",
+      reason || "Attended",
+    );
+  } else if (status === "not_attended") {
+    await patchApplicant(
+      applicantId,
+      { interviewStatus: "not_attended", detail: "Not attended · reschedule or close" },
+      member.id,
+      "applicant.interviewNotAttended",
+      reason || "Not attended",
+    );
+  } else if (status === "withdrawn") {
+    await patchApplicant(
+      applicantId,
+      {
+        interviewStatus: "withdrawn",
+        stage: "declined",
+        rejectedAtStage: "interview",
+        rejectReason: reason || "Withdrawn by candidate",
+        detail: "Withdrawn",
+      },
+      member.id,
+      "applicant.interviewWithdrawn",
+      reason || "Withdrawn",
+    );
+    await voidInvites(db, applicantId, member.id, "Not sent: the candidate withdrew.");
+    await dropApplicantEvent(db, row, member);
+  } else {
+    await patchApplicant(
+      applicantId,
+      { interviewStatus: "scheduled" },
+      member.id,
+      "applicant.interviewScheduled",
+      reason || "Scheduled",
+    );
+  }
+
+  revalidatePath(`/hiring/${vacancyId}`);
+  revalidatePath("/hiring");
+  revalidatePath("/calendar");
+  const label = status === "completed" ? "Marked attended." : status === "not_attended" ? "Marked not attended." : status === "withdrawn" ? "Marked withdrawn." : "Marked scheduled.";
+  redirect(shut + confirmed(label, shut));
 }
 
 /** Scoops & vacancies: Shortlisted -> Offered -> Accepted (hired) / Declined / Rejected (26 Nov). */
