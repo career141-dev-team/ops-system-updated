@@ -15,6 +15,7 @@ export function hiringSample(now: number): HiringView {
     phone: "+94 77 555 01" + String(40 + id.length * 3).slice(0, 2),
     stage,
     since,
+    createdAt: Math.min(since, now),
     detail,
     ...extra,
   });
