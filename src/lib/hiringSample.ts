@@ -52,6 +52,20 @@ export function hiringSample(now: number): HiringView {
         draft: { startDate: "Tue 22 Dec", salary: "LKR 160,000 a month", replyBy: "Fri 27 Nov" },
       }),
       a("a10", "Madhavi Ekanayake", "Referral", "decision", ago(5), "On hold since 14 Nov"),
+      a("o1", "Adeesha Silva", "LinkedIn", "offered", ago(8), "Offer sent", {
+        email: "adeesha.s@gmail.com",
+        draft: { salary: "180,000", startDate: "15 Jan 2027" },
+      }),
+      a("o3", "Mifrah Zareen", "Referral", "hired", ago(6), "Accepted", {
+        email: "mifrah.z@gmail.com",
+        draft: { salary: "170,000", startDate: "05 Jan 2027" },
+      }),
+      a("o5", "Dinesh Rajapaksha", "Jobs site", "declined", ago(4), "Declined: Got another offer", {
+        email: "dinesh.r@gmail.com",
+        rejectedAtStage: "offered",
+        rejectReason: "Got another offer",
+        draft: { salary: "155,000" },
+      }),
     ],
   };
   const ops: Vacancy = {
@@ -79,6 +93,14 @@ export function hiringSample(now: number): HiringView {
         rejectedAtStage: "interview",
         rejectReason: "Withdrawn",
         interviewStatus: "withdrawn",
+      }),
+      a("o2", "Yasiru Bandara", "LinkedIn", "offered", ago(7), "Negotiation", {
+        email: "yasiru.b@gmail.com",
+        draft: { salary: "150,000" },
+      }),
+      a("o4", "Kavindi Jayasinghe", "Jobs site", "hired", ago(9), "Accepted", {
+        email: "kavindi.j@gmail.com",
+        draft: { salary: "140,000", startDate: "12 Jan 2027" },
       }),
     ],
   };

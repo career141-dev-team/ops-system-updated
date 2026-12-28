@@ -9,6 +9,8 @@ import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import CvDropZone from "./CvDropZone";
 import HiringInterviewsPanels from "./HiringInterviewsPanels";
 import InterviewsTab from "./InterviewsTab";
+import OfferDetailsPanel from "./OfferDetailsPanel";
+import OffersHiresTab from "./OffersHiresTab";
 import { desk, scoopBatches, switchedOn, textOf } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { clockOf, dayWord } from "@/lib/calendarBoard";
@@ -31,6 +33,12 @@ import {
   hiringInterviewRows,
   resolveHiringTab,
 } from "@/lib/hiringInterviews";
+import {
+  countOfferBuckets,
+  filterHiringOffers,
+  hiringOfferRows,
+  resolveOfferBucket,
+} from "@/lib/hiringOffers";
 import { hiringSample } from "@/lib/hiringSample";
 import { FUNNEL, STAGE_LABEL, applicantRows, filterApplicants, pageOf, type ApplicantRow } from "@/lib/hiringTable";
 import { closeHref, panelHref } from "@/lib/panel";
@@ -128,8 +136,13 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
     status: one("status") || "all",
   };
   const shownInterviews = filterHiringInterviews(allInterviews, interviewFilters, now);
+  const allOffers = hiringOfferRows(view);
+  const offerCounts = countOfferBuckets(allOffers);
+  const offerBucket = resolveOfferBucket(one("bucket") || undefined);
+  const shownOffers = filterHiringOffers(allOffers, offerBucket);
   const openPanel = one("panel");
   const onId = one("on");
+  const selectedOfferRow = onId ? allOffers.find((r) => r.id === onId) ?? null : null;
   const selectedInterviewRow = onId ? allInterviews.find((r) => r.id === onId) ?? null : null;
   const selectedVacancy = selectedInterviewRow ? view.vacancies.find((v) => v.id === selectedInterviewRow.vacancyId) ?? null : null;
   const selectedApplicant = selectedVacancy && selectedInterviewRow ? selectedVacancy.applicants.find((a) => a.id === selectedInterviewRow.id) ?? null : null;
@@ -210,11 +223,19 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
           sp={sp}
           mayManage={mayManage}
         />
+      ) : mode === "offers" ? (
+        <OffersHiresTab
+          rows={shownOffers}
+          counts={offerCounts}
+          bucket={offerBucket}
+          dueToday={followUps.due}
+          sp={sp}
+        />
       ) : mode === "sourcing" ? (
         <ScoopsList batches={scoopBatches(db)} people={db.applicants.map((a) => ({ id: a.id, name: a.name, stage: a.stage, tries: a.tries, interviewAt: a.interviewAt, rejectReason: a.rejectReason, rejectedAtStage: a.rejectedAtStage ?? null, repliedAt: a.repliedAt ?? null }))} />
       ) : mode === "candidates" ? (
         <HiringTable rows={applicantRows(view)} vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))} filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q") }} page={Number(one("page")) || 1} />
-      ) : mode === "overview" || mode === "pipeline" || mode === "offers" || mode === "reports" ? (
+      ) : mode === "overview" || mode === "pipeline" || mode === "reports" ? (
         <Card>
           <EmptyState
             icon="briefcase"
@@ -303,6 +324,14 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
         closeHref={closeHref("/hiring", sp)}
         mayManage={mayManage}
       />
+
+      {openPanel === "offer-details" && selectedOfferRow && (
+        <OfferDetailsPanel
+          row={selectedOfferRow}
+          closeHref={closeHref("/hiring", sp)}
+          mayManage={mayManage}
+        />
+      )}
 
       {sp.panel === "add-scoop" && mayManage && (
         <Panel step kicker="Internal Hiring" title="Add a Scoop" sub="Many CVs at once: the name, email, number, NIC and position are read from each" closeHref={closeHref("/hiring", sp)} boxed>
