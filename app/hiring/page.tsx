@@ -7,11 +7,19 @@ import { Avatar, Card, DataTable, EmptyState, PageTitle, PanelField, panelInput,
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import CvDropZone from "./CvDropZone";
-import { desk, scoopBatches } from "@/data/desk";
+import HiringInterviewsPanels from "./HiringInterviewsPanels";
+import InterviewsTab from "./InterviewsTab";
+import OfferDetailsPanel from "./OfferDetailsPanel";
+import OffersHiresTab from "./OffersHiresTab";
+import SourcingTab from "./SourcingTab";
+import { desk, switchedOn, textOf } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { clockOf, dayWord } from "@/lib/calendarBoard";
 import {
+  colomboDateTimeInput,
   countOf,
+  defaultHiringInterviewAt,
+  hiringInterviewersFrom,
   hiringView,
   slotsThisWeek,
   vacancyLine,
@@ -19,12 +27,26 @@ import {
   whereItStands,
   type Vacancy,
 } from "@/lib/hiring";
+import {
+  HIRING_TABS,
+  filterHiringInterviews,
+  hiringFollowUps,
+  hiringInterviewRows,
+  resolveHiringTab,
+} from "@/lib/hiringInterviews";
+import {
+  countOfferBuckets,
+  filterHiringOffers,
+  hiringOfferRows,
+  resolveOfferBucket,
+} from "@/lib/hiringOffers";
 import { hiringSample } from "@/lib/hiringSample";
 import { FUNNEL, STAGE_LABEL, applicantRows, filterApplicants, pageOf, type ApplicantRow } from "@/lib/hiringTable";
 import { closeHref, panelHref } from "@/lib/panel";
-import { summaryOf, type ScoopBatch } from "@/lib/scoop";
+import { filterHiringSourcingRows, hiringSourcingRows } from "@/lib/hiringSourcing";
 import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
+import { teamsFake } from "@/lib/graphCalendar";
 
 function VacancyCard({ v, first }: { v: Vacancy; first: boolean }) {
   const n = (s: Parameters<typeof countOf>[1]) => countOf(v, s);
@@ -77,7 +99,6 @@ function VacancyCard({ v, first }: { v: Vacancy; first: boolean }) {
     </Card>
   );
 }
-
 /**
  * H1 · Internal hiring: Career141's own vacancies. There is no hiring backend yet, so this reads the
  * typed view in src/lib/hiring.ts (empty in production, invented data on a laptop) and every button
@@ -104,55 +125,136 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
   const keyOf = (at: number) => new Date(at + COLOMBO_OFFSET_MS).toISOString().slice(0, 10);
   const todayKey = keyOf(now);
   // The page lists our vacancies; each one's pipeline is on its own page (owner, 27 Nov).
-  const mode = sp.view === "table" || sp.view === "scoops" ? sp.view : "vacancies";
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
+  const mode = resolveHiringTab(one("view") || undefined);
+  const followUps = hiringFollowUps(view, now);
+  const allInterviews = hiringInterviewRows(view);
+  const interviewFilters = {
+    q: one("q"),
+    date: one("date") || "this_week",
+    vacancyId: one("vacancy"),
+    status: one("status") || "all",
+  };
+  const shownInterviews = filterHiringInterviews(allInterviews, interviewFilters, now);
+  const allOffers = hiringOfferRows(view);
+  const offerCounts = countOfferBuckets(allOffers);
+  const offerBucket = resolveOfferBucket(one("bucket") || undefined);
+  const shownOffers = filterHiringOffers(allOffers, offerBucket);
+  const sourcingRows = hiringSourcingRows(view, db.members, followUps.items);
+  const shownSourcingRows = filterHiringSourcingRows(sourcingRows, {
+    q: one("candidate"),
+    status: one("sourcingStatus") || "potential",
+    reachOut: one("reachOut") || "all",
+  });
+  const openPanel = one("panel");
+  const onId = one("on");
+  const selectedOfferRow = onId ? allOffers.find((r) => r.id === onId) ?? null : null;
+  const selectedInterviewRow = onId ? allInterviews.find((r) => r.id === onId) ?? null : null;
+  const selectedVacancy = selectedInterviewRow ? view.vacancies.find((v) => v.id === selectedInterviewRow.vacancyId) ?? null : null;
+  const selectedApplicant = selectedVacancy && selectedInterviewRow ? selectedVacancy.applicants.find((a) => a.id === selectedInterviewRow.id) ?? null : null;
+  const leadershipInterviewers = hiringInterviewersFrom(textOf(db, "hiring.interviewers", ""), db.members);
+  const defaultInterviewAt = colomboDateTimeInput(defaultHiringInterviewAt(now, db.holidays.map((h) => h.date)));
 
   return (
     <div className="flex flex-col gap-[22px]">
       <PageTitle
         title="Internal Hiring"
-        sub={`Career 141's own hiring · ${openCount} open`}
+        titleClassName="!font-bold"
+        sub={`Career141's own hiring candidates${openCount > 0 ? ` · ${openCount} open` : ""}`}
         right={
-          mayManage ? (
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Link href={panelHref("/hiring", sp, "add-scoop")} scroll={false} className={pillSecondary}>
-                <Icon name="plus" size={16} />
-                Add a Scoop
-              </Link>
-              <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillSecondary}>
-                <Icon name="plus" size={16} />
-                Add a vacancy
-              </Link>
-            </div>
-          ) : null
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href={panelHref("/hiring", sp, "followups")}
+              scroll={false}
+              className="flex items-center gap-3 rounded-[16px] border border-rule bg-surface px-4 py-2.5 shadow-card transition-colors hover:bg-sunk"
+            >
+              <span className="flex size-8 items-center justify-center rounded-full bg-sunk text-ink">
+                <Icon name="bell" size={16} />
+              </span>
+              <span className="flex flex-col text-left">
+                <span className="t-label text-ink">Follow-ups &amp; Reminders</span>
+                <span className="t-small text-ink-3">
+                  {followUps.due} due
+                  {followUps.overdue > 0 ? (
+                    <>
+                      {" · "}
+                      <span className="font-medium text-danger">{followUps.overdue} overdue</span>
+                    </>
+                  ) : null}
+                </span>
+              </span>
+              <Icon name="chevron-right" size={16} className="text-ink-3" />
+            </Link>
+          </div>
         }
       />
-      {view.vacancies.length > 0 && (
-        <nav className="flex flex-wrap items-center gap-2" aria-label="Layout">
-          {[
-            { k: "vacancies", label: "Vacancies" },
-            { k: "table", label: "Table" },
-            { k: "scoops", label: "Scoops" },
-          ].map((x) => (
-            <Link key={x.k} href={x.k === "vacancies" ? "/hiring" : "/hiring?view=" + x.k} aria-current={x.k === mode ? "page" : undefined} className={"t-label rounded-full px-3.5 py-[7px] " + (x.k === mode ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}>
-              {x.label}
-            </Link>
-          ))}
-        </nav>
-      )}
 
-      {view.vacancies.length === 0 ? (
+      <nav className="flex flex-wrap items-center gap-2" aria-label="Internal Hiring sections">
+        {HIRING_TABS.map((tab) => {
+          const active = tab.key === mode;
+          const href = tab.key === "vacancies" ? "/hiring" : `/hiring?view=${tab.key}`;
+          return (
+            <Link
+              key={tab.key}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={
+                "t-label rounded-full px-4 py-2 transition-colors " +
+                (active ? "bg-brand text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")
+              }
+            >
+              {tab.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {mode === "interviews" ? (
+        <InterviewsTab
+          rows={shownInterviews}
+          vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))}
+          filters={interviewFilters}
+          sp={sp}
+          mayManage={mayManage}
+        />
+      ) : mode === "offers" ? (
+        <OffersHiresTab
+          rows={shownOffers}
+          counts={offerCounts}
+          bucket={offerBucket}
+          dueToday={followUps.due}
+          sp={sp}
+        />
+      ) : mode === "sourcing" ? (
+        <SourcingTab
+          rows={shownSourcingRows}
+          filters={{
+            q: one("candidate"),
+            status: one("sourcingStatus") || "potential",
+            reachOut: one("reachOut") || "all",
+          }}
+          sp={sp}
+          dueToday={followUps.due - followUps.overdue}
+        />
+      ) : mode === "candidates" ? (
+        <HiringTable rows={applicantRows(view)} vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))} filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q") }} page={Number(one("page")) || 1} />
+      ) : mode === "overview" || mode === "pipeline" || mode === "reports" ? (
+        <Card>
+          <EmptyState
+            icon="briefcase"
+            title={`${HIRING_TABS.find((t) => t.key === mode)?.label ?? "Section"} — coming soon`}
+          >
+            This subtab is part of the Internal Hiring redesign. Use Vacancies, Candidates, Interviews, or Sourcing in the meantime.
+          </EmptyState>
+        </Card>
+      ) : view.vacancies.length === 0 ? (
         <Card>
           <EmptyState icon="briefcase" title="No vacancies here yet">
-            Click &ldquo;Add a vacancy&rdquo; above to open a Career141 internal vacancy and start tracking applicants.
+            There are no Career141 internal vacancies to show.
           </EmptyState>
         </Card>
       ) : (
-        <>
-          {mode === "scoops" && <ScoopsList batches={scoopBatches(db)} people={db.applicants.map((a) => ({ id: a.id, name: a.name, stage: a.stage, tries: a.tries, interviewAt: a.interviewAt, rejectReason: a.rejectReason, rejectedAtStage: a.rejectedAtStage ?? null, repliedAt: a.repliedAt ?? null }))} />}
-          {mode === "table" && <HiringTable rows={applicantRows(view)} vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))} filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q") }} page={Number(one("page")) || 1} />}
-          {mode === "vacancies" && (
-          <div className="flex flex-col items-start gap-[22px] pg-xl:flex-row">
+        <div className="flex flex-col items-start gap-[22px] pg-xl:flex-row">
             <div className="flex w-full min-w-0 flex-1 flex-col gap-5">
               <section className="flex flex-col gap-3">
                 {view.vacancies.map((v, i) => (
@@ -208,8 +310,30 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
               </section>
             </aside>
           </div>
-          )}
-        </>
+      )}
+
+      <HiringInterviewsPanels
+        panel={openPanel}
+        view={view}
+        interviewRows={allInterviews}
+        selectedRow={selectedInterviewRow}
+        selectedApplicant={selectedApplicant}
+        selectedVacancy={selectedVacancy}
+        followUps={followUps}
+        interviewers={leadershipInterviewers}
+        defaultInterviewAt={defaultInterviewAt}
+        teamsEnabled={switchedOn(db, "switch.teamsEnabled")}
+        teamsStandIn={teamsFake()}
+        closeHref={closeHref("/hiring", sp)}
+        mayManage={mayManage}
+      />
+
+      {openPanel === "offer-details" && selectedOfferRow && (
+        <OfferDetailsPanel
+          row={selectedOfferRow}
+          closeHref={closeHref("/hiring", sp)}
+          mayManage={mayManage}
+        />
       )}
 
       {sp.panel === "add-scoop" && mayManage && (
@@ -356,63 +480,5 @@ function HiringTable({ rows, vacancies, filters, page }: { rows: ApplicantRow[];
         </div>
       )}
     </Card>
-  );
-}
-
-/** The Scoops that came in, newest first, each with how it went and what became of the people it added. */
-function ScoopsList({ batches, people }: { batches: ScoopBatch[]; people: Parameters<typeof summaryOf>[1] }) {
-  if (batches.length === 0) {
-    return (
-      <Card>
-        <EmptyState icon="inbox" title="No Scoop yet">
-          &ldquo;Add a Scoop&rdquo; reads many CVs at once. A Scoop sent to the Scoop mailbox comes in by itself once mail reading is switched on.
-        </EmptyState>
-      </Card>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-4">
-      {batches.map((b) => {
-        const s = summaryOf(b, people);
-        return (
-          <Card key={b.id} className="gap-3 !p-6">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="t-h2">{b.source === "whatsapp" ? "CVs sent on WhatsApp" : b.source === "mail" ? b.subject || "A Scoop by email" : "CVs added by hand"}</h2>
-              <span className="t-small text-ink-3">
-                {dayWord(b.at)} · {b.source === "whatsapp" ? "from WhatsApp" : b.source === "mail" ? "from " + (b.from || "email") : "uploaded"}
-                {b.complete ? "" : " · still being read"}
-              </span>
-            </div>
-            <ul className="flex flex-col gap-1">
-              {s.lines.map((l) => (
-                <li key={l} className="t-body text-ink-2">
-                  {l}
-                </li>
-              ))}
-            </ul>
-            {(b.duplicates.length > 0 || b.unreadable.length > 0) && (
-              <details>
-                <summary className="t-label cursor-pointer text-brand hover:underline">Files to look at ({b.duplicates.length + b.unreadable.length})</summary>
-                <ul className="mt-2 flex flex-col gap-1">
-                  {b.duplicates.map((d) => (
-                    <li key={"d" + d.name} className="t-small text-ink-3">
-                      {d.name}: {d.of}
-                    </li>
-                  ))}
-                  {b.unreadable.map((u) => (
-                    <li key={"u" + u.name} className="t-small text-warn">
-                      {u.name}: {u.why}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-            <Link href={"/hiring?view=table"} className="t-label w-fit text-brand hover:underline">
-              See the people in the table
-            </Link>
-          </Card>
-        );
-      })}
-    </div>
   );
 }

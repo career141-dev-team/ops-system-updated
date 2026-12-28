@@ -824,12 +824,14 @@ export function Card({
  */
 export function PageTitle({
   title,
+  titleClassName,
   sub,
   tabs,
   active,
   right,
 }: {
   title: string;
+  titleClassName?: string;
   sub?: ReactNode;
   tabs?: { key: string; label: string; href: string; count?: number }[];
   active?: string;
@@ -839,7 +841,7 @@ export function PageTitle({
     <div className="flex flex-col gap-[22px]">
       <div className="flex items-center gap-4 p-1">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h1 className="t-display">{title}</h1>
+          <h1 className={titleClassName ? `t-display ${titleClassName}` : "t-display"}>{title}</h1>
           {sub && <p className="t-small text-ink-3">{sub}</p>}
         </div>
         {right}
