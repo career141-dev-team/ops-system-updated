@@ -172,10 +172,10 @@ export default function HiringReportsTab({
           <div className="flex items-center justify-center gap-6">
             <div
               aria-hidden="true"
-              className="size-24 shrink-0 rounded-full"
+              className="relative size-24 shrink-0 rounded-full"
               style={{ background: `conic-gradient(${gradient})` }}
             >
-              <div className="m-[14px] size-[68px] rounded-full bg-surface" />
+              <div className="absolute inset-[15%] rounded-full bg-surface" />
             </div>
             <ul className="flex flex-col gap-2">
               {report.sources.map((source, index) => (
