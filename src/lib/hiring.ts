@@ -135,6 +135,11 @@ export interface Applicant {
   /** Called and tried so far, of 3. */
   tries?: number;
   interviewRound?: number | null;
+  interviewStatus?: "scheduled" | "completed" | "not_attended" | "withdrawn" | null;
+  notes?: string | null;
+  score?: number | null;
+  joinUrl?: string | null;
+  graphEventId?: string | null;
   /** The kept CV file (22 Nov: hiring had nowhere to put one); null until someone adds it. */
   cvFileId?: string | null;
   /** Why they were rejected and the stage they were in then (23 Nov), so the rejected list can say which kind. */
@@ -222,6 +227,11 @@ export function hiringView(db: unknown, sample: HiringView | null): HiringView {
           detail: a.detail,
           tries: a.tries,
           interviewRound: a.interviewRound ?? null,
+          interviewStatus: a.interviewStatus ?? null,
+          notes: a.notes ?? null,
+          score: a.score ?? null,
+          joinUrl: a.joinUrl ?? null,
+          graphEventId: a.graphEventId ?? null,
           cvFileId: a.cvFileId,
           rejectReason: a.rejectReason,
           rejectedAtStage: a.rejectedAtStage ?? null,
