@@ -7,11 +7,16 @@ import { Avatar, Card, DataTable, EmptyState, PageTitle, PanelField, panelInput,
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import CvDropZone from "./CvDropZone";
-import { desk, scoopBatches } from "@/data/desk";
+import HiringInterviewsPanels from "./HiringInterviewsPanels";
+import InterviewsTab from "./InterviewsTab";
+import { desk, scoopBatches, switchedOn, textOf } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { clockOf, dayWord } from "@/lib/calendarBoard";
 import {
+  colomboDateTimeInput,
   countOf,
+  defaultHiringInterviewAt,
+  hiringInterviewersFrom,
   hiringView,
   slotsThisWeek,
   vacancyLine,
@@ -19,12 +24,20 @@ import {
   whereItStands,
   type Vacancy,
 } from "@/lib/hiring";
+import {
+  HIRING_TABS,
+  filterHiringInterviews,
+  hiringFollowUps,
+  hiringInterviewRows,
+  resolveHiringTab,
+} from "@/lib/hiringInterviews";
 import { hiringSample } from "@/lib/hiringSample";
 import { FUNNEL, STAGE_LABEL, applicantRows, filterApplicants, pageOf, type ApplicantRow } from "@/lib/hiringTable";
 import { closeHref, panelHref } from "@/lib/panel";
 import { summaryOf, type ScoopBatch } from "@/lib/scoop";
 import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
+import { teamsFake } from "@/lib/graphCalendar";
 
 function VacancyCard({ v, first }: { v: Vacancy; first: boolean }) {
   const n = (s: Parameters<typeof countOf>[1]) => countOf(v, s);
@@ -104,55 +117,120 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
   const keyOf = (at: number) => new Date(at + COLOMBO_OFFSET_MS).toISOString().slice(0, 10);
   const todayKey = keyOf(now);
   // The page lists our vacancies; each one's pipeline is on its own page (owner, 27 Nov).
-  const mode = sp.view === "table" || sp.view === "scoops" ? sp.view : "vacancies";
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
+  const mode = resolveHiringTab(one("view") || undefined);
+  const followUps = hiringFollowUps(view, now);
+  const allInterviews = hiringInterviewRows(view);
+  const interviewFilters = {
+    q: one("q"),
+    date: one("date") || "this_week",
+    vacancyId: one("vacancy"),
+    status: one("status") || "all",
+  };
+  const shownInterviews = filterHiringInterviews(allInterviews, interviewFilters, now);
+  const openPanel = one("panel");
+  const onId = one("on");
+  const selectedInterviewRow = onId ? allInterviews.find((r) => r.id === onId) ?? null : null;
+  const selectedVacancy = selectedInterviewRow ? view.vacancies.find((v) => v.id === selectedInterviewRow.vacancyId) ?? null : null;
+  const selectedApplicant = selectedVacancy && selectedInterviewRow ? selectedVacancy.applicants.find((a) => a.id === selectedInterviewRow.id) ?? null : null;
+  const leadershipInterviewers = hiringInterviewersFrom(textOf(db, "hiring.interviewers", ""), db.members);
+  const defaultInterviewAt = colomboDateTimeInput(defaultHiringInterviewAt(now, db.holidays.map((h) => h.date)));
 
   return (
     <div className="flex flex-col gap-[22px]">
       <PageTitle
         title="Internal Hiring"
-        sub={`Career 141's own hiring · ${openCount} open`}
+        titleClassName="!font-bold"
+        sub={`Career141's own hiring candidates${openCount > 0 ? ` · ${openCount} open` : ""}`}
         right={
-          mayManage ? (
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Link href={panelHref("/hiring", sp, "add-scoop")} scroll={false} className={pillSecondary}>
-                <Icon name="plus" size={16} />
-                Add a Scoop
-              </Link>
-              <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillSecondary}>
-                <Icon name="plus" size={16} />
-                Add a vacancy
-              </Link>
-            </div>
-          ) : null
+          <div className="flex flex-wrap items-center gap-3">
+            {mayManage && (mode === "vacancies" || mode === "sourcing") && (
+              <>
+                <Link href={panelHref("/hiring", sp, "add-scoop")} scroll={false} className={pillSecondary}>
+                  <Icon name="plus" size={16} />
+                  Add a Scoop
+                </Link>
+                <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillSecondary}>
+                  <Icon name="plus" size={16} />
+                  Add a vacancy
+                </Link>
+              </>
+            )}
+            <Link
+              href={panelHref("/hiring", sp, "followups")}
+              scroll={false}
+              className="flex items-center gap-3 rounded-[16px] border border-rule bg-surface px-4 py-2.5 shadow-card transition-colors hover:bg-sunk"
+            >
+              <span className="flex size-8 items-center justify-center rounded-full bg-sunk text-ink">
+                <Icon name="bell" size={16} />
+              </span>
+              <span className="flex flex-col text-left">
+                <span className="t-label text-ink">Follow-ups &amp; Reminders</span>
+                <span className="t-small text-ink-3">
+                  {followUps.due} due
+                  {followUps.overdue > 0 ? (
+                    <>
+                      {" · "}
+                      <span className="font-medium text-danger">{followUps.overdue} overdue</span>
+                    </>
+                  ) : null}
+                </span>
+              </span>
+              <Icon name="chevron-right" size={16} className="text-ink-3" />
+            </Link>
+          </div>
         }
       />
-      {view.vacancies.length > 0 && (
-        <nav className="flex flex-wrap items-center gap-2" aria-label="Layout">
-          {[
-            { k: "vacancies", label: "Vacancies" },
-            { k: "table", label: "Table" },
-            { k: "scoops", label: "Scoops" },
-          ].map((x) => (
-            <Link key={x.k} href={x.k === "vacancies" ? "/hiring" : "/hiring?view=" + x.k} aria-current={x.k === mode ? "page" : undefined} className={"t-label rounded-full px-3.5 py-[7px] " + (x.k === mode ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}>
-              {x.label}
-            </Link>
-          ))}
-        </nav>
-      )}
 
-      {view.vacancies.length === 0 ? (
+      <nav className="flex flex-wrap items-center gap-2" aria-label="Internal Hiring sections">
+        {HIRING_TABS.map((tab) => {
+          const active = tab.key === mode;
+          const href = tab.key === "vacancies" ? "/hiring" : `/hiring?view=${tab.key}`;
+          return (
+            <Link
+              key={tab.key}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={
+                "t-label rounded-full px-4 py-2 transition-colors " +
+                (active ? "bg-brand text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")
+              }
+            >
+              {tab.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {mode === "interviews" ? (
+        <InterviewsTab
+          rows={shownInterviews}
+          vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))}
+          filters={interviewFilters}
+          sp={sp}
+          mayManage={mayManage}
+        />
+      ) : mode === "sourcing" ? (
+        <ScoopsList batches={scoopBatches(db)} people={db.applicants.map((a) => ({ id: a.id, name: a.name, stage: a.stage, tries: a.tries, interviewAt: a.interviewAt, rejectReason: a.rejectReason, rejectedAtStage: a.rejectedAtStage ?? null, repliedAt: a.repliedAt ?? null }))} />
+      ) : mode === "candidates" ? (
+        <HiringTable rows={applicantRows(view)} vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))} filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q") }} page={Number(one("page")) || 1} />
+      ) : mode === "overview" || mode === "pipeline" || mode === "offers" || mode === "reports" ? (
+        <Card>
+          <EmptyState
+            icon="briefcase"
+            title={`${HIRING_TABS.find((t) => t.key === mode)?.label ?? "Section"} — coming soon`}
+          >
+            This subtab is part of the Internal Hiring redesign. Use Vacancies, Candidates, Interviews, or Sourcing in the meantime.
+          </EmptyState>
+        </Card>
+      ) : view.vacancies.length === 0 ? (
         <Card>
           <EmptyState icon="briefcase" title="No vacancies here yet">
             Click &ldquo;Add a vacancy&rdquo; above to open a Career141 internal vacancy and start tracking applicants.
           </EmptyState>
         </Card>
       ) : (
-        <>
-          {mode === "scoops" && <ScoopsList batches={scoopBatches(db)} people={db.applicants.map((a) => ({ id: a.id, name: a.name, stage: a.stage, tries: a.tries, interviewAt: a.interviewAt, rejectReason: a.rejectReason, rejectedAtStage: a.rejectedAtStage ?? null, repliedAt: a.repliedAt ?? null }))} />}
-          {mode === "table" && <HiringTable rows={applicantRows(view)} vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))} filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q") }} page={Number(one("page")) || 1} />}
-          {mode === "vacancies" && (
-          <div className="flex flex-col items-start gap-[22px] pg-xl:flex-row">
+        <div className="flex flex-col items-start gap-[22px] pg-xl:flex-row">
             <div className="flex w-full min-w-0 flex-1 flex-col gap-5">
               <section className="flex flex-col gap-3">
                 {view.vacancies.map((v, i) => (
@@ -208,9 +286,23 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
               </section>
             </aside>
           </div>
-          )}
-        </>
       )}
+
+      <HiringInterviewsPanels
+        panel={openPanel}
+        view={view}
+        interviewRows={allInterviews}
+        selectedRow={selectedInterviewRow}
+        selectedApplicant={selectedApplicant}
+        selectedVacancy={selectedVacancy}
+        followUps={followUps}
+        interviewers={leadershipInterviewers}
+        defaultInterviewAt={defaultInterviewAt}
+        teamsEnabled={switchedOn(db, "switch.teamsEnabled")}
+        teamsStandIn={teamsFake()}
+        closeHref={closeHref("/hiring", sp)}
+        mayManage={mayManage}
+      />
 
       {sp.panel === "add-scoop" && mayManage && (
         <Panel step kicker="Internal Hiring" title="Add a Scoop" sub="Many CVs at once: the name, email, number, NIC and position are read from each" closeHref={closeHref("/hiring", sp)} boxed>
