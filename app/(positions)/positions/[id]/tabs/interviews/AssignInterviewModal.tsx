@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 
 import { assignInterviewAndSendAction } from "@/app/actions/interviewBooking";
 import { figmaField, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import type { CandidateTemplateKey, TemplateWords } from "@/lib/candidateTemplates";
 import { buildInterviewEmails, parseEmailList, TEAMS_LINK_PLACEHOLDER } from "@/lib/interviewBooking";
 import type { InterviewFormat } from "@/lib/interviews";
 
@@ -46,6 +47,8 @@ export default function AssignInterviewModal({
   opsPersonName,
   teamsAvailable,
   defaultRound,
+  defaultWebsite,
+  templateWords,
   defaultAtLocal,
   closeHref,
   backHref,
@@ -60,6 +63,10 @@ export default function AssignInterviewModal({
   opsPersonName: string;
   teamsAvailable: boolean;
   defaultRound: number;
+  /** The client's website, from their enquiry, for the Stage 1 email. */
+  defaultWebsite?: string;
+  /** The candidate invites as the Templates screen has them. */
+  templateWords?: Partial<Record<CandidateTemplateKey, TemplateWords>>;
   defaultAtLocal: string;
   closeHref: string;
   backHref: string;
@@ -70,6 +77,10 @@ export default function AssignInterviewModal({
   const [format, setFormat] = useState<InterviewFormat>("online");
   const [makeTeams, setMakeTeams] = useState(teamsAvailable);
   const [whereOrLink, setWhereOrLink] = useState("");
+  const [panel, setPanel] = useState("");
+  const [contactPoint, setContactPoint] = useState("");
+  const [website, setWebsite] = useState(defaultWebsite ?? "");
+  const [preparation, setPreparation] = useState("");
   const [organiserId, setOrganiserId] = useState(defaultOrganiserId);
 
   const [selectedClientEmails, setSelectedClientEmails] = useState<string[]>(() =>
@@ -81,45 +92,46 @@ export default function AssignInterviewModal({
   const [internalAttendees, setInternalAttendees] = useState<string[]>([]);
   const [tab, setTab] = useState<"write" | "preview">("write");
 
-  const whenLabel = useMemo(() => {
-    if (!atLocal) return "TBC (Asia/Colombo)";
-    return atLocal.replace("T", " ") + " (Asia/Colombo)";
-  }, [atLocal]);
-
   const roleSummary = [candidate.currentDesignation, candidate.currentCompany].filter(Boolean).join(" at ");
 
-  const buildFreshEmails = (r = round, w = whenLabel, dur = durationMin, fmt = format, loc = whereOrLink) =>
+  type Fields = { r: number; at: string; dur: number; fmt: InterviewFormat; loc: string; panel: string; contact: string; site: string; prep: string };
+  const current: Fields = { r: round, at: atLocal, dur: durationMin, fmt: format, loc: whereOrLink, panel, contact: contactPoint, site: website, prep: preparation };
+  const buildFreshEmails = (f: Fields) =>
     buildInterviewEmails({
       candidateName: candidate.name,
       clientName,
       positionTitle,
-      round: r,
-      whenText: w,
-      durationMin: dur,
-      format: fmt,
-      whereOrLink: loc,
+      round: f.r,
+      at: f.at ? Date.parse(f.at + ":00+05:30") : null,
+      durationMin: f.dur,
+      format: f.fmt,
+      whereOrLink: f.loc,
       opsPersonName,
       candidateRoleSummary: roleSummary || undefined,
-    });
+      panel: f.panel,
+      contactPoint: f.contact,
+      website: f.site,
+      preparation: f.prep,
+    }, templateWords);
 
-  const initialEmails = useMemo(() => buildFreshEmails(), []);
+  const initialEmails = useMemo(() => buildFreshEmails(current), []);
   const [clientSubject, setClientSubject] = useState(initialEmails.clientSubject);
   const [clientBody, setClientBody] = useState(initialEmails.clientBody);
   const [candidateSubject, setCandidateSubject] = useState(initialEmails.candidateSubject);
   const [candidateBody, setCandidateBody] = useState(initialEmails.candidateBody);
 
-  const refreshTemplates = (next?: { r?: number; w?: string; dur?: number; fmt?: InterviewFormat; loc?: string }) => {
-    const built = buildFreshEmails(
-      next?.r ?? round,
-      next?.w ?? whenLabel,
-      next?.dur ?? durationMin,
-      next?.fmt ?? format,
-      next?.loc ?? whereOrLink,
-    );
-    setClientSubject(built.clientSubject);
-    setClientBody(built.clientBody);
-    setCandidateSubject(built.candidateSubject);
-    setCandidateBody(built.candidateBody);
+  // What the templates last wrote: an email still equal to it follows the details; one a person changed is left alone.
+  const lastBuilt = useRef(initialEmails);
+  /** Rewrites the emails from the templates with the details as they now stand; `force` also replaces any typing. */
+  const refreshTemplates = (next: Partial<Fields> = {}, force = false) => {
+    const built = buildFreshEmails({ ...current, ...next });
+    const was = lastBuilt.current;
+    const keep = (now: string, old: string, fresh: string) => (force || now === old ? fresh : now);
+    setClientSubject((v) => keep(v, was.clientSubject, built.clientSubject));
+    setClientBody((v) => keep(v, was.clientBody, built.clientBody));
+    setCandidateSubject((v) => keep(v, was.candidateSubject, built.candidateSubject));
+    setCandidateBody((v) => keep(v, was.candidateBody, built.candidateBody));
+    lastBuilt.current = built;
   };
 
   const allClientRecipients = useMemo(
@@ -253,7 +265,7 @@ export default function AssignInterviewModal({
                 value={atLocal}
                 onChange={(e) => {
                   setAtLocal(e.target.value);
-                  refreshTemplates({ w: e.target.value.replace("T", " ") + " (Asia/Colombo)" });
+                  refreshTemplates({ at: e.target.value });
                 }}
                 className={figmaField}
               />
@@ -298,7 +310,10 @@ export default function AssignInterviewModal({
               <input
                 name="whereOrLink"
                 value={whereOrLink}
-                onChange={(e) => setWhereOrLink(e.target.value)}
+                onChange={(e) => {
+                  setWhereOrLink(e.target.value);
+                  refreshTemplates({ loc: e.target.value });
+                }}
                 placeholder={format === "online" ? "Auto-created Microsoft Teams link" : "Enter address or phone note"}
                 className={figmaField}
               />
@@ -313,6 +328,34 @@ export default function AssignInterviewModal({
                 ))}
               </select>
             </label>
+          </div>
+
+          {/* What the owner's templates ask for (16 Dec). A field left empty is left out of the emails. */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 t-small text-ink-2">
+              Panel (who interviews)
+              <input name="panel" value={panel} onChange={(e) => (setPanel(e.target.value), refreshTemplates({ panel: e.target.value }))} placeholder="e.g. Finance Director, HR Manager" className={figmaField} />
+            </label>
+            {format === "onsite" ? (
+              <label className="flex flex-col gap-1 t-small text-ink-2">
+                Contact point at the office
+                <input name="contactPoint" value={contactPoint} onChange={(e) => (setContactPoint(e.target.value), refreshTemplates({ contact: e.target.value }))} placeholder="Name and phone of who meets them" className={figmaField} />
+              </label>
+            ) : (
+              <input type="hidden" name="contactPoint" value="" />
+            )}
+            {round <= 1 && (
+              <label className="flex flex-col gap-1 t-small text-ink-2">
+                Company website
+                <input name="website" value={website} onChange={(e) => (setWebsite(e.target.value), refreshTemplates({ site: e.target.value }))} placeholder="www.example.com" className={figmaField} />
+              </label>
+            )}
+            {round >= 2 && (
+              <label className="flex flex-col gap-1 t-small text-ink-2 sm:col-span-2">
+                Assessment or presentation to prepare
+                <input name="preparation" value={preparation} onChange={(e) => (setPreparation(e.target.value), refreshTemplates({ prep: e.target.value }))} placeholder="Leave empty if there is none" className={figmaField} />
+              </label>
+            )}
           </div>
 
           {format !== "phone" && (
@@ -433,7 +476,7 @@ export default function AssignInterviewModal({
               </div>
               <button
                 type="button"
-                onClick={() => refreshTemplates()}
+                onClick={() => refreshTemplates({}, true)}
                 className="t-small text-brand hover:underline"
               >
                 Reset text to template

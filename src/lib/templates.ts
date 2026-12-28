@@ -105,6 +105,17 @@ export const HOLE_MEANINGS: Record<string, string> = {
   cvCount: "How many CVs are in it",
   taskTitle: "What the task says",
   dueWhen: "When it is due, in words",
+  // The candidate emails around an interview (owner's templates, 16 Dec).
+  candidate: "The candidate's name",
+  role: "The role they are interviewing for",
+  time: "The interview time and how long it runs",
+  venue: "Where it is: the address, Microsoft Teams or a phone call",
+  website: "The client's website",
+  panel: "Who interviews them",
+  mode: "Online, in person or phone",
+  link: "The online meeting link (left out for an interview in person)",
+  contactPoint: "Who meets them at the office (left out for an online interview)",
+  preparation: "Any assessment or presentation to prepare",
 };
 
 export const KNOWN_HOLES = Object.keys(HOLE_MEANINGS);

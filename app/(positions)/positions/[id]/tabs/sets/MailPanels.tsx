@@ -5,13 +5,13 @@ import Icon from "@/app/Icon";
 import PopupBox from "@/app/ui/PopupBox";
 import { Card, StatusChip, panelInput, pillPrimary } from "@/app/ui/figma";
 import type { OpsSubmissionRevision } from "@/data/types";
-import { consolidateSetCandidates } from "@/lib/consolidatedMail";
+import { CONSOLIDATED_COLUMNS, consolidatedDefaults, consolidatedMailSubject, consolidateSetCandidates } from "@/lib/consolidatedMail";
 import { closeHref, panelHref } from "@/lib/panel";
 import { shortDay } from "@/lib/setsBoard";
 
 import type { TabProps } from "../ctx";
 
-const HEAD = ["No", "Name", "Notice", "Notes", "Current company", "Current designation", "Current remuneration", "Expected remuneration"];
+const HEAD = CONSOLIDATED_COLUMNS;
 const cell = "px-2 py-2 align-top";
 
 /** What the client reads, as a table: the same eight columns on the way out and in the history (Pic 16, 15 Dec). */
@@ -58,8 +58,9 @@ export function ConsolidatedMailPanel({ c, sp }: TabProps) {
   const picked = ([] as string[]).concat(sp.pick ?? []);
   const startOn = (s: (typeof live)[number]) => picked.length === 0 || s.candidates.some((x) => picked.includes(x.applicationTaId));
   const people = consolidateSetCandidates(live).candidates;
-  const field = (name: string, placeholder: string, required = false) => (
-    <input name={name} placeholder={placeholder} required={required} className={panelInput + " !py-1.5 !text-[13px]"} aria-label={placeholder} />
+  // Each box starts with what the set already holds (21 Dec, D6), so the eight columns fill from the Sets table.
+  const field = (name: string, placeholder: string, value: string) => (
+    <input name={name} placeholder={placeholder} defaultValue={value} className={panelInput + " !py-1.5 !text-[13px]"} aria-label={placeholder} />
   );
   return (
     <PopupBox title="Share Consolidated Mail" sub={position.title} closeHref={closeHref(path, sp)} wide>
@@ -81,19 +82,25 @@ export function ConsolidatedMailPanel({ c, sp }: TabProps) {
             ))}
           </div>
           <MailTable
-            rows={people.map((p) => ({
-              name: p.name,
-              cells: [
-                field("notice_" + p.applicationTaId, "Notice"),
-                field("notes_" + p.applicationTaId, "Notes the client will read"),
-                field("company_" + p.applicationTaId, "Current company"),
-                field("designation_" + p.applicationTaId, "Current designation"),
-                field("currentRem_" + p.applicationTaId, "Current remuneration"),
-                field("expectedRem_" + p.applicationTaId, "Expected remuneration"),
-              ],
-            }))}
+            rows={people.map((p) => {
+              const d = consolidatedDefaults(p);
+              return {
+                name: p.name,
+                cells: [
+                  field("notice_" + p.applicationTaId, "Notice", d.notice),
+                  field("notes_" + p.applicationTaId, "Notes the client will read", d.notes),
+                  field("company_" + p.applicationTaId, "Current company", d.company),
+                  field("designation_" + p.applicationTaId, "Current designation", d.designation),
+                  field("currentRem_" + p.applicationTaId, "Current remuneration", d.currentRem),
+                  field("expectedRem_" + p.applicationTaId, "Expected remuneration", d.expectedRem),
+                ],
+              };
+            })}
           />
-          <p className="t-small text-ink-3">Every column except Notes must be filled for each person in a ticked set; nothing is drafted with a blank.</p>
+          <p className="t-small text-ink-3">
+            Subject: {consolidatedMailSubject(c.clientName, position.title)}. Every column except Notes must be filled for each person in a ticked set; nothing
+            is drafted with a blank.
+          </p>
           <div className="flex flex-col gap-1.5">
             <span className="t-micro text-ink-3">ATTACHMENTS</span>
             <ul className="t-small flex flex-wrap gap-2">

@@ -7,7 +7,7 @@
  */
 
 import { backupsOf } from "./positionPeople";
-import { LIVE_INTERVIEW, type CountKind } from "./positionCounts";
+import { LIVE_INTERVIEW, onPosition, type CountKind } from "./positionCounts";
 import { unanswered } from "./setsBoard";
 import { openingKey } from "@/lib/setMembers";
 
@@ -70,6 +70,7 @@ export interface SetIn {
 }
 export interface InterviewIn {
   id: string;
+  positionId?: string | null;
   openingTaId: string;
   state: string;
   round: number;
@@ -77,6 +78,7 @@ export interface InterviewIn {
 }
 export interface PlacementIn {
   id: string;
+  positionId?: string | null;
   openingTaId: string;
   state: string;
   joinDate: number | null;
@@ -188,8 +190,8 @@ export function roleRows(input: ListInput): RoleRow[] {
     // The set the client has sat on longest.
     const waiting = sent.filter((s) => s.candidates.some(unanswered)).sort((a, b) => (gotAt(a) ?? now) - (gotAt(b) ?? now))[0] ?? null;
     const ready = sets.find((s) => s.state !== "sent" && s.state !== "withdrawn") ?? null;
-    const live = input.interviews.filter((iv) => iv.openingTaId === p.openingTaId && LIVE_INTERVIEW.includes(iv.state));
-    const pl = input.placements.filter((x) => x.openingTaId === p.openingTaId && x.state !== "cancelled" && x.state !== "no_show");
+    const live = input.interviews.filter((iv) => onPosition(p, iv) && LIVE_INTERVIEW.includes(iv.state));
+    const pl = input.placements.filter((x) => onPosition(p, x) && x.state !== "cancelled" && x.state !== "no_show");
     const joined = pl.filter((x) => x.state === "joined" || x.joinedAt);
     const toJoin = pl.filter((x) => !(x.state === "joined" || x.joinedAt));
 

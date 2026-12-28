@@ -31,7 +31,7 @@ test("buildInterviewEmails generates both client and candidate emails and applyT
     clientName: "CKDL",
     positionTitle: "General Manager Operations",
     round: 1,
-    whenText: "18 Dec 2026, 10:30 (Asia/Colombo)",
+    at: Date.parse("2026-12-18T10:30:00+05:30"),
     durationMin: 60,
     format: "online",
     whereOrLink: "",
@@ -39,8 +39,8 @@ test("buildInterviewEmails generates both client and candidate emails and applyT
     candidateRoleSummary: "Assistant Manager HR & Operations at Trikonsult",
   });
 
-  assert.match(built.clientSubject, /Stage 1 Interview — Malki Lokuge/);
-  assert.match(built.candidateSubject, /Stage 1 Interview Invitation — General Manager Operations at CKDL/);
+  assert.match(built.clientSubject, /STAGE 1 - Malki Lokuge - General Manager Operations/);
+  assert.equal(built.candidateSubject, "INTERVIEW INVITATION - General Manager Operations AT CKDL");
   assert.ok(built.clientBody.includes(TEAMS_LINK_PLACEHOLDER));
   assert.ok(built.candidateBody.includes(TEAMS_LINK_PLACEHOLDER));
 

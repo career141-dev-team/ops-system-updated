@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { desk, patchPosition, positionIn } from "@/data/desk";
+import { addHandPlacement, desk, linkTaOpening, patchPosition, positionIn, pullTaShortlist } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { BOARD_STAGES } from "@/lib/positionMetrics";
+import { liveOnOffer, readNewOffer } from "@/lib/offerBoard";
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 
@@ -97,6 +98,49 @@ export async function updateOrderReceivedDateAction(formData: FormData): Promise
 }
 
 /**
+ * Connect a position to its TA opening by the id copied from the ⋮ beside TA's Pipeline
+ * tab (17 Dec, owner). Then the position shows the Director's shortlist from TA.
+ */
+export async function linkTaOpeningAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const back = String(formData.get("back") ?? "/positions/" + positionId);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const why = await linkTaOpening(positionId, String(formData.get("openingTaId") ?? ""), member.id);
+  if (why) redirect(withMsg(back, why));
+
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(back, "Connected to the TA System. The Director's shortlist shows on the Sets tab."));
+}
+
+/**
+ * "Get the shortlisted people from the TA System" (17 Dec, owner): brings the sets, people and CVs TA
+ * already holds for the connected opening into Ops, and keeps them in the database.
+ */
+export async function pullTaShortlistAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const back = String(formData.get("back") ?? "/positions/" + positionId);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const r = await pullTaShortlist(positionId, member.id);
+  if (!r.ok) redirect(withMsg(back, r.why ?? "Could not get the people from the TA System."));
+
+  revalidatePath("/positions");
+  revalidatePath("/positions/" + positionId);
+  const bits = [
+    r.setsAdded ? r.setsAdded + (r.setsAdded === 1 ? " set" : " sets") + " added" : "no new sets",
+    r.peopleAdded ? r.peopleAdded + (r.peopleAdded === 1 ? " person" : " people") + " added" : "no new people",
+    r.cvsKept + (r.cvsKept === 1 ? " CV" : " CVs") + " kept",
+  ];
+  redirect(withMsg(back, "From the TA System: " + bits.join(", ") + (r.cvsMissing ? ". " + r.cvsMissing + " have no CV in TA yet or could not be fetched; press again to retry." : ".")));
+}
+
+/**
  * Move a position to another of the six stages from its card (16 Dec, owner). "auto" hands it back to the records.
  * Ops only: nothing is sent and the TA System is not told. On hold and Lost need a reason: nothing closes without one.
  */
@@ -126,4 +170,45 @@ export async function setPositionStageAction(formData: FormData): Promise<void> 
   revalidatePath("/positions");
   revalidatePath("/positions/" + positionId);
   redirect(withMsg(back, "Stage saved."));
+}
+
+/**
+ * "Add to Offer and Joining" (18 Dec, the Ops lead): somebody put on the tab by hand, offered and waiting to join.
+ * Ops only: TA is not told, because it does not know this placement.
+ */
+export async function addToOfferAndJoiningAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const here = "/positions/" + positionId + "?view=offer";
+  const back = String(formData.get("back") ?? here);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const read = readNewOffer({ name: String(formData.get("candidateName") ?? ""), salary: String(formData.get("salary") ?? ""), joinDate: String(formData.get("joinDate") ?? "") });
+  if ("problem" in read) redirect(withMsg(back, read.problem));
+  const { offer } = read as Extract<typeof read, { offer: unknown }>;
+
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) redirect(withMsg("/positions", "That position is gone."));
+  // 21 Dec: one person, one placement - refuse a second entry for somebody already on this tab.
+  const onIt = liveOnOffer(db.placements, positionId, offer.name);
+  if (onIt) redirect(withMsg(back, onIt.candidateName + " is already on Offer and Joining for this position."));
+  const same = (position as NonNullable<typeof position>).manualCandidates?.find((m) => m.name.toLowerCase() === offer.name.toLowerCase());
+  const placed = await addHandPlacement(
+    positionId,
+    {
+      name: offer.name,
+      applicationTaId: same ? "manual:" + same.id : null,
+      salary: offer.salary,
+      currency: String(formData.get("currency") ?? "LKR").trim().toUpperCase().slice(0, 3) || "LKR",
+      joinDate: offer.joinDate ? parseColomboDate(offer.joinDate) : null,
+    },
+    member.id,
+  );
+  if (!placed) redirect(withMsg(back, "Could not add them. Try again."));
+
+  revalidatePath("/placements");
+  revalidatePath("/positions/" + positionId);
+  redirect(withMsg(String(formData.get("done") ?? here) + "&on=" + (placed as NonNullable<typeof placed>).id, offer.name + " is on Offer and Joining. TA has not been told: only the TA System can place them there."));
 }

@@ -90,7 +90,7 @@ export default function InterviewPanel({ c, sp }: TabProps) {
   );
   const candidatePerson = <Person name={iv.candidateName} line="Candidate · the number is in the TA System" />;
 
-  const p: P = { c, iv, first, sub, close, hidden, kept, clientPerson, candidatePerson, contactFirst };
+  const p: P = { c, iv, first, sub, close, hidden, kept, clientPerson, candidatePerson, contactFirst, pick: sp.pick };
   if (name === "find-a-time") return <FindATime {...p} />;
   if (name === "reconfirm") return <Reconfirm {...p} />;
   if (name === "add-result") return <AddResult {...p} />;
@@ -110,6 +110,8 @@ type P = {
   clientPerson: React.ReactNode;
   candidatePerson: React.ReactNode;
   contactFirst: string;
+  /** A result ticked in advance by the row menu ("next" or "rejected"). */
+  pick?: string;
 };
 
 function FindATime({ c, iv, first, sub, close, hidden, kept, clientPerson, candidatePerson, contactFirst }: P) {
@@ -292,7 +294,7 @@ function Reconfirm({ c, iv, first, sub, close, kept, candidatePerson }: P) {
   );
 }
 
-function AddResult({ c, iv, first, sub, close, hidden, kept, clientPerson, contactFirst }: P) {
+function AddResult({ c, iv, first, sub, close, hidden, kept, clientPerson, contactFirst, pick }: P) {
   const before = c.itsInterviews.filter((x) => x.applicationTaId === iv.applicationTaId && x.round < iv.round && x.decision);
   const why = [
     iv.at ? `Add this after the interview on ${slotWords(iv.at)}` : "There is no interview time yet",
@@ -334,8 +336,10 @@ function AddResult({ c, iv, first, sub, close, hidden, kept, clientPerson, conta
               name="decision"
               label="Result"
               required
+              value={pick}
               options={[
-                { value: "next", label: "Next round" },
+                // Three rounds at most: after the Final there is no next round (owner, 16 Dec).
+                ...(iv.round < 3 ? [{ value: "next", label: iv.round === 1 ? "Next round (Stage 2)" : "Next round (the Final)" }] : []),
                 { value: "selected", label: "Selected" },
                 { value: "rejected", label: "Not moving" },
               ]}
@@ -345,7 +349,7 @@ function AddResult({ c, iv, first, sub, close, hidden, kept, clientPerson, conta
             </PanelField>
           </PanelSection>
           <Next buttons={<button className={pillPrimary}>Save</button>}>
-            Next round: {first} goes to Needs a time. Selected: {first} moves to Offer. Not moving: {first} is closed with the reason, and the TA is told.
+            Next round: {first} waits in the next round's table for an interview to be assigned. Selected: {first} moves to Offer. Not moving: {first} is closed with the reason, and the TA is told.
           </Next>
         </form>
       )}

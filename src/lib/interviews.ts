@@ -274,8 +274,10 @@ export const ROUND_DECISIONS: Record<string, string> = {
   rejected: "Rejected after the interview",
 };
 
-export function problemWithRoundDecision(decision: string, reason: string): string | null {
+export function problemWithRoundDecision(decision: string, reason: string, round = 1): string | null {
   if (!(decision in ROUND_DECISIONS)) return "Say what the client decided.";
+  // Three rounds at most (owner, 16 Dec): after the Final the client selects or rejects.
+  if (decision === "next" && round >= 3) return "That was the final interview. Record Selected or Rejected.";
   // The owner's standing rule: every rejection carries a reason, in the
   // client's own words, because the TA has to tell the candidate something.
   if (decision === "rejected" && reason.trim().length < 4) {

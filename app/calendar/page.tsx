@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { Card, DataTable, PageTitle, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { Card, PageTitle, StatusChip, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel from "@/app/ui/Panel";
 import { PanelMsg } from "@/app/ui/PanelBack";
 import CopyButton from "@/app/(clients)/CopyButton";
@@ -29,7 +29,7 @@ import {
 import { contactsFor } from "@/lib/contacts";
 import { colomboDateTimeInput, defaultHiringInterviewAt, hiringInterviewersFrom, problemWithBookingStage } from "@/lib/hiring";
 import { FORMAT_MEANINGS, weekDays, type InterviewFormat } from "@/lib/interviews";
-import { SUMMARY_MODES, SUMMARY_STATUSES, filterSummary, summaryRows } from "@/lib/interviewSummary";
+import { FLAG_TONE, flagOf } from "@/lib/interviewSummary";
 import { closeHref, panelHref } from "@/lib/panel";
 import { can, isLeadRole } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
@@ -57,7 +57,7 @@ type CalendarEvent = CalendarEventItem;
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ person?: string; weekOffset?: string; msg?: string; show?: string; who?: string; kind?: string; on?: string; panel?: string; view?: string; hiring?: string; client?: string; mode?: string; status?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ person?: string; weekOffset?: string; msg?: string; show?: string; who?: string; kind?: string; on?: string; panel?: string; view?: string; hiring?: string; client?: string; mode?: string; status?: string; from?: string; to?: string; bookedOn?: string; bookedBy?: string }>;
 }) {
   const me = await currentMember();
   if (!me) redirect("/sign-in");
@@ -67,7 +67,8 @@ export default async function CalendarPage({
   const who = whoFrom(sp.who, show);
   const kind = kindFrom(sp.kind, show);
   const mayManage = can(me, "client.manage");
-  const table = sp.view === "table";
+  // The table view moved into each position's Interviews tab (21 Dec, Asma); the Calendar is the week.
+  const table = false;
   // One team member's week, for a Lead (review item 10). Anyone else is ignored.
   const lead = isLeadRole(me);
   const person = lead ? sp.person : undefined;
@@ -156,11 +157,6 @@ export default async function CalendarPage({
       <PageTitle
         title="Calendar"
         sub="Your week and the team's"
-        tabs={[
-          { key: "week", label: "Week view", href: here({}) },
-          { key: "table", label: "Table view", href: "/calendar?view=table" },
-        ]}
-        active={table ? "table" : "week"}
         right={
           <div className="flex flex-wrap items-center gap-3">
             {mayManage && (
@@ -194,7 +190,6 @@ export default async function CalendarPage({
           Teams / Outlook events are missing from this week: {outlookProblem}
         </p>
       )}
-      {table && <InterviewTable db={db} now={now} sp={sp} />}
       <nav className={"flex flex-wrap items-center gap-3" + (table ? " hidden" : "")} aria-label="Show">
         <div className="flex flex-wrap items-center gap-1.5">
           {CALENDAR_WHO_FILTERS.map((f) => (
@@ -265,6 +260,9 @@ export default async function CalendarPage({
                           </span>
                           <span className="t-body-m">{c.title}</span>
                           <span className="t-small text-ink-3">{c.sub}</span>
+                          {c.iv && flagOf(c.iv) && (
+                            <StatusChip label={flagOf(c.iv) === "withdrawal" ? "Withdrew" : "Rescheduled"} tone={FLAG_TONE[flagOf(c.iv)!]} />
+                          )}
                         </Link>
                       );
                     })}
@@ -431,77 +429,5 @@ export default async function CalendarPage({
   );
 }
 
-/** The interview summary (23 Nov): every client and internal interview as a row, filterable, in the team's words. */
-function InterviewTable({ db, now, sp }: { db: Awaited<ReturnType<typeof desk>>; now: number; sp: { client?: string; mode?: string; status?: string; from?: string; to?: string } }) {
-  const all = summaryRows(db, now);
-  const rows = filterSummary(all, { client: sp.client, mode: sp.mode, status: sp.status, from: sp.from, to: sp.to });
-  const field = "rounded-[10px] bg-surface px-3 py-2 text-[14px] text-ink outline-none";
-  return (
-    <Card className="gap-4 !p-6">
-      <form method="get" action="/calendar" className="flex flex-wrap items-end gap-3">
-        <input type="hidden" name="view" value="table" />
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Client</span>
-          <input name="client" defaultValue={sp.client ?? ""} placeholder="Any client" className={field} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Mode</span>
-          <select name="mode" defaultValue={sp.mode ?? ""} className={field}>
-            <option value="">Any</option>
-            {SUMMARY_MODES.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Status</span>
-          <select name="status" defaultValue={sp.status ?? ""} className={field}>
-            <option value="">Any</option>
-            {SUMMARY_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">From</span>
-          <input type="date" name="from" defaultValue={sp.from ?? ""} className={field} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">To</span>
-          <input type="date" name="to" defaultValue={sp.to ?? ""} className={field} />
-        </label>
-        <button type="submit" className={pillSecondary}>
-          Filter
-        </button>
-        <Link href="/calendar?view=table" className="t-small pb-2 text-ink-3 hover:underline">
-          Clear
-        </Link>
-      </form>
-      <p className="t-small text-ink-3">
-        {rows.length} of {all.length} {all.length === 1 ? "interview" : "interviews"}
-      </p>
-      <DataTable
-        columns={[{ label: "CLIENT" }, { label: "CANDIDATE" }, { label: "MODE" }, { label: "SCHEDULE" }, { label: "STATUS" }]}
-        rows={rows.map((r) => ({
-          key: r.id,
-          href: r.href,
-          cells: [
-            r.client,
-            <span key="c" className="flex flex-col">
-              <span className="t-body-m">{r.candidate}</span>
-              <span className="t-small text-ink-3">{r.detail}</span>
-            </span>,
-            r.mode ?? "Not set",
-            r.at ? dayWord(r.at) + ", " + clockOf(r.at) : "No time yet",
-            r.status,
-          ],
-        }))}
-        empty={<p className="t-body text-ink-3">No interviews match. Clear the filters, or start one with Start a Discussion.</p>}
-      />
-    </Card>
-  );
-}
+/** The team's Excel sheet columns, in its order (18 Dec). */
+

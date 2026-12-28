@@ -129,19 +129,22 @@ export function AddPanel({
               <span className={label}>Title *</span>
               <input name="title" required placeholder="Follow up on client shortlist feedback" className={field} />
             </label>
+            {/* One or more people, one task each (OPS-02), like the note. */}
+            {canAssign && members.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className={label}>Assign to</span>
+                <p className="t-small text-ink-3">Nobody ticked keeps it for you. Each person ticked gets their own task.</p>
+                {members.map((m) => (
+                  <label key={m.id} className="flex cursor-pointer items-center gap-2.5">
+                    <input type="checkbox" name="for" value={m.id} className="size-4 accent-ink" />
+                    <span className="t-body text-ink">
+                      {m.name} <span className="text-ink-3">· {m.role}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
             <div className="grid gap-3 md:grid-cols-2">
-              {canAssign && members.length > 0 && (
-                <label className="flex flex-col gap-1.5">
-                  <span className={label}>Assign to</span>
-                  <select name="assigneeId" className={field}>
-                    {members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.role})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
               <label className="flex flex-col gap-1.5">
                 <span className={label}>Priority</span>
                 <select name="priority" defaultValue="P3" className={field}>

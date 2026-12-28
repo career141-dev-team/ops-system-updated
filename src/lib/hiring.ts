@@ -130,11 +130,16 @@ export interface Applicant {
   stage: ApplicantStage;
   /** When the CV came, or the last step happened: how long they have waited counts from here. */
   since: number;
+  createdAt?: number;
   /** The one line on the card ("CV came 18 Nov", "No answer 17 Nov · try 2 of 3"). */
   detail: string;
   /** Called and tried so far, of 3. */
   tries?: number;
   interviewRound?: number | null;
+  notes?: string | null;
+  score?: number | null;
+  joinUrl?: string | null;
+  graphEventId?: string | null;
   /** The kept CV file (22 Nov: hiring had nowhere to put one); null until someone adds it. */
   cvFileId?: string | null;
   /** Why they were rejected and the stage they were in then (23 Nov), so the rejected list can say which kind. */
@@ -168,12 +173,13 @@ export interface Applicant {
   draft?: { interviewAt?: number; interviewer?: string; place?: string; startDate?: string; salary?: string; replyBy?: string; interviewers?: string };
 }
 
-export type InterviewStatus = "scheduled" | "completed" | "rescheduled" | "withdrawn" | "cancelled";
+export type InterviewStatus = "scheduled" | "completed" | "rescheduled" | "not_attended" | "withdrawn" | "cancelled";
 export type InterviewAttendance = "yes" | "no" | "pending";
 export const INTERVIEW_STATUS_LABEL: Record<InterviewStatus, string> = {
   scheduled: "Scheduled",
   completed: "Completed",
   rescheduled: "Rescheduled",
+  not_attended: "Not attended",
   withdrawn: "Withdrawn",
   cancelled: "Cancelled",
 };
@@ -275,9 +281,14 @@ export function hiringView(db: unknown, sample: HiringView | null): HiringView {
           phone: a.phone,
           stage: a.stage,
           since: a.updatedAt,
+          createdAt: a.createdAt,
           detail: a.detail,
           tries: a.tries,
           interviewRound: a.interviewRound ?? null,
+          notes: a.notes ?? null,
+          score: a.score ?? null,
+          joinUrl: a.joinUrl ?? null,
+          graphEventId: a.graphEventId ?? null,
           cvFileId: a.cvFileId,
           rejectReason: a.rejectReason,
           rejectedAtStage: a.rejectedAtStage ?? null,
@@ -815,7 +826,7 @@ export function vacancyInterviewRows(v: Vacancy): VacancyInterviewRow[] {
 
 /** Requires a note/reason when marking an internal interview rescheduled or withdrawn. */
 export function problemWithInterviewAttendance(status: string, attended: string, note: string): string | null {
-  if (!["scheduled", "completed", "rescheduled", "withdrawn", "cancelled"].includes(status)) {
+  if (!["scheduled", "completed", "rescheduled", "not_attended", "withdrawn", "cancelled"].includes(status)) {
     return "Pick a valid interview status.";
   }
   if (!["yes", "no", "pending"].includes(attended)) {

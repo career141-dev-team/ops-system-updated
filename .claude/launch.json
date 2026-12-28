@@ -4,14 +4,46 @@
     {
       "name": "ops-ui",
       "runtimeExecutable": "C:\\Program Files\\Git\\bin\\bash.exe",
-      "runtimeArgs": ["-lc", "sh deploy/local/start-ui.sh"],
+      "runtimeArgs": [
+        "-lc",
+        "sh deploy/local/start-ui.sh"
+      ],
       "port": 4300
     },
     {
       "name": "ops-ui-devsignin",
       "runtimeExecutable": "C:\\Program Files\\Git\\bin\\bash.exe",
-      "runtimeArgs": ["-lc", "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=' ' CLERK_SECRET_KEY=' ' OPS_TEAMS_FAKE=on PORT=4300 sh deploy/local/start-ui.sh"],
+      "runtimeArgs": [
+        "-lc",
+        "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=' ' CLERK_SECRET_KEY=' ' OPS_TEAMS_FAKE=on PORT=4300 sh deploy/local/start-ui.sh"
+      ],
       "port": 4300
+    },
+    {
+      "name": "ops-ui-mac",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "OPS_DATA_DIR=/Users/rayanmendis/Desktop/ops-system/ops-system-updated/.data-ui",
+        "CONVEX_SELF_HOSTED_URL=",
+        "CONVEX_SELF_HOSTED_ADMIN_KEY=",
+        "OPS_STORE=json",
+        "OPS_DEV_SIGNIN=on",
+        "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=",
+        "CLERK_SECRET_KEY=",
+        "OPS_SAMPLE_DESK=on",
+        "OPS_TA_FAKE=on",
+        "OPS_TEAMS_FAKE=on",
+        "OPS_CLOCK_KEY=local-ui-only-clock-key",
+        "OPS_WEB_LEAD_KEY=local-ui-only-lead-key",
+        "OPS_SESSION_SECRET=local-ui-only",
+        "node",
+        "/Users/rayanmendis/Desktop/ops-system/ops-system-updated/node_modules/next/dist/bin/next",
+        "dev",
+        "-p",
+        "3300",
+        "--turbopack"
+      ],
+      "port": 3300
     }
   ]
 }

@@ -190,13 +190,45 @@ export function fakeTaPipeline(openingId: string) {
 }
 
 /**
+ * The Director's shortlist as the stand-in answers it (17 Dec): whoever its
+ * pipeline holds at `director_shortlist`; nobody when it holds none (the
+ * panel at /dev/ta can send people, with `ta_dev_` ids, which `fakeFile` gives a CV).
+ */
+export function fakeTaShortlist(openingId: string, title: string) {
+  const held = (openingId ? fakeTaPipeline(openingId) : PIPELINE).applications.filter((a) => a.currentStage === "director_shortlist");
+  // No invented person when nobody is held (17 Dec): a site wrongly reading this stand-in showed one as if real.
+  const people = held;
+  return {
+    openingId,
+    title,
+    applications: people.map((a, i) => ({
+      id: a.id,
+      candidateId: "cand_" + a.id,
+      candidateName: a.candidateName,
+      candidateEmail: "sample" + (i + 1) + "@example.test",
+      candidatePhone: null,
+      candidateTitle: "Sample title",
+      candidateExperience: 5,
+      currentSalary: 150000,
+      expectedSalary: 200000,
+      noticePeriodDays: 30,
+      noticePeriodText: null,
+      shortlistedAt: Date.UTC(2026, 11, 1),
+      hasCv: true,
+      cvPath: "/integrations/v1/applications/" + a.id + "/cv",
+    })),
+  };
+}
+
+/**
  * A file the stand-in hands over: the smallest thing that is really a PDF.
  *
  * It opens in a reader and says which candidate it stands for, so a set sent
  * in the preview can be looked at without anybody mistaking it for a real CV.
  */
 export function fakeFile(path: string): FakeAnswer<{ bytes: Uint8Array; mime: string }> {
-  const match = /\/applications\/([^/]+)\/prepared-cv$/.exec(path);
+  // `/cv` is the shortlist's name for the same file (17 Dec).
+  const match = /\/applications\/([^/?]+)\/(?:prepared-cv|cv)(?:\?.*)?$/.exec(path);
   if (!match) return { ok: false, reason: "The stand-in TA System has no file for " + path + "." };
   // Candidates the stand-in panel invents (ta_dev_...) get a CV too, named after
   // the id; an id ending in "_nocv" is the one without a prepared CV.
@@ -253,6 +285,7 @@ export function fakeAnswer<T>(path: string, method = "GET", body?: unknown): Fak
     return sample ? give(sample) : { ok: false, reason: "The stand-in has no placement " + where.split("/").pop() + "." };
   }
   if (where.endsWith("/pipeline")) return give(openingId ? fakeTaPipeline(openingId) : PIPELINE);
+  if (where.endsWith("/shortlist")) return give(fakeTaShortlist(openingId ?? "", sampleOpening?.title ?? OPENINGS[0].title));
   if (where.endsWith("/events")) {
     // As the live route works (checked against it, 9 Nov): \`after\` is the
     // time of the last event handled, in milliseconds; a cursor that is not

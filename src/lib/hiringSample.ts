@@ -24,6 +24,7 @@ export function hiringSample(now: number): HiringView {
     phone: "+94 77 555 01" + String(40 + id.length * 3).slice(0, 2),
     stage,
     since,
+    createdAt: Math.min(since, now),
     detail,
     ...extra,
   });
@@ -51,6 +52,7 @@ export function hiringSample(now: number): HiringView {
     ],
     applicants: [
       a("a1", "Thilini Rathnayake", "Referral", "new", ago(3), "CV to be screened.", {
+        targetPosition: "Recruitment / TA",
         rank: 3,
         workMode: "Remote",
         age: 25,
@@ -59,6 +61,7 @@ export function hiringSample(now: number): HiringView {
         followUpAt: ago(1),
       }),
       a("a2", "Chamika Fonseka", "LinkedIn", "new", ago(1), "CV received.", {
+        targetPosition: "Operations",
         rank: 4,
         workMode: "Hybrid",
         age: 26,
@@ -66,6 +69,7 @@ export function hiringSample(now: number): HiringView {
         callNotes: "Strong agency background.",
       }),
       a("a3", "Sachini Peiris", "Referral", "fits", ago(2), "Interview scheduled.", {
+        targetPosition: "Marketing",
         email: "sachini.peiris@example.test",
         rank: 5,
         callDate: ago(2),
@@ -77,8 +81,6 @@ export function hiringSample(now: number): HiringView {
         age: 26,
         english: "A",
         callNotes: "Interview scheduled.",
-        interviewStatus: "scheduled",
-        interviewAttended: "pending",
         draft: { interviewAt: now + 1 * DAY + 7.5 * HOUR, interviewer: "Rushda", place: "our Colombo office" },
       }),
       a("a4", "Isuru Madushanka", "Jobs site", "call", ago(4), "Interested. Confirm experience.", {
@@ -120,12 +122,9 @@ export function hiringSample(now: number): HiringView {
         age: 27,
         english: "A",
         callNotes: "Good potential. Available after 1 month.",
-        interviewStatus: "completed",
-        interviewAttended: "yes",
-        draft: { interviewAt: ago(2), interviewer: "Rushda", place: "Teams" },
       }),
       a("a7", "Lakmal Gamage", "Referral", "interview", now + 1 * DAY + 4 * HOUR, "Fri 20 Nov 11:00 with Rushda", {
-        email: "lakmal.g@example.test",
+        email: "lakmal.g@gmail.com",
         rank: 4,
         workMode: "Hybrid",
         expectedSalary: "140,000",
@@ -138,13 +137,16 @@ export function hiringSample(now: number): HiringView {
         draft: { interviewAt: now + 1 * DAY + 4 * HOUR, interviewer: "Rushda", place: "Teams" },
       }),
       a("a8", "Buddhika Samarasinghe", "LinkedIn", "offered", ago(1), "Offer sent.", {
+        email: "buddhika.s@gmail.com",
         rank: 5,
         workMode: "Hybrid",
         expectedSalary: "160,000",
         availability: "14 days",
         laptop: "Yes",
         english: "A",
-        draft: { startDate: "Tue 22 Dec", salary: "LKR 160,000 a month", replyBy: "Fri 27 Nov" },
+        interviewStatus: "completed",
+        interviewAttended: "yes",
+        draft: { interviewAt: now + 1 * DAY + 2 * HOUR, interviewer: "Mr Azeem", place: "Teams", startDate: "Tue 22 Dec", salary: "LKR 160,000 a month", replyBy: "Fri 27 Nov" },
       }),
       a("a9", "Imalka Perera", "LinkedIn", "hired", ago(6), "Accepted offer.", {
         rank: 5,
@@ -153,6 +155,17 @@ export function hiringSample(now: number): HiringView {
         availability: "Joined",
         laptop: "Yes",
         english: "A",
+      }),
+      a("o1", "Adeesha Silva", "LinkedIn", "offered", ago(8), "Offer sent", {
+        email: "adeesha.s@gmail.com",
+        rank: 4,
+        draft: { salary: "180,000", startDate: "15 Jan 2027" },
+      }),
+      a("o5", "Dinesh Rajapaksha", "Jobs site", "declined", ago(4), "Declined: Got another offer", {
+        email: "dinesh.r@gmail.com",
+        rejectedAtStage: "offered",
+        rejectReason: "Got another offer",
+        draft: { salary: "155,000" },
       }),
     ],
   };
@@ -191,6 +204,7 @@ export function hiringSample(now: number): HiringView {
         followUpAt: now,
       }),
       a("b3", "Thamashi Perera", "LinkedIn", "shortlisted", ago(1), "Passed screening & round 1.", {
+        email: "thamashi.p@gmail.com",
         rank: 5,
         callDate: ago(3),
         currentSalary: "110,000",
@@ -201,6 +215,17 @@ export function hiringSample(now: number): HiringView {
         age: 27,
         english: "A",
         callNotes: "Good potential. Available after 1 month.",
+        interviewStatus: "not_attended",
+        interviewAttended: "no",
+        draft: { interviewAt: now + 2 * DAY + 3 * HOUR, interviewer: "Rushda", place: "Office" },
+      }),
+      a("b4", "Nadeesha Fernando", "Referral", "declined", ago(0), "Withdrawn", {
+        email: "nadeesha.f@gmail.com",
+        rejectedAtStage: "interview",
+        rejectReason: "Withdrawn",
+        interviewStatus: "withdrawn",
+        interviewAttended: "no",
+        interviewNote: "Withdrawn by candidate.",
       }),
     ],
   };

@@ -9,6 +9,7 @@ import {
   buildCarryForwardItems,
   computeEodSummary,
   computePlanPerformance,
+  editPlanItems,
   mergePlanItems,
   nextPlanDateKey,
   problemWithPlanReview,
@@ -115,4 +116,15 @@ test("EOD summary and auto-carry-forward preserve task IDs without duplicating i
     eod.carriedForwardIds,
   );
   assert.equal(carriedAgain.length, 1);
+});
+
+test("a Lead's plan edit removes, reorders and renumbers; minutes stay in 5-480 (OPS-02)", () => {
+  const item = (taskId: string, order: number) => ({ taskId, planned: true, order, estimatedMinutes: 30, expectedFinishAt: null, remarks: "" });
+  const out = editPlanItems([item("a", 1), item("b", 2), item("c", 3)], {
+    a: { order: 4, estimatedMinutes: 999, remarks: "  later  " },
+    b: { remove: true },
+    c: { estimatedMinutes: 2 },
+  });
+  assert.deepEqual(out.map((i) => [i.taskId, i.order, i.estimatedMinutes, i.remarks]), [["c", 1, null, ""], ["a", 2, 480, "later"]]);
+  assert.deepEqual(editPlanItems([item("a", 1), item("b", 2)], {}).map((i) => i.taskId), ["a", "b"]);
 });

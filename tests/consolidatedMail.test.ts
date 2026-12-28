@@ -7,6 +7,8 @@ import test from "node:test";
 
 import { repo } from "@/data/store";
 import {
+  CONSOLIDATED_COLUMNS,
+  consolidatedDefaults,
   consolidatedMailSubject,
   consolidateSetCandidates,
   escapeHtml,
@@ -209,4 +211,40 @@ test("a combined email is refused while a column would go out blank", () => {
   const row = { name: "Nimal", noticePeriod: "1 month", currentCompany: "Acme", currentDesignation: "Lead", currentRemuneration: "LKR 1", expectedRemuneration: "LKR 2" };
   assert.equal(problemWithRowDetails([row]), null);
   assert.equal(problemWithRowDetails([{ ...row, currentCompany: " ", expectedRemuneration: "" }]), "Fill in the current company, expected pay for Nimal.");
+});
+
+// 21 Dec (Asma, D6): the eight columns, each in its own cell, filled from what the set already holds.
+test("the consolidated mail has Asma's eight columns in order, none merged", () => {
+  const rendered = renderConsolidatedHtmlTable(
+    [
+      {
+        applicationTaId: "app_1",
+        name: "Sample One",
+        noticePeriod: "1 month",
+        clientSafeNotes: "",
+        currentCompany: "Sample Co",
+        currentDesignation: "Lead",
+        currentRemuneration: "LKR 1",
+        expectedRemuneration: "LKR 2",
+        cvFileId: "f_1",
+        cvSha256: null,
+        sourceSetNumber: 1,
+      },
+    ],
+    { clientName: "Sample Client", roleTitle: "Lead", contactName: "", senderName: "Sample Sender" },
+  );
+  const heads = [...rendered.html.matchAll(/<th [^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.deepEqual(heads, [...CONSOLIDATED_COLUMNS]);
+  const cells = [...rendered.html.matchAll(/<td [^>]*>(.*?)<\/td>/g)].map((m) => m[1]);
+  assert.deepEqual(cells, ["1", "<strong>Sample One</strong>", "1 month", "—", "Sample Co", "Lead", "LKR 1", "LKR 2"]);
+  assert.match(rendered.text, /1\. Sample One \| NOTICE: 1 month \| NOTES: — \| CURRENT COMPANY: Sample Co/);
+  assert.equal(consolidatedMailSubject("Sample Client", "Lead"), "SAMPLE CLIENT > LEAD > CONSOLIDATED MAIL");
+});
+
+test("the mail's boxes start with what the set holds, trimmed, blank when nothing is known", () => {
+  assert.deepEqual(
+    consolidatedDefaults({ notice: " 1 month ", notes: "Strong", currentCompany: "Sample Co", currentDesignation: "Lead", currentRemuneration: "LKR 1", expectedRemuneration: "LKR 2" }),
+    { notice: "1 month", notes: "Strong", company: "Sample Co", designation: "Lead", currentRem: "LKR 1", expectedRem: "LKR 2" },
+  );
+  assert.deepEqual(consolidatedDefaults({}), { notice: "", notes: "", company: "", designation: "", currentRem: "", expectedRem: "" });
 });

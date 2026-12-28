@@ -1,31 +1,35 @@
 import Link from "next/link";
 
-import { decideWithdrawalApprovalAction, requestCandidateWithdrawalAction } from "@/app/actions/interviews";
+import { acknowledgeRescheduleAction, decideWithdrawalApprovalAction, requestCandidateWithdrawalAction } from "@/app/actions/interviews";
 import { updateCandidateCallStatusAction, updateCandidateDayOfStatusAction } from "@/app/actions/setWorkflow";
 import CopyButton from "@/app/(home)/CopyButton";
 import Icon from "@/app/Icon";
 import PopupBox from "@/app/ui/PopupBox";
-import { Card, EmptyState, pillGhost, pillPrimary, pillSecondary, figmaField } from "@/app/ui/figma";
+import CopyTableImage from "@/app/calendar/CopyTableImage";
+import { Card, DataTable, EmptyState, StatusChip, pillGhost, pillPrimary, pillSecondary, figmaField } from "@/app/ui/figma";
 import { listPendingApprovals } from "@/data/domains/approvals";
-import { switchedOn } from "@/data/desk";
-import { buildClientInterviewSchedule } from "@/lib/candidateTemplates";
+import { switchedOn, templateFor } from "@/data/desk";
 import { contactsFor } from "@/lib/contacts";
 import { teamsFake } from "@/lib/graphCalendar";
 import {
   buildClientGroupScheduleText,
   buildFeedbackGroupShortlistText,
   buildInterviewGroupPostText,
+  roundWord,
 } from "@/lib/interviewComms";
-import { interviewRounds } from "@/lib/interviewRounds";
+import { interviewRounds, nextRoundFor, waitingForRound } from "@/lib/interviewRounds";
+import { FLAG_FILL, FLAG_ROW, FLAG_TONE, SHEET_COLUMNS, flagOfStatus, interviewTa, sheetCells, summaryRows } from "@/lib/interviewSummary";
 import { closeHref, panelHref } from "@/lib/panel";
 import { isLeadRole } from "@/lib/roles";
 import { slotWords } from "@/lib/roleInterviews";
+import { movedByOthers } from "@/lib/scheduleSummary";
 import { isCandidateExternallyShortlisted } from "@/lib/setSubmissions";
 import { shortlistCounts } from "@/lib/shortlistCounts";
 
 import type { TabProps } from "./ctx";
 import AssignInterviewModal from "./interviews/AssignInterviewModal";
 import InterviewPanel, { INTERVIEW_PANELS } from "./interviews/panels";
+import CandidateEmail, { AFTER_INTERVIEW_EMAILS, addressOf } from "./interviews/CandidateEmail";
 import { RoundSection } from "./interviews/RoundTables";
 
 const small = "inline-flex items-center rounded-full px-3 py-[7px] t-label";
@@ -40,19 +44,22 @@ export default async function Interviews({ c, sp }: TabProps) {
   const { itsInterviews, itsSets, allCandidates, itsPlacements, position, me } = c;
   const path = `/positions/${position.id}`;
 
-  const moved = itsInterviews.flatMap((iv) => (iv.reschedules ?? []).map((m) => ({ iv, m }))).sort((a, b) => b.m.at - a.m.at)[0] ?? null;
-  const ackKey = moved ? moved.iv.id + "-" + moved.m.at : "";
+  // A move somebody other than the position's Ops owner made, not acknowledged yet: My work's "Interviews moved by
+  // someone else" (18 Dec), shown on the position too (21 Dec). Acknowledge records it; × only hides it for this view.
+  const moved = position.ownerId ? (movedByOthers({ interviews: itsInterviews, positions: [position] }, position.ownerId)[0] ?? null) : null;
+  const ackKey = moved ? moved.interviewId + "-" + moved.to : "";
+  const mayAck = me.id === position.ownerId || isLeadRole(me);
 
   // Phase 6: Client-safe screenshot schedule + Lead-approved withdrawal requests
-  const scheduleMode = sp.schedule === "client";
   const roundFilter = sp.round ? Number(sp.round) : null;
-  const dateFilter = sp.date?.trim() || null;
-  const clientSchedule = scheduleMode
-    ? buildClientInterviewSchedule(itsInterviews, position.title, {
-        round: Number.isFinite(roundFilter) && roundFilter ? roundFilter : null,
-        date: dateFilter,
-      })
-    : [];
+  // The emails are read only for the screenshot view (a manual candidate's, else the one on the CV).
+  const emails = new Map(await Promise.all(itsInterviews.map(async (iv) => [iv.id, await addressOf(c, iv)] as const)));
+  const taNameOf = (id: string) => (c.taSide.ok ? c.taSide.data : []).find((p) => p.id === id)?.fullName.split(" ")[0] ?? null;
+  // The team's 15-column sheet, this position only (21 Dec, Task 5): the Calendar's rows, so the two never disagree.
+  const clientSchedule = summaryRows(c.db, c.now, taNameOf)
+        .filter((r) => r.kind === "client" && itsInterviews.some((iv) => iv.id === r.id && (!roundFilter || iv.round === roundFilter)))
+        .map((r) => ({ ...r, email: r.email || emails.get(r.id) || "" }));
+  const scheduleTitle = `Interview Schedule — ${c.clientName} · ${position.title}`;
   const roundsAvailable = [...new Set(itsInterviews.map((iv) => iv.round))].sort((a, b) => a - b);
 
   const allPending = await listPendingApprovals(null);
@@ -65,6 +72,15 @@ export default async function Interviews({ c, sp }: TabProps) {
     itsInterviews,
     pendingWithdrawals.map((p) => ({ interviewId: p.interview.id, requestedAt: p.approval.createdAt, reason: p.approval.reason })),
   );
+  // Who the client moved on and has no interview in the next round yet, shown at the top of that round (16 Dec).
+  const toRound2 = waitingForRound(itsInterviews, 2);
+  const inviteWords = Object.fromEntries(
+    (["candidate.stage1_invite", "candidate.stage2_invite", "candidate.final_invite"] as const).flatMap((k) => {
+      const t = templateFor(c.db, k);
+      return t ? [[k, { subject: t.subject, body: t.body }]] : [];
+    }),
+  );
+  const toFinal = waitingForRound(itsInterviews, 3);
   const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews });
   const joined = itsPlacements.filter((p) => p.state === "joined" || p.joinedAt).length;
 
@@ -82,7 +98,7 @@ export default async function Interviews({ c, sp }: TabProps) {
           return {
             setId: s.id,
             setNumber: s.setNumber,
-            taName: x.taName ?? s.sentByTa ?? "",
+            taName: interviewTa({}, x.taName || s.sentByTa, position.primaryTaId, taNameOf),
             candidate: x,
             isExternal: isExt,
             email: manualRec?.email ?? "",
@@ -153,79 +169,9 @@ export default async function Interviews({ c, sp }: TabProps) {
 
   return (
     <>
-      {scheduleMode ? (
-        <section className="flex flex-col gap-4 rounded-[28px] bg-surface p-7 shadow-card">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="t-h2 text-ink">Interview Schedule — {position.title}</h2>
-              <p className="t-small text-ink-3">
-                Client-safe screenshot view · Sri Lanka time · Internal remarks, fees, and private contacts hidden
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link href={`${path}?view=interviews`} className={line}>
-                Back to board
-              </Link>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href={`${path}?view=interviews&schedule=client`}
-              className={!roundFilter && !dateFilter ? solid : line}
-            >
-              All rounds
-            </Link>
-            {roundsAvailable.map((r) => (
-              <Link
-                key={r}
-                href={`${path}?view=interviews&schedule=client&round=${r}`}
-                className={roundFilter === r ? solid : line}
-              >
-                Round {r}
-              </Link>
-            ))}
-          </div>
-          {clientSchedule.length === 0 ? (
-            <EmptyState icon="calendar" title="No scheduled interviews match this filter">
-              Confirmed and pending interviews will appear here cleanly for client sharing.
-            </EmptyState>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-rule t-micro text-ink-3">
-                    <th className="py-2.5 pr-4">Candidate</th>
-                    <th className="py-2.5 pr-4">Role</th>
-                    <th className="py-2.5 pr-4">Round</th>
-                    <th className="py-2.5 pr-4">Date &amp; Time (Sri Lanka time)</th>
-                    <th className="py-2.5 pr-4">Format</th>
-                    <th className="py-2.5">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-rule t-small">
-                  {clientSchedule.map((row) => (
-                    <tr key={row.interviewId}>
-                      <td className="py-3 pr-4 t-body-m text-ink">{row.candidateName}</td>
-                      <td className="py-3 pr-4 text-ink-2">{row.roleTitle}</td>
-                      <td className="py-3 pr-4 text-ink-2">{row.roundLabel}</td>
-                      <td className="py-3 pr-4 text-ink">{row.dateTimeColombo}</td>
-                      <td className="py-3 pr-4 text-ink-2">{row.modeLabel}</td>
-                      <td className="py-3">
-                        <span className="rounded-full bg-sunk px-2.5 py-0.5 text-[12px] font-medium text-ink">
-                          {row.confirmationStatus}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      ) : (
-        <>
+      <>
           <Card title="Recruitment progress">
-            <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-5 pg-xl:grid-cols-10">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-6 pg-xl:grid-cols-12">
               {strip.map(([value, label, sub], i) => (
                 <div key={i} className="flex flex-col">
                   <span className="text-[28px] font-light leading-[34px]">{value}</span>
@@ -236,41 +182,54 @@ export default async function Interviews({ c, sp }: TabProps) {
             </div>
           </Card>
 
-          {(moved && sp.ack !== ackKey) || pendingWithdrawals.length > 0 ? (
+          {/* The withdrawal banner always shows, as in her picture (Pic 05); with none waiting it is calm grey. */}
+          {
             <div className="grid gap-[22px] pg-lg:grid-cols-2">
               {moved && sp.ack !== ackKey && (
-                <section className="flex flex-col gap-3 rounded-[28px] bg-warn-soft px-6 py-5">
-                  <p className="t-h3">Rescheduled interview – reminder</p>
-                  <p className="t-small text-ink-2">{moved.iv.candidateName} has been rescheduled ({moved.m.reason}).</p>
+                <section className="relative flex flex-col gap-3 rounded-[28px] bg-warn-soft px-6 py-5">
+                  <Link scroll={false} href={`${path}?view=interviews&ack=${ackKey}`} aria-label="Hide this reminder" className="absolute right-4 top-3 t-h3 text-ink-3 hover:text-ink">
+                    ×
+                  </Link>
+                  <p className="t-h3">Rescheduled Interview – Reminder</p>
+                  <p className="t-small text-ink-2">
+                    {moved.candidateName} ({roundWord(moved.round)}) has been rescheduled.
+                  </p>
                   <p className="t-small flex flex-wrap items-center gap-2">
-                    <span className="text-ink-2">Previous: {slotWords(moved.m.from)}</span>
+                    <span className="text-ink-2">
+                      <span className="font-medium text-ink">Previous:</span> {slotWords(moved.from)}
+                    </span>
                     <Icon name="arrow-right" size={13} />
-                    <span className="rounded-full bg-bg-brand px-2.5 py-1 font-medium text-brand">New: {slotWords(moved.m.to)}</span>
+                    <span className="rounded-full bg-bg-brand px-2.5 py-1 font-medium text-brand">New: {slotWords(moved.to)}</span>
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {/* shortcut: this only hides the banner for this view; remembering who acknowledged needs a field on the interview. */}
-                    <Link scroll={false} href={`${path}?view=interviews&ack=${ackKey}`} className={solid}>
-                      Acknowledge
-                    </Link>
-                    <Link href={`${path}/candidates/${encodeURIComponent(moved.iv.applicationTaId)}`} className={line}>
-                      View candidate
+                    {mayAck && (
+                      <form action={acknowledgeRescheduleAction}>
+                        <input type="hidden" name="interviewId" value={moved.interviewId} />
+                        <input type="hidden" name="back" value={`${path}?view=interviews`} />
+                        <button type="submit" className={solid}>
+                          Acknowledge
+                        </button>
+                      </form>
+                    )}
+                    <Link href={`${path}/candidates/${encodeURIComponent(interviewMap.get(moved.interviewId)?.applicationTaId ?? "")}`} className={line}>
+                      View Candidate
                     </Link>
                   </div>
                 </section>
               )}
-              {pendingWithdrawals.length > 0 && (
-                <section className="flex items-center gap-4 rounded-[28px] bg-bg-brand px-6 py-5">
+              {(
+                <section className={"flex items-center gap-4 rounded-[28px] px-6 py-5 " + (pendingWithdrawals.length > 0 ? "bg-bg-danger" : "bg-sunk")}>
                   <span className="min-w-0 flex-1">
-                    <p className="t-h3">Withdrawal approval required</p>
-                    <p className="t-small text-ink-2">Withdrawal requests need the Lead&apos;s approval. Candidates cannot be removed from the process directly.</p>
+                    <p className="t-h3">Withdrawal Approval Required</p>
+                    <p className="t-small text-ink-2">Withdrawal requests require Lead approval. Candidates cannot be directly removed from the process.</p>
                   </span>
                   <Link scroll={false} href={panelHref(path, sp, "withdrawals")} className={pillSecondary + " shrink-0"}>
-                    View pending ({pendingWithdrawals.length})
+                    View Pending ({pendingWithdrawals.length})
                   </Link>
                 </section>
               )}
             </div>
-          ) : null}
+          }
 
           {/* Shortlisted candidates ready to assign interviews (External default | Internal toggle) */}
           <Card
@@ -294,15 +253,19 @@ export default async function Interviews({ c, sp }: TabProps) {
                     Internal ({internalShortlisted.length})
                   </Link>
                 </div>
-                <CopyButton text={feedbackGroupText} label="Copy Feedback group" className={line} />
+                <CopyButton text={feedbackGroupText} label="Copy shortlist for the Feedback group" className={line} />
                 <CopyButton text={clientGroupText} label="Copy Client group" className={line} />
                 <CopyButton text={interviewGroupText} label="Copy Interview group" className={line} />
-                <Link href={`${path}?view=interviews&schedule=client`} className={line}>
-                  Client schedule view
+                <Link href={`${path}?view=interviews#sheet`} className={line}>
+                  Interview sheet
                 </Link>
               </div>
             }
           >
+            {/* What each Copy puts on the clipboard (21 Dec: "Copy Feedback group" did not say which feedback). */}
+            <p className="t-small -mt-2 text-ink-3">
+              Each Copy puts a WhatsApp message on the clipboard: the client&apos;s shortlist for our Feedback group, the confirmed schedule for the Client group, the schedule tagging the TA for our Interview group.
+            </p>
             {shownShortlisted.length === 0 ? (
               <EmptyState icon="calendar" title={shortlistTab === "internal" ? "No internal shortlist candidates waiting" : "No externally shortlisted candidates yet"}>
                 {shortlistTab === "internal"
@@ -315,7 +278,8 @@ export default async function Interviews({ c, sp }: TabProps) {
                   <thead className="bg-sunk text-ink-2">
                     <tr>
                       <th className="px-3 py-2 font-medium">Candidate</th>
-                      <th className="px-3 py-2 font-medium">Set / TA</th>
+                      <th className="px-3 py-2 font-medium">Set</th>
+                      <th className="px-3 py-2 font-medium">TA</th>
                       <th className="px-3 py-2 font-medium">CV</th>
                       <th className="px-3 py-2 font-medium">Call confirmation</th>
                       <th className="px-3 py-2 font-medium">Day-of</th>
@@ -330,10 +294,8 @@ export default async function Interviews({ c, sp }: TabProps) {
                             {x.name}
                           </Link>
                         </td>
-                        <td className="px-3 py-2.5 text-ink-2">
-                          Set {setNumber}
-                          {taName ? ` · ${taName}` : ""}
-                        </td>
+                        <td className="px-3 py-2.5 text-ink-2">Set {setNumber}</td>
+                        <td className="px-3 py-2.5 text-ink-2">{taName || "—"}</td>
                         <td className="px-3 py-2.5">
                           {x.fileId ? (
                             <span className="inline-flex items-center gap-2">
@@ -433,12 +395,72 @@ export default async function Interviews({ c, sp }: TabProps) {
           {itsInterviews.length === 0 ? null : (
             <>
               <RoundSection title="1st Interviews" bucket={rounds[1]} c={c} sp={sp} />
-              {(rounds[2].interviews.length > 0 || sp.all === "2nd Interviews") && <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} />}
-              {rounds[3].interviews.length > 0 && <RoundSection title="Finals" bucket={rounds[3]} c={c} sp={sp} final />}
+              <RoundSection title="2nd Interviews" bucket={rounds[2]} c={c} sp={sp} waiting={toRound2} />
+              <RoundSection title="Finals" bucket={rounds[3]} c={c} sp={sp} final waiting={toFinal} />
             </>
           )}
+
+          {/* The team's interview sheet, under the rounds at a glance (21 Dec, Asma: "under the position", moved off the Calendar). */}
+        <section id="sheet" className="flex flex-col gap-4 rounded-[28px] bg-surface p-7 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="t-h2 text-ink">{scheduleTitle}</h2>
+              <p className="t-small text-ink-3">
+                Every interview for this position, one row each · Sri Lanka time · Copy it as a picture for the client&apos;s WhatsApp group
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {clientSchedule.length > 0 && (
+                <CopyTableImage
+                  title={scheduleTitle}
+                  fileName={"interviews-" + position.id}
+                  columns={SHEET_COLUMNS}
+                  rows={clientSchedule.map(sheetCells)}
+                  fills={clientSchedule.map((r) => {
+                    const flag = flagOfStatus(r.status);
+                    return flag ? FLAG_FILL[flag] : null;
+                  })}
+                />
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`${path}?view=interviews#sheet`}
+              className={!roundFilter ? solid : line}
+            >
+              All rounds
+            </Link>
+            {roundsAvailable.map((r) => (
+              <Link
+                key={r}
+                href={`${path}?view=interviews&round=${r}#sheet`}
+                className={roundFilter === r ? solid : line}
+              >
+                Round {r}
+              </Link>
+            ))}
+          </div>
+          {clientSchedule.length === 0 ? (
+            <EmptyState icon="calendar" title="No scheduled interviews match this filter">
+              Confirmed and pending interviews appear here, one row each, ready to screenshot.
+            </EmptyState>
+          ) : (
+            <DataTable
+              columns={SHEET_COLUMNS.map((label) => ({ label, className: "whitespace-nowrap !text-[13px]" }))}
+              rows={clientSchedule.map((r) => {
+                // Rescheduled amber, Withdrew red, as on the Calendar (21 Dec).
+                const flag = flagOfStatus(r.status);
+                return {
+                  key: r.id,
+                  className: flag ? FLAG_ROW[flag] : "",
+                  cells: sheetCells(r).map((v, i) => (i === 8 && flag ? <StatusChip key="s" label={v} tone={FLAG_TONE[flag]} /> : v || "—")),
+                };
+              })}
+            />
+          )}
+        </section>
         </>
-      )}
 
       {assignTarget && (
         <AssignInterviewModal
@@ -464,13 +486,16 @@ export default async function Interviews({ c, sp }: TabProps) {
           defaultOrganiserId={me.id}
           opsPersonName={me.name}
           teamsAvailable={teamsFake() || switchedOn(c.db, "switch.teamsEnabled")}
-          defaultRound={Math.max(1, ...itsInterviews.filter((iv) => iv.applicationTaId === assignTarget.candidate.applicationTaId).map((iv) => iv.round + 1), 1)}
+          defaultRound={nextRoundFor(itsInterviews, assignTarget.candidate.applicationTaId)}
+          templateWords={inviteWords}
+          defaultWebsite={c.client?.leadId ? (c.db.leads.find((l) => l.id === c.client?.leadId)?.website ?? "") : ""}
           defaultAtLocal={defaultAtLocal}
           closeHref={shut}
           backHref={`${path}?view=interviews${shortlistTab === "internal" ? "&sl=internal" : ""}`}
         />
       )}
 
+      {sp.panel && sp.panel in AFTER_INTERVIEW_EMAILS && c.mayManage && <CandidateEmail c={c} sp={sp} />}
       {sp.panel === "withdrawals" && (
         <PopupBox title="Withdrawals waiting for the Lead" sub={position.title} closeHref={shut} wide>
           {pendingWithdrawals.map(({ approval, interview }) => (

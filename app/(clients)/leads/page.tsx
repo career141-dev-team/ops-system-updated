@@ -236,6 +236,20 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
             ))}
             {weekEvents.length === 0 && unbooked.length === 0 && <p className="t-small text-ink-3">Nothing is on the calendar this week.</p>}
           </RailCard>
+          <RailCard title="How enquiries arrive">
+            {[
+              ["Website form", "Comes in on its own."],
+              ["Email", "Unknown senders show in the Inbox as Looks like a new enquiry. Nothing is made until a person saves it."],
+              ["By hand", "The + button, or Add Enquiries here: for calls, WhatsApp, referrals, the Director, LinkedIn and walk-ins."],
+              ["What is kept", "Company, contact, email, phone, industry, website, notes and where it came from."],
+              ["Who owns it", "Whoever adds it, until it is given to someone else."],
+            ].map(([k, v]) => (
+              <div key={k} className="flex flex-col gap-0.5">
+                <span className="t-micro text-ink-3">{k.toUpperCase()}</span>
+                <span className="t-small">{v}</span>
+              </div>
+            ))}
+          </RailCard>
         </aside>
       </div>
       {lead && panel === "check-enquiry" && card && <CheckEnquiryPanel lead={lead} card={card} close={close} mayManage={mayManage} near={near} />}

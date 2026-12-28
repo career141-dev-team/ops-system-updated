@@ -15,7 +15,7 @@ import { panelHref } from "@/lib/panel";
 function statusTone(s: InterviewStatus): string {
   if (s === "completed") return "bg-brand-soft text-brand";
   if (s === "rescheduled") return "bg-warn-soft text-warn";
-  if (s === "withdrawn" || s === "cancelled") return "bg-danger-soft text-danger";
+  if (s === "withdrawn" || s === "cancelled" || s === "not_attended") return "bg-danger-soft text-danger";
   return "bg-info-soft text-info";
 }
 

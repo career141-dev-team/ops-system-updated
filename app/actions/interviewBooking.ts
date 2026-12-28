@@ -9,6 +9,7 @@ import {
   autoTickPositionTaskStep,
   clientIn,
   desk,
+  templateFor,
   draftMessage,
   liveInterviewFor,
   member as memberIn,
@@ -31,7 +32,7 @@ import { buildInvite } from "@/lib/ics";
 import {
   applyTeamsLink,
   buildInterviewEmails,
-  formatColomboWhen,
+  candidateTemplateKeyForRound,
   parseEmailList,
   problemWithAssignInterview,
 } from "@/lib/interviewBooking";
@@ -315,6 +316,7 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
       calendarEventId,
       calendarOrganiser: calendarEventId ? organiserEmail : null,
       calendarLengthMin: calendarEventId ? durationMin : null,
+      bookedBy: member.id,
     });
     interviewId = created.id;
   }
@@ -358,12 +360,16 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
     clientName,
     positionTitle: position.title,
     round,
-    whenText: formatColomboWhen(at),
+    at,
     durationMin,
     format,
     whereOrLink,
     opsPersonName: member.name,
-  });
+    panel: String(formData.get("panel") ?? "").trim(),
+    contactPoint: String(formData.get("contactPoint") ?? "").trim(),
+    website: String(formData.get("website") ?? "").trim(),
+    preparation: String(formData.get("preparation") ?? "").trim(),
+  }, { [candidateTemplateKeyForRound(round)]: templateFor(db, candidateTemplateKeyForRound(round)) ?? undefined });
 
   const clientSubject = String(formData.get("clientSubject") ?? "").trim() || defaults.clientSubject;
   const clientBody = applyTeamsLink(

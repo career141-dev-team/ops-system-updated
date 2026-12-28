@@ -62,8 +62,10 @@ export default function PanelOpen({ closeHref }: { closeHref: string }) {
       }
     }, me);
 
-    // Focus the first usable field, falling back to Close. A long popup marked `data-open-top` keeps its top in view.
-    const field = me.dataset.openTop ? null : me.querySelector<HTMLElement>("input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])");
+    // A link that names a field (`#plan-decision`) opens at that field.
+    const named = location.hash ? document.getElementById(location.hash.slice(1)) : null;
+    // Otherwise focus the first usable field, falling back to Close. A long popup marked `data-open-top` keeps its top in view.
+    const field = named && me.contains(named) ? named : me.dataset.openTop ? null : me.querySelector<HTMLElement>("input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])");
     (field ?? me.querySelector<HTMLElement>("a[aria-label=Close]"))?.focus();
 
     const forms = filled.current;

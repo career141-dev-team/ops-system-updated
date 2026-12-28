@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { historyStatus, historyType } from "@/lib/historyType";
+import { HISTORY_TYPES, historyStatus, historyTone, historyType } from "@/lib/historyType";
 
 test("audit actions land on the drawn activity types", () => {
   assert.equal(historyType("position.handedOver"), "Position creation");
@@ -20,4 +20,16 @@ test("audit actions land on the drawn activity types", () => {
 test("the status word follows the action, else Recorded", () => {
   assert.equal(historyStatus("interview.booked"), "Booked");
   assert.equal(historyStatus("placement.dojChanged"), "Recorded");
+});
+
+test("each line is coloured by its type, so the table reads at a glance (D22)", () => {
+  assert.equal(historyTone("Interview booking"), "ok");
+  assert.equal(historyTone("Offer & joining update"), "ok");
+  assert.equal(historyTone("Interview reschedule"), "warn");
+  assert.equal(historyTone("Withdrawal approval"), "danger");
+  assert.equal(historyTone("Requirement change"), "violet");
+  assert.equal(historyTone("Shortlist change"), "info");
+  assert.equal(historyTone("CV submission"), "info");
+  assert.equal(historyTone("Interview booking", "Cancelled"), "danger");
+  for (const t of HISTORY_TYPES) assert.ok(historyTone(t));
 });

@@ -791,16 +791,19 @@ export function Card({
   sub,
   right,
   className = "",
+  id,
   children,
 }: {
   title?: string;
   sub?: string;
   right?: ReactNode;
   className?: string;
+  /** A place a number elsewhere on the page can jump to (18 Dec). */
+  id?: string;
   children?: ReactNode;
 }) {
   return (
-    <section className={"flex flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card " + className}>
+    <section id={id} className={"flex flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card " + className}>
       {(title || right) && (
         <div className="flex items-center gap-4">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -821,12 +824,14 @@ export function Card({
  */
 export function PageTitle({
   title,
+  titleClassName,
   sub,
   tabs,
   active,
   right,
 }: {
   title: string;
+  titleClassName?: string;
   sub?: ReactNode;
   tabs?: { key: string; label: string; href: string; count?: number }[];
   active?: string;
@@ -836,7 +841,7 @@ export function PageTitle({
     <div className="flex flex-col gap-[22px]">
       <div className="flex items-center gap-4 p-1">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h1 className="t-display">{title}</h1>
+          <h1 className={titleClassName ? `t-display ${titleClassName}` : "t-display"}>{title}</h1>
           {sub && <p className="t-small text-ink-3">{sub}</p>}
         </div>
         {right}
@@ -890,7 +895,7 @@ export function DataTable({
   empty,
 }: {
   columns: { label: string; align?: "left" | "right"; className?: string }[];
-  rows: { key: string; cells: ReactNode[]; href?: string }[];
+  rows: { key: string; cells: ReactNode[]; href?: string; className?: string }[];
   empty?: ReactNode;
 }) {
   if (rows.length === 0 && empty) return <>{empty}</>;
@@ -908,7 +913,7 @@ export function DataTable({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.key} className="border-b border-rule last:border-b-0 hover:bg-sunk/50">
+            <tr key={row.key} className={"border-b border-rule last:border-b-0 hover:bg-sunk/50 " + (row.className ?? "")}>
               {row.cells.map((cell, i) => (
                 <td key={i} className={"t-body px-3 py-3.5 first:pl-0 last:pr-0 " + (columns[i]?.align === "right" ? "text-right " : "") + (columns[i]?.className ?? "")}>
                   {i === 0 && row.href ? (

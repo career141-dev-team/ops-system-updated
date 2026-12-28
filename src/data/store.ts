@@ -155,7 +155,8 @@ export const repo = {
     const backup = path.join(dir, "ops.before-sample-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json");
     fs.copyFileSync(file, backup);
     for (const [key, list] of Object.entries(rows)) {
-      (db as unknown as Record<string, unknown[]>)[key].push(...(list ?? []));
+      // A table an older store never had (approvals is optional) starts empty rather than failing the load.
+      ((db as unknown as Record<string, unknown[]>)[key] ??= []).push(...(list ?? []));
     }
     save();
     return backup;
@@ -1469,6 +1470,16 @@ export const repo = {
     audit({ actorId: null, action: "outbox.queued", subjectType: "outbox", subjectId: row.id, before: null, after: input.path, reason: null });
     save();
     return row;
+  },
+
+  /** A write that must not reach TA any more (17 Dec: its opening was connected by a pasted id). Never one already sent. */
+  withdrawOutbox(itemId: Id, by: Id | null, reason: string): void {
+    const db = load();
+    const row = db.outbox.find((o) => o.id === itemId);
+    if (!row || row.state === "sent") return;
+    db.outbox = db.outbox.filter((o) => o.id !== itemId);
+    audit({ actorId: by, action: "outbox.withdrawn", subjectType: "outbox", subjectId: row.id, before: row.path, after: null, reason });
+    save();
   },
 
   /** The result of one attempt. A write that is only waiting is not a failure. */

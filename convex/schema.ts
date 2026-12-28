@@ -555,6 +555,8 @@ export default defineSchema({
     invoiceId: v.union(v.string(), v.null()),
     reason: v.union(v.string(), v.null()),
     noShowChoice: v.union(v.string(), v.null()),
+    // 21 Dec: the Ops lead's checklists, follow-ups and joining confirmations (D17-D21); none on older rows.
+    offerJoining: v.optional(v.any()),
     ownerId: v.string(),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -614,7 +616,7 @@ export default defineSchema({
     slotAnswers: v.optional(v.array(v.object({ at: v.number(), free: v.boolean() }))),
     slotLoops: v.number(),
     reschedules: v.optional(
-      v.array(v.object({ from: v.number(), to: v.number(), by: v.string(), at: v.number(), reason: v.string() })),
+      v.array(v.object({ from: v.number(), to: v.number(), by: v.string(), at: v.number(), reason: v.string(), seenAt: v.optional(v.number()) })),
     ),
     at: v.union(v.number(), v.null()),
     format: v.string(),
@@ -625,6 +627,8 @@ export default defineSchema({
     calendarEventId: v.optional(v.union(v.string(), v.null())),
     calendarOrganiser: v.optional(v.union(v.string(), v.null())),
     calendarLengthMin: v.optional(v.union(v.number(), v.null())),
+    bookedAt: v.optional(v.union(v.number(), v.null())),
+    bookedBy: v.optional(v.union(v.string(), v.null())),
     attendedAt: v.union(v.number(), v.null()),
     decision: v.union(v.string(), v.null()),
     decisionReason: v.union(v.string(), v.null()),
@@ -792,6 +796,8 @@ export default defineSchema({
     extensionRequestedDueAt: v.optional(v.union(v.number(), v.null())),
     extensionReason: v.optional(v.union(v.string(), v.null())),
     carriedFromDate: v.optional(v.union(v.string(), v.null())),
+    transferredFromId: v.optional(v.union(v.string(), v.null())),
+    transferredAt: v.optional(v.union(v.number(), v.null())),
   })
     .index("by_assignee_state", ["assigneeId", "state"])
     .index("by_creator", ["createdBy"])
@@ -955,6 +961,7 @@ export default defineSchema({
         v.literal("scheduled"),
         v.literal("completed"),
         v.literal("rescheduled"),
+        v.literal("not_attended"),
         v.literal("withdrawn"),
         v.literal("cancelled"),
         v.null(),
@@ -1121,6 +1128,7 @@ export default defineSchema({
   opsWhatsappImports: defineTable({
     uploaderId: v.string(),
     chatLabel: v.string(),
+    chatKind: v.optional(v.union(v.literal("internal"), v.literal("client"))),
     fileName: v.string(),
     fileHash: v.string(),
     fileKey: v.union(v.string(), v.null()),

@@ -41,11 +41,6 @@ export function Contacts({
             <li key={c.email} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[14px]">
               <span className="text-ink">
                 {c.name} <span className="text-ink-soft">{c.designation ? "· " + c.designation + " " : ""}· {c.email}{c.phone ? " · " + c.phone : ""}{c.role ? " · " + c.role : ""}</span>
-                {c.linkedinUrl && (
-                  <a href={c.linkedinUrl} target="_blank" rel="noreferrer" className="ml-2 text-brand hover:underline">
-                    LinkedIn
-                  </a>
-                )}
               </span>
               {mayManage && (
                 <details className="w-full">
@@ -60,7 +55,6 @@ export function Contacts({
                     <input name="phone" defaultValue={c.phone} className={figmaField} />
                     <input name="role" aria-label="Sends" defaultValue={c.role} className={figmaField} />
                     <input name="designation" aria-label="Job title" placeholder="Job title" defaultValue={c.designation} className={figmaField} />
-                    <input name="linkedinUrl" type="url" aria-label="LinkedIn link" placeholder="LinkedIn link" defaultValue={c.linkedinUrl} className={figmaField} />
                     <button type="submit" className={pillSecondary}>
                       Save
                     </button>
@@ -82,7 +76,6 @@ export function Contacts({
           <input name="phone" placeholder="Phone" className={figmaField} />
           <input name="role" aria-label="Sends" placeholder="hr" defaultValue={scope === "client" ? "hr" : "other"} className={figmaField} />
           <input name="designation" aria-label="Job title" placeholder="Job title" className={figmaField} />
-          <input name="linkedinUrl" type="url" aria-label="LinkedIn link" placeholder="LinkedIn link" className={figmaField} />
           <button type="submit" className={pillSecondary}>
             Add
           </button>

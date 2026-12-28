@@ -138,9 +138,10 @@ export function bucketOf(t: Pick<OpsTask, "title" | "dueAt" | "workState">, now:
 export function boardColumn(t: Pick<OpsTask, "title" | "dueAt" | "workState" | "followUp">, now: number, inApprovedPlan = false): "late" | "today" | "waits" | "later" {
   const bucket = bucketOf(t, now);
   if (bucket === "waits") return bucket;
+  // A Follow Up mark wins over the plan: approving again must not pull the card back to Today (16 Dec).
+  if (t.followUp) return "late";
   // What the Lead approved for today is today's work, whatever its date (owner, 15 Dec).
-  if (inApprovedPlan) return "today";
-  return t.followUp ? "late" : bucket;
+  return inApprovedPlan ? "today" : bucket;
 }
 
 /** The first sentence or two of a body: the line under a title. */

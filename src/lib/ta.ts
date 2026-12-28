@@ -105,6 +105,18 @@ export function fakeTa(): boolean {
   return on("OPS_TA_FAKE");
 }
 
+/**
+ * The stand-in answering on a site people really sign in to (17 Dec). Its people are invented, so nothing
+ * from it may be shown as real or saved: the live site showed "SAMPLE CANDIDATE" as the Director's shortlist.
+ * The laptop and the demo site sign in by picking a name (OPS_DEV_SIGNIN), so they are not caught.
+ */
+export function standInOnRealSite(): boolean {
+  return fakeTa() && !on("OPS_DEV_SIGNIN");
+}
+
+export const STAND_IN_WHY =
+  "This site is reading a stand-in TA System with invented people, not the live one. Whoever runs the server must set OPS_TA_FAKE=off, OPS_TA_READS_ENABLED=on and the TA address and token.";
+
 export function windowInWords(): string {
   if (fakeTa()) return "A stand-in TA System with recorded answers. Nothing real is read.";
   if (!readsEnabled()) return "Reading the TA System is switched off.";
@@ -259,6 +271,47 @@ export interface TaPipeline {
 
 export function pipeline(openingId: string): Promise<TaResult<TaPipeline>> {
   return call<TaPipeline>("read", "/integrations/v1/openings/" + encodeURIComponent(openingId) + "/pipeline");
+}
+
+/**
+ * The Director's shortlist of one opening, with each person's details (17 Dec).
+ *
+ * A position is linked by pasting the opening's id that TA copies from the ⋮
+ * beside its Pipeline tab. Only TA's `director_shortlist` stage comes back; a
+ * person who moves on leaves it. `cvPath` is a TA route opened with our key,
+ * from our server (`taCv`), never a bucket link.
+ */
+export interface TaShortlistPerson {
+  id: string;
+  candidateId: string;
+  candidateName: string;
+  candidateEmail: string | null;
+  candidatePhone: string | null;
+  candidateTitle: string | null;
+  candidateExperience: number | null;
+  currentSalary: number | null;
+  expectedSalary: number | null;
+  noticePeriodDays: number | null;
+  /** The notice as the candidate said it ("1 month") when no day count was recorded; TA counts either as on file. Absent from an older TA. */
+  noticePeriodText?: string | null;
+  shortlistedAt: number;
+  hasCv: boolean;
+  cvPath: string | null;
+}
+
+export interface TaShortlist {
+  openingId: string;
+  title: string;
+  applications: TaShortlistPerson[];
+}
+
+export function shortlist(openingId: string): Promise<TaResult<TaShortlist>> {
+  return call<TaShortlist>("read", "/integrations/v1/openings/" + encodeURIComponent(openingId) + "/shortlist");
+}
+
+/** A shortlisted person's CV as TA holds it today: shown, never kept (17 Dec). */
+export function taCv(applicationId: string): Promise<TaResult<{ bytes: Uint8Array; mime: string }>> {
+  return callBytes("read", "/integrations/v1/applications/" + encodeURIComponent(applicationId) + "/cv?inline=1");
 }
 
 /** A placement, which is TA's own (15, Phase 6 step 3). */

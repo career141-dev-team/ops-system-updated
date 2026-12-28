@@ -26,6 +26,8 @@ import {
   addMeeting,
   agreementForLead,
   addPosition,
+  checkTaOpeningId,
+  linkTaOpening,
   addRequirement,
   compileTalentPulse,
   issueIn,
@@ -194,6 +196,7 @@ import {
   problemWithNextRound,
   roundOf,
 } from "@/lib/hiring";
+import { problemWithInterviewStatusUpdate } from "@/lib/hiringInterviews";
 import {
   problemWithHistoryCorrection,
   problemWithInviteBack,
@@ -991,7 +994,8 @@ export async function replyInThread(formData: FormData): Promise<void> {
     templateKey: null,
     subjectType: (thread as Thread).about?.type ?? null,
     subjectId: (thread as Thread).about?.id ?? null,
-    inReplyToProviderId: answering?.providerId ?? null,
+    // Nobody has written back yet: carry on from our own last sent mail, so it stays one conversation.
+    inReplyToProviderId: answering?.providerId ?? [...(thread as Thread).items].reverse().find((item) => item.providerId)?.providerId ?? null,
     createdBy: member.id,
   });
 
@@ -1125,6 +1129,9 @@ export async function markMailDone(formData: FormData): Promise<void> {
   needs(member, "task.do", "/mail");
   await markInboundActioned(String(formData.get("inboundId") ?? ""), member.id);
   revalidatePath("/mail");
+  revalidatePath("/");
+  // The Lead Overview marks mail dealt with too (21 Dec) and stays where it is.
+  if (String(formData.get("back") ?? "") === "/") redirect(withMsg("/", "Marked as dealt with."));
   redirect(mailBack(formData) + "msg=" + encodeURIComponent("Archived: marked as dealt with."));
 }
 
@@ -5176,6 +5183,13 @@ export async function createPosition(formData: FormData): Promise<void> {
   }
   const typePick = f("clientType");
   const newType = typePick === "local" || typePick === "international" ? typePick : null;
+  // A TA opening that already exists (17 Dec): checked before anything is saved, and then
+  // the position is connected to it instead of asking TA to make a second one.
+  const pastedTaId = f("openingTaId");
+  if (pastedTaId) {
+    const checked = await checkTaOpeningId(db, pastedTaId, row.taClientId ?? "");
+    if (!checked.ok) back(checked.why);
+  }
 
   const lead = await workingLeadFor(row, member, "requirement");
   const meetingId = f("meetingId") || null;
@@ -5223,7 +5237,9 @@ export async function createPosition(formData: FormData): Promise<void> {
     ...(validBackup ? { backupOwnerId: validBackup.id } : {}),
     ...(salaryMonthly !== undefined ? { salaryMonthly, salaryCurrency: currencyCode(f("salaryCurrency")) || "LKR" } : {}),
   });
-  if (canActivateTa) {
+  const linkProblem = pastedTaId ? await linkTaOpening(position.id, pastedTaId, member.id) : null;
+  if (linkProblem) redirect("/positions/" + position.id + "?msg=" + encodeURIComponent("Saved, but not connected to the TA System: " + linkProblem));
+  if (canActivateTa && !pastedTaId) {
     await queueTaWrite(
       "/integrations/v1/openings",
       {
@@ -5248,7 +5264,9 @@ export async function createPosition(formData: FormData): Promise<void> {
   revalidatePath("/positions");
   revalidatePath("/clients");
   revalidatePath("/clients/" + row.id);
-  const statusMsg = canActivateTa
+  const statusMsg = pastedTaId
+    ? "Saved and connected to the TA System. The Director's shortlist shows on the Sets tab." + typeKept
+    : canActivateTa
     ? "Saved. " + fields.title + " for " + row.name + " is queued for the TA System." + typeKept
     : "Order saved as draft for " + row.name + ". The agreement is not signed yet, so it has not been queued to TA and no CVs can go out until it is signed." + typeKept;
   redirect("/positions/" + position.id + "?msg=" + encodeURIComponent(statusMsg));
@@ -5524,7 +5542,6 @@ export async function saveContact(formData: FormData): Promise<void> {
     phone: String(formData.get("phone") ?? "").trim(),
     role: String(formData.get("role") ?? "").trim().toLowerCase() || "hr",
     designation: String(formData.get("designation") ?? "").trim(),
-    linkedinUrl: String(formData.get("linkedinUrl") ?? "").trim(),
   };
   const problem = problemWithContact(person);
   if (problem) back(problem);
@@ -5560,7 +5577,6 @@ export async function editContact(formData: FormData): Promise<void> {
     phone: String(formData.get("phone") ?? "").trim(),
     role: String(formData.get("role") ?? "").trim().toLowerCase() || "hr",
     designation: String(formData.get("designation") ?? "").trim(),
-    linkedinUrl: String(formData.get("linkedinUrl") ?? "").trim(),
   };
   const problem = problemWithContact(person);
   if (problem) back(problem);
@@ -5569,7 +5585,9 @@ export async function editContact(formData: FormData): Promise<void> {
   if (!have.some((c) => c.email.toLowerCase() === oldEmail)) back("That contact is not on the list any more.");
   if (person.email.toLowerCase() !== oldEmail && have.some((c) => c.email.toLowerCase() === person.email.toLowerCase())) back("That address is already on the list.");
 
-  const contacts = have.map((c) => (c.email.toLowerCase() === oldEmail ? person : c));
+  // No LinkedIn on contacts any more (21 Dec, Asma): the form has no box for it, and a link saved before stays.
+  const keep = (c: ContactRow) => (c.linkedinUrl ? { ...person, linkedinUrl: c.linkedinUrl } : person);
+  const contacts = have.map((c) => (c.email.toLowerCase() === oldEmail ? keep(c) : c));
   if (scope === "position") await patchPosition(id, { contacts }, member.id, "position.contactEdited", person.email);
   else await patchClient(id, { contacts }, member.id, "client.contactEdited", oldEmail + " -> " + person.email);
   revalidatePath(here);
@@ -6118,6 +6136,7 @@ export async function startInterview(formData: FormData): Promise<void> {
   const position = positionForOpening(db, openingTaId);
   const now = Date.now();
   const interview = await addInterview({
+      bookedBy: member.id,
     applicationTaId,
     openingTaId,
     positionId: position?.id ?? null,
@@ -6214,6 +6233,7 @@ export async function startCandidateMeeting(formData: FormData): Promise<void> {
     await cancelClocksFor(db, "interview", iv.id, member.id, "A time was agreed.", ["slots.chase", "interview.report"]);
   } else {
     const made = await addInterview({
+      bookedBy: member.id,
       applicationTaId,
       openingTaId: openingTaId as string,
       positionId,
@@ -6939,7 +6959,7 @@ export async function recordRoundDecision(formData: FormData): Promise<void> {
 
   const decision = String(formData.get("decision") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
-  const problem = problemWithRoundDecision(decision, reason);
+  const problem = problemWithRoundDecision(decision, reason, row.round);
   if (problem) back(problem);
 
   const now = Date.now();
@@ -6951,20 +6971,25 @@ export async function recordRoundDecision(formData: FormData): Promise<void> {
     reason || null,
   );
   // shortcut: call and day-of answers live on the set row, not per round; they are cleared when a round is decided. Move them onto the interview if their history is wanted.
-  for (const set of db.clientSets.filter((x) => x.openingTaId === row.openingTaId && x.candidates.some((y) => y.applicationTaId === row.applicationTaId))) {
+  // The interview's own position: an unconfirmed one has no TA opening to find it by (16 Dec).
+  const decPos = (row.positionId ? positionIn(db, row.positionId) : null) ?? (row.openingTaId ? positionForOpening(db, row.openingTaId) : null);
+  const setKey = decPos ? openingKey(decPos) : row.openingTaId;
+  for (const set of db.clientSets.filter((x) => x.openingTaId === setKey && x.candidates.some((y) => y.applicationTaId === row.applicationTaId))) {
     const candidates = set.candidates.map((y) => (y.applicationTaId === row.applicationTaId ? { ...y, callStatus: "pending" as const, dayOfStatus: "pending" as const } : y));
     await patchClientSet(set.id, { candidates }, member.id, "clientSet.roundOver", row.candidateName);
   }
   // Auto-tick the client-feedback subtask on any open "Interview feedback" task (16 Dec).
-  const decPos = db.positions.find((p) => p.openingTaId === row.openingTaId);
   if (decPos) {
     await autoTickPositionTaskStep(decPos.id, `client_fb:${row.applicationTaId}`, member.id, now);
   }
-  await queueTaWrite(
-    "/integrations/v1/interviews/" + (row.interviewTaId ?? row.applicationTaId) + "/client-decision",
-    { decision, reason: reason || null, decidedAt: now },
-    { type: "interview", id: interviewId },
-  );
+  // TA is never told about somebody it does not hold (somebody added by hand in Ops).
+  if (!isOpsPerson(row.applicationTaId)) {
+    await queueTaWrite(
+      "/integrations/v1/interviews/" + (row.interviewTaId ?? row.applicationTaId) + "/client-decision",
+      { decision, reason: reason || null, decidedAt: now },
+      { type: "interview", id: interviewId },
+    );
+  }
 
   // A rejection changes how deep the shortlist is, so it is counted again.
   let depth = "";
@@ -6998,7 +7023,7 @@ export async function recordRoundDecision(formData: FormData): Promise<void> {
   }
   revalidatePath(here);
   shutPanel(formData);
-  back("Recorded, and the TA System will be told." + depth);
+  back((isOpsPerson(row.applicationTaId) ? "Recorded." : "Recorded, and the TA System will be told.") + depth);
 }
 
 /** A reference check, only because the client asked (step 17). */
@@ -10586,7 +10611,7 @@ export async function bookHiringInterview(formData: FormData): Promise<void> {
   }
   await patchApplicant(
     applicantId,
-    { stage: "interview", interviewRound: round, interviewAt, place, interviewer, detail: `Interview ${round} · ${place} (${interviewer})`, ...(online ? { name: candidate.name, email: candidate.email } : {}), ...(keepOld ? {} : { joinUrl, graphEventId }) },
+    { stage: "interview", interviewRound: round, interviewStatus: "scheduled", interviewAt, place, interviewer, detail: `Interview ${round} · ${place} (${interviewer})`, ...(online ? { name: candidate.name, email: candidate.email } : {}), ...(keepOld ? {} : { joinUrl, graphEventId }) },
     member.id,
     "applicant.interviewBooked",
     `Booked with ${interviewer} (${place})`,
@@ -10685,6 +10710,73 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
   revalidatePath(`/hiring/${vacancyId}`);
   revalidatePath("/hiring");
   redirect(shut + confirmed("Interview result saved.", shut));
+}
+
+/** Internal hiring: mark an interview as Attended (completed), Not Attended, or Withdrawn from the Interviews subtab. */
+export async function updateHiringInterviewStatus(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const applicantId = String(formData.get("applicantId") ?? "").trim();
+  const vacancyId = String(formData.get("vacancyId") ?? "").trim();
+  const dest = backTo(formData, "/hiring?view=interviews");
+  const shut = safeBack(formData.get("done"), dest);
+  if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
+  const status = String(formData.get("status") ?? "").trim();
+  const reason = String(formData.get("reason") ?? "").trim();
+  const problem = problemWithInterviewStatusUpdate(status);
+  if (problem) redirect(withMsg(dest, problem));
+
+  const db = await desk();
+  const row = db.applicants.find((a) => a.id === applicantId);
+  if (!row) redirect(withMsg(dest, "That applicant is gone."));
+
+  if (status === "completed") {
+    await patchApplicant(
+      applicantId,
+      { interviewStatus: "completed", detail: "Interview attended" },
+      member.id,
+      "applicant.interviewAttended",
+      reason || "Attended",
+    );
+  } else if (status === "not_attended") {
+    await patchApplicant(
+      applicantId,
+      { interviewStatus: "not_attended", detail: "Not attended · reschedule or close" },
+      member.id,
+      "applicant.interviewNotAttended",
+      reason || "Not attended",
+    );
+  } else if (status === "withdrawn") {
+    await patchApplicant(
+      applicantId,
+      {
+        interviewStatus: "withdrawn",
+        stage: "declined",
+        rejectedAtStage: "interview",
+        rejectReason: reason || "Withdrawn by candidate",
+        detail: "Withdrawn",
+      },
+      member.id,
+      "applicant.interviewWithdrawn",
+      reason || "Withdrawn",
+    );
+    await voidInvites(db, applicantId, member.id, "Not sent: the candidate withdrew.");
+    await dropApplicantEvent(db, row, member);
+  } else {
+    await patchApplicant(
+      applicantId,
+      { interviewStatus: "scheduled" },
+      member.id,
+      "applicant.interviewScheduled",
+      reason || "Scheduled",
+    );
+  }
+
+  revalidatePath(`/hiring/${vacancyId}`);
+  revalidatePath("/hiring");
+  revalidatePath("/calendar");
+  const label = status === "completed" ? "Marked attended." : status === "not_attended" ? "Marked not attended." : status === "withdrawn" ? "Marked withdrawn." : "Marked scheduled.";
+  redirect(shut + confirmed(label, shut));
 }
 
 /** Scoops & vacancies: Shortlisted -> Offered -> Accepted (hired) / Declined / Rejected (26 Nov). */

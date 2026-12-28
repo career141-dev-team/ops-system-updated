@@ -8,6 +8,7 @@ import {
   recordNoShowChoice,
   saveClientDetails,
 } from "@/app/actions";
+import { saveJoiningConfirmation } from "@/app/actions/offerJoining";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { SubmitButton } from "@/app/ui/SubmitButton";
@@ -314,6 +315,42 @@ export default function OfferPanels({ c, sp, path }: TabProps & { path: string }
             </div>
           </form>
         </PanelSection>
+      </Panel>
+    );
+  }
+
+  // The Joined card's Edit (21 Dec, D21): both confirmations and the remarks, kept on the placement.
+  if (sp.panel === "joining-edit") {
+    const oj = placement.offerJoining ?? {};
+    const yesNo = [
+      { value: "yes", label: "Confirmed", tone: "good" as const },
+      { value: "no", label: "Pending" },
+    ];
+    return (
+      <Panel kicker="Joined" title={`Joining details for ${placement.candidateName}`} sub={where} closeHref={close}>
+        <PanelMsg />
+        <form action={saveJoiningConfirmation} className="flex flex-col">
+          <input type="hidden" name="placementId" value={placement.id} />
+          <PanelBack id={"joining-edit-" + placement.id} done={close} />
+          <PanelSection title="Joining">
+            <div className="flex flex-col gap-4">
+              <PanelField label="Candidate Confirmation">
+                <ChoiceGroup name="candidateConfirmed" label="Candidate Confirmation" value={oj.candidateConfirmed ? "yes" : "no"} options={yesNo} />
+              </PanelField>
+              <PanelField label="Client Confirmation">
+                <ChoiceGroup name="clientConfirmed" label="Client Confirmation" value={oj.clientConfirmed ? "yes" : "no"} options={yesNo} />
+              </PanelField>
+              <PanelField label="Joining Remarks">
+                <textarea name="remarks" rows={3} maxLength={1000} defaultValue={oj.remarks ?? ""} placeholder="Joined as scheduled and settled in." className={panelInput} />
+              </PanelField>
+              <div>
+                <SubmitButton id={"joining-edit-save-" + placement.id} className={pillPrimary}>
+                  Save
+                </SubmitButton>
+              </div>
+            </div>
+          </PanelSection>
+        </form>
       </Panel>
     );
   }

@@ -457,3 +457,35 @@ The source is the meeting's requirements document; the plan is one PR per area, 
 - Set mails approved for such a position now become sets too, instead of being held.
 - "Add candidates by hand" and Create Set open one popup: the CVs, the set (one not sent, or a new one) and the TA person on the position. Each CV is read without AI: name, email and phone from its text, the green CAREER141 box into the set row. Typed name/email/phone fields are gone; a wrong or missing detail is put right on the candidate's page.
 - Sending a set Ops made no longer tells TA about it: TA never had that round.
+
+## 17 Dec: a position is connected to its TA opening by a pasted ID (Binath, branch `hdbinath/ta-opening-link`)
+- **The link is made by a person, not guessed.** In the TA System a TA, Lead or Admin copies the opening's ID (its Convex `_id`, the `[id]` in `/openings/[id]`) from the ⋮ beside the Pipeline tab. Ops pastes it on New position or under Edit > Connect to the TA System.
+- **Checked against TA before anything is saved:** the ID must be an opening TA knows, for the same client (an empty `clientTaId` is filled from TA), and not already another position's. Each refusal says which.
+- **On connect:** `openingTaId` is set, a `handed_over` position moves to `searching`, sets kept under `ops:position:<id>` move onto the TA ID, and a queued "open this job" write for the position is withdrawn from the outbox, so TA never gets a second job for the same role.
+- **`opening.created` stops guessing.** With exactly one position for that client waiting, it links as before; with two or more, a "Paste the TA Opening ID" task goes to the oldest one's owner. Found because the oldest-waiting rule linked the wrong role.
+- **Who comes across: only TA's `director_shortlist` stage**, read from `GET /integrations/v1/openings/{id}/shortlist` with each person's email, phone, title, experience, salaries and notice. Read each time the page is built (`no-store`), never kept, so somebody who moves on in TA leaves the list on the next load. No push from TA, and no event handling is needed for it.
+- **The CV opens through Ops.** `/api/positions/{id}/ta-cv/{applicationId}` (signed-in only) checks the person is on *this* position's shortlist, then fetches TA's `/applications/{id}/cv?inline=1` with the Ops key and streams it `no-store`. TA's R2 keys and the Ops key never reach a browser, and Ops cannot be used to open any CV in TA by guessing an ID.
+- **On Sets & CV Submissions too (owner, 17 Dec).** TA's Director shortlist who are in no set yet are listed there as **Internal** rows ("Director shortlisted", "Not in a set yet"), counted in Total CVs shared and Internal shortlist, with the TA CV link. They have no set, so the set-only controls (External shortlist, the consolidated-mail tick) are not drawn for them; "Add to a set below" points at the add-to-set form, which already offers them. Once they are in a set they have that set's row instead, never two. A name TA does not hold shows as "Name not on record".
+- **Notice may be only words.** TA counts either `noticePeriodDays` or the text `noticePeriod` as "notice on file", so the feed carries both (`noticePeriodText`); we show the days, else the words.
+- **Open:** once connected there is no "disconnect" on the screen; a wrong link is put right by a person in the records.
+
+## 16 Dec: the owner's interview emails, and three rounds at most (Binath, branch `hdbinath/interview-email-templates`)
+- The six candidate emails (M1 Stage 1, M2 Stage 2, M3 Final, M4 post-interview, M5 rejection, M6 offer acceptance) use the owner's wording, word for word, in `src/lib/candidateTemplates.ts`. A line with nothing to fill is left out: "Link" only for an online interview, "Contact point" only for one in person, the preparation line only when there is one.
+- The client gets its own email for each stage, in the same shape (`CLIENT_INTERVIEW_TEMPLATES`).
+- A stored candidate template nobody edited shows and sends this wording; one a person edited on the Templates screen keeps their words, and those are now what is sent.
+- A position has at most three interview rounds: Stage 1, Stage 2 and the Final. After the Final the client selects or rejects. A candidate the client moves on waits at the top of the next round's table until an interview is assigned.
+- M4, M5 and M6 are drafted from the interview's row menu and approved like any other draft; M5 needs the Ops Lead. The JD is not attached to the Stage 1 email automatically: Ops holds the JD as text, not a file.
+
+## 21 Dec: Team tasks as a board (Rayan, branch `rayan/OPS-01`, OPS-01)
+- From the Ops lead's review (17-18 Dec): Team tasks is a board of cards with a team-member filter, seven status groups and a search, instead of a list.
+- **One task is in one group**, in this order: Waiting for, Overdue, Pending (marked Follow Up), Today. Completed, Transferred and Cancelled count today's only. A task transferred today also counts in its own group for the person who has it now.
+- **Transferred belongs to the person the task left**, not the one who has it now.
+- **Priority words** (the Ops lead, 18 Dec): P1-P2 High, P3 Medium, P4-P5 Low.
+- **Mark done opens the task** instead of closing it from the board: nothing closes without a line about what happened.
+
+## 21 Dec: Team plans as cards, no "My own work" for the Lead (Rayan, branch `rayan/OPS2`, OPS-02)
+- From the Ops lead's review (17-18 Dec): Team plans is one card per team member with the plan status, six counts that open Team tasks for that person and status, and the review buttons on the card. The review panel stays for reading the plan and for Request revisions, which needs a reason; approving does not.
+- **Edit means the Lead changes the plan** (owner's call, 21 Dec): reorder, change minutes or remarks, or take a task off it. The task itself stays with the person, the change is in the audit log and the person is told. The plan's status does not move.
+- **The Lead has no "My own work" tab** ("My Plan is enough"). The Lead's own tasks are planned and worked from My plan.
+- **The + button's Task goes to one or more people, one task each**, like the Note. Her "takes one person" was the Task panel (owner's call, 21 Dec); the Note already took several. The "+ Assign task" panel on Team tasks still takes one.
+- Open: the "Interviews moved by someone else" and "Thank-you emails to send" cards lived only on My own work for a Lead; where a Lead sees them now is not decided.

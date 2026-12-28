@@ -305,6 +305,12 @@ const SAID: Record<string, Words> = {
   // the set and the client's side
   "clientSet.ready": "A CV set is ready from the TA System.",
   "clientSet.reviewed": "The CV set was reviewed.",
+  "clientSet.remarks": "Remarks on a CV in the set were updated.",
+  "clientSet.demo_cvs": "Sample CV files were attached to the set.",
+  "placement.acceptanceDate": "The offer acceptance date was recorded.",
+  "placement.checklist": "A joining checklist item was updated.",
+  "placement.followUp": "A pre-joining follow-up was recorded.",
+  "placement.joiningConfirmed": "The joining confirmation was updated.",
   "clientSet.sent": "The CV set was sent to the client.",
   "clientSet.received": "The client received the CV set.",
   "clientSet.candidateDropped": "A candidate was taken out of the set.",

@@ -160,3 +160,17 @@ test("escalation only goes up: the Director keeps a money task, and a lead is ne
 test("a private note never escalates, however late", () => {
   assert.equal(escalationFor(task({ scope: "personal", dueAt: NOW - 200 * HOUR }), members, rules, NOW), null);
 });
+
+test("a late task a Lead reassigned is not taken back until it sits again (OPS-01, 21 Dec)", async () => {
+  const { escalationFor } = await import("@/lib/escalation");
+  const people = [
+    { id: "m_lead", role: "ops_lead" as const, active: true },
+    { id: "m_owner", role: "ops_owner" as const, active: true },
+  ];
+  const r = { leadAfterHours: 24, directorAfterHours: 72 };
+  const now = Date.parse("2026-12-21T10:00:00Z");
+  const moved = { state: "open" as const, dueAt: now - 77 * HOUR, assigneeId: "m_owner", subjectType: "clientSet", title: "x", scope: undefined };
+  assert.equal(escalationFor({ ...moved, transferredAt: now - 1000 }, people, r, now), null);
+  assert.equal(escalationFor({ ...moved, transferredAt: now - 25 * HOUR }, people, r, now)?.toMemberId, "m_lead");
+  assert.equal(escalationFor(moved, people, r, now)?.toMemberId, "m_lead");
+});

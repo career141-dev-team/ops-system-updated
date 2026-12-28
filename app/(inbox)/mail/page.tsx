@@ -35,7 +35,7 @@ import ReadingPane from "./ReadingPane";
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ follow?: string; view?: string; folder?: string; box?: string; import?: string; msg?: string; t?: string; compose?: string; forward?: string }>;
+  searchParams: Promise<{ follow?: string; view?: string; folder?: string; box?: string; import?: string; msg?: string; t?: string; compose?: string; forward?: string; reply?: string }>;
 }) {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
@@ -323,10 +323,15 @@ export default async function InboxPage({
               from={ownBox}
               forward={threads.find((t) => t.key === sp.forward) ?? null}
               back={hrefMail({ compose: "1", forward: sp.forward })}
-              cancel={hrefMail({ compose: undefined, forward: undefined })}
+              cancel={hrefMail({ t: sp.t, compose: undefined, forward: undefined })}
             />
           ) : chosen ? (
-            <ReadingPane key={chosen.key} db={db} thread={chosen} company={companyOf(chosen)} now={now} here={here} mayWrite={mayWrite} aiOn={aiOn} aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)} full={folder !== "inbox"} mayDelete={can(member, "task.do")} inDrafts={folder === "drafts"} />
+            <ReadingPane key={chosen.key} db={db} thread={chosen} company={companyOf(chosen)} now={now} here={here} mayWrite={mayWrite} aiOn={aiOn} aiOff={aiOffReason(anyKeySet(), aiSwitches(db).on)} full={folder !== "inbox"} mayDelete={can(member, "task.do")} inDrafts={folder === "drafts"} choose={folder === "sent" ? {
+              replying: sp.reply === "1",
+              replyHref: hrefMail({ t: chosen.key, reply: "1" }),
+              forwardHref: hrefMail({ t: chosen.key, compose: "1", forward: chosen.key }),
+              cancelHref: hrefMail({ t: chosen.key }),
+            } : undefined} />
           ) : (
             <section className="flex min-w-0 flex-1 rounded-[28px] inbox-item bg-surface px-9 py-8">
               <p className="t-body text-ink-3">A conversation opens here when somebody writes to us.</p>

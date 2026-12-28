@@ -58,9 +58,17 @@ const MAY_BE_OPTIONAL = ["inReplyToProviderId", "cc", "createdBy", "removedAt", 
   "candidateNames", "round", "interviewDate",
   // Moved out of today by hand (16 Dec test): older tasks were never moved.
   "leftTodayAt",
+  // The interview sheet (18 Dec): an interview booked before has none, and the sheet falls back to its last move.
+  "bookedAt", "bookedBy",
+  // Team tasks (OPS-01): set only when a Lead reassigns a task, so older tasks have none.
+  "transferredFromId", "transferredAt",
+  // WhatsApp upload box (21 Dec): an upload from before the internal/client boxes has none.
+  "chatKind",
+  // Offer and Joining checklists (21 Dec, D17-D21): an older placement has none, and reads as nothing ticked.
+  "offerJoining",
   // Internal Hiring tabs 1-4 (28 Dec): optional vacancy metadata & candidate screening fields (older rows have none).
   "department", "dueAt", "holdSince", "holdBy", "rank", "callDate", "workMode", "age", "english", "callNotes", "followUpAt",
-  // Per-vacancy internal interview tracking (28 Dec).
+  // Internal Hiring Interviews tracking (28 Dec): shared across top-level and per-vacancy Interviews tabs.
   "interviewStatus", "interviewAttended", "interviewNote"];
 
 test("only the fields we have thought about are optional in the schema", () => {

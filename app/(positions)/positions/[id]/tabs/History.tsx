@@ -2,9 +2,9 @@ import Link from "next/link";
 
 import { recordHistoryCorrection } from "@/app/actions";
 import Icon from "@/app/Icon";
-import { Avatar, Card, EmptyState, StatusChip, panelInput, pillPrimary, pillSecondary, type Tone } from "@/app/ui/figma";
+import { Avatar, Card, EmptyState, StatusChip, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import PipelineHistory from "@/app/ui/PipelineHistory";
-import { HISTORY_TYPES, historyStatus, historyType, type HistoryType } from "@/lib/historyType";
+import { HISTORY_TYPES, historyStatus, historyTone, historyType, type HistoryTone, type HistoryType } from "@/lib/historyType";
 import { threadInWords } from "@/lib/mailbox";
 import { pipelineHistory } from "@/lib/pipelineHistory";
 import { subjectsOfPosition } from "@/lib/timeline";
@@ -15,20 +15,14 @@ import { clock, dayKey, dayMonth } from "./shared/fmt";
 const PAGE = 25;
 const COLS = "grid grid-cols-[140px_180px_minmax(220px,1fr)_170px_110px_20px] items-center gap-3";
 
-const TONE: Record<HistoryType, Tone> = {
-  "Position creation": "ok",
-  "Status change": "brand",
-  "CV submission": "info",
-  "Shortlist change": "info",
-  "Interview booking": "ok",
-  "Interview reschedule": "warn",
-  "Withdrawal approval": "danger",
-  "Requirement change": "violet",
-  "Assignment & transfer": "info",
-  "Offer & joining update": "ok",
-  Message: "neutral",
-  Call: "neutral",
-  Other: "quiet",
+// The timeline dot in the line's colour (D22); the chips take the same tone from historyTone.
+const DOT: Record<HistoryTone, string> = {
+  ok: "bg-brand",
+  warn: "bg-warn",
+  danger: "bg-danger",
+  violet: "bg-violet",
+  info: "bg-info",
+  neutral: "bg-ink-faint",
 };
 
 const fileBadge = (name: string) => {
@@ -141,15 +135,17 @@ export default function History({ c, sp }: TabProps) {
                 <span>Status</span>
                 <span />
               </div>
-              {shown.map((r) => (
+              {shown.map((r) => {
+                const tone = historyTone(r.type, r.status);
+                return (
                 <details key={r.id} className="group border-b border-rule">
                   <summary className={COLS + " cursor-pointer list-none px-3 py-3 hover:bg-sunk/50 [&::-webkit-details-marker]:hidden"}>
                     <span className="t-small flex items-center gap-2 text-ink-2">
-                      <span aria-hidden className="size-2 shrink-0 rounded-full bg-brand" />
+                      <span aria-hidden className={"size-2 shrink-0 rounded-full " + DOT[tone]} />
                       {when(r.at)}
                     </span>
                     <span>
-                      <StatusChip label={r.type} tone={TONE[r.type]} />
+                      <StatusChip label={r.type} tone={tone} />
                     </span>
                     <span className="flex min-w-0 flex-col">
                       <span className="t-body-m">{r.said}</span>
@@ -163,7 +159,7 @@ export default function History({ c, sp }: TabProps) {
                       </span>
                     </span>
                     <span>
-                      <StatusChip label={r.status} tone="neutral" />
+                      <StatusChip label={r.status} tone={tone} />
                     </span>
                     <Icon name="chevron-down" size={16} className="text-ink-3 transition-transform group-open:rotate-180" />
                   </summary>
@@ -188,7 +184,8 @@ export default function History({ c, sp }: TabProps) {
                     )}
                   </div>
                 </details>
-              ))}
+                );
+              })}
               {!sp.older && rows.length > PAGE && (
                 <Link href={`${path}?view=history&older=1${query ? "&" + query : ""}`} className="t-body-m block pt-3 text-brand hover:underline">
                   Show older ({rows.length - PAGE} more)

@@ -10,6 +10,7 @@ import { MeetingBookingForm } from "@/app/(clients)/leads/[id]/MeetingBookingFor
 import { teamsFake } from "@/lib/graphCalendar";
 import { AgreementVersions, DraftDocument } from "@/app/ui/AgreementVersions";
 import { Contacts } from "@/app/ui/Contacts";
+import { contactFace } from "@/lib/contacts";
 import { clientPositionDetailSummary } from "@/lib/clientPositionSummary";
 import { esaDocument } from "@/lib/esaDocument";
 import EsaDocument from "./EsaDocument";
@@ -182,11 +183,16 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="t-display">{client.name}</h1>
             <StatusChip label={stageChip.label} tone={stageChip.tone} />
-            {card.agreementNotSigned && <StatusChip label="Agreement not signed" tone="warn" />}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {[client.industry || lead?.industry, ...(client.countries ?? [])].filter(Boolean).map((chip) => (
+            {[client.industry || lead?.industry].filter(Boolean).map((chip) => (
               <span key={chip} className="t-label rounded-full bg-info-soft px-2.5 py-1 text-info">
+                {chip}
+              </span>
+            ))}
+            {/* Countries are violet so they read apart from the industry (blue). */}
+            {(client.countries ?? []).map((chip) => (
+              <span key={chip} className="t-label rounded-full bg-violet-soft px-2.5 py-1 text-violet">
                 {chip}
               </span>
             ))}
@@ -280,17 +286,35 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                     </EmptyState>
                   ) : (
                     <div className="flex flex-col">
-                      {(contacts.length ? contacts : person ? [person] : []).map((c, i) => (
-                        <div key={c.email || c.name} className="flex items-center gap-3 border-t border-rule py-3 first:border-t-0 first:pt-0">
-                          {/* v6 C4: the first contact is blue, the second green, the rest grey. */}
-                          <Avatar name={c.name} size="40" tone={(["info", "brand", "neutral"] as const)[Math.min(i, 2)]} />
-                          <div className="flex min-w-0 flex-1 flex-col">
-                            <span className="t-body-m">{c.name}</span>
-                            <span className="t-small text-ink-3">{c.role === "hr" ? "HR · gets the CV sets" : c.role || "Contact"}</span>
+                      {/* Name · Designation · Number · Email on the card itself, no click (21 Dec, Asma). */}
+                      {(contacts.length ? contacts : person ? [person] : []).map((c, i) => {
+                        const f = contactFace(c);
+                        return (
+                          <div key={c.email || c.name} className="flex items-start gap-3 border-t border-rule py-3 first:border-t-0 first:pt-0">
+                            {/* v6 C4: the first contact is blue, the second green, the rest grey. */}
+                            <Avatar name={f.name} size="40" tone={(["info", "brand", "neutral"] as const)[Math.min(i, 2)]} />
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span className="t-body-m">{f.name}</span>
+                              <span className="t-small text-ink-2">{[f.designation ?? "No job title written down", f.sends].filter(Boolean).join(" · ")}</span>
+                              {f.phone && (
+                                <a href={"tel:" + f.phone.replace(/\s/g, "")} className="t-small w-fit text-ink hover:text-brand hover:underline">
+                                  {f.phone}
+                                </a>
+                              )}
+                              {f.email && (
+                                <a href={"mailto:" + f.email} className="t-small w-fit text-ink [overflow-wrap:anywhere] hover:text-brand hover:underline">
+                                  {/* Breaks at the @ when it must, never in the middle of a word. */}
+                                  {f.email.split("@")[0]}
+                                  <wbr />@{f.email.split("@").slice(1).join("@")}
+                                </a>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <ReachIcons phone={c.phone} email={c.email} />
+                            </div>
                           </div>
-                          <ReachIcons phone={c.phone} email={c.email} />
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </Card>
@@ -704,6 +728,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             />
             <RailCard title="Client details">
               {[
+                ["Operates in", (client.countries ?? []).join(", ")],
                 ["Billing name", client.billingName],
                 ["Billing address", client.billingAddress],
                 ["Invoice email", client.billingEmail],

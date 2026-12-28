@@ -1,6 +1,7 @@
 "use server";
 
-import { dayBounds } from "@/lib/myWorkView";
+import { safeBack, withMsg as withMsgAhead } from "@/lib/back";
+import { clockOf, dayBounds, dayShort } from "@/lib/myWorkView";
 import { moveToColumn, placeNewTask, setStatus, type Placed } from "@/lib/taskPlacement";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -14,6 +15,7 @@ import { putBytes } from "@/data/fileStore";
 import type { TaskPriority, TaskScope } from "@/data/types";
 import { COLOMBO_OFFSET_MS, nextNineAm } from "@/lib/calendar";
 import { mergePlanItems, nextPlanDateKey, planDateKey } from "@/lib/dailyPlans";
+import { noteRecipients } from "@/lib/quickAdd";
 import { keyFor, mimeFor, problemWithUpload, safeName, sha256 } from "@/lib/files";
 import { can, isLeadRole, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
@@ -38,9 +40,8 @@ async function saveTaskFiles(taskId: string, files: File[], by: string): Promise
 }
 
 function withMsg(href: string, msg: string): string {
-  const safe = href.startsWith("/") && !href.startsWith("//") ? href : "/";
-  const sep = safe.includes("?") ? "&" : "?";
-  return safe + sep + "msg=" + encodeURIComponent(msg);
+  // The message goes before any #fragment, so a form on the Lead Overview can come back to its own card (21 Dec).
+  return withMsgAhead(safeBack(href, "/"), msg);
 }
 
 function parseDueAt(raw: string, fallback: number): number {
@@ -80,8 +81,10 @@ export async function createTaskAction(formData: FormData): Promise<void> {
   const priority = validPriority(String(formData.get("priority") ?? "P3"));
   const estRaw = Number(formData.get("estimatedMinutes") ?? "");
   const estimatedMinutes = Number.isFinite(estRaw) && estRaw > 0 ? Math.min(480, Math.round(estRaw)) : null;
-  const subjectType = String(formData.get("subjectType") ?? "").trim() || null;
-  const subjectId = String(formData.get("subjectId") ?? "").trim() || null;
+  // The Lead Overview's one "Related position / client" box sends both as "type:id" (21 Dec).
+  const [pickedType, pickedId] = String(formData.get("subject") ?? "").split(":");
+  const subjectType = String(formData.get("subjectType") ?? "").trim() || (pickedId ? pickedType : "") || null;
+  const subjectId = String(formData.get("subjectId") ?? "").trim() || pickedId || null;
   const rawDue = String(formData.get("dueAt") ?? "").trim();
   const placed = placeNewTask(
     { placement: String(formData.get("placement") ?? "today"), dueAt: rawDue ? parseDueAt(rawDue, Date.now()) : null, waitingOn: String(formData.get("waitingOn") ?? "") },
@@ -96,92 +99,98 @@ export async function createTaskAction(formData: FormData): Promise<void> {
   const fileProblem = problemWithFiles(files);
   if (fileProblem) redirect(withMsg(back, fileProblem));
 
-  const assigningToOther = Boolean(requestedAssignee && requestedAssignee !== member.id);
-  if (assigningToOther && !can(member, "task.assign")) {
+  const db = await desk();
+  // The + Task panel ticks several people (OPS-02): one task each, so each finishes their own.
+  const picked = formData.getAll("for").map(String);
+  const people = picked.length
+    ? noteRecipients(picked, db.members.filter((m) => m.active).map((m) => m.id), member.id)
+    : [requestedAssignee || member.id];
+  const others = people.filter((id) => id !== member.id).length;
+  if (others && !can(member, "task.assign")) {
     redirect(withMsg(back, refusal("task.assign")));
   }
-
-  const db = await desk();
-  let assigneeId = member.id;
-  if (requestedAssignee) {
-    const target = db.members.find((m) => m.id === requestedAssignee && m.active);
-    if (!target) redirect(withMsg(back, "Pick an active team member."));
-    assigneeId = target.id;
+  if (!picked.length && requestedAssignee && !db.members.some((m) => m.id === requestedAssignee && m.active)) {
+    redirect(withMsg(back, "Pick an active team member."));
   }
 
-  const scope: TaskScope = assigningToOther ? "team" : scopeRaw === "personal" ? "personal" : "team";
-  const link =
-    subjectType === "position" && subjectId
-      ? "/positions/" + subjectId
-      : subjectType === "client" && subjectId
-        ? "/clients/" + subjectId
-        : null;
+  let intoPlan = false;
+  for (const assigneeId of people) {
+    const assigningToOther = assigneeId !== member.id;
+    const scope: TaskScope = assigningToOther ? "team" : scopeRaw === "personal" ? "personal" : "team";
+    const link =
+      subjectType === "position" && subjectId
+        ? "/positions/" + subjectId
+        : subjectType === "client" && subjectId
+          ? "/clients/" + subjectId
+          : null;
 
-  const created = await createManagedTask(
-    {
-      kind: requiresApproval ? "approve" : "remind",
-      title,
-      body: body || instructions || title,
-      assigneeId,
-      dueAt,
-      state: "open",
-      subjectType,
-      subjectId,
-      link,
-      outcome: null,
-      doneBy: null,
-      doneAt: null,
-      createdBy: member.id,
-      scope,
-      priority,
-      estimatedMinutes,
-      expectedFinishAt: null,
-      workState,
-      waitingOn,
-      followUp,
-      nextCheckAt: null,
-      requiresApproval: assigningToOther ? requiresApproval : false,
-      approvalState: "none",
-      approvedBy: null,
-      approvedAt: null,
-      approvalNote: null,
-      instructions,
-      blockerNote: null,
-      extensionRequestedDueAt: null,
-      extensionReason: null,
-      carriedFromDate: null,
-    },
-    member.id,
-  );
+    const created = await createManagedTask(
+      {
+        kind: requiresApproval ? "approve" : "remind",
+        title,
+        body: body || instructions || title,
+        assigneeId,
+        dueAt,
+        state: "open",
+        subjectType,
+        subjectId,
+        link,
+        outcome: null,
+        doneBy: null,
+        doneAt: null,
+        createdBy: member.id,
+        scope,
+        priority,
+        estimatedMinutes,
+        expectedFinishAt: null,
+        workState,
+        waitingOn,
+        followUp,
+        nextCheckAt: null,
+        requiresApproval: assigningToOther ? requiresApproval : false,
+        approvalState: "none",
+        approvedBy: null,
+        approvedAt: null,
+        approvalNote: null,
+        instructions,
+        blockerNote: null,
+        extensionRequestedDueAt: null,
+        extensionReason: null,
+        carriedFromDate: null,
+      },
+      member.id,
+    );
 
-  await saveTaskFiles(created.id, files, member.id);
+    await saveTaskFiles(created.id, files, member.id);
 
-  const planDate = String(formData.get("planDate") ?? "").trim();
-  // A task for another day is not part of today's plan.
-  const intoPlan = /^\d{4}-\d{2}-\d{2}$/.test(planDate) && assigneeId === member.id && scope === "team" && dueAt < dayBounds(Date.now()).end;
-  if (intoPlan) {
-    const plan = await getDayPlan(member.id, planDate);
-    const ids = [...(plan?.items ?? []).map((i) => i.taskId), created.id];
-    const items = mergePlanItems(plan, ids, { [created.id]: { estimatedMinutes } });
-    await saveDayPlan(member.id, planDate, { items }, member.id, "dayPlan.saved", null);
-  }
+    const planDate = String(formData.get("planDate") ?? "").trim();
+    // A task for another day is not part of today's plan.
+    const mine = /^\d{4}-\d{2}-\d{2}$/.test(planDate) && assigneeId === member.id && scope === "team" && dueAt < dayBounds(Date.now()).end;
+    if (mine) {
+      intoPlan = true;
+      const plan = await getDayPlan(member.id, planDate);
+      const ids = [...(plan?.items ?? []).map((i) => i.taskId), created.id];
+      const items = mergePlanItems(plan, ids, { [created.id]: { estimatedMinutes } });
+      await saveDayPlan(member.id, planDate, { items }, member.id, "dayPlan.saved", null);
+    }
 
-  if (assigningToOther) {
-    await notifyMember({
-      recipientId: assigneeId,
-      type: "task.assigned",
-      title: "New task assigned: " + title,
-      body: `${member.name} assigned you a ${priority} task${requiresApproval ? " (requires lead approval)" : ""}.`,
-      subjectType: "task",
-      subjectId: created.id,
-      link: "/tasks/" + created.id,
-      priority: priority === "P1" ? "urgent" : "high",
-    });
+    if (assigningToOther) {
+      await notifyMember({
+        recipientId: assigneeId,
+        type: "task.assigned",
+        title: "New task assigned: " + title,
+        body: `${member.name} assigned you a ${priority} task${requiresApproval ? " (requires lead approval)" : ""}.`,
+        subjectType: "task",
+        subjectId: created.id,
+        link: "/tasks/" + created.id,
+        priority: priority === "P1" ? "urgent" : "high",
+      });
+    }
   }
 
   revalidatePath("/");
   revalidatePath("/notifications");
-  redirect(withMsg(String(formData.get("done") ?? back), assigningToOther ? "Task assigned." : intoPlan ? "Task added to your plan." : "Task added."));
+  redirect(withMsg(String(formData.get("done") ?? back), others > 1 ? `Assigned to ${others} people.` : others ? "Task assigned." : intoPlan ? "Task added to your plan." : "Task added."));
 }
 
 /** Attach files (screenshots, saved emails, messages) to a task that already exists. */
@@ -225,6 +234,41 @@ export async function updateTaskProgressAction(formData: FormData): Promise<void
   revalidatePath("/");
   revalidatePath("/tasks/" + taskId);
   redirect(withMsg(back, "Progress updated."));
+}
+
+/**
+ * A remark on a task, kept in its history with who and when (21 Dec). One action for both sides: the owner adds one
+ * from the Ops person's Overview and the Lead gets a bell; a Lead adds one from the Team tasks drawer (OPS-01) and
+ * the owner gets a bell. Nothing else about the task changes. Never on somebody else's private note.
+ */
+export async function addTaskRemarkAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/tasks/" + taskId);
+  if (!can(member, "task.do")) redirect(withMsg(back, refusal("task.do")));
+  const remark = String(formData.get("remark") ?? "").trim();
+  if (remark.length < 2) redirect(withMsg(back, "Write the remark first."));
+  const task = (await desk()).tasks.find((t) => t.id === taskId);
+  if (!task || !canEditTask(member, task)) redirect(withMsg(back, "You cannot add a remark to this task."));
+  await updateManagedTask(taskId, {}, member.id, "task.remark", remark.slice(0, 1000));
+  // Tell the other side: a Lead's remark goes to the owner, the owner's goes to whoever assigned it.
+  const tell = task.assigneeId !== member.id ? task.assigneeId : task.createdBy;
+  if (tell && tell !== member.id) {
+    await notifyMember({
+      recipientId: tell,
+      type: "task.remark",
+      title: "Remark on " + task.title,
+      body: `${member.name}: ${remark.slice(0, 200)}`,
+      subjectType: "task",
+      subjectId: taskId,
+      link: "/tasks/" + taskId,
+      priority: "normal",
+    });
+  }
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, "Remark added."));
 }
 
 /** Member submits a gated (or voluntary) task for Ops Lead approval. */
@@ -496,6 +540,45 @@ export async function decideDeadlineExtensionAction(formData: FormData): Promise
   redirect(withMsg(back, decision === "approved" ? "Deadline updated." : "Extension declined."));
 }
 
+/**
+ * Ops Lead sets a new deadline on an open team task (21 Dec): the Lead Overview's "Update deadline" and the Team
+ * tasks drawer (OPS-01) both use this one rule. A team
+ * member asks for more time through an extension request; the lead can move it directly, written to the audit.
+ */
+export async function setTaskDeadlineAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const taskId = String(formData.get("taskId") ?? "");
+  const back = String(formData.get("back") ?? "/");
+  if (!can(member, "task.reassign")) redirect(withMsg(back, refusal("task.reassign")));
+  const raw = String(formData.get("dueAt") ?? "").trim();
+  if (!raw) redirect(withMsg(back, "Pick the new date and time."));
+  const db = await desk();
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task || task.scope === "personal" || task.state !== "open") redirect(withMsg(back, "That task is finished or cannot be changed."));
+  const dueAt = parseDueAt(raw, task.dueAt);
+  if (dueAt === task.dueAt) redirect(withMsg(back, "That is already the deadline."));
+  const when = dayShort(dueAt) + ", " + clockOf(dueAt);
+  // The reason, when the form asks for one (the Team tasks drawer does), goes in the history beside the new date.
+  const reason = String(formData.get("reason") ?? "").trim();
+  await updateManagedTask(taskId, { dueAt, extensionRequestedDueAt: null, extensionReason: null }, member.id, "task.deadline_set", "New deadline " + when + (reason ? " · " + reason : ""));
+  if (task.assigneeId !== member.id) {
+    await notifyMember({
+      recipientId: task.assigneeId,
+      type: "task.deadline_set",
+      title: "New deadline: " + task.title,
+      body: `${member.name} moved the deadline to ${when}.`,
+      subjectType: "task",
+      subjectId: taskId,
+      link: "/tasks/" + taskId,
+      priority: "normal",
+    });
+  }
+  revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  redirect(withMsg(back, "Deadline moved to " + when + "."));
+}
+
 /** Ops Lead reassigns a task to another active team member. */
 export async function reassignTaskAction(formData: FormData): Promise<void> {
   const member = await currentMember();
@@ -512,7 +595,9 @@ export async function reassignTaskAction(formData: FormData): Promise<void> {
   if (!target) redirect(withMsg(back, "Pick an active team member."));
 
   const prevAssignee = task.assigneeId;
-  await updateManagedTask(taskId, { assigneeId: target.id }, member.id, "task.reassigned", "Reassigned to " + target.name);
+  // Who it left, so the Team tasks Transferred group can show it under them (OPS-01).
+  const moved = prevAssignee !== target.id ? { transferredFromId: prevAssignee, transferredAt: Date.now() } : {};
+  await updateManagedTask(taskId, { assigneeId: target.id, ...moved }, member.id, "task.reassigned", "Reassigned to " + target.name);
 
   if (target.id !== member.id) {
     await notifyMember({
@@ -631,7 +716,8 @@ export async function deleteTaskAction(formData: FormData): Promise<void> {
   if (problem) redirect(withMsg(back, problem));
   if (reason.length < 3) redirect(withMsg(back, "Say in a few words why you are deleting it."));
 
-  await updateManagedTask(taskId, { state: "dismissed", outcome: "Deleted: " + reason }, member.id, "task.deleted", reason);
+  // doneAt says when: the Team tasks Cancelled group counts today's (OPS-01); every doneAt reader checks state "done" first.
+  await updateManagedTask(taskId, { state: "dismissed", outcome: "Deleted: " + reason, doneBy: member.id, doneAt: Date.now() }, member.id, "task.deleted", reason);
   const today = planDateKey();
   for (const date of [today, nextPlanDateKey(today, db.holidays.map((h) => h.date))]) {
     const plan = await getDayPlan(member.id, date);

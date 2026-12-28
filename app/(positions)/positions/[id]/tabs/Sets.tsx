@@ -14,6 +14,7 @@ import BuildSet from "./sets/BuildSet";
 import BulkCvUpload from "./sets/BulkCvUpload";
 import ChaseClient from "./sets/ChaseClient";
 import ClientHadCv from "./sets/ClientHadCv";
+import DirectorShortlist from "./sets/DirectorShortlist";
 import ExportPanel from "./sets/ExportPanel";
 import { ConsolidatedMailPanel, SubmissionHistory, SubmissionPanel } from "./sets/MailPanels";
 import RemoveCandidate from "./RemoveCandidate";
@@ -41,7 +42,8 @@ export default async function Sets({ c, sp }: TabProps) {
 
   return (
     <>
-      <Submissions c={c} sp={sp} />
+      <DirectorShortlist c={c} />
+      <Submissions c={c} sp={sp} revisions={revisions} />
       <SubmissionHistory c={c} revisions={revisions} />
       <SetTabs c={c} sp={sp} windowDays={windowDays} summary={tracking.summary} />
       {mayManage && (

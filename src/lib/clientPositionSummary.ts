@@ -72,7 +72,7 @@ export function positionSummary(db: OpsDatabase, position: Pick<OpsPosition, "id
   const n = (k: CountKind) => countItems(db, position.id, k).length;
   const sets = db.clientSets.filter((s) => s.openingTaId === openingKey(position));
   return {
-    setsSent: n("sets"),
+    setsSent: sets.filter((s) => s.state === "sent").length,
     shortlisted: setCounts(sets).reduce((sum, c) => sum + c.shortlisted, 0),
     interviews: n("i1") + n("i2") + n("ifinal"),
     offered: n("offered"),

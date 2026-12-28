@@ -9,6 +9,8 @@ import MailFrame from "./MailFrame";
 import EnquirySuggestion from "./EnquirySuggestion";
 import { looksLikeEnquiry } from "@/lib/enquiryFromMail";
 import { ourDomains } from "@/lib/graphMail";
+import { viewHref } from "@/lib/files";
+import { mailAttachmentHref } from "@/lib/mailAttachment";
 import { fileThisMail, finishTask, markMailDone, readInbound, replyInThread } from "@/app/actions";
 import { DeleteDraftBox, DeleteDraftButton } from "@/app/ui/DeleteDraft";
 import { pillPrimary, pillSecondary } from "@/app/ui/figma";
@@ -19,6 +21,7 @@ import { bubbleWhen, firstName, initialsOf } from "@/lib/myWork";
 import MailMenu, { RemoveButton } from "./MailMenu";
 
 const micro = "t-micro text-ink-3";
+const chip = "rounded-full border border-rule bg-sunk px-3 py-1 t-small text-ink hover:text-brand hover:underline";
 
 /**
  * The reading pane of Inbox I1 (151:351), used by the Inbox and by the whole-conversation page.
@@ -37,6 +40,7 @@ export default function ReadingPane({
   standalone = false,
   mayDelete = false,
   inDrafts = false,
+  choose,
 }: {
   db: OpsDatabase;
   thread: Thread;
@@ -52,6 +56,8 @@ export default function ReadingPane({
   mayDelete?: boolean;
   /** The Draft list deletes drafts ("Delete Draft"), not whole conversations. */
   inDrafts?: boolean;
+  /** The Sent list: Reply and Forward buttons first, and the reply box only once Reply is chosen (16 Dec). */
+  choose?: { replying: boolean; replyHref: string; forwardHref: string; cancelHref: string };
 }) {
   const who = thread.withName.replace(/@.*/, "") || thread.with[0] || "them";
   const lastIn = [...thread.items].reverse().find((i) => i.direction === "in");
@@ -77,6 +83,9 @@ export default function ReadingPane({
   // The newest unsent mail of yours here: what "Delete Draft" beside Send throws away.
   const doomed = [...thread.items].reverse().find((i) => i.direction === "out" && db.messages.some((m) => m.id === i.id && canDeleteDraft(m)));
   const line = <div className="h-px w-full bg-rule" />;
+  // Our own sent mail carries its files in the file store; an email that arrived names them only.
+  const filesOf = (messageId: string) =>
+    (db.messages.find((m) => m.id === messageId)?.attachmentFileIds ?? []).flatMap((fid) => db.files.filter((f) => f.id === fid));
 
   return (
     <section className="flex min-w-0 flex-1 flex-col gap-6 rounded-[28px] inbox-item bg-surface px-9 py-8">
@@ -115,10 +124,14 @@ export default function ReadingPane({
             ) : (
               <p className="t-body whitespace-pre-wrap break-words text-ink-2">{item.body.trim()}</p>
             )}
-            {item.attachmentNames.length > 0 && (
+            {/* Each file opens or downloads (21 Dec, Asma): an email's from the mailbox on the click, ours from the file store. */}
+            {(item.attachmentNames.length > 0 || filesOf(item.id).length > 0) && (
               <div className="flex flex-wrap gap-2">
                 {item.attachmentNames.map((name) => (
-                  <span key={name} className="rounded-full border border-rule bg-sunk px-3 py-1 t-small text-ink">{name}</span>
+                  <a key={name} href={mailAttachmentHref(item.id, name)} target="_blank" rel="noreferrer" className={chip}>{name}</a>
+                ))}
+                {filesOf(item.id).map((f) => (
+                  <a key={f.id} href={viewHref(f)} target="_blank" rel="noreferrer" className={chip}>{f.name}</a>
                 ))}
               </div>
             )}
@@ -195,7 +208,19 @@ export default function ReadingPane({
         )}
       </div>
 
-      {mayWrite && (
+      {mayWrite && choose && !choose.replying && (
+        <>
+          {line}
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href={choose.replyHref} scroll={false} className={pillPrimary}>Reply</Link>
+            <Link href={choose.forwardHref} scroll={false} className={pillSecondary}>Forward</Link>
+            {doomed && <DeleteDraftButton messageId={doomed.id} />}
+            {mayDelete && <RemoveButton threadKey={thread.key} />}
+          </div>
+          {doomed && <DeleteDraftBox messageId={doomed.id} subject={doomed.subject} />}
+        </>
+      )}
+      {mayWrite && (!choose || choose.replying) && (
         <>
           {line}
           <form id="reply" action={replyInThread} className="flex flex-col gap-3">
@@ -204,12 +229,12 @@ export default function ReadingPane({
             <input type="hidden" name="subject" value={replySubject(thread.subject)} />
             <input type="hidden" name="back" value={here} />
             <p className={micro}>Reply</p>
-            <textarea id="mail-reply" name="body" required rows={4} aria-label={"Reply to " + who} placeholder={"Reply to " + firstName(who)} className="w-full resize-y rounded-[10px] border border-rule bg-surface px-3.5 py-3 t-body text-ink outline-none placeholder:text-ink-3 focus:border-ink" />
+            <textarea id="mail-reply" name="body" required autoFocus={choose?.replying} rows={4} aria-label={"Reply to " + who} placeholder={"Reply to " + firstName(who)} className="w-full resize-y rounded-[10px] border border-rule bg-surface px-3.5 py-3 t-body text-ink outline-none placeholder:text-ink-3 focus:border-ink" />
             <div className="flex flex-wrap items-center gap-3">
               <SubmitButton id="mail-reply-send" name="sendNow" value="1" className={pillPrimary}>Send</SubmitButton>
               <SubmitButton id="mail-reply-draft" className={pillSecondary}>Save as draft</SubmitButton>
               {doomed && <DeleteDraftButton messageId={doomed.id} />}
-              {mayDelete && !inDrafts && <RemoveButton threadKey={thread.key} />}
+              {choose ? <Link href={choose.cancelHref} scroll={false} className="px-3 t-body-m text-ink-2 hover:text-ink">Cancel</Link> : mayDelete && !inDrafts && <RemoveButton threadKey={thread.key} />}
               <Dictate into="mail-reply" label="Speak the reply" round />
               <span className="t-small text-ink-3">Goes from your own address.</span>
             </div>

@@ -75,8 +75,9 @@ It is a good base, but Ops needs more: specific reads, writes, events, and its o
 | `GET clients?name=` / `GET clients/{id}` | Find or read a client | CP-02 |
 | `GET openings?status=&client=` / `GET openings/{id}` | Openings, team, JD state, LinkedIn post, stage counts | CP-05, CP-06, CP-24 |
 | `GET openings/{id}/pipeline` | Candidates and stage counts (pending, shortlisted) | CP-07, CP-13, CP-14 |
+| `GET openings/{id}/shortlist` | The Director's shortlist with each person's contact, salaries and notice (17 Dec) | CP-08 |
 | `GET openings/{id}/client-sets/{n}` | One client CV set and its candidates | CP-09 |
-| `GET applications/{id}/prepared-cv`, `GET cv/{id}` | The CV files to send | CP-09, CP-26 |
+| `GET applications/{id}/prepared-cv` (alias `/cv`, `?inline=1` to open), `GET cv/{id}` | The CV files to send, and a shortlisted person's CV opened from Ops | CP-09, CP-26 |
 | `GET applications/{id}/offer`, `GET placements/{id}` | Offer and placement details | CP-18 to CP-20 |
 | `GET reports/active-positions` | The weekly report data | CP-24 |
 | `GET events?after=` | TA's events list (section 4) | All |

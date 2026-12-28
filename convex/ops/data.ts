@@ -1354,6 +1354,8 @@ export const addInterview = internalMutation({
     calendarEventId: v.optional(v.union(v.string(), v.null())),
     calendarOrganiser: v.optional(v.union(v.string(), v.null())),
     calendarLengthMin: v.optional(v.union(v.number(), v.null())),
+    bookedAt: v.optional(v.union(v.number(), v.null())),
+    bookedBy: v.optional(v.union(v.string(), v.null())),
     attendedAt: v.union(v.number(), v.null()),
     decision: v.union(v.string(), v.null()),
     decisionReason: v.union(v.string(), v.null()),
@@ -1949,6 +1951,26 @@ export const logTaCall = internalMutation({
     await ctx.db.insert("opsTaCalls", { ...args, at: Date.now() });
     const old = await ctx.db.query("opsTaCalls").withIndex("by_at").order("desc").collect();
     for (const row of old.slice(100)) await ctx.db.delete(row._id);
+    return { ok: true };
+  },
+});
+
+/** A write that must not reach TA any more (17 Dec: its opening was connected by a pasted id). Never one already sent. */
+export const withdrawOutbox = internalMutation({
+  args: { itemId: v.string(), by: v.union(v.string(), v.null()), reason: v.string() },
+  handler: async (ctx, args) => {
+    const item = await ctx.db.get(args.itemId as Id<"opsOutbox">);
+    if (!item || item.state === "sent") return { ok: false };
+    await ctx.db.delete(item._id);
+    await writeAudit(ctx, {
+      actorId: args.by,
+      action: "outbox.withdrawn",
+      subjectType: "outbox",
+      subjectId: item._id as string,
+      before: item.path,
+      after: null,
+      reason: args.reason,
+    });
     return { ok: true };
   },
 });

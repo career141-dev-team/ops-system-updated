@@ -7,17 +7,38 @@ import { Card, EmptyState, PageTitle, PanelField, panelInput, pillPrimary, pillS
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import CvDropZone from "./CvDropZone";
+import HiringInterviewsPanels from "./HiringInterviewsPanels";
+import HiringReportsTab from "./HiringReportsTab";
+import InterviewsTab from "./InterviewsTab";
+import OfferDetailsPanel from "./OfferDetailsPanel";
+import OffersHiresTab from "./OffersHiresTab";
+import SourcingTab from "./SourcingTab";
 import CandidatesTab from "./tabs/CandidatesTab";
-import InterviewsTab from "./tabs/InterviewsTab";
-import OffersTab from "./tabs/OffersTab";
 import OverviewTab from "./tabs/OverviewTab";
 import PipelineTab from "./tabs/PipelineTab";
-import ReportsTab from "./tabs/ReportsTab";
-import SourcingTab from "./tabs/SourcingTab";
 import VacanciesTab from "./tabs/VacanciesTab";
-import { desk, scoopBatches } from "@/data/desk";
-import { hiringView } from "@/lib/hiring";
+import { desk, switchedOn, textOf } from "@/data/desk";
+import { teamsFake } from "@/lib/graphCalendar";
+import {
+  colomboDateTimeInput,
+  defaultHiringInterviewAt,
+  hiringInterviewersFrom,
+  hiringView,
+} from "@/lib/hiring";
+import {
+  filterHiringInterviews,
+  hiringFollowUps,
+  hiringInterviewRows,
+} from "@/lib/hiringInterviews";
+import {
+  countOfferBuckets,
+  filterHiringOffers,
+  hiringOfferRows,
+  resolveOfferBucket,
+} from "@/lib/hiringOffers";
+import { buildHiringReport, resolveHiringReportPeriod } from "@/lib/hiringReports";
 import { hiringSample } from "@/lib/hiringSample";
+import { filterHiringSourcingRows, hiringSourcingRows } from "@/lib/hiringSourcing";
 import { applicantRows } from "@/lib/hiringTable";
 import { closeHref, panelHref } from "@/lib/panel";
 import { can } from "@/lib/roles";
@@ -37,19 +58,17 @@ const TABS = [
 type HiringTabKey = (typeof TABS)[number]["k"];
 
 function resolveTab(sp: Record<string, string | string[] | undefined>): HiringTabKey {
-  const raw = typeof sp.tab === "string" ? sp.tab : "";
+  const raw = typeof sp.tab === "string" ? sp.tab : typeof sp.view === "string" ? sp.view : "";
   if (TABS.some((t) => t.k === raw)) return raw as HiringTabKey;
-  // Backwards compatibility for older ?view= links.
-  if (sp.view === "table") return "candidates";
-  if (sp.view === "scoops") return "sourcing";
-  if (sp.view === "vacancies") return "vacancies";
+  if (raw === "table") return "candidates";
+  if (raw === "scoops") return "sourcing";
   return "overview";
 }
 
 /**
- * H1 · Internal hiring: Career141's own hiring pipeline (redesigned 28 Dec).
- * Tabs 1–4 (Overview, Vacancies, Candidates, Pipeline) live in this branch.
- * Tabs 5–8 (Interviews, Offers & Hires, Sourcing, Reports) are thin stubs for Ryan's separate branch.
+ * H1 · Internal hiring: Career141's own hiring pipeline (unified 28 Dec).
+ * Tabs 1–4 (Overview, Vacancies, Candidates, Pipeline) from PR #129.
+ * Tabs 5–8 (Interviews, Offers & Hires, Sourcing, Reports) from PRs #125–#128.
  */
 export default async function HiringPage({
   searchParams,
@@ -68,24 +87,77 @@ export default async function HiringPage({
   const rows = applicantRows(view, now);
   const layout = one("layout") === "table" ? "table" : "cards";
 
+  const reportPeriod = resolveHiringReportPeriod(one("reportPeriod"));
+  const hiringReport = buildHiringReport(view, now, reportPeriod);
+  const followUps = hiringFollowUps(view, now);
+  const allInterviews = hiringInterviewRows(view);
+  const interviewFilters = {
+    q: one("q"),
+    date: one("date") || "this_week",
+    vacancyId: one("vacancy"),
+    status: one("status") || "all",
+  };
+  const shownInterviews = filterHiringInterviews(allInterviews, interviewFilters, now);
+  const allOffers = hiringOfferRows(view);
+  const offerCounts = countOfferBuckets(allOffers);
+  const offerBucket = resolveOfferBucket(one("bucket") || undefined);
+  const shownOffers = filterHiringOffers(allOffers, offerBucket);
+  const sourcingRows = hiringSourcingRows(view, db.members, followUps.items);
+  const shownSourcingRows = filterHiringSourcingRows(sourcingRows, {
+    q: one("candidate"),
+    status: one("sourcingStatus") || "potential",
+    reachOut: one("reachOut") || "all",
+  });
+  const openPanel = one("panel");
+  const onId = one("on");
+  const selectedOfferRow = onId ? allOffers.find((r) => r.id === onId) ?? null : null;
+  const selectedInterviewRow = onId ? allInterviews.find((r) => r.id === onId) ?? null : null;
+  const selectedVacancy = selectedInterviewRow ? view.vacancies.find((v) => v.id === selectedInterviewRow.vacancyId) ?? null : null;
+  const selectedApplicant = selectedVacancy && selectedInterviewRow ? selectedVacancy.applicants.find((a) => a.id === selectedInterviewRow.id) ?? null : null;
+  const leadershipInterviewers = hiringInterviewersFrom(textOf(db, "hiring.interviewers", ""), db.members);
+  const defaultInterviewAt = colomboDateTimeInput(defaultHiringInterviewAt(now, db.holidays.map((h) => h.date)));
+
   return (
     <div className="flex flex-col gap-[22px]">
       <PageTitle
         title="Internal Hiring"
         sub="Career141's own hiring pipeline"
         right={
-          mayManage ? (
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Link href={panelHref("/hiring", sp, "add-scoop")} scroll={false} className={pillSecondary}>
-                <Icon name="plus" size={16} />
-                Add a Scoop
-              </Link>
-              <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillSecondary}>
-                <Icon name="plus" size={16} />
-                Add a vacancy
-              </Link>
-            </div>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href={panelHref("/hiring", sp, "followups")}
+              scroll={false}
+              className="flex items-center gap-2.5 rounded-[16px] border border-rule bg-surface px-3.5 py-2 shadow-card-plain transition-colors hover:bg-sunk"
+            >
+              <span className="flex size-7 items-center justify-center rounded-full bg-sunk text-ink">
+                <Icon name="bell" size={14} />
+              </span>
+              <span className="flex flex-col text-left">
+                <span className="t-label text-[12px] text-ink">Follow-ups &amp; Reminders</span>
+                <span className="text-[11px] text-ink-3">
+                  {followUps.due} due
+                  {followUps.overdue > 0 ? (
+                    <>
+                      {" · "}
+                      <span className="font-medium text-danger">{followUps.overdue} overdue</span>
+                    </>
+                  ) : null}
+                </span>
+              </span>
+            </Link>
+            {mayManage && (
+              <>
+                <Link href={panelHref("/hiring", sp, "add-scoop")} scroll={false} className={pillSecondary}>
+                  <Icon name="plus" size={16} />
+                  Add a Scoop
+                </Link>
+                <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillSecondary}>
+                  <Icon name="plus" size={16} />
+                  Add a vacancy
+                </Link>
+              </>
+            )}
+          </div>
         }
       />
 
@@ -109,7 +181,36 @@ export default async function HiringPage({
         })}
       </nav>
 
-      {view.vacancies.length === 0 && tab !== "sourcing" && tab !== "interviews" && tab !== "offers" && tab !== "reports" ? (
+      {tab === "interviews" ? (
+        <InterviewsTab
+          rows={shownInterviews}
+          vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))}
+          filters={interviewFilters}
+          sp={sp}
+          mayManage={mayManage}
+        />
+      ) : tab === "offers" ? (
+        <OffersHiresTab
+          rows={shownOffers}
+          counts={offerCounts}
+          bucket={offerBucket}
+          dueToday={followUps.due}
+          sp={sp}
+        />
+      ) : tab === "sourcing" ? (
+        <SourcingTab
+          rows={shownSourcingRows}
+          filters={{
+            q: one("candidate"),
+            status: one("sourcingStatus") || "potential",
+            reachOut: one("reachOut") || "all",
+          }}
+          sp={sp}
+          dueToday={followUps.due - followUps.overdue}
+        />
+      ) : tab === "reports" ? (
+        <HiringReportsTab report={hiringReport} />
+      ) : view.vacancies.length === 0 ? (
         <Card>
           <EmptyState icon="briefcase" title="No vacancies here yet">
             Click &ldquo;Add a vacancy&rdquo; above to open a Career141 internal vacancy and start tracking applicants.
@@ -134,25 +235,31 @@ export default async function HiringPage({
             />
           )}
           {tab === "pipeline" && <PipelineTab rows={rows} vacancies={view.vacancies} vacancyId={one("vacancy")} />}
-          {tab === "interviews" && <InterviewsTab />}
-          {tab === "offers" && <OffersTab />}
-          {tab === "sourcing" && (
-            <SourcingTab
-              batches={scoopBatches(db)}
-              people={db.applicants.map((a) => ({
-                id: a.id,
-                name: a.name,
-                stage: a.stage,
-                tries: a.tries,
-                interviewAt: a.interviewAt,
-                rejectReason: a.rejectReason,
-                rejectedAtStage: a.rejectedAtStage ?? null,
-                repliedAt: a.repliedAt ?? null,
-              }))}
-            />
-          )}
-          {tab === "reports" && <ReportsTab />}
         </>
+      )}
+
+      <HiringInterviewsPanels
+        panel={openPanel}
+        view={view}
+        interviewRows={allInterviews}
+        selectedRow={selectedInterviewRow}
+        selectedApplicant={selectedApplicant}
+        selectedVacancy={selectedVacancy}
+        followUps={followUps}
+        interviewers={leadershipInterviewers}
+        defaultInterviewAt={defaultInterviewAt}
+        teamsEnabled={switchedOn(db, "switch.teamsEnabled")}
+        teamsStandIn={teamsFake()}
+        closeHref={closeHref("/hiring", sp)}
+        mayManage={mayManage}
+      />
+
+      {openPanel === "offer-details" && selectedOfferRow && (
+        <OfferDetailsPanel
+          row={selectedOfferRow}
+          closeHref={closeHref("/hiring", sp)}
+          mayManage={mayManage}
+        />
       )}
 
       {sp.panel === "add-scoop" && mayManage && (

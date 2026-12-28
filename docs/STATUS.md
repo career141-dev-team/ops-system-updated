@@ -739,6 +739,8 @@ Proved by `tests/positionvalue.test.ts`, `tests/positioncounts.test.ts`, `tests/
 | **Who calls (Claim & Mine)** | `isHiringCaller` / `filterByCaller` in `src/lib/hiring.ts`, `claimApplicant` in `app/actions.ts` | ops members claim applicants (`callerId`) and filter by `?mine=1`; leadership is never offered as a caller |
 | **Call outcomes & interview booking** | `callOutcomeTransition`, `defaultHiringInterviewAt`, `hiringInterviewersFrom`, `recordHiringCall`, `bookHiringInterview`, `HiringPanel.tsx` | records `currentSalary`, `expectedSalary`, `availability`; outcomes Scheduled, Not interested (with reason), Non-responsive (or auto after 3 tries); booking defaults to next working day at 16:00 Colombo with `hiring.interviewers` and drafts the interview email for approval; a Call from the Outcomes list reopens a non-responsive or not-interested applicant with three fresh tries; booking again, or closing the applicant, blocks the earlier unsent invite draft; `hiring.interviewers` starts empty (the Director of Operations and Ops lead on the team list) and is edited on `/settings` under Interviews |
 | **Shortlisted, offered & calendar** | `recordHiringResult`, `decideHiringApplicant`, `offerOutcomeTransition`, `app/calendar/page.tsx` | Pass moves to `shortlisted`, Offer moves to `offered`, Accepted increments `filled` (`hired`), Declined records reason (`declined`); internal interviews stay on `/calendar` once shortlisted or offered. Hold keeps the current stage; a hired, rejected or declined applicant takes no further decision, and offer, accept and decline need a shortlisted or offered one; a reject from shortlisted or offered is a final reject |
+| **Sourcing subtab** | `app/hiring/SourcingTab.tsx`, `src/lib/hiringSourcing.ts` | potential-candidate table with search, status and follow-up filters, reminder count, owner and notes; reach-out dates stay unset until the applicant data model records them |
+| **Reports subtab** | `app/hiring/HiringReportsTab.tsx`, `src/lib/hiringReports.ts`, `/api/hiring/reports` | period-based candidate funnel, vacancy progress, source mix and monthly hires with a formula-safe CSV export; funnel counts are a cohort snapshot because past stage transitions are not separately recorded |
 
 ## Built: the Nov 25 meeting's changes, PR 8 Calendar and email threading (26 Nov, on branch `hdbinath/ops-nov25-calendar-threading`, not merged and not live)
 
@@ -822,3 +824,139 @@ Stage checks on call, booking and result; drag forward on the vacancy board; thi
 - New message: CC field; To and CC are tag boxes (`app/(inbox)/mail/AddressTags.tsx`).
 - CC goes through the same gate as To (`src/lib/messages.ts`, `src/lib/senders.ts`). Tests: `tests/inboxcc.test.ts`.
 - Checked on invented data with sending off. Not run on the Convex store, and no real email sent.
+
+## 17 Dec - TA link and stage names (branch `rayan/post-fix-4`)
+
+- **One stage map.** `src/lib/taStages.ts` reads TA's real stage names (`follow_up`, `director_shortlist`, `client_review`...), so internal and external shortlists show for a linked position. Old guesses stay as aliases. Tests: `tests/tastages.test.ts`, `tests/candidatelevel.test.ts`.
+- **Sets tab.** "Set / TA" is now two columns; TA shows the row's TA, else everyone on the position.
+- Not run against the real TA System or the Convex store. The depth rule still counts from the client's shortlist; the owner has not decided otherwise.
+
+## 17 Dec - Interviews tab tables (branch `rayan/post-fix-4`)
+
+- **Screenshot table** (`?view=interviews&schedule=client`): one row per interview (1st, 2nd and 3rd are separate rows) with Client name, Position, Candidate, Contact email, Interview date, Interview time, Physical or online, Confirm. Rule: `buildClientInterviewSchedule` in `src/lib/candidateTemplates.ts`; the columns are `SCHEDULE_COLUMNS` in `tabs/Interviews.tsx`, so the Ops lead's final table is a one-line change. It carries the candidate's email, so it is for the team's plan group, not the client.
+- **Reschedules** gained Stage and Reason; **Withdrawals** already had Reason. `src/lib/interviewRounds.ts`, `tabs/interviews/RoundTables.tsx`.
+- Tests: `tests/interviewrounds.test.ts`, `tests/candidateTemplates.test.ts`. Not run on Convex. Columns still to be checked against the table the Ops lead is sending.
+
+## Built: a position connected to its TA opening, and the Director's shortlist (17 Dec, branch `hdbinath/ta-opening-link`)
+
+The decision is in [09](09-DECISIONS-AND-QUESTIONS.md) under 17 Dec. Waits on the TA side
+(`/openings/{id}/shortlist` and the `/applications/{id}/cv` alias, and the ⋮ copy menu) being
+released; until then the card says nobody is shortlisted.
+
+| Piece | Where |
+|---|---|
+| Paste the ID on New position, or Edit > Connect to the TA System | `Panels.tsx`, `createPosition` in `app/actions.ts`, `EditPosition.tsx` → `linkTaOpeningAction` |
+| The checks, the link, sets moving over, the queued create withdrawn | `checkTaOpeningId`, `linkTaOpening`, `moveOpsSetsToTa` in `src/data/desk.ts`; `withdrawOutbox` in both stores |
+| `opening.created` no longer guesses between two waiting positions | `takeOpeningCreated` in `src/data/desk.ts` |
+| The Director's shortlist card, and its rows in the candidate list | `tabs/sets/DirectorShortlist.tsx`, `taShortlistFor` in `src/lib/positionCandidates.ts`, `shortlist()` in `src/lib/ta.ts` |
+| The CV, through our server | `app/api/positions/[id]/ta-cv/[applicationId]/route.ts`, `taCv()` in `src/lib/ta.ts` |
+| The person on Sets & CV Submissions, as an Internal row with no set yet (owner, 17 Dec) | `submissionRows(sets, shortlist, positionId)` in `src/lib/setSubmissions.ts`; the row, its TA CV link and "Add to a set below" in `tabs/sets/Submissions.tsx` |
+| Tests | `tests/talink.test.ts`, `tests/setsubmissions.test.ts` |
+
+### Getting the shortlisted people, sets and CVs from TA (17 Dec)
+
+| Piece | Where |
+|---|---|
+| Button "Get shortlisted candidates and CVs from TA" on the Director's shortlist card | `tabs/sets/DirectorShortlist.tsx` → `pullTaShortlistAction` in `app/actions/positions.ts` |
+| Brings in TA's rounds (a round TA already sent is kept as sent history: no task, clock or chase), people a held round lacks, and Director-shortlisted people in no set (one new set); fills blanks from TA's details; keeps every CV as our own file | `pullTaShortlist` in `src/data/desk.ts`, plan in `src/lib/taPull.ts` |
+| The invented "SAMPLE CANDIDATE" is gone from the stand-in; on a real-sign-in site still reading the stand-in (`OPS_TA_FAKE=on`) the card says so, shows nobody and the button refuses | `standInOnRealSite` in `src/lib/ta.ts` |
+| Tests | `tests/taPull.test.ts` |
+
+## 18 Dec - The interview sheet (branch `sanjeev/interview-sheet`)
+
+The team kept a per-TA Excel sheet ("CLIENT INTERVIEW SUMMERY SHEET") and screenshotted the day's bookings into the
+WhatsApp groups. Calendar → Table view is now that sheet, column for column (`SHEET_COLUMNS` in `app/calendar/page.tsx`):
+client, position, candidate, contact, email, date, time, mode, status (with Rescheduled), TA, round, decision, next
+action, feedback, last updated - all read from the bookings (`src/lib/interviewSummary.ts`). Quick filters "Booked by
+me today" / "Booked today" / "All", plus Booked on / Booked by. **Copy as image** (`app/calendar/CopyTableImage.tsx`)
+draws the table on a canvas and puts a PNG on the clipboard for Ctrl+V in WhatsApp; it downloads the PNG where the
+clipboard refuses. Every time set or moved now stamps `bookedAt` / `bookedBy` on the interview (`desk.ts` patch/add);
+older interviews fall back to their last move or creation. Contact and email come from TA's shortlist row or a
+hand-added candidate, not from the CV. My work's "Today's interviews" opens the sheet set to today.
+
+## 18 Dec - My work for the Ops lead (branch `sanjeev/lead-calendar-card`)
+
+From the Ops lead's Lead View design and her Positions document, only what the work day was missing (nothing already elsewhere is repeated).
+
+- **Lead overview.** Calendar & schedule card (`src/lib/scheduleSummary.ts` `scheduleSummary`: today/upcoming interviews, client/internal meetings, deadlines, same-candidate clashes, unconfirmed) beside Calls & follow-ups. Every stat tile opens where its number lives, same-page ones scroll to the section.
+- **Decisions awaiting me** now also shows candidate removals (the existing withdrawal approval; was fetched but never drawn) with Remove / Keep in process, and rejection (M5) drafts only a Lead may send, with Read and send. Counted in the tile and the greeting line.
+- **My own work / Ops day** (the Lead's My own work was dropped in OPS-02, 21 Dec). "Interviews moved by someone else" (`movedByOthers`; Acknowledge saves `reschedules[].seenAt`, optional schema field) and "Thank-you emails to send" (`thanksToSend`: attended in the last 7 days, no M4 drafted or sent). Each card hidden when empty. Board columns fill the width.
+- **Where it stands** offers "Ask AURA why this first" (the existing `explainFirst`); the rules still choose the order.
+- Tests: `tests/scheduleSummary.test.ts`. Not run on Convex. The phone layout shows none of these yet.
+
+**The live site must read the live TA System** for any of this to show real people: on the VPS set
+`OPS_TA_FAKE=off`, `OPS_TA_READS_ENABLED=on`, `OPS_TA_BASE_URL` and `OPS_TA_TOKEN` (a server change; owner's go-ahead).
+
+The key is the existing shared one: `OPS_API_TOKEN` on TA, the same value as `OPS_TA_TOKEN`
+on Ops ([27](27-DEPLOYMENT-AND-KEYS.md) §2.1). Nothing new to create.
+
+## 18 Dec - Offer and Joining tab (branch `rayan/post-fix-5`)
+
+- **Progress bar** across the five steps, filled up to the chosen candidate's step (done = green tick, current = outlined, next = plain); the counts under each step are unchanged.
+- **"+ Add to Offer and Joining"** (green, top right): adds a person by hand as offered and waiting to join (`addToOfferAndJoiningAction` in `app/actions/positions.ts`, `addHandPlacement` in `src/data/desk.ts`, `tabs/offer/AddOffer.tsx`). Such a placement has a `hand:` id; TA does not know it, so `queueTaWrite` sends nothing about it (`src/lib/offerBoard.ts`: `HAND_PREFIX`, `readNewOffer`). Tests: `tests/offerboard.test.ts`.
+- **21 Dec fix**: a hand placement now runs the same steps as one from TA (`afterNewPlacement` in `src/data/desk.ts`: the same-day Accounts notice, the missing-fields task, the replacement check, the joining-day clocks). When TA later places the same person on the same position it takes the hand row over (`handTwin`), so one person is one placement and one invoice; a second hand entry is refused (`liveOnOffer`). The pink enquiry source tag was dropped (the source already shows on the panel). Tests: `tests/handplacement.test.ts`, `tests/offerboard.test.ts`.
+- Not run on the Convex store or against the real TA System.
+
+## 21 Dec - OPS-02 Team plans: one card per person, and tab clean-up (branch `rayan/OPS2`)
+
+- **My work > Team plans (Lead only)** is one card per Ops person and Ops lead: the plan chip (Pending Approval amber / Approved green / Revision Required red / No plan yet grey; a draft counts as no plan yet), six counts (Today's / Pendings / Overdues / Completed / Transferred / Cancelled), each a link to Team tasks filtered to that person and status, and the buttons View / Edit / Add tasks or instructions / Approve / Request revisions. Approve and Request revisions show only on a submitted plan; Request revisions opens the plan at the comment box (a comment is required). Counts: `teamCounts` in `src/lib/teamTasks.ts`, the same placement as the board, so the two always agree; test in `tests/teamtasks.test.ts`.
+- **Edit** (new): the Lead changes a member's plan - order, minutes, remarks, or takes a task off it (the task stays). Rule `editPlanItems` in `src/lib/dailyPlans.ts` (test in `tests/dailyPlans.test.ts`), action `leadEditPlanAction`, audited as `dayPlan.lead_edited`, and the member is told. The plan's state does not change.
+- The Lead's **My own work** tab is gone ("My Plan is enough"); `/?view=today` lands on Overview. Open: the two cards that tab carried for a Lead, "Interviews moved by someone else" and "Thank-you emails to send", are now on no Lead screen (they stay on the Ops person's day). If a Lead owns positions, they need a place on the Lead Overview.
+- The + button's **Task** panel ticks one or more people, one task each (like the Note since 15 Dec). The Lead's "+ Assign task" panel still takes one person.
+- **22 Dec fix** (branch `rayan/OPS-02-revisions`): Request revisions opened the plan with the cursor in the add-task box, and an empty comment shut the drawer. A link that names a field (`#plan-decision`, `#plan-add-task`) now opens the drawer at that field (`app/ui/PanelOpen.tsx`), and the comment is required for a revision only, so an empty one is refused in place.
+- Not run on the Convex store. The fix was walked on the local JSON demo desk, and Rayan walked every OPS-02 step on the preview (before the fix), both on 22 Dec.
+
+## 21 Dec - Ops person Overview tab (M1, branch `sanjeev/lead-overview`)
+
+The Ops person opens My work on **Overview** (`app/(home)/OpsOverview.tsx`, rules in `src/lib/opsOverview.ts`, `tests/opsoverview.test.ts`); Today, Tasks, Plan the Day, Drafts and Calls stay as they were and every card links into them. Six number cards (today's tasks, completed, pending, overdue, upcoming interviews, follow-ups due); **Plan the Day** with the status chips, the plan's table and **Send plan to Lead** (the same submit as the Plan tab; the Lead sees it on their Overview and approves it there); **My Assigned Tasks** - what somebody else gave her, each with ⋯: update progress, mark completed, add a remark (new `addTaskRemarkAction`: written to the task history, the assigner gets a bell), attach files, request more time, tell the Lead of a blocker; **Reminders & Follow-ups** and **Pending Actions**, seven rows each, each count opening its list; **Upcoming Interviews** today / next 7 days with mode, link or venue and confirmed or not; her own **Email & WhatsApp** rows with Open and Dealt with; and the **End-of-Day Summary** counted by the system with blockers and a note, sent through the existing end-of-day action. Also fixed: Save draft on Plan the Day went to the Drafts tab; it now stays on the plan.
+
+## 21 Dec - Lead Overview tab, "Decisions Awaiting Me" (branch `sanjeev/lead-overview`)
+
+The Ops lead's M2 mockup and the 18 Dec meeting (checklist: section A of the review list). The Lead's first My work tab is now **Overview**, in her mockup's grid with our card, type, field and button styles at their normal spacing (the page scrolls rather than squeeze, owner 21 Dec): six number cards in six tints of our colours, then Team Day Plans beside Task Assignment, Pending Approvals beside Email & WhatsApp, and Follow-ups, Calendar and Team Performance side by side, each row's cards the same height. She works from it, not only reads it: approvals decide in place; each email or WhatsApp message is one clean row with Open and Dealt with; a follow-up closes in place with its one line of what happened (Mark done). Every long list shows five or six, then Load more; a count in the bottom row opens its list under it. Task Assignment holds its own list (`taskTabRows` in `src/lib/leadOverview.ts`, `?tasks=`): a task she assigns lands in **Just assigned**; **Reassign task**, **Update deadline** (new `setTaskDeadlineAction`, the owner gets a bell), **Track task completion** (who closed what in the last 7 days, with their line) and **View overdue tasks** each filter it and carry their action on every row, and the result is said inside the card.
+
+- **1 Pending Approvals**: daily plans, rejection emails, candidate removals, gated tasks and deadline extensions in one list, first five then *Load more*. Short ones are decided in place (Approve; Reject / Request revisions asks the reason first); a rejection email only opens (it is long).
+- **2 Task & Assignments**: Team Day Plans as a table (member, planned, additional, status) with View · Edit, Add tasks or instructions, Approve, Request revisions; the five task buttons; the assignment form on the page (description, member, related position / client, priority, status, due, instructions); Tasks assigned by me.
+- **3 Follow-ups & Reminders**: candidate, client, interview feedback, offer and joining, internal, and important deadlines, each count opening its list in place (▾).
+- **4 Calendar & Upcoming Schedules**: the seven rows, each opening its list in place (`scheduleSummary` now returns `lists` beside the counts).
+- **5 Email & WhatsApp**: mail and WhatsApp the desk logged that still want an answer, plus what was dealt with today; red past 24 hours, amber inside, green done; Outlook / WhatsApp ticks.
+- **6 Team Performance**: team totals and a card per person (assigned vs completed, overdue, plan %, follow-ups, queries, carried forward). Her own per-person measures are still to come (A39).
+- Rules: `src/lib/leadOverview.ts`, test `tests/leadoverview.test.ts`. Screen: `app/(home)/LeadOverview.tsx`, drawn inside `LeadWorkspace` so the plan drawer still opens. The old overview block and its schedule card are gone. `createTaskAction` also takes one `subject` box as `type:id`.
+- Walked on the local JSON store as the Ops lead. Not run on the Convex store.
+
+## 21 Dec - OPS-01 Team tasks: a board of cards with a team-member filter (branch `rayan/OPS-01`)
+
+- **My work > Team tasks (Lead only)** is now a board, not a list: member pills (All, then each Ops person and Ops lead with their open-task count), seven status groups with counts (Today / Pending / Overdue / Waiting for / Completed / Transferred / Cancelled), and search on task title, client or position. Filter, group and search ride in the address (`/?view=team&member=..&status=..&q=..`). Rule: `src/lib/teamTasks.ts` `teamBoard`; tests: `tests/teamtasks.test.ts`.
+- One task is in one group: Waiting for, then Overdue (past due), then Pending (marked Follow Up), then Today. Completed, Transferred and Cancelled count today's only.
+- **Transferred** needed new data: a Lead's reassign now stamps `transferredFromId` / `transferredAt` (optional schema fields), so transfers before this shipped are not shown. A task keeps only its latest move: moved twice in a day, it shows under the last person it left. **Cancelled** is a task deleted today: a delete now stamps `doneAt`/`doneBy` (every other `doneAt` reader checks `state === "done"` first); older deletes are found by their `task.deleted` audit row.
+- The board itself is one component, `app/(home)/TaskBoard.tsx`, shared with the Ops person's Tasks tab (the Lead's My own work was dropped in OPS-02). Team cards add the priority chip (P1-P2 High, P3 Medium, P4-P5 Low), the status chip, owner initials and who assigned it.
+- Clicking a card opens the task drawer with Lead actions: Reassign, Update deadline (a reason is asked for), Mark done (opens the task, so it still needs a line) and Add remarks (`addTaskRemarkAction`, kept in the audit as `task.remark`).
+- Rayan walked it on the preview on 22 Dec. Not run on the Convex store.
+
+## 21 Dec - the preview shows a full working day (branch `sanjeev/demo-day`)
+
+The preview (https://ops-preview.career141.com, deploy/demo) used to start with no day plans and no
+Lead-assigned work, so the Overviews and the Team plans cards were mostly empty. On boot, and again
+for each new Colombo day, `src/data/demoDesk.ts` now adds two more invented Ops people and one working
+day from `src/lib/demoDay.ts` (pure, tested in `tests/demoday.test.ts`): a plan waiting for approval,
+one approved and one sent back; per person, Lead-assigned tasks that are due today, overdue, waiting,
+done, cancelled, transferred, blocked with an extension asked, and one carried from yesterday's EOD;
+and two booked interviews moved onto today. Due times count from the moment the site starts, so a late
+deploy still has work due today. JSON demo store only; never runs on Convex or a real desk.
+
+## 21-22 Dec - the rest of Asma's review (branch `sanjeev/asma-round-2`)
+
+Rayan's tasks 3-10 from her 17-18 Dec review, built in parallel and joined on one branch:
+- **Sets:** the CV table in her column order (Shared by, Date shared, CV with size/View/Download, CV status,
+  Shortlist type, Set, Remarks), her filters and info line; the consolidated mail now fills all 8 columns.
+- **Interviews:** TA on every row (`interviewTa`), reschedule amber / withdrawal red everywhere incl. the
+  Calendar, the Rescheduled reminder and Withdrawal Approval banners, Finals, Set and TA apart, clear copy
+  buttons, and the 15-column Interview sheet with Copy as image.
+- **Offer and Joining:** always shown, her Candidate (4) and Client (3) checklists, acceptance date,
+  pre-joining follow-ups and joining confirmations (`placement.offerJoining`).
+- **Position:** History coloured by type, 5 tabs (Requirement and Adverts reachable from Overview), Finals in
+  the header, one status colour map (`src/lib/stageColours.ts`), Overview cards on phones.
+- **Clients:** contacts on the face of the profile, no LinkedIn, coloured cards.
+- **Inbox:** attachment names open the file, fetched from Microsoft on the click (`/api/mail/[id]/attachment`).
+- **WhatsApp:** Internal group updates and Client group updates upload boxes (`chatKind`).
+- **Email & WhatsApp:** red after 4 working hours (`addWorkingHours`, 09:00-18:00 Colombo).
+- The post-interview email stays press-to-send (owner, 21 Dec).

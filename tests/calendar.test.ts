@@ -90,3 +90,13 @@ test("an agreement's date reads as a date, not as a number", async () => {
   assert.equal(colomboDateInWords(Date.UTC(2026, 10, 3, 23, 0)), "4 November 2026");
   assert.equal(colomboDateInWords(Date.UTC(2027, 0, 1, 6, 0)), "1 January 2027");
 });
+
+test("4 working hours: only 09:00-18:00 on a working day counts", async () => {
+  const { addWorkingHours } = await import("@/lib/calendar");
+  const at = (iso: string) => Date.parse(iso + "+05:30");
+  assert.equal(addWorkingHours(at("2026-12-21T10:30"), 4), at("2026-12-21T14:30"), "inside one day");
+  assert.equal(addWorkingHours(at("2026-12-21T16:00"), 4), at("2026-12-22T11:00"), "two hours today, two tomorrow");
+  assert.equal(addWorkingHours(at("2026-12-25T20:00"), 4), at("2026-12-28T13:00"), "Friday night waits for Monday 09:00");
+  assert.equal(addWorkingHours(at("2026-12-21T07:00"), 4), at("2026-12-21T13:00"), "early mail starts at opening");
+  assert.equal(addWorkingHours(at("2026-12-21T10:00"), 4, ["2026-12-21"]), at("2026-12-22T13:00"), "a holiday is skipped");
+});
