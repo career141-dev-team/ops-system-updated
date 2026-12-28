@@ -9,7 +9,8 @@ import { Avatar, ChoiceGroup, PanelField, panelInput, pillPrimary } from "@/app/
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { dayWord } from "@/lib/calendarBoard";
-import { CALL_NOT_FIT, LAST_ROUND, NOT_INTERESTED_REASONS, first, inviteMessage, offerLetter, rejectMessage, roundOf, triesSoFar, whyNow, type Applicant, type Vacancy } from "@/lib/hiring";
+import { CALL_NOT_FIT, ENGLISH_GRADES, LAST_ROUND, NOT_INTERESTED_REASONS, WORK_MODES, first, inviteMessage, offerLetter, rejectMessage, roundOf, triesSoFar, whyNow, type Applicant, type Vacancy } from "@/lib/hiring";
+import { colomboDayKey } from "@/lib/hiringOverview";
 
 export type HiringPanelKind = "call" | "book-interview" | "add-result" | "decide" | "reject" | "cv" | "details";
 
@@ -153,8 +154,17 @@ export default function HiringPanel({
             </PanelField>
           </PanelSection>
           <PanelSection title="From the call">
-            <PanelField label="Package they ask for">
-              <input name="packageSaid" defaultValue={a.expectedSalary || a.packageSaid || ""} className={panelInput} />
+            <PanelField label="Rank (1 to 5 — 5 is highest)">
+              <ChoiceGroup name="rank" label="Rank" options={["1", "2", "3", "4", "5"]} value={a.rank != null ? String(a.rank) : undefined} />
+            </PanelField>
+            <PanelField label="Current salary (LKR)">
+              <input name="currentSalary" defaultValue={a.currentSalary ?? ""} className={panelInput} placeholder="e.g. 110,000" />
+            </PanelField>
+            <PanelField label="Package they ask for (Expected LKR)">
+              <input name="packageSaid" defaultValue={a.expectedSalary || a.packageSaid || ""} className={panelInput} placeholder="e.g. 130,000" />
+            </PanelField>
+            <PanelField label="Notice / Availability">
+              <input name="availability" defaultValue={a.availability ?? ""} className={panelInput} placeholder="e.g. 14 days, 30 days" />
             </PanelField>
             <PanelField label="Laptop">
               <select name="laptop" defaultValue={a.laptop ?? ""} className={panelInput}>
@@ -162,6 +172,42 @@ export default function HiringPanel({
                 <option value="Yes">Yes</option>
                 <option value="No">No</option>
               </select>
+            </PanelField>
+            <PanelField label="Work mode">
+              <select name="workMode" defaultValue={a.workMode ?? ""} className={panelInput}>
+                <option value="">Not set</option>
+                {WORK_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </PanelField>
+            <div className="grid grid-cols-2 gap-3">
+              <PanelField label="Age">
+                <input name="age" type="number" min="16" max="80" defaultValue={a.age ?? ""} className={panelInput} placeholder="e.g. 27" />
+              </PanelField>
+              <PanelField label="English grade">
+                <select name="english" defaultValue={a.english ?? ""} className={panelInput}>
+                  <option value="">Not set</option>
+                  {ENGLISH_GRADES.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </PanelField>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <PanelField label="Call date">
+                <input name="callDate" type="date" defaultValue={a.callDate ? colomboDayKey(a.callDate) : ""} className={panelInput} />
+              </PanelField>
+              <PanelField label="Follow-up date">
+                <input name="followUpDate" type="date" defaultValue={a.followUpAt ? colomboDayKey(a.followUpAt) : ""} className={panelInput} />
+              </PanelField>
+            </div>
+            <PanelField label="Call notes">
+              <textarea name="callNotes" rows={3} defaultValue={a.callNotes ?? ""} className={panelInput} placeholder="Key screening notes..." />
             </PanelField>
           </PanelSection>
           {vacancies.length > 1 && (

@@ -67,6 +67,8 @@ export interface HiringInterviewRow {
 
 /** Derives the interview status from explicit `interviewStatus` or existing applicant stage/reason. */
 export function deriveInterviewStatus(a: Applicant): HiringInterviewStatus | null {
+  if (a.interviewStatus === "rescheduled") return "scheduled";
+  if (a.interviewStatus === "cancelled") return "withdrawn";
   if (a.interviewStatus) return a.interviewStatus;
   if (a.stage === "interview") return "scheduled";
   if (["shortlisted", "offered", "decision", "hired"].includes(a.stage) && a.draft?.interviewAt) {

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { addScoop, createVacancy } from "@/app/actions";
 import Icon from "@/app/Icon";
-import { Avatar, Card, DataTable, EmptyState, PageTitle, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { Card, EmptyState, PageTitle, PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import CvDropZone from "./CvDropZone";
@@ -13,27 +13,22 @@ import InterviewsTab from "./InterviewsTab";
 import OfferDetailsPanel from "./OfferDetailsPanel";
 import OffersHiresTab from "./OffersHiresTab";
 import SourcingTab from "./SourcingTab";
+import CandidatesTab from "./tabs/CandidatesTab";
+import OverviewTab from "./tabs/OverviewTab";
+import PipelineTab from "./tabs/PipelineTab";
+import VacanciesTab from "./tabs/VacanciesTab";
 import { desk, switchedOn, textOf } from "@/data/desk";
-import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
-import { clockOf, dayWord } from "@/lib/calendarBoard";
+import { teamsFake } from "@/lib/graphCalendar";
 import {
   colomboDateTimeInput,
-  countOf,
   defaultHiringInterviewAt,
   hiringInterviewersFrom,
   hiringView,
-  slotsThisWeek,
-  vacancyLine,
-  vacancySourceLabel,
-  whereItStands,
-  type Vacancy,
 } from "@/lib/hiring";
 import {
-  HIRING_TABS,
   filterHiringInterviews,
   hiringFollowUps,
   hiringInterviewRows,
-  resolveHiringTab,
 } from "@/lib/hiringInterviews";
 import {
   countOfferBuckets,
@@ -41,94 +36,57 @@ import {
   hiringOfferRows,
   resolveOfferBucket,
 } from "@/lib/hiringOffers";
-import { hiringSample } from "@/lib/hiringSample";
 import { buildHiringReport, resolveHiringReportPeriod } from "@/lib/hiringReports";
-import { FUNNEL, STAGE_LABEL, applicantRows, filterApplicants, pageOf, type ApplicantRow } from "@/lib/hiringTable";
-import { closeHref, panelHref } from "@/lib/panel";
+import { hiringSample } from "@/lib/hiringSample";
 import { filterHiringSourcingRows, hiringSourcingRows } from "@/lib/hiringSourcing";
+import { applicantRows } from "@/lib/hiringTable";
+import { closeHref, panelHref } from "@/lib/panel";
 import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
-import { teamsFake } from "@/lib/graphCalendar";
 
-function VacancyCard({ v, first }: { v: Vacancy; first: boolean }) {
-  const n = (s: Parameters<typeof countOf>[1]) => countOf(v, s);
-  const toCall = n("call") + n("new");
-  const src = vacancySourceLabel(v);
-  const counts: [string, number, string][] = [
-    ["Call", toCall + n("fits"), toCall ? "text-warn" : "text-ink"],
-    ["Interview", n("interview"), "text-info"],
-    ["Shortlisted", n("shortlisted") + n("decision"), "text-brand"],
-    ["Offered", n("offered"), "text-brand"],
-    ["Hired", v.filled, "text-brand"],
-  ];
-  return (
-    <Card className="gap-4 pg-lg:!flex-row pg-lg:items-center pg-lg:gap-7">
-      <div className="flex w-full flex-col gap-1.5 pg-lg:w-[380px] pg-lg:shrink-0">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="t-h2">{v.title}</h2>
-          {src && (
-            <span className="t-label rounded-full bg-sunk px-2.5 py-1 text-ink-2">{src}</span>
-          )}
-          {v.status === "on_hold" ? (
-            <span className="t-label rounded-full bg-sunk px-2.5 py-1 text-ink-2">On hold</span>
-          ) : toCall > 0 ? (
-            <span className="t-label inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-2.5 py-1 text-warn">
-              <span className="size-1.5 rounded-[3px] bg-warn" />
-              {toCall} to call
-            </span>
-          ) : null}
-        </div>
-        <p className="t-small text-ink-3">{vacancyLine(v)}</p>
-      </div>
-      {v.status === "on_hold" ? (
-        <p className="t-body min-w-0 flex-1 text-ink-3">Nothing moves until {v.hold?.who ?? "the owner"} restarts it.</p>
-      ) : (
-        <dl className="flex min-w-0 flex-1 gap-9">
-          {counts.map(([label, count, tone]) => (
-            <div key={label} className="flex flex-col gap-0.5">
-              <dd className={"text-[20px] font-medium leading-7 " + tone}>{count}</dd>
-              <dt className="t-micro text-ink-3">{label}</dt>
-            </div>
-          ))}
-        </dl>
-      )}
-      <Link
-        href={`/hiring/${v.id}`}
-        className={"t-label shrink-0 rounded-full px-3 py-[7px] " + (first && v.status === "open" ? "bg-ink text-ink-inverse" : "border border-rule bg-surface text-ink hover:bg-sunk")}
-      >
-        Open
-      </Link>
-    </Card>
-  );
+const TABS = [
+  { k: "overview", label: "Overview" },
+  { k: "vacancies", label: "Vacancies" },
+  { k: "candidates", label: "Candidates" },
+  { k: "pipeline", label: "Pipeline" },
+  { k: "interviews", label: "Interviews" },
+  { k: "offers", label: "Offers & Hires" },
+  { k: "sourcing", label: "Sourcing" },
+  { k: "reports", label: "Reports" },
+] as const;
+
+type HiringTabKey = (typeof TABS)[number]["k"];
+
+function resolveTab(sp: Record<string, string | string[] | undefined>): HiringTabKey {
+  const raw = typeof sp.tab === "string" ? sp.tab : typeof sp.view === "string" ? sp.view : "";
+  if (TABS.some((t) => t.k === raw)) return raw as HiringTabKey;
+  if (raw === "table") return "candidates";
+  if (raw === "scoops") return "sourcing";
+  return "overview";
 }
+
 /**
- * H1 · Internal hiring: Career141's own vacancies. There is no hiring backend yet, so this reads the
- * typed view in src/lib/hiring.ts (empty in production, invented data on a laptop) and every button
- * that would save is switched off with its reason.
+ * H1 · Internal hiring: Career141's own hiring pipeline (unified 28 Dec).
+ * Tabs 1–4 (Overview, Vacancies, Candidates, Pipeline) from PR #129.
+ * Tabs 5–8 (Interviews, Offers & Hires, Sourcing, Reports) from PRs #125–#128.
  */
-export default async function HiringPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function HiringPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const me = await currentMember();
   if (!me) redirect("/sign-in");
   const sp = await searchParams;
   const db = await desk();
   const now = Date.now();
   const view = hiringView(db, process.env.OPS_DEV_SIGNIN === "on" ? hiringSample(now) : null);
-  const stand = whereItStands(view, now);
-  const weekSlots = slotsThisWeek(view.slots, now);
-  const openCount = view.vacancies.filter((v) => v.status === "open").length;
   const mayManage = can(me, "client.manage");
-  const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const local = new Date(now + COLOMBO_OFFSET_MS);
-  const toMonday = local.getUTCDay() === 0 ? -6 : 1 - local.getUTCDay();
-  const week = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + toMonday + i));
-    return { name: names[d.getUTCDay()], num: d.getUTCDate(), key: d.toISOString().slice(0, 10) };
-  });
-  const keyOf = (at: number) => new Date(at + COLOMBO_OFFSET_MS).toISOString().slice(0, 10);
-  const todayKey = keyOf(now);
-  // The page lists our vacancies; each one's pipeline is on its own page (owner, 27 Nov).
+  const tab = resolveTab(sp);
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
-  const mode = resolveHiringTab(one("view") || undefined);
+  const rows = applicantRows(view, now);
+  const layout = one("layout") === "table" ? "table" : "cards";
+
   const reportPeriod = resolveHiringReportPeriod(one("reportPeriod"));
   const hiringReport = buildHiringReport(view, now, reportPeriod);
   const followUps = hiringFollowUps(view, now);
@@ -163,21 +121,20 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
     <div className="flex flex-col gap-[22px]">
       <PageTitle
         title="Internal Hiring"
-        titleClassName="!font-bold"
-        sub={`Career141's own hiring candidates${openCount > 0 ? ` · ${openCount} open` : ""}`}
+        sub="Career141's own hiring pipeline"
         right={
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Link
               href={panelHref("/hiring", sp, "followups")}
               scroll={false}
-              className="flex items-center gap-3 rounded-[16px] border border-rule bg-surface px-4 py-2.5 shadow-card transition-colors hover:bg-sunk"
+              className="flex items-center gap-2.5 rounded-[16px] border border-rule bg-surface px-3.5 py-2 shadow-card-plain transition-colors hover:bg-sunk"
             >
-              <span className="flex size-8 items-center justify-center rounded-full bg-sunk text-ink">
-                <Icon name="bell" size={16} />
+              <span className="flex size-7 items-center justify-center rounded-full bg-sunk text-ink">
+                <Icon name="bell" size={14} />
               </span>
               <span className="flex flex-col text-left">
-                <span className="t-label text-ink">Follow-ups &amp; Reminders</span>
-                <span className="t-small text-ink-3">
+                <span className="t-label text-[12px] text-ink">Follow-ups &amp; Reminders</span>
+                <span className="text-[11px] text-ink-3">
                   {followUps.due} due
                   {followUps.overdue > 0 ? (
                     <>
@@ -187,33 +144,32 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
                   ) : null}
                 </span>
               </span>
-              <Icon name="chevron-right" size={16} className="text-ink-3" />
             </Link>
           </div>
         }
       />
 
+      {/* 8-tab navigation bar */}
       <nav className="flex flex-wrap items-center gap-2" aria-label="Internal Hiring sections">
-        {HIRING_TABS.map((tab) => {
-          const active = tab.key === mode;
-          const href = tab.key === "vacancies" ? "/hiring" : `/hiring?view=${tab.key}`;
+        {TABS.map((t) => {
+          const active = t.k === tab;
           return (
             <Link
-              key={tab.key}
-              href={href}
+              key={t.k}
+              href={t.k === "overview" ? "/hiring" : `/hiring?tab=${t.k}`}
               aria-current={active ? "page" : undefined}
               className={
                 "t-label rounded-full px-4 py-2 transition-colors " +
-                (active ? "bg-brand text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")
+                (active ? "bg-brand text-ink-inverse shadow-bar" : "bg-surface text-ink-2 ring-1 ring-rule hover:bg-sunk hover:text-ink")
               }
             >
-              {tab.label}
+              {t.label}
             </Link>
           );
         })}
       </nav>
 
-      {mode === "interviews" ? (
+      {tab === "interviews" ? (
         <InterviewsTab
           rows={shownInterviews}
           vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))}
@@ -221,7 +177,7 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
           sp={sp}
           mayManage={mayManage}
         />
-      ) : mode === "offers" ? (
+      ) : tab === "offers" ? (
         <OffersHiresTab
           rows={shownOffers}
           counts={offerCounts}
@@ -229,7 +185,7 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
           dueToday={followUps.due}
           sp={sp}
         />
-      ) : mode === "sourcing" ? (
+      ) : tab === "sourcing" ? (
         <SourcingTab
           rows={shownSourcingRows}
           filters={{
@@ -240,82 +196,44 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
           sp={sp}
           dueToday={followUps.due - followUps.overdue}
         />
-      ) : mode === "candidates" ? (
-        <HiringTable rows={applicantRows(view)} vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))} filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q") }} page={Number(one("page")) || 1} />
-      ) : mode === "reports" ? (
+      ) : tab === "reports" ? (
         <HiringReportsTab report={hiringReport} />
-      ) : mode === "overview" || mode === "pipeline" ? (
-        <Card>
-          <EmptyState
-            icon="briefcase"
-            title={`${HIRING_TABS.find((t) => t.key === mode)?.label ?? "Section"} — coming soon`}
-          >
-            This subtab is part of the Internal Hiring redesign. Use Vacancies, Candidates, Interviews, or Sourcing in the meantime.
-          </EmptyState>
-        </Card>
       ) : view.vacancies.length === 0 ? (
         <Card>
           <EmptyState icon="briefcase" title="No vacancies here yet">
-            There are no Career141 internal vacancies to show.
+            Open a Career141 internal vacancy to start tracking applicants.
           </EmptyState>
+          {mayManage && (
+            <div className="flex justify-center pb-4">
+              <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillPrimary}>
+                <Icon name="plus" size={14} />
+                Add a vacancy
+              </Link>
+            </div>
+          )}
         </Card>
       ) : (
-        <div className="flex flex-col items-start gap-[22px] pg-xl:flex-row">
-            <div className="flex w-full min-w-0 flex-1 flex-col gap-5">
-              <section className="flex flex-col gap-3">
-                {view.vacancies.map((v, i) => (
-                  <VacancyCard key={v.id} v={v} first={i === 0} />
-                ))}
-              </section>
-
-            </div>
-            <aside className="flex w-full shrink-0 flex-col gap-5 pg-xl:w-[360px]">
-              <section className="flex flex-col gap-3 rounded-[28px] bg-ink p-6">
-                <p className="t-micro flex items-center gap-2 text-ink-3">
-                  <Icon name="sparkle" size={16} />
-                  Where it stands
-                </p>
-                <p className="text-[20px] font-medium leading-7 text-surface">{stand.headline}</p>
-                <p className="t-small text-ink-3">{stand.body}</p>
-                {stand.open && (
-                  <div>
-                    <Link href={`/hiring/${stand.open.id}`} className="t-label inline-flex rounded-full bg-surface px-3.5 py-2 text-ink">
-                      Open {stand.open.title}
-                    </Link>
-                  </div>
-                )}
-              </section>
-              <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
-                <p className="t-micro text-ink-3">This week · internal interviews</p>
-                <div className="flex gap-1.5">
-                  {week.map((d) => {
-                    const has = weekSlots.some((s) => keyOf(s.at) === d.key);
-                    return (
-                      <div key={d.key} className={"flex w-[47px] flex-col items-center gap-0.5 rounded-[12px] py-2 " + (has ? "bg-brand-soft" : "border border-rule")}>
-                        <span className="t-micro text-ink-3">{d.name}</span>
-                        <span className={"t-body-m " + (has ? "text-brand" : "")}>{d.num}</span>
-                        {has && <span className="size-[5px] rounded-[3px] bg-brand" />}
-                        {d.key === todayKey && !has && <span className="size-[5px] rounded-[3px] bg-ink-3" />}
-                      </div>
-                    );
-                  })}
-                </div>
-                {weekSlots.length === 0 && <p className="t-small text-ink-3">No internal interviews this week.</p>}
-                {weekSlots.map((s) => (
-                  <div key={s.at + s.name} className="flex items-start gap-3 rounded-[12px] bg-info-soft px-3 py-2.5">
-                    <span className="w-[3px] self-stretch rounded-sm bg-info" />
-                    <span className="t-small w-[72px] shrink-0 text-info">
-                      {dayWord(s.at).split(" ")[0]} {clockOf(s.at)}
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="t-body-m">{s.name}</span>
-                      <span className="t-small text-ink-3">{s.line}</span>
-                    </span>
-                  </div>
-                ))}
-              </section>
-            </aside>
-          </div>
+        <>
+          {tab === "overview" && <OverviewTab view={view} members={db.members} now={now} />}
+          {tab === "vacancies" && (
+            <VacanciesTab
+              vacancies={view.vacancies}
+              members={db.members}
+              filters={{ q: one("q"), status: one("status"), ownerId: one("owner"), department: one("dept") }}
+              layout={layout}
+              addVacancyHref={mayManage ? panelHref("/hiring", sp, "add-vacancy") : null}
+            />
+          )}
+          {tab === "candidates" && (
+            <CandidatesTab
+              rows={rows}
+              vacancies={view.vacancies}
+              filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q"), focus: one("focus") }}
+              addScoopHref={mayManage ? panelHref("/hiring", sp, "add-scoop") : null}
+            />
+          )}
+          {tab === "pipeline" && <PipelineTab rows={rows} vacancies={view.vacancies} vacancyId={one("vacancy")} />}
+        </>
       )}
 
       <HiringInterviewsPanels
@@ -343,9 +261,16 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
       )}
 
       {sp.panel === "add-scoop" && mayManage && (
-        <Panel step kicker="Internal Hiring" title="Add a Scoop" sub="Many CVs at once: the name, email, number, NIC and position are read from each" closeHref={closeHref("/hiring", sp)} boxed>
+        <Panel
+          step
+          kicker="Internal Hiring"
+          title="Add a Scoop"
+          sub="Many CVs at once: the name, email, number, NIC and position are read from each"
+          closeHref={closeHref("/hiring", sp)}
+          boxed
+        >
           <form action={addScoop} encType="multipart/form-data">
-            <input type="hidden" name="back" value="/hiring?view=scoops" />
+            <input type="hidden" name="back" value="/hiring?tab=sourcing" />
             <PanelSection title="The CVs">
               <PanelField label="Files (PDF or Word, up to 25 MB in all)">
                 <CvDropZone />
@@ -362,21 +287,38 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
               </PanelField>
             </PanelSection>
             <PanelSection title="What happens next">
-              <p className="t-body text-ink-2">Each CV is kept, read, and made an applicant to call, with current salary, expected salary and availability left for you to fill in on the call. Somebody already on file is not added twice. A CV that is a scan is added with no details, and says so. Nothing is sent to anybody.</p>
-              <button type="submit" className={pillPrimary + " self-start"}>Read the CVs</button>
+              <p className="t-body text-ink-2">
+                Each CV is kept, read, and made an applicant to call, with current salary, expected salary and availability left for you to fill in on the call. Somebody already on file is not added twice. A CV that is a scan is added with no details, and says so. Nothing is sent to anybody.
+              </p>
+              <button type="submit" className={pillPrimary + " self-start"}>
+                Read the CVs
+              </button>
             </PanelSection>
           </form>
         </Panel>
       )}
 
       {sp.panel === "add-vacancy" && mayManage && (
-        <Panel step kicker="Internal Hiring" title="Add a vacancy" sub="Open a new Career141 internal vacancy" closeHref={closeHref("/hiring", sp)} boxed>
+        <Panel
+          step
+          kicker="Internal Hiring"
+          title="Add a vacancy"
+          sub="Open a new Career141 internal vacancy"
+          closeHref={closeHref("/hiring", sp)}
+          boxed
+        >
           <PanelMsg />
           <form action={createVacancy}>
             <PanelBack id="add-vacancy" />
             <PanelSection title="Vacancy details">
               <PanelField label="Role title">
                 <input name="title" required placeholder="e.g. Talent Acquisition Executive" className={panelInput} />
+              </PanelField>
+              <PanelField label="Department (optional)">
+                <input name="department" placeholder="e.g. TA, Operations, Marketing" className={panelInput} />
+              </PanelField>
+              <PanelField label="Due date (optional)">
+                <input name="dueDate" type="date" className={panelInput} />
               </PanelField>
               <PanelField label="Source">
                 <select name="source" defaultValue="scoop" className={panelInput}>
@@ -397,94 +339,13 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
             </PanelSection>
             <PanelSection title="What happens next">
               <p className="t-body text-ink-2">The vacancy opens immediately and you can start adding applicants and booking internal interviews.</p>
-              <button type="submit" className={pillPrimary + " self-start"}>Open vacancy</button>
+              <button type="submit" className={pillPrimary + " self-start"}>
+                Open vacancy
+              </button>
             </PanelSection>
           </form>
         </Panel>
       )}
     </div>
-  );
-}
-
-/** The same people as a table: filtered by vacancy, stage and a search, fifty to a page. */
-function HiringTable({ rows, vacancies, filters, page }: { rows: ApplicantRow[]; vacancies: { id: string; title: string }[]; filters: { vacancyId: string; stage: string; q: string }; page: number }) {
-  const matched = filterApplicants(rows, filters);
-  const shown = pageOf(matched, page);
-  const field = "rounded-[10px] bg-surface px-3 py-2 text-[14px] text-ink outline-none";
-  const link = (n: number) => {
-    const q = new URLSearchParams({ view: "table" });
-    if (filters.vacancyId) q.set("vacancy", filters.vacancyId);
-    if (filters.stage) q.set("stage", filters.stage);
-    if (filters.q) q.set("q", filters.q);
-    if (n > 1) q.set("page", String(n));
-    return "/hiring?" + q.toString();
-  };
-  return (
-    <Card className="gap-4 !p-6">
-      <form method="get" action="/hiring" className="flex flex-wrap items-end gap-3">
-        <input type="hidden" name="view" value="table" />
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Search</span>
-          <input name="q" defaultValue={filters.q} placeholder="Name, number, source" className={field} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Vacancy</span>
-          <select name="vacancy" defaultValue={filters.vacancyId} className={field}>
-            <option value="">All</option>
-            {vacancies.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Stage</span>
-          <select name="stage" defaultValue={filters.stage} className={field}>
-            <option value="">All</option>
-            {FUNNEL.filter((f) => f.stage !== "new").map((f) => (
-              <option key={f.stage} value={f.stage}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className={pillSecondary}>
-          Filter
-        </button>
-        {(filters.q || filters.vacancyId || filters.stage) && (
-          <Link href="/hiring?view=table" className="t-small pb-2 text-ink-3 hover:underline">
-            Clear
-          </Link>
-        )}
-      </form>
-      <p className="t-small text-ink-3">
-        {matched.length} of {rows.length} {rows.length === 1 ? "person" : "people"}
-        {shown.pages > 1 ? " · page " + shown.page + " of " + shown.pages : ""}
-      </p>
-      <DataTable
-        columns={[{ label: "NAME" }, { label: "VACANCY" }, { label: "SOURCE" }, { label: "STAGE" }, { label: "PHONE" }, { label: "NIC" }, { label: "APPLIED FOR" }, { label: "EXPECTED" }, { label: "AVAILABILITY" }, { label: "LAPTOP" }, { label: "CV" }, { label: "FROM" }]}
-        rows={shown.items.map((r) => ({
-          key: r.id,
-          href: "/hiring/" + r.vacancyId,
-          cells: [r.name, r.vacancy, r.vacancySource || "—", STAGE_LABEL[r.stage] ?? r.stage, r.phone ?? "No number", r.nic || "—", r.targetPosition || "—", r.expectedSalary || r.packageSaid || "—", r.availability || "—", r.laptop || "—", r.hasCv ? "Yes" : "No", r.source],
-        }))}
-        empty={<p className="t-body text-ink-3">Nobody matches. Clear the filters, or change the search.</p>}
-      />
-      {shown.pages > 1 && (
-        <div className="flex items-center gap-3">
-          {shown.page > 1 && (
-            <Link href={link(shown.page - 1)} className={pillSecondary}>
-              Earlier
-            </Link>
-          )}
-          {shown.page < shown.pages && (
-            <Link href={link(shown.page + 1)} className={pillSecondary}>
-              Next
-            </Link>
-          )}
-        </div>
-      )}
-    </Card>
   );
 }

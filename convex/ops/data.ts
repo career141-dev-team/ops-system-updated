@@ -2641,6 +2641,8 @@ export const addVacancy = internalMutation({
     ownerId: v.string(),
     source: v.optional(v.union(v.literal("scoop"), v.literal("job_post"), v.literal("referral"))),
     sourceDetail: v.optional(v.string()),
+    department: v.optional(v.string()),
+    dueAt: v.optional(v.union(v.number(), v.null())),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -2653,6 +2655,8 @@ export const addVacancy = internalMutation({
       ownerId: args.ownerId,
       ...(args.source ? { source: args.source } : {}),
       ...(args.sourceDetail ? { sourceDetail: args.sourceDetail } : {}),
+      ...(args.department ? { department: args.department } : {}),
+      ...(args.dueAt != null ? { dueAt: args.dueAt } : {}),
       postedAt: now,
       createdAt: now,
       updatedAt: now,

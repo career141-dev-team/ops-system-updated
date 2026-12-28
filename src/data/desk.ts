@@ -5237,6 +5237,8 @@ export async function addVacancy(input: {
   ownerId: Id;
   source?: "scoop" | "job_post" | "referral";
   sourceDetail?: string;
+  department?: string;
+  dueAt?: number | null;
 }): Promise<OpsVacancy> {
   if (usingConvex()) {
     return (await convexMutation("ops/data:addVacancy", input)) as OpsVacancy;

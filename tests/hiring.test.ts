@@ -28,10 +28,10 @@ test("why now says only what is known, and a draft is made only when every fact 
   const rec = vacancyById(v, "vac_recruit")!;
   const lines = whyNow(rec, rec.applicants[0], now);
   assert.ok(lines.at(-1)!.includes("none is filled"));
-  assert.equal(inviteMessage(rec.applicants.find((a) => a.id === "a6")!, rec.title), null);
-  assert.match(inviteMessage(rec.applicants.find((a) => a.id === "a5")!, rec.title)!, /Hello Dilini/);
-  assert.equal(offerLetter(rec.applicants.find((a) => a.id === "a10")!, rec.title), null);
-  assert.match(offerLetter(rec.applicants.find((a) => a.id === "a9")!, rec.title)!, /LKR 160,000/);
+  assert.equal(inviteMessage(rec.applicants.find((a) => a.id === "a2")!, rec.title), null);
+  assert.match(inviteMessage(rec.applicants.find((a) => a.id === "a3")!, rec.title)!, /Hello Sachini/);
+  assert.equal(offerLetter(rec.applicants.find((a) => a.id === "a1")!, rec.title), null);
+  assert.match(offerLetter(rec.applicants.find((a) => a.id === "a8")!, rec.title)!, /LKR 160,000/);
 });
 
 test("an interview invite is marked as internal hiring with its round, and carries the link only when there is one", () => {
