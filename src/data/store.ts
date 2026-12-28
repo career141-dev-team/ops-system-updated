@@ -1716,6 +1716,8 @@ export const repo = {
     ownerId: Id;
     source?: "scoop" | "job_post" | "referral";
     sourceDetail?: string;
+    department?: string;
+    dueAt?: number | null;
   }): OpsVacancy {
     const db = load();
     const now = Date.now();
@@ -1729,6 +1731,8 @@ export const repo = {
       ownerId: input.ownerId,
       ...(input.source ? { source: input.source } : {}),
       ...(input.sourceDetail ? { sourceDetail: input.sourceDetail } : {}),
+      ...(input.department ? { department: input.department } : {}),
+      ...(input.dueAt != null ? { dueAt: input.dueAt } : {}),
       postedAt: now,
       createdAt: now,
       updatedAt: now,

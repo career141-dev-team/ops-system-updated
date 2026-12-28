@@ -152,8 +152,56 @@ export interface Applicant {
   expectedSalary?: string | null;
   availability?: string | null;
   notInterestedReason?: string | null;
+  /** Redesigned Candidates & Pipeline screening fields (28 Dec). Rank is strictly 1-5 (5 = best). */
+  rank?: number | null;
+  callDate?: number | null;
+  workMode?: WorkMode | null;
+  age?: number | null;
+  english?: string | null;
+  callNotes?: string | null;
+  followUpAt?: number | null;
+  /** Per-vacancy internal interview attendance & reschedule/withdrawal tracking (28 Dec). */
+  interviewStatus?: InterviewStatus | null;
+  interviewAttended?: InterviewAttendance | null;
+  interviewNote?: string | null;
   /** What the later panels draw their messages from; absent until it is known. */
   draft?: { interviewAt?: number; interviewer?: string; place?: string; startDate?: string; salary?: string; replyBy?: string; interviewers?: string };
+}
+
+export type InterviewStatus = "scheduled" | "completed" | "rescheduled" | "withdrawn" | "cancelled";
+export type InterviewAttendance = "yes" | "no" | "pending";
+export const INTERVIEW_STATUS_LABEL: Record<InterviewStatus, string> = {
+  scheduled: "Scheduled",
+  completed: "Completed",
+  rescheduled: "Rescheduled",
+  withdrawn: "Withdrawn",
+  cancelled: "Cancelled",
+};
+export const INTERVIEW_ATTENDANCE_LABEL: Record<InterviewAttendance, string> = {
+  yes: "Attended",
+  no: "Not attended",
+  pending: "Pending",
+};
+
+export type WorkMode = "Onsite" | "Hybrid" | "Remote";
+export const WORK_MODES: readonly WorkMode[] = ["Onsite", "Hybrid", "Remote"] as const;
+export const ENGLISH_GRADES = ["A", "A-", "B+", "B", "B-", "C+", "C"] as const;
+
+export type CallStatus = "new" | "to_call" | "reached" | "scheduled";
+export const CALL_STATUS_LABEL: Record<CallStatus, string> = {
+  new: "New",
+  to_call: "To Call",
+  reached: "Reached",
+  scheduled: "Scheduled",
+};
+
+/** Derives the screening call status from stage & tries so there is one source of truth. */
+export function callStatusOf(a: { stage: ApplicantStage; tries?: number; callDate?: number | null }): CallStatus {
+  if (a.stage === "new") return "new";
+  if (a.stage === "fits" || a.stage === "interview") return "scheduled";
+  if (a.stage === "shortlisted" || a.stage === "offered" || a.stage === "decision" || a.stage === "hired") return "reached";
+  if (a.stage === "call") return (a.tries ?? 0) > 0 || a.callDate ? "reached" : "to_call";
+  return "to_call";
 }
 
 export type VacancySource = "scoop" | "job_post" | "referral";
@@ -167,6 +215,10 @@ export interface Vacancy {
   status: "open" | "on_hold";
   source?: VacancySource;
   sourceDetail?: string;
+  /** Optional metadata for the Vacancies & Overview tabs (28 Dec). */
+  department?: string;
+  dueAt?: number | null;
+  ownerId?: string;
   /** On hold: since when, who restarts it, and the CVs kept meanwhile. */
   hold?: { since: number; who: string; keptCvs: number };
   applicants: Applicant[];
@@ -211,6 +263,10 @@ export function hiringView(db: unknown, sample: HiringView | null): HiringView {
         status: v.status,
         ...(v.source ? { source: v.source } : {}),
         ...(v.sourceDetail ? { sourceDetail: v.sourceDetail } : {}),
+        ...(v.department ? { department: v.department } : {}),
+        ...(v.dueAt != null ? { dueAt: v.dueAt } : {}),
+        ownerId: v.ownerId,
+        ...(v.status === "on_hold" && v.holdSince ? { hold: { since: v.holdSince, who: v.holdBy ?? "the owner", keptCvs: mine.length } } : {}),
         checks: v.checks,
         applicants: mine.map((a) => ({
           id: a.id,
@@ -235,6 +291,16 @@ export function hiringView(db: unknown, sample: HiringView | null): HiringView {
           expectedSalary: a.expectedSalary ?? null,
           availability: a.availability ?? null,
           notInterestedReason: a.notInterestedReason ?? null,
+          rank: a.rank ?? null,
+          callDate: a.callDate ?? null,
+          workMode: a.workMode ?? null,
+          age: a.age ?? null,
+          english: a.english ?? null,
+          callNotes: a.callNotes ?? null,
+          followUpAt: a.followUpAt ?? null,
+          interviewStatus: a.interviewStatus ?? null,
+          interviewAttended: a.interviewAttended ?? null,
+          interviewNote: a.interviewNote ?? null,
           draft: {
             interviewAt: a.interviewAt ?? undefined,
             interviewer: a.interviewer ?? undefined,
@@ -667,11 +733,98 @@ export const HIRING_BACKEND_GAPS = "vacancies, applicants, calls, interviews, re
 /** The laptop answer is one of three, so the table can be counted: yes, no, or not asked yet. */
 export const LAPTOP_ANSWERS = ["", "Yes", "No"] as const;
 
+/** Candidate Rank must be empty or a whole number from 1 to 5 (5 = best, 28 Dec feedback). */
+export function problemWithRank(raw: string): { value: number | null; error: string | null } {
+  const t = raw.trim();
+  if (!t) return { value: null, error: null };
+  if (!/^[1-5]$/.test(t)) return { value: null, error: "Rank must be a whole number between 1 and 5." };
+  return { value: Number(t), error: null };
+}
+
+/** Optional age validation (16-80). */
+export function problemWithAge(raw: string): { value: number | null; error: string | null } {
+  const t = raw.trim();
+  if (!t) return { value: null, error: null };
+  if (!/^\d{2}$/.test(t)) return { value: null, error: "Age must be a whole number between 16 and 80." };
+  const n = Number(t);
+  if (n < 16 || n > 80) return { value: null, error: "Age must be between 16 and 80." };
+  return { value: n, error: null };
+}
+
 /** What is wrong with the details typed after a call, or null. Every field is optional; one that is typed must look right. */
-export function problemWithApplicantDetails(d: { email: string; nic: string; phone: string; laptop: string }): string | null {
+export function problemWithApplicantDetails(d: { email: string; nic: string; phone: string; laptop: string; rank?: string; age?: string; workMode?: string }): string | null {
   if (d.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email.trim())) return "That email address does not look like one.";
   if (d.nic.trim() && !/^(\d{9}[VvXx]|(19|20)\d{10})$/.test(d.nic.trim())) return "An NIC is nine digits and a V, or twelve digits.";
   if (d.phone.trim() && d.phone.replace(/\D/g, "").length < 9) return "That phone number is too short.";
   if (!(LAPTOP_ANSWERS as readonly string[]).includes(d.laptop)) return "Laptop is Yes, No, or left empty.";
+  if (d.rank !== undefined) {
+    const r = problemWithRank(d.rank);
+    if (r.error) return r.error;
+  }
+  if (d.age !== undefined) {
+    const a = problemWithAge(d.age);
+    if (a.error) return a.error;
+  }
+  if (d.workMode && !(WORK_MODES as readonly string[]).includes(d.workMode)) return "Work mode is Onsite, Hybrid, Remote, or left empty.";
+  return null;
+}
+
+export interface VacancyInterviewRow {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  interviewAt: number | null;
+  round: number;
+  interviewer: string | null;
+  place: string | null;
+  status: InterviewStatus;
+  attended: InterviewAttendance;
+  note: string | null;
+  stage: ApplicantStage;
+}
+
+/** Normalized rows for the per-vacancy Interviews tab (28 Dec). */
+export function vacancyInterviewRows(v: Vacancy): VacancyInterviewRow[] {
+  return v.applicants
+    .filter((a) => a.stage === "interview" || a.draft?.interviewAt != null || a.interviewStatus != null)
+    .map((a) => {
+      const derivedStatus: InterviewStatus =
+        a.interviewStatus ??
+        (["shortlisted", "decision", "offered", "hired"].includes(a.stage) ? "completed" : "scheduled");
+      const derivedAttendance: InterviewAttendance =
+        a.interviewAttended ??
+        (derivedStatus === "completed" ? "yes" : "pending");
+      return {
+        id: a.id,
+        name: a.name,
+        phone: a.phone,
+        email: a.email ?? null,
+        interviewAt: a.draft?.interviewAt ?? null,
+        round: roundOf(a),
+        interviewer: a.draft?.interviewer ?? null,
+        place: a.draft?.place ?? null,
+        status: derivedStatus,
+        attended: derivedAttendance,
+        note: a.interviewNote ?? null,
+        stage: a.stage,
+      };
+    })
+    .sort((x, y) => (x.interviewAt ?? Number.MAX_SAFE_INTEGER) - (y.interviewAt ?? Number.MAX_SAFE_INTEGER));
+}
+
+/** Requires a note/reason when marking an internal interview rescheduled or withdrawn. */
+export function problemWithInterviewAttendance(status: string, attended: string, note: string): string | null {
+  if (!["scheduled", "completed", "rescheduled", "withdrawn", "cancelled"].includes(status)) {
+    return "Pick a valid interview status.";
+  }
+  if (!["yes", "no", "pending"].includes(attended)) {
+    return "Pick whether the candidate attended.";
+  }
+  if ((status === "rescheduled" || status === "withdrawn") && note.trim().length < 3) {
+    return status === "rescheduled"
+      ? "Write the reschedule reason or new time note."
+      : "Write the withdrawal reason.";
+  }
   return null;
 }

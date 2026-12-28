@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applicantRows, filterApplicants, pageOf } from "@/lib/hiringTable";
-import { needsBooking, pipelineColumns, problemWithNextRound } from "@/lib/hiring";
+import { applicantRows, applicantsToCsv, filterApplicants, filterVacancies, groupApplicantsByVacancy, pageOf, pipelineBoard } from "@/lib/hiringTable";
+import { needsBooking, pipelineColumns, problemWithInterviewAttendance, problemWithNextRound, vacancyInterviewRows } from "@/lib/hiring";
 import type { Applicant, HiringView, Vacancy } from "@/lib/hiring";
 
 const person = (id: string, stage: Applicant["stage"], since: number, extra: Partial<Applicant> = {}): Applicant => ({ id, name: "Person " + id, source: "Scoop", phone: "077" + id, stage, since, detail: "", ...extra });
@@ -67,4 +67,53 @@ test("the next round: only from interview, never twice from one form, never past
   assert.equal(needsBooking({ stage: "interview", interviewRound: 2 }), true);
   assert.equal(needsBooking({ stage: "interview", interviewRound: 2, draft: { interviewer: "A" } }), false);
   assert.equal(needsBooking({ stage: "interview" }), false, "round 1 is booked on the way in");
+});
+
+test("candidates are grouped by vacancy and CSV escapes formulas", () => {
+  const rows = applicantRows(view);
+  const groups = groupApplicantsByVacancy(rows, view.vacancies);
+  assert.deepEqual(groups.map((g) => [g.vacancy.id, g.rows.length]), [["v1", 4], ["v2", 3]]);
+
+  const board = pipelineBoard(rows);
+  assert.equal(board.length, 7);
+  assert.deepEqual(board.map((c) => c.label), ["New / Sourced", "Screening", "To Call", "Interview", "Shortlisted", "Offer", "Hired"]);
+
+  const csv = applicantsToCsv([{ ...rows[0]!, name: "=HYPERLINK(\"x\")", rank: 4 }]);
+  assert.match(csv, /"'=HYPERLINK/);
+  assert.match(csv, /,4,/);
+});
+
+test("filterVacancies narrows by search, status, owner, and department", () => {
+  const vs: Vacancy[] = [
+    { ...vac("v1", "Recruiter", []), status: "open", ownerId: "m1", department: "TA" },
+    { ...vac("v2", "Marketing", []), status: "on_hold", ownerId: "m2", department: "Marketing" },
+  ];
+  assert.deepEqual(filterVacancies(vs, { status: "on_hold" }, []).map((v) => v.id), ["v2"]);
+  assert.deepEqual(filterVacancies(vs, { department: "TA" }, []).map((v) => v.id), ["v1"]);
+  assert.deepEqual(filterVacancies(vs, { q: "asma" }, [{ id: "m1", name: "Asma" }]).map((v) => v.id), ["v1"]);
+});
+
+test("vacancyInterviewRows includes current and past interviewed candidates and sorts by schedule time", () => {
+  const v: Vacancy = vac("v1", "Recruiter", [
+    person("1", "new", 1),
+    person("2", "interview", 2, { email: "a@example.test", draft: { interviewAt: 5000, interviewer: "Rushda", place: "Teams" } }),
+    person("3", "shortlisted", 3, { email: "b@example.test", draft: { interviewAt: 2000, interviewer: "Rushda", place: "Office" } }),
+    person("4", "interview", 4, { interviewStatus: "rescheduled", interviewAttended: "pending", interviewNote: "Moved to Friday" }),
+  ]);
+  const rows = vacancyInterviewRows(v);
+  assert.deepEqual(rows.map((r) => r.id), ["3", "2", "4"]);
+  assert.equal(rows[0]!.status, "completed");
+  assert.equal(rows[0]!.attended, "yes");
+  assert.equal(rows[1]!.status, "scheduled");
+  assert.equal(rows[1]!.attended, "pending");
+  assert.equal(rows[2]!.note, "Moved to Friday");
+});
+
+test("problemWithInterviewAttendance requires reason for rescheduled or withdrawn", () => {
+  assert.equal(problemWithInterviewAttendance("scheduled", "pending", ""), null);
+  assert.equal(problemWithInterviewAttendance("completed", "yes", ""), null);
+  assert.match(problemWithInterviewAttendance("rescheduled", "pending", "") ?? "", /reason/);
+  assert.match(problemWithInterviewAttendance("withdrawn", "no", " ") ?? "", /reason/);
+  assert.equal(problemWithInterviewAttendance("rescheduled", "pending", "Moved to Tuesday"), null);
+  assert.match(problemWithInterviewAttendance("bogus", "yes", "") ?? "", /valid/);
 });

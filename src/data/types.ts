@@ -1421,6 +1421,11 @@ export interface OpsVacancy {
   // 26 Nov: the Nov 25 ops meeting: where it came from.
   source?: "scoop" | "job_post" | "referral";
   sourceDetail?: string;
+  /** Optional department / due / hold metadata for the redesigned Vacancies & Overview tabs (28 Dec). */
+  department?: string;
+  dueAt?: number | null;
+  holdSince?: number | null;
+  holdBy?: string | null;
   title: string;
   places: number;
   filled: number;
@@ -1478,6 +1483,18 @@ export interface OpsApplicant {
   scoopId?: string | null;
   /** When they last wrote back to us on WhatsApp (23 Nov), so a Scoop's summary counts a reply as a response. */
   repliedAt?: number | null;
+  /** Redesigned Candidates & Pipeline screening fields (28 Dec). Rank is strictly 1-5 (5 = best). */
+  rank?: number | null;
+  callDate?: number | null;
+  workMode?: "Onsite" | "Hybrid" | "Remote" | null;
+  age?: number | null;
+  english?: string | null;
+  callNotes?: string | null;
+  followUpAt?: number | null;
+  /** Per-vacancy internal interview attendance & reschedule/withdrawal tracking (28 Dec). */
+  interviewStatus?: "scheduled" | "completed" | "rescheduled" | "withdrawn" | "cancelled" | null;
+  interviewAttended?: "yes" | "no" | "pending" | null;
+  interviewNote?: string | null;
   createdAt: number;
   updatedAt: number;
 }

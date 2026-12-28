@@ -1,14 +1,23 @@
 /**
- * Invented internal-hiring data (19 Nov), used ONLY when OPS_DEV_SIGNIN is "on", so the layout can be
- * checked against the Figma frames while there is no hiring backend. Every name here is made up.
- * Production mode never reads this file.
+ * Invented internal-hiring data (19 Nov, enriched 28 Dec for the redesigned tabs), used ONLY when
+ * OPS_DEV_SIGNIN is "on", so the layout can be checked while there is no hiring data saved. Every name
+ * here is made up. Production mode never reads this file.
  */
 import { DAY, HOUR } from "@/lib/calendar";
 import type { Applicant, HiringView, Vacancy } from "@/lib/hiring";
 
 export function hiringSample(now: number): HiringView {
   const ago = (days: number) => now - days * DAY;
-  const a = (id: string, name: string, source: string, stage: Applicant["stage"], since: number, detail: string, extra: Partial<Applicant> = {}): Applicant => ({
+  const ahead = (days: number) => now + days * DAY;
+  const a = (
+    id: string,
+    name: string,
+    source: string,
+    stage: Applicant["stage"],
+    since: number,
+    detail: string,
+    extra: Partial<Applicant> = {},
+  ): Applicant => ({
     id,
     name,
     source,
@@ -18,13 +27,22 @@ export function hiringSample(now: number): HiringView {
     detail,
     ...extra,
   });
-  const checks = ["Expected salary: LKR 90,000 to 110,000", "Can start within 30 days", "Lives near Colombo, reaches the head office daily", "1 year in sales or HR", "English and Sinhala, speaks and writes", "Degree or diploma, any subject"];
+  const checks = [
+    "Expected salary: LKR 90,000 to 110,000",
+    "Can start within 30 days",
+    "Lives near Colombo, reaches the head office daily",
+    "1 year in sales or HR",
+    "English and Sinhala, speaks and writes",
+    "Degree or diploma, any subject",
+  ];
   const recruit: Vacancy = {
     id: "vac_recruit",
     title: "Recruitment Consultant",
+    department: "TA",
     places: 2,
     filled: 0,
     postedAt: ago(16),
+    dueAt: ahead(14),
     status: "open",
     checks,
     freeTimes: [
@@ -32,43 +50,181 @@ export function hiringSample(now: number): HiringView {
       { who: "Mr Azeem", round: "second interview", times: [now + 5 * DAY + 3 * HOUR] },
     ],
     applicants: [
-      a("a1", "Thilini Rathnayake", "LinkedIn", "new", ago(1), "CV came 18 Nov", { tries: 1 }),
-      a("a2", "Chamika Fonseka", "Referral", "new", ago(1), "CV came 18 Nov"),
-      a("a3", "Sachini Peiris", "Jobs site", "call", ago(2), "No answer 17 Nov · try 2 of 3", { tries: 2 }),
-      a("a4", "Isuru Madushanka", "Jobs site", "call", ago(4), "CV came 15 Nov"),
-      a("a5", "Dilini Abeysekara", "LinkedIn", "fits", ago(2), "Fits · called 17 Nov", { draft: { interviewAt: now + 1 * DAY + 7.5 * HOUR, interviewer: "Rushda", place: "our Colombo office" } }),
-      a("a6", "Nuwan Seneviratne", "Referral", "fits", ago(1), "Fits · called 18 Nov"),
-      a("a7", "Lakmal Gamage", "Referral", "interview", now + 1 * DAY + 4 * HOUR, "Fri 20 Nov 11:00 with Rushda"),
-      a("a8", "Buddhika Samarasinghe", "LinkedIn", "interview", now + 1 * DAY + 2 * HOUR, "Second interview Fri 20 Nov · Mr Azeem"),
-      a("a9", "Tharaka Munasinghe", "LinkedIn", "decision", ago(1), "Passed both interviews", {
+      a("a1", "Thilini Rathnayake", "Referral", "new", ago(3), "CV to be screened.", {
+        rank: 3,
+        workMode: "Remote",
+        age: 25,
+        english: "B",
+        callNotes: "CV to be screened.",
+        followUpAt: ago(1),
+      }),
+      a("a2", "Chamika Fonseka", "LinkedIn", "new", ago(1), "CV received.", {
+        rank: 4,
+        workMode: "Hybrid",
+        age: 26,
+        english: "A",
+        callNotes: "Strong agency background.",
+      }),
+      a("a3", "Sachini Peiris", "Referral", "fits", ago(2), "Interview scheduled.", {
+        email: "sachini.peiris@example.test",
+        rank: 5,
+        callDate: ago(2),
+        currentSalary: "130,000",
+        expectedSalary: "150,000",
+        availability: "30 days",
+        laptop: "Yes",
+        workMode: "Hybrid",
+        age: 26,
+        english: "A",
+        callNotes: "Interview scheduled.",
+        interviewStatus: "scheduled",
+        interviewAttended: "pending",
+        draft: { interviewAt: now + 1 * DAY + 7.5 * HOUR, interviewer: "Rushda", place: "our Colombo office" },
+      }),
+      a("a4", "Isuru Madushanka", "Jobs site", "call", ago(4), "Interested. Confirm experience.", {
+        rank: 3,
+        tries: 0,
+        currentSalary: "90,000",
+        expectedSalary: "120,000",
+        availability: "30 days",
+        laptop: "Yes",
+        workMode: "Onsite",
+        age: 28,
+        english: "B",
+        callNotes: "Interested. Confirm experience.",
+        followUpAt: now,
+      }),
+      a("a5", "Dilini Abeysekara", "LinkedIn", "call", ago(3), "Currently in a project. Re-check Feb.", {
+        rank: 4,
+        tries: 1,
+        callDate: ago(3),
+        currentSalary: "95,000",
+        expectedSalary: "130,000",
+        availability: "60 days",
+        laptop: "No",
+        workMode: "Onsite",
+        age: 29,
+        english: "B+",
+        callNotes: "Currently in a project. Re-check Feb.",
+        followUpAt: ago(2),
+      }),
+      a("a6", "Nuwan Seneviratne", "Referral", "shortlisted", ago(1), "Good potential. Available after 1 month.", {
+        email: "nuwan.s@example.test",
+        rank: 5,
+        callDate: ago(5),
+        currentSalary: "110,000",
+        expectedSalary: "110,000",
+        availability: "14 days",
+        laptop: "Yes",
+        workMode: "Hybrid",
+        age: 27,
+        english: "A",
+        callNotes: "Good potential. Available after 1 month.",
+        interviewStatus: "completed",
+        interviewAttended: "yes",
+        draft: { interviewAt: ago(2), interviewer: "Rushda", place: "Teams" },
+      }),
+      a("a7", "Lakmal Gamage", "Referral", "interview", now + 1 * DAY + 4 * HOUR, "Fri 20 Nov 11:00 with Rushda", {
+        email: "lakmal.g@example.test",
+        rank: 4,
+        workMode: "Hybrid",
+        expectedSalary: "140,000",
+        availability: "30 days",
+        laptop: "Yes",
+        english: "A-",
+        interviewStatus: "rescheduled",
+        interviewAttended: "pending",
+        interviewNote: "Moved 1 day forward per candidate request.",
+        draft: { interviewAt: now + 1 * DAY + 4 * HOUR, interviewer: "Rushda", place: "Teams" },
+      }),
+      a("a8", "Buddhika Samarasinghe", "LinkedIn", "offered", ago(1), "Offer sent.", {
+        rank: 5,
+        workMode: "Hybrid",
+        expectedSalary: "160,000",
+        availability: "14 days",
+        laptop: "Yes",
+        english: "A",
         draft: { startDate: "Tue 22 Dec", salary: "LKR 160,000 a month", replyBy: "Fri 27 Nov" },
       }),
-      a("a10", "Madhavi Ekanayake", "Referral", "decision", ago(5), "On hold since 14 Nov"),
+      a("a9", "Imalka Perera", "LinkedIn", "hired", ago(6), "Accepted offer.", {
+        rank: 5,
+        workMode: "Onsite",
+        expectedSalary: "125,000",
+        availability: "Joined",
+        laptop: "Yes",
+        english: "A",
+      }),
     ],
   };
   const ops: Vacancy = {
     id: "vac_ops",
     title: "Ops Executive",
+    department: "Operations",
     places: 1,
     filled: 0,
     postedAt: ago(9),
+    dueAt: ahead(18),
     status: "open",
     checks,
     applicants: [
-      a("b1", "Kasun Wijesekara", "Jobs site", "interview", now + 1 * DAY + 5 * HOUR, "Fri 20 Nov 15:00 with Rushda"),
-      a("b2", "Ruwan Perera", "LinkedIn", "new", ago(1), "CV came 18 Nov"),
+      a("b1", "Kasun Wijesekara", "Jobs site", "interview", now + 1 * DAY + 5 * HOUR, "Fri 20 Nov 15:00 with Rushda", {
+        email: "kasun.w@example.test",
+        rank: 4,
+        callDate: ago(4),
+        currentSalary: "85,000",
+        expectedSalary: "105,000",
+        availability: "14 days",
+        laptop: "Yes",
+        workMode: "Onsite",
+        age: 26,
+        english: "B+",
+        callNotes: "Strong Excel and follow-up discipline.",
+        interviewStatus: "scheduled",
+        interviewAttended: "pending",
+        draft: { interviewAt: now + 1 * DAY + 5 * HOUR, interviewer: "Rushda", place: "our Colombo office" },
+      }),
+      a("b2", "Ruwan Perera", "LinkedIn", "new", ago(2), "CV received.", {
+        rank: 3,
+        workMode: "Hybrid",
+        age: 24,
+        english: "B",
+        followUpAt: now,
+      }),
+      a("b3", "Thamashi Perera", "LinkedIn", "shortlisted", ago(1), "Passed screening & round 1.", {
+        rank: 5,
+        callDate: ago(3),
+        currentSalary: "110,000",
+        expectedSalary: "110,000",
+        availability: "14 days",
+        laptop: "Yes",
+        workMode: "Hybrid",
+        age: 27,
+        english: "A",
+        callNotes: "Good potential. Available after 1 month.",
+      }),
     ],
   };
   const marketing: Vacancy = {
     id: "vac_marketing",
     title: "Marketing Executive",
+    department: "Marketing",
     places: 1,
     filled: 0,
     postedAt: ago(30),
     status: "on_hold",
-    hold: { since: ago(7), who: "Mr Azeem", keptCvs: 4 },
+    hold: { since: ago(7), who: "Jesmeen", keptCvs: 4 },
     checks,
-    applicants: [],
+    applicants: [
+      a("c1", "Menaka Dias", "Jobs site", "call", ago(8), "On hold with role.", {
+        rank: 3,
+        tries: 0,
+        workMode: "Hybrid",
+        expectedSalary: "100,000",
+        availability: "30 days",
+        english: "B+",
+        callNotes: "Portfolio looks good; pause until hold lifts.",
+      }),
+    ],
   };
   return {
     vacancies: [recruit, ops, marketing],
@@ -76,6 +232,6 @@ export function hiringSample(now: number): HiringView {
       { at: now + 1 * DAY + 5 * HOUR, name: "Kasun Wijesekara", line: "Ops Executive · with Rushda" },
       { at: now + 2 * DAY + 1 * HOUR, name: "Lakmal Gamage", line: "Recruitment Consultant · with Rushda" },
     ],
-    hiredThisMonth: [{ title: "Accounts Assistant", at: ago(15) }],
+    hiredThisMonth: [{ title: "Recruitment Consultant", at: ago(6) }],
   };
 }

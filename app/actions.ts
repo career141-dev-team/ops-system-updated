@@ -10201,9 +10201,22 @@ export async function createVacancy(formData: FormData): Promise<void> {
   const sourceRaw = String(formData.get("source") ?? "").trim();
   const source = sourceRaw === "scoop" || sourceRaw === "job_post" || sourceRaw === "referral" ? sourceRaw : undefined;
   const sourceDetail = String(formData.get("sourceDetail") ?? "").trim() || undefined;
+  const department = String(formData.get("department") ?? "").trim() || undefined;
+  const dueDateRaw = String(formData.get("dueDate") ?? "").trim();
+  const dueParsed = dueDateRaw ? colomboLocalToMs(dueDateRaw + "T17:00") : NaN;
+  const dueAt = Number.isFinite(dueParsed) ? dueParsed : null;
   const problem = problemWithVacancy(title, places, source, sourceDetail);
   if (problem) redirect(withMsg(dest, problem));
-  const v = await addVacancy({ title, places, checks, ownerId: member.id, ...(source ? { source } : {}), ...(sourceDetail ? { sourceDetail } : {}) });
+  const v = await addVacancy({
+    title,
+    places,
+    checks,
+    ownerId: member.id,
+    ...(source ? { source } : {}),
+    ...(sourceDetail ? { sourceDetail } : {}),
+    ...(department ? { department } : {}),
+    ...(dueAt != null ? { dueAt } : {}),
+  });
   revalidatePath("/hiring");
   redirect(`/hiring/${v.id}?msg=` + encodeURIComponent(`Vacancy "${v.title}" opened.`));
 }
@@ -10300,11 +10313,26 @@ export async function saveApplicantDetails(formData: FormData): Promise<void> {
   const row = person as NonNullable<typeof person>;
 
   const text = (k: string) => String(formData.get(k) ?? "").trim();
-  const d = { email: text("email"), nic: text("nic"), phone: text("phone"), laptop: text("laptop") };
+  const d = {
+    email: text("email"),
+    nic: text("nic"),
+    phone: text("phone"),
+    laptop: text("laptop"),
+    rank: text("rank"),
+    age: text("age"),
+    workMode: text("workMode"),
+  };
   const problem = problemWithApplicantDetails(d);
   if (problem) redirect(withMsg(dest, problem));
   const moveTo = text("moveTo");
   if (moveTo && !db.vacancies.some((v) => v.id === moveTo)) redirect(withMsg(dest, "That vacancy is gone."));
+  const callDateRaw = text("callDate");
+  const callDateMs = callDateRaw ? colomboLocalToMs(callDateRaw + "T09:00") : NaN;
+  const followUpRaw = text("followUpDate");
+  const followUpMs = followUpRaw ? colomboLocalToMs(followUpRaw + "T09:00") : NaN;
+  const rankVal = d.rank ? Number(d.rank) : null;
+  const ageVal = d.age ? Number(d.age) : null;
+  const workModeVal = d.workMode === "Onsite" || d.workMode === "Hybrid" || d.workMode === "Remote" ? d.workMode : null;
 
   await patchApplicant(
     applicantId,
@@ -10317,6 +10345,15 @@ export async function saveApplicantDetails(formData: FormData): Promise<void> {
       packageSaid: text("packageSaid") || null,
       // The table and cards read expectedSalary first, so the correction goes there too.
       expectedSalary: text("packageSaid"),
+      ...(formData.has("currentSalary") ? { currentSalary: text("currentSalary") || undefined } : {}),
+      ...(formData.has("availability") ? { availability: text("availability") || undefined } : {}),
+      ...(formData.has("rank") ? { rank: rankVal } : {}),
+      ...(formData.has("workMode") ? { workMode: workModeVal } : {}),
+      ...(formData.has("age") ? { age: ageVal } : {}),
+      ...(formData.has("english") ? { english: text("english") || null } : {}),
+      ...(formData.has("callNotes") ? { callNotes: text("callNotes") || null } : {}),
+      ...(formData.has("callDate") ? { callDate: Number.isFinite(callDateMs) ? callDateMs : null } : {}),
+      ...(formData.has("followUpDate") ? { followUpAt: Number.isFinite(followUpMs) ? followUpMs : null } : {}),
       ...(moveTo && moveTo !== row.vacancyId ? { vacancyId: moveTo } : {}),
     },
     member.id,
@@ -10328,6 +10365,39 @@ export async function saveApplicantDetails(formData: FormData): Promise<void> {
   if (moveTo && moveTo !== row.vacancyId) revalidatePath("/hiring/" + moveTo);
   const to = moveTo && moveTo !== row.vacancyId ? "/hiring/" + moveTo : shut;
   redirect(to + confirmed("Saved.", to));
+}
+
+/** Per-vacancy Interviews tab (28 Dec): save status, attendance, and reschedule/withdrawal note. */
+export async function saveHiringInterviewStatus(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const applicantId = String(formData.get("applicantId") ?? "").trim();
+  const vacancyId = String(formData.get("vacancyId") ?? "").trim();
+  const dest = backTo(formData, vacancyId ? `/hiring/${vacancyId}?view=interviews` : "/hiring");
+  if (!can(member, "client.manage")) redirect(withMsg(dest, refusal("client.manage")));
+  const status = String(formData.get("interviewStatus") ?? "").trim();
+  const attended = String(formData.get("interviewAttended") ?? "").trim();
+  const note = String(formData.get("interviewNote") ?? "").trim();
+  const { problemWithInterviewAttendance } = await import("@/lib/hiring");
+  const problem = problemWithInterviewAttendance(status, attended, note);
+  if (problem) redirect(withMsg(dest, problem));
+  const db = await desk();
+  const person = db.applicants.find((a) => a.id === applicantId);
+  if (!person) redirect(withMsg(dest, "That applicant is gone."));
+  await patchApplicant(
+    applicantId,
+    {
+      interviewStatus: status as NonNullable<typeof person.interviewStatus>,
+      interviewAttended: attended as NonNullable<typeof person.interviewAttended>,
+      interviewNote: note || null,
+    },
+    member.id,
+    "applicant.interviewStatusSaved",
+    note || status,
+  );
+  revalidatePath(`/hiring/${person.vacancyId}`);
+  revalidatePath("/hiring");
+  redirect(dest + confirmed("Interview status updated.", dest));
 }
 
 /** Keeps an applicant's CV in the file store (as keepFile does) and points the applicant at it (22 Nov). */
