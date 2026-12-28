@@ -11,7 +11,8 @@ import HiringInterviewsPanels from "./HiringInterviewsPanels";
 import InterviewsTab from "./InterviewsTab";
 import OfferDetailsPanel from "./OfferDetailsPanel";
 import OffersHiresTab from "./OffersHiresTab";
-import { desk, scoopBatches, switchedOn, textOf } from "@/data/desk";
+import SourcingTab from "./SourcingTab";
+import { desk, switchedOn, textOf } from "@/data/desk";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { clockOf, dayWord } from "@/lib/calendarBoard";
 import {
@@ -42,7 +43,7 @@ import {
 import { hiringSample } from "@/lib/hiringSample";
 import { FUNNEL, STAGE_LABEL, applicantRows, filterApplicants, pageOf, type ApplicantRow } from "@/lib/hiringTable";
 import { closeHref, panelHref } from "@/lib/panel";
-import { summaryOf, type ScoopBatch } from "@/lib/scoop";
+import { filterHiringSourcingRows, hiringSourcingRows } from "@/lib/hiringSourcing";
 import { can } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { teamsFake } from "@/lib/graphCalendar";
@@ -98,7 +99,6 @@ function VacancyCard({ v, first }: { v: Vacancy; first: boolean }) {
     </Card>
   );
 }
-
 /**
  * H1 · Internal hiring: Career141's own vacancies. There is no hiring backend yet, so this reads the
  * typed view in src/lib/hiring.ts (empty in production, invented data on a laptop) and every button
@@ -140,6 +140,12 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
   const offerCounts = countOfferBuckets(allOffers);
   const offerBucket = resolveOfferBucket(one("bucket") || undefined);
   const shownOffers = filterHiringOffers(allOffers, offerBucket);
+  const sourcingRows = hiringSourcingRows(view, db.members, followUps.items);
+  const shownSourcingRows = filterHiringSourcingRows(sourcingRows, {
+    q: one("candidate"),
+    status: one("sourcingStatus") || "potential",
+    reachOut: one("reachOut") || "all",
+  });
   const openPanel = one("panel");
   const onId = one("on");
   const selectedOfferRow = onId ? allOffers.find((r) => r.id === onId) ?? null : null;
@@ -157,18 +163,6 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
         sub={`Career141's own hiring candidates${openCount > 0 ? ` · ${openCount} open` : ""}`}
         right={
           <div className="flex flex-wrap items-center gap-3">
-            {mayManage && (mode === "vacancies" || mode === "sourcing") && (
-              <>
-                <Link href={panelHref("/hiring", sp, "add-scoop")} scroll={false} className={pillSecondary}>
-                  <Icon name="plus" size={16} />
-                  Add a Scoop
-                </Link>
-                <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillSecondary}>
-                  <Icon name="plus" size={16} />
-                  Add a vacancy
-                </Link>
-              </>
-            )}
             <Link
               href={panelHref("/hiring", sp, "followups")}
               scroll={false}
@@ -232,7 +226,16 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
           sp={sp}
         />
       ) : mode === "sourcing" ? (
-        <ScoopsList batches={scoopBatches(db)} people={db.applicants.map((a) => ({ id: a.id, name: a.name, stage: a.stage, tries: a.tries, interviewAt: a.interviewAt, rejectReason: a.rejectReason, rejectedAtStage: a.rejectedAtStage ?? null, repliedAt: a.repliedAt ?? null }))} />
+        <SourcingTab
+          rows={shownSourcingRows}
+          filters={{
+            q: one("candidate"),
+            status: one("sourcingStatus") || "potential",
+            reachOut: one("reachOut") || "all",
+          }}
+          sp={sp}
+          dueToday={followUps.due - followUps.overdue}
+        />
       ) : mode === "candidates" ? (
         <HiringTable rows={applicantRows(view)} vacancies={view.vacancies.map((v) => ({ id: v.id, title: v.title }))} filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q") }} page={Number(one("page")) || 1} />
       ) : mode === "overview" || mode === "pipeline" || mode === "reports" ? (
@@ -247,7 +250,7 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
       ) : view.vacancies.length === 0 ? (
         <Card>
           <EmptyState icon="briefcase" title="No vacancies here yet">
-            Click &ldquo;Add a vacancy&rdquo; above to open a Career141 internal vacancy and start tracking applicants.
+            There are no Career141 internal vacancies to show.
           </EmptyState>
         </Card>
       ) : (
@@ -477,63 +480,5 @@ function HiringTable({ rows, vacancies, filters, page }: { rows: ApplicantRow[];
         </div>
       )}
     </Card>
-  );
-}
-
-/** The Scoops that came in, newest first, each with how it went and what became of the people it added. */
-function ScoopsList({ batches, people }: { batches: ScoopBatch[]; people: Parameters<typeof summaryOf>[1] }) {
-  if (batches.length === 0) {
-    return (
-      <Card>
-        <EmptyState icon="inbox" title="No Scoop yet">
-          &ldquo;Add a Scoop&rdquo; reads many CVs at once. A Scoop sent to the Scoop mailbox comes in by itself once mail reading is switched on.
-        </EmptyState>
-      </Card>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-4">
-      {batches.map((b) => {
-        const s = summaryOf(b, people);
-        return (
-          <Card key={b.id} className="gap-3 !p-6">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="t-h2">{b.source === "whatsapp" ? "CVs sent on WhatsApp" : b.source === "mail" ? b.subject || "A Scoop by email" : "CVs added by hand"}</h2>
-              <span className="t-small text-ink-3">
-                {dayWord(b.at)} · {b.source === "whatsapp" ? "from WhatsApp" : b.source === "mail" ? "from " + (b.from || "email") : "uploaded"}
-                {b.complete ? "" : " · still being read"}
-              </span>
-            </div>
-            <ul className="flex flex-col gap-1">
-              {s.lines.map((l) => (
-                <li key={l} className="t-body text-ink-2">
-                  {l}
-                </li>
-              ))}
-            </ul>
-            {(b.duplicates.length > 0 || b.unreadable.length > 0) && (
-              <details>
-                <summary className="t-label cursor-pointer text-brand hover:underline">Files to look at ({b.duplicates.length + b.unreadable.length})</summary>
-                <ul className="mt-2 flex flex-col gap-1">
-                  {b.duplicates.map((d) => (
-                    <li key={"d" + d.name} className="t-small text-ink-3">
-                      {d.name}: {d.of}
-                    </li>
-                  ))}
-                  {b.unreadable.map((u) => (
-                    <li key={"u" + u.name} className="t-small text-warn">
-                      {u.name}: {u.why}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-            <Link href={"/hiring?view=table"} className="t-label w-fit text-brand hover:underline">
-              See the people in the table
-            </Link>
-          </Card>
-        );
-      })}
-    </div>
   );
 }
