@@ -38,8 +38,16 @@ export function hiringSample(now: number): HiringView {
       a("a4", "Isuru Madushanka", "Jobs site", "call", ago(4), "CV came 15 Nov"),
       a("a5", "Dilini Abeysekara", "LinkedIn", "fits", ago(2), "Fits · called 17 Nov", { draft: { interviewAt: now + 1 * DAY + 7.5 * HOUR, interviewer: "Rushda", place: "our Colombo office" } }),
       a("a6", "Nuwan Seneviratne", "Referral", "fits", ago(1), "Fits · called 18 Nov"),
-      a("a7", "Lakmal Gamage", "Referral", "interview", now + 1 * DAY + 4 * HOUR, "Fri 20 Nov 11:00 with Rushda"),
-      a("a8", "Buddhika Samarasinghe", "LinkedIn", "interview", now + 1 * DAY + 2 * HOUR, "Second interview Fri 20 Nov · Mr Azeem"),
+      a("a7", "Lakmal Gamage", "Referral", "interview", now + 1 * DAY + 4 * HOUR, "Fri 20 Nov 11:00 with Rushda", {
+        email: "lakmal.g@gmail.com",
+        interviewStatus: "scheduled",
+        draft: { interviewAt: now + 1 * DAY + 4 * HOUR, interviewer: "Rushda", place: "Office" },
+      }),
+      a("a8", "Buddhika Samarasinghe", "LinkedIn", "interview", now + 1 * DAY + 2 * HOUR, "Second interview Fri 20 Nov · Mr Azeem", {
+        email: "buddhika.s@gmail.com",
+        interviewStatus: "completed",
+        draft: { interviewAt: now + 1 * DAY + 2 * HOUR, interviewer: "Mr Azeem", place: "Teams" },
+      }),
       a("a9", "Tharaka Munasinghe", "LinkedIn", "decision", ago(1), "Passed both interviews", {
         draft: { startDate: "Tue 22 Dec", salary: "LKR 160,000 a month", replyBy: "Fri 27 Nov" },
       }),
@@ -55,8 +63,23 @@ export function hiringSample(now: number): HiringView {
     status: "open",
     checks,
     applicants: [
-      a("b1", "Kasun Wijesekara", "Jobs site", "interview", now + 1 * DAY + 5 * HOUR, "Fri 20 Nov 15:00 with Rushda"),
+      a("b1", "Kasun Wijesekara", "Jobs site", "interview", now + 1 * DAY + 5 * HOUR, "Fri 20 Nov 15:00 with Rushda", {
+        email: "kasun.w@gmail.com",
+        interviewStatus: "scheduled",
+        draft: { interviewAt: now + 1 * DAY + 5 * HOUR, interviewer: "Rushda", place: "Office" },
+      }),
       a("b2", "Ruwan Perera", "LinkedIn", "new", ago(1), "CV came 18 Nov"),
+      a("b3", "Thamashi Perera", "LinkedIn", "interview", now + 2 * DAY + 3 * HOUR, "Not attended", {
+        email: "thamashi.p@gmail.com",
+        interviewStatus: "not_attended",
+        draft: { interviewAt: now + 2 * DAY + 3 * HOUR, interviewer: "Rushda", place: "Office" },
+      }),
+      a("b4", "Nadeesha Fernando", "Referral", "declined", ago(0), "Withdrawn", {
+        email: "nadeesha.f@gmail.com",
+        rejectedAtStage: "interview",
+        rejectReason: "Withdrawn",
+        interviewStatus: "withdrawn",
+      }),
     ],
   };
   const marketing: Vacancy = {
