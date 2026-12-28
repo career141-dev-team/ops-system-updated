@@ -36,29 +36,44 @@ export default function CandidatesTab({
 }: {
   rows: ApplicantRow[];
   vacancies: Vacancy[];
-  filters: { vacancyId: string; stage: string; q: string };
+  filters: { vacancyId: string; stage: string; q: string; focus?: string };
   addScoopHref?: string | null;
 }) {
+  const focus = filters.focus ?? "";
+  const focusLabel =
+    focus === "followup" ? "Follow-ups due" : focus === "reachout" ? "Reach-outs scheduled" : focus === "overdue" ? "Overdue" : "";
   const matched = filterApplicants(rows, filters);
   const groups = groupApplicantsByVacancy(matched, vacancies);
   const dueCount = followUpsDueCount(matched);
   const field = "rounded-[10px] border border-rule bg-surface px-3 py-2 text-[13px] text-ink outline-none focus:border-brand";
-  const hasFilters = Boolean(filters.q || filters.vacancyId || filters.stage);
+  const hasFilters = Boolean(filters.q || filters.vacancyId || filters.stage || focus);
 
   const exportParams = new URLSearchParams();
   if (filters.vacancyId) exportParams.set("vacancy", filters.vacancyId);
   if (filters.stage) exportParams.set("stage", filters.stage);
   if (filters.q) exportParams.set("q", filters.q);
+  if (focus) exportParams.set("focus", focus);
   const exportHref = "/api/hiring/export" + (exportParams.toString() ? "?" + exportParams.toString() : "");
 
   return (
     <div className="flex flex-col gap-4">
       {/* Header strip with Follow-up Reminders badge */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="t-small text-ink-3">
-          {matched.length} {matched.length === 1 ? "candidate" : "candidates"} across {groups.length}{" "}
-          {groups.length === 1 ? "vacancy" : "vacancies"} · Rank scale: 1 (low) to 5 (high)
-        </p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <p className="t-small text-ink-3">
+            {matched.length} {matched.length === 1 ? "candidate" : "candidates"} across {groups.length}{" "}
+            {groups.length === 1 ? "vacancy" : "vacancies"} · Rank scale: 1 (low) to 5 (high)
+          </p>
+          {focusLabel && (
+            <Link
+              href="/hiring?tab=candidates"
+              className="t-label inline-flex items-center gap-1.5 rounded-full bg-info-soft px-3 py-1 text-info hover:brightness-95"
+            >
+              Showing: {focusLabel}
+              <span aria-hidden="true">×</span>
+            </Link>
+          )}
+        </div>
         {dueCount > 0 && (
           <span className="t-label inline-flex items-center gap-1.5 rounded-full bg-danger-soft px-3 py-1.5 text-danger">
             <Icon name="bell" size={14} />
@@ -71,6 +86,7 @@ export default function CandidatesTab({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <form method="get" action="/hiring" className="flex flex-wrap items-center gap-2.5">
           <input type="hidden" name="tab" value="candidates" />
+          {focus && <input type="hidden" name="focus" value={focus} />}
           <input name="q" defaultValue={filters.q} placeholder="Search by name, skills, or vacancy..." aria-label="Search candidates" className={field + " min-w-[230px]"} />
           <select name="vacancy" defaultValue={filters.vacancyId} aria-label="Filter by vacancy" className={field}>
             <option value="">Vacancy: All</option>

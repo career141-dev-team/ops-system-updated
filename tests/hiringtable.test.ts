@@ -117,3 +117,14 @@ test("problemWithInterviewAttendance requires reason for rescheduled or withdraw
   assert.equal(problemWithInterviewAttendance("rescheduled", "pending", "Moved to Tuesday"), null);
   assert.match(problemWithInterviewAttendance("bogus", "yes", "") ?? "", /valid/);
 });
+
+test("focus filter matches follow-up due, overdue, and reach-out KPI definitions", () => {
+  const rows = applicantRows(view);
+  assert.deepEqual(
+    filterApplicants(rows, { focus: "reachout" }).map((r) => r.id).sort(),
+    ["2", "3", "5"],
+  );
+  const flagged = rows.map((r) => ({ ...r, isFollowUpDue: r.id === "1", isOverdue: r.id === "2" }));
+  assert.deepEqual(filterApplicants(flagged, { focus: "followup" }).map((r) => r.id), ["1"]);
+  assert.deepEqual(filterApplicants(flagged, { focus: "overdue" }).map((r) => r.id), ["2"]);
+});

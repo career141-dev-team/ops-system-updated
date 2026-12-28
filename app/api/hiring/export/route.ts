@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
     vacancyId: sp.get("vacancy") ?? "",
     stage: sp.get("stage") ?? "",
     q: sp.get("q") ?? "",
+    focus: sp.get("focus") ?? "",
   });
 
   const csv = applicantsToCsv(filtered);

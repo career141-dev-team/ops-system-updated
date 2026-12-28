@@ -104,6 +104,7 @@ export interface ApplicantFilter {
   vacancyId?: string;
   stage?: string;
   q?: string;
+  focus?: string;
 }
 
 /** Every word of the search must be in the name, the source, the phone, notes, or the vacancy. */
@@ -113,6 +114,9 @@ export function filterApplicants(rows: ApplicantRow[], f: ApplicantFilter): Appl
     if (f.vacancyId && r.vacancyId !== f.vacancyId) return false;
     // "To call" holds the new CVs too, as on the vacancy board.
     if (f.stage && !(f.stage === "call" ? r.stage === "call" || r.stage === "new" : r.stage === f.stage)) return false;
+    if (f.focus === "followup" && !r.isFollowUpDue) return false;
+    if (f.focus === "overdue" && !r.isOverdue) return false;
+    if (f.focus === "reachout" && r.stage !== "fits" && r.stage !== "call") return false;
     const text = [r.name, r.source, r.phone ?? "", r.email ?? "", r.vacancy, r.nic, r.targetPosition, r.callNotes, r.workMode ?? ""].join(" ").toLowerCase();
     return words.every((w) => text.includes(w));
   });

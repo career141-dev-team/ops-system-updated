@@ -23,14 +23,23 @@ export default function OverviewTab({
   const activeRows = activeVacancyRows(view, members);
   const focus = todaysFocus(view, now);
 
-  const kpiCards: { label: string; value: number; icon: Parameters<typeof Icon>[0]["name"]; box: string; tone: string }[] = [
-    { label: "Open Vacancies", value: kpis.openVacancies, icon: "briefcase", box: "bg-brand-tint border-brand-soft", tone: "text-brand" },
-    { label: "Total Candidates", value: kpis.totalCandidates, icon: "user", box: "bg-sunk border-rule", tone: "text-ink" },
-    { label: "Follow-ups Due", value: kpis.followUpsDue, icon: "calendar", box: "bg-warn-soft border-warn-soft", tone: "text-warn" },
-    { label: "Reach-outs Scheduled", value: kpis.reachOutsScheduled, icon: "phone", box: "bg-info-soft border-info-soft", tone: "text-info" },
-    { label: "Overdue", value: kpis.overdue, icon: "alert", box: "bg-danger-soft border-danger-soft", tone: "text-danger" },
-    { label: "Hires (This Year)", value: kpis.hiresThisYear, icon: "check", box: "bg-brand-soft border-brand-soft", tone: "text-brand" },
+  const kpiCards: { label: string; value: number; icon: Parameters<typeof Icon>[0]["name"]; box: string; tone: string; href: string }[] = [
+    { label: "Open Vacancies", value: kpis.openVacancies, icon: "briefcase", box: "bg-brand-tint border-brand-soft", tone: "text-brand", href: "/hiring?tab=vacancies&status=open" },
+    { label: "Total Candidates", value: kpis.totalCandidates, icon: "user", box: "bg-sunk border-rule", tone: "text-ink", href: "/hiring?tab=candidates" },
+    { label: "Follow-ups Due", value: kpis.followUpsDue, icon: "calendar", box: "bg-warn-soft border-warn-soft", tone: "text-warn", href: "/hiring?tab=candidates&focus=followup" },
+    { label: "Reach-outs Scheduled", value: kpis.reachOutsScheduled, icon: "phone", box: "bg-info-soft border-info-soft", tone: "text-info", href: "/hiring?tab=candidates&focus=reachout" },
+    { label: "Overdue", value: kpis.overdue, icon: "alert", box: "bg-danger-soft border-danger-soft", tone: "text-danger", href: "/hiring?tab=candidates&focus=overdue" },
+    { label: "Hires (This Year)", value: kpis.hiresThisYear, icon: "check", box: "bg-brand-soft border-brand-soft", tone: "text-brand", href: "/hiring?tab=offers&bucket=hires" },
   ];
+
+  const funnelHref = (key: string): string => {
+    if (key === "screening") return "/hiring?tab=candidates&focus=reachout";
+    if (key === "interview") return "/hiring?tab=interviews";
+    if (key === "shortlisted") return "/hiring?tab=candidates&stage=shortlisted";
+    if (key === "offer") return "/hiring?tab=offers&bucket=offers";
+    if (key === "hired") return "/hiring?tab=offers&bucket=hires";
+    return "/hiring?tab=candidates";
+  };
 
   const funnelTone = (tone: (typeof funnel)[number]["tone"]) => {
     if (tone === "accent") return "bg-brand-soft text-brand border-brand/20";
@@ -41,10 +50,14 @@ export default function OverviewTab({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* 6 KPI summary strip */}
+      {/* 6 KPI summary strip — each tile drills into its exact filtered list */}
       <section className="grid grid-cols-2 gap-3 pg-lg:grid-cols-3 pg-xl:grid-cols-6">
         {kpiCards.map((k) => (
-          <div key={k.label} className={"flex items-center gap-3 rounded-[18px] border px-4 py-3.5 " + k.box}>
+          <Link
+            key={k.label}
+            href={k.href}
+            className={"flex items-center gap-3 rounded-[18px] border px-4 py-3.5 transition-all hover:border-brand/40 hover:shadow-bar " + k.box}
+          >
             <span className={"flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-surface/80 " + k.tone}>
               <Icon name={k.icon} size={18} />
             </span>
@@ -52,7 +65,7 @@ export default function OverviewTab({
               <p className={"text-[22px] font-semibold leading-7 tabular-nums " + k.tone}>{String(k.value).padStart(2, "0")}</p>
               <p className="t-micro truncate text-ink-2">{k.label}</p>
             </div>
-          </div>
+          </Link>
         ))}
       </section>
 
@@ -70,10 +83,13 @@ export default function OverviewTab({
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {funnel.map((step, i) => (
             <div key={step.key} className="flex shrink-0 items-center gap-2 pg-lg:min-w-0 pg-lg:flex-1">
-              <div className={"flex min-w-[116px] flex-1 flex-col items-center justify-center rounded-[14px] border px-3 py-3 text-center " + funnelTone(step.tone)}>
+              <Link
+                href={funnelHref(step.key)}
+                className={"flex min-w-[116px] flex-1 flex-col items-center justify-center rounded-[14px] border px-3 py-3 text-center transition-all hover:border-brand/40 hover:shadow-bar " + funnelTone(step.tone)}
+              >
                 <span className="text-[20px] font-semibold leading-6 tabular-nums">{step.count}</span>
                 <span className="t-micro mt-0.5 text-ink-2">{step.label}</span>
-              </div>
+              </Link>
               {i < funnel.length - 1 && (
                 <span aria-hidden="true" className="text-ink-3">
                   →

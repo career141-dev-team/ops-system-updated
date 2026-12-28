@@ -228,7 +228,7 @@ export default async function HiringPage({
             <CandidatesTab
               rows={rows}
               vacancies={view.vacancies}
-              filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q") }}
+              filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q"), focus: one("focus") }}
               addScoopHref={mayManage ? panelHref("/hiring", sp, "add-scoop") : null}
             />
           )}
