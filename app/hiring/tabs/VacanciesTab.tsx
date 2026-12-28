@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-import { Card, DataTable, EmptyState, pillSecondary } from "@/app/ui/figma";
+import Icon from "@/app/Icon";
+import { Card, DataTable, EmptyState, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { dayWord } from "@/lib/calendarBoard";
 import type { Vacancy } from "@/lib/hiring";
 import { vacancyMetrics } from "@/lib/hiringOverview";
@@ -15,11 +16,13 @@ export default function VacanciesTab({
   members,
   filters,
   layout,
+  addVacancyHref,
 }: {
   vacancies: Vacancy[];
   members: { id: string; name: string }[];
   filters: { q: string; status: string; ownerId: string; department: string };
   layout: "cards" | "table";
+  addVacancyHref?: string | null;
 }) {
   const memberName = new Map(members.map((m) => [m.id, m.name]));
   const departments = Array.from(new Set(vacancies.map((v) => v.department ?? "").filter(Boolean))).sort();
@@ -79,13 +82,21 @@ export default function VacanciesTab({
             </Link>
           )}
         </form>
-        <div className="flex items-center gap-1 rounded-full bg-sunk p-1" role="group" aria-label="View mode">
-          <Link href={toggleHref("cards")} className={"t-label rounded-full px-3 py-1.5 " + (layout === "cards" ? "bg-surface text-ink shadow-bar" : "text-ink-2 hover:text-ink")}>
-            Cards
-          </Link>
-          <Link href={toggleHref("table")} className={"t-label rounded-full px-3 py-1.5 " + (layout === "table" ? "bg-surface text-ink shadow-bar" : "text-ink-2 hover:text-ink")}>
-            Table
-          </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1 rounded-full bg-sunk p-1" role="group" aria-label="View mode">
+            <Link href={toggleHref("cards")} className={"t-label rounded-full px-3 py-1.5 " + (layout === "cards" ? "bg-surface text-ink shadow-bar" : "text-ink-2 hover:text-ink")}>
+              Cards
+            </Link>
+            <Link href={toggleHref("table")} className={"t-label rounded-full px-3 py-1.5 " + (layout === "table" ? "bg-surface text-ink shadow-bar" : "text-ink-2 hover:text-ink")}>
+              Table
+            </Link>
+          </div>
+          {addVacancyHref && (
+            <Link href={addVacancyHref} scroll={false} className={pillPrimary + " !py-2 !text-[13px]"}>
+              <Icon name="plus" size={14} />
+              Add a vacancy
+            </Link>
+          )}
         </div>
       </div>
 

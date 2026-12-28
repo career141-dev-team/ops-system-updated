@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import Icon from "@/app/Icon";
-import { Card, EmptyState, pillSecondary } from "@/app/ui/figma";
+import { Card, EmptyState, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { dayWord } from "@/lib/calendarBoard";
 import { CALL_STATUS_LABEL, type CallStatus, type Vacancy } from "@/lib/hiring";
 import { FUNNEL, filterApplicants, followUpsDueCount, groupApplicantsByVacancy, type ApplicantRow } from "@/lib/hiringTable";
@@ -32,10 +32,12 @@ export default function CandidatesTab({
   rows,
   vacancies,
   filters,
+  addScoopHref,
 }: {
   rows: ApplicantRow[];
   vacancies: Vacancy[];
   filters: { vacancyId: string; stage: string; q: string };
+  addScoopHref?: string | null;
 }) {
   const matched = filterApplicants(rows, filters);
   const groups = groupApplicantsByVacancy(matched, vacancies);
@@ -95,9 +97,17 @@ export default function CandidatesTab({
             </Link>
           )}
         </form>
-        <a href={exportHref} className={pillSecondary + " !py-2 !text-[13px]"}>
-          Export CSV
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={exportHref} className={pillSecondary + " !py-2 !text-[13px]"}>
+            Export CSV
+          </a>
+          {addScoopHref && (
+            <Link href={addScoopHref} scroll={false} className={pillPrimary + " !py-2 !text-[13px]"}>
+              <Icon name="plus" size={14} />
+              Add a Scoop
+            </Link>
+          )}
+        </div>
       </div>
 
       {groups.length === 0 ? (

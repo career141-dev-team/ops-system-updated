@@ -145,18 +145,6 @@ export default async function HiringPage({
                 </span>
               </span>
             </Link>
-            {mayManage && (
-              <>
-                <Link href={panelHref("/hiring", sp, "add-scoop")} scroll={false} className={pillSecondary}>
-                  <Icon name="plus" size={16} />
-                  Add a Scoop
-                </Link>
-                <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillSecondary}>
-                  <Icon name="plus" size={16} />
-                  Add a vacancy
-                </Link>
-              </>
-            )}
           </div>
         }
       />
@@ -213,8 +201,16 @@ export default async function HiringPage({
       ) : view.vacancies.length === 0 ? (
         <Card>
           <EmptyState icon="briefcase" title="No vacancies here yet">
-            Click &ldquo;Add a vacancy&rdquo; above to open a Career141 internal vacancy and start tracking applicants.
+            Open a Career141 internal vacancy to start tracking applicants.
           </EmptyState>
+          {mayManage && (
+            <div className="flex justify-center pb-4">
+              <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillPrimary}>
+                <Icon name="plus" size={14} />
+                Add a vacancy
+              </Link>
+            </div>
+          )}
         </Card>
       ) : (
         <>
@@ -225,6 +221,7 @@ export default async function HiringPage({
               members={db.members}
               filters={{ q: one("q"), status: one("status"), ownerId: one("owner"), department: one("dept") }}
               layout={layout}
+              addVacancyHref={mayManage ? panelHref("/hiring", sp, "add-vacancy") : null}
             />
           )}
           {tab === "candidates" && (
@@ -232,6 +229,7 @@ export default async function HiringPage({
               rows={rows}
               vacancies={view.vacancies}
               filters={{ vacancyId: one("vacancy"), stage: one("stage"), q: one("q") }}
+              addScoopHref={mayManage ? panelHref("/hiring", sp, "add-scoop") : null}
             />
           )}
           {tab === "pipeline" && <PipelineTab rows={rows} vacancies={view.vacancies} vacancyId={one("vacancy")} />}
