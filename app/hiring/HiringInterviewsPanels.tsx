@@ -80,6 +80,7 @@ export default function HiringInterviewsPanels({
     const currentVal = selectedRow.interviewAt ? colomboDateTimeInput(selectedRow.interviewAt) : defaultInterviewAt;
     return (
       <Panel
+        step
         kicker="Reschedule"
         title={`Reschedule ${selectedRow.name}`}
         sub={`Internal Hiring > ${selectedVacancy.title} > Interview ${selectedRow.round}`}
@@ -139,6 +140,7 @@ export default function HiringInterviewsPanels({
   if (panel === "add-result" && mayManage && selectedRow && selectedApplicant && selectedVacancy) {
     return (
       <Panel
+        step
         kicker="Add the result"
         title={`Result for ${selectedRow.name}`}
         sub={`Internal Hiring > ${selectedVacancy.title} > Interview ${selectedRow.round}`}
@@ -187,6 +189,7 @@ export default function HiringInterviewsPanels({
   if (panel === "details" && selectedRow && selectedApplicant && selectedVacancy) {
     return (
       <Panel
+        step
         kicker="Interview details"
         title={selectedRow.name}
         sub={`${selectedVacancy.title} · Interview ${selectedRow.round}`}
@@ -275,6 +278,7 @@ export default function HiringInterviewsPanels({
     const scheduled = interviewRows.filter((r) => r.status === "scheduled");
     return (
       <Panel
+        step
         kicker="Outlook & Teams"
         title="Sync with Outlook"
         sub="Internal hiring interviews and Microsoft Outlook calendar status"
@@ -318,6 +322,7 @@ export default function HiringInterviewsPanels({
   if (panel === "followups") {
     return (
       <Panel
+        step
         kicker="Internal Hiring"
         title="Follow-ups & Reminders"
         sub={`${followUps.due} due · ${followUps.overdue} overdue`}
