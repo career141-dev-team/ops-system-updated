@@ -32,9 +32,9 @@ export function hiringSample(now: number): HiringView {
       { who: "Mr Azeem", round: "second interview", times: [now + 5 * DAY + 3 * HOUR] },
     ],
     applicants: [
-      a("a1", "Thilini Rathnayake", "LinkedIn", "new", ago(1), "CV came 18 Nov", { tries: 1 }),
-      a("a2", "Chamika Fonseka", "Referral", "new", ago(1), "CV came 18 Nov"),
-      a("a3", "Sachini Peiris", "Jobs site", "call", ago(2), "No answer 17 Nov · try 2 of 3", { tries: 2 }),
+      a("a1", "Thilini Rathnayake", "LinkedIn", "new", ago(1), "CV came 18 Nov", { tries: 1, targetPosition: "Recruitment / TA" }),
+      a("a2", "Chamika Fonseka", "Referral", "new", ago(1), "CV came 18 Nov", { targetPosition: "Operations" }),
+      a("a3", "Sachini Peiris", "Jobs site", "call", ago(2), "No answer 17 Nov · try 2 of 3", { tries: 2, targetPosition: "Marketing" }),
       a("a4", "Isuru Madushanka", "Jobs site", "call", ago(4), "CV came 15 Nov"),
       a("a5", "Dilini Abeysekara", "LinkedIn", "fits", ago(2), "Fits · called 17 Nov", { draft: { interviewAt: now + 1 * DAY + 7.5 * HOUR, interviewer: "Rushda", place: "our Colombo office" } }),
       a("a6", "Nuwan Seneviratne", "Referral", "fits", ago(1), "Fits · called 18 Nov"),
