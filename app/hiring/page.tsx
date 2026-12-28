@@ -140,6 +140,7 @@ export default async function HiringPage({ searchParams }: { searchParams: Promi
     <div className="flex flex-col gap-[22px]">
       <PageTitle
         title="Internal Hiring"
+        titleClassName="!font-bold"
         sub={`Career141's own hiring candidates${openCount > 0 ? ` · ${openCount} open` : ""}`}
         right={
           <div className="flex flex-wrap items-center gap-3">
