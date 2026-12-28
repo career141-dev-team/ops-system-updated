@@ -37,6 +37,7 @@ export default function OfferDetailsPanel({
 
   return (
     <Panel
+      step
       kicker="Offers & Hires"
       title={row.name}
       sub={`${row.vacancyTitle} · ${OFFER_STATUS_LABEL[row.status]}`}
