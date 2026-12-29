@@ -93,9 +93,9 @@ export function TaskBoard({
   return (
     <div className="min-w-0">
       <p className="sr-only">{sub}</p>
-      <TaskDrag className="grid grid-cols-1 gap-3.5 overflow-x-auto pb-2 sm:grid-cols-2 lg:grid-cols-3 pg-lg:grid-cols-5">
+      <TaskDrag className="flex gap-3.5 overflow-x-auto pb-2">
         {BOARD_COLUMNS.map((col) => (
-          <div key={col.key} id={"col-" + col.key} data-column={col.key} className={"flex min-w-[210px] flex-1 flex-col gap-3 rounded-[18px] border p-3.5 " + col.tint}>
+          <div key={col.key} id={"col-" + col.key} data-column={col.key} className={"flex min-w-[275px] flex-1 flex-col gap-3 rounded-[18px] border p-3.5 " + col.tint}>
             <p className="t-body-m flex items-center gap-2 px-1">
               <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
               <span className="flex-1 text-[13.5px] font-medium text-ink">{col.label}</span>
