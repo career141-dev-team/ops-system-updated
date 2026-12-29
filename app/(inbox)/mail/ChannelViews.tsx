@@ -9,7 +9,7 @@ import { bubbleWhen, initialsOf, shortWhen } from "@/lib/myWork";
 import { clockOf } from "@/lib/myWorkView";
 import CopyButton from "./CopyButton";
 
-const row = "flex items-center gap-4 rounded-[22px] inbox-item bg-surface px-[22px] py-[18px]";
+const row = "flex items-center gap-4 rounded-[20px] bg-surface px-[22px] py-[18px]";
 
 function Section({ tone, label, count }: { tone: "warn" | "info" | "ink"; label: string; count: number }) {
   const c = tone === "warn" ? ["bg-warn", "text-warn"] : tone === "info" ? ["bg-info", "text-info"] : ["bg-ink", "text-ink"];
@@ -81,11 +81,11 @@ export function WhatsAppPanel({ view, now }: { view: WhatsAppView; now: number }
                 <SubmitButton id={"wa-done-" + r.id} className="t-label rounded-full px-2 py-[7px] text-ink-3 hover:text-ink">Done</SubmitButton>
               </form>
               {r.recordHref ? (
-                <Link href={r.recordHref} className={(i === 0 ? "bg-ink text-ink-inverse" : "border border-rule bg-surface text-ink hover:bg-sunk") + " t-label rounded-full px-3 py-[7px]"}>
+                <Link href={r.recordHref} className={(i === 0 ? "bg-brand text-white hover:bg-brand/90" : "bg-sunk text-ink hover:bg-rule/60") + " t-label rounded-full px-3.5 py-[7px]"}>
                   Record
                 </Link>
               ) : (
-                <span title="Not filed to anybody yet: the number is not one we know" className="t-label rounded-full border border-rule bg-surface px-3 py-[7px] text-ink opacity-50">Record</span>
+                <span title="Not filed to anybody yet: the number is not one we know" className="t-label rounded-full bg-sunk px-3.5 py-[7px] text-ink-3 opacity-60">Record</span>
               )}
             </div>
           </div>
@@ -109,19 +109,6 @@ export function WhatsAppPanel({ view, now }: { view: WhatsAppView; now: number }
           </div>
         ))}
       </div>
-      <aside className="flex w-[360px] shrink-0 flex-col gap-5 max-pg-lg:w-full">
-        <div className="flex flex-col gap-2.5 rounded-[28px] bg-ink p-6 text-ink-inverse">
-          <p className="t-micro flex items-center gap-2 text-ink-3">
-            <Icon name="chat" size={16} />
-            Waiting for you
-          </p>
-          <p className="t-h2">{replies.length} {replies.length === 1 ? "reply" : "replies"} to record</p>
-          <p className="t-small text-ink-3">
-            {replies.length === 0 ? "No client has written in a group." : "These clients have written in their groups or to the Ops number."}
-          </p>
-        </div>
-        <p className="rounded-[28px] inbox-item bg-surface px-6 py-[22px] t-body text-ink-2">The system cannot read WhatsApp. Record each client reply here.</p>
-      </aside>
     </div>
   );
 }
@@ -139,13 +126,19 @@ export function NewsPanel({ items, now, name, memberId, follow, mayModerate = fa
     return new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   };
   return (
-    <div className="flex items-start gap-[22px] max-pg-lg:flex-col">
+    <div className="flex flex-col gap-[18px]">
+      <nav aria-label="Follow" className="flex flex-wrap gap-2">
+        {([["mine", "My clients"], ["all", "All"], ["placements", "Placements only"]] as const).map(([key, label]) => (
+          <Link key={key} href={"/mail?view=news&follow=" + key} replace scroll={false} aria-current={follow === key ? "true" : undefined}
+            className="t-small rounded-full bg-sunk px-4 py-2 text-ink-2 aria-current:bg-brand aria-current:text-white">{label}</Link>
+        ))}
+      </nav>
       <div className="flex min-w-0 flex-1 flex-col gap-3 max-pg-lg:w-full">
-        <form action={postTeamNote} className="flex items-center gap-4 rounded-[22px] inbox-item bg-surface px-[22px] py-[18px]">
+        <form action={postTeamNote} className="flex items-center gap-4 rounded-[20px] bg-surface px-[22px] py-[18px]">
           <input type="hidden" name="back" value="/mail?view=news" />
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-soft t-body-m text-brand">{initialsOf(name)}</span>
-          <input name="body" required minLength={2} maxLength={500} aria-label="Write a note to the team" placeholder="Write a note to the team" className="min-w-0 flex-1 h-11 rounded-full bg-sunk px-[18px] t-body outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-ink/20" />
-          <SubmitButton id="post-note" className="t-label rounded-full bg-ink px-3 py-[7px] text-ink-inverse">Post</SubmitButton>
+          <input name="body" required minLength={2} maxLength={500} aria-label="Write a note to the team" placeholder="Write a note to the team" className="min-w-0 flex-1 h-11 rounded-full bg-sunk px-[18px] t-body outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-brand/25" />
+          <SubmitButton id="post-note" className="t-label rounded-full bg-brand px-4 py-2 text-white hover:bg-brand/90">Post</SubmitButton>
         </form>
         {days.length === 0 ? (
           <EmptyState icon="bell" title="No team news yet">
@@ -160,7 +153,7 @@ export function NewsPanel({ items, now, name, memberId, follow, mayModerate = fa
                 <span className="t-small text-ink-3">{g.items.length}</span>
               </div>
               {g.items.map((n) => (
-                <div key={n.id} className="flex items-start gap-4 rounded-[22px] inbox-item bg-surface px-[22px] py-[18px]">
+                <div key={n.id} className="flex items-start gap-4 rounded-[20px] bg-surface px-[22px] py-[18px]">
                   <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-sunk t-body-m text-ink-2">{initialsOf(n.by)}</span>
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <p className="flex items-center gap-2.5">
@@ -191,26 +184,6 @@ export function NewsPanel({ items, now, name, memberId, follow, mayModerate = fa
           ))
         )}
       </div>
-      <aside className="flex w-[360px] shrink-0 flex-col gap-3 rounded-[28px] inbox-item bg-surface px-6 py-[22px] max-pg-lg:w-full">
-        <p className="t-micro text-ink-3">FOLLOW</p>
-        {(
-          [
-            ["mine", "My clients", "Their events and team notes"],
-            ["all", "All", "Every client and role"],
-            ["placements", "Placements only", "Offers and joining"],
-          ] as const
-        ).map(([key, t, sub]) => (
-          <Link key={key} href={"/mail?view=news&follow=" + key} replace scroll={false} aria-current={follow === key ? "true" : undefined} className="flex items-center gap-3 rounded-[14px] hover:bg-sunk">
-            <span className="min-w-0 flex-1">
-              <span className="t-body-m block">{t}</span>
-              <span className="t-small block text-ink-3">{sub}</span>
-            </span>
-            <span aria-hidden="true" className={"flex h-[26px] w-11 shrink-0 items-center rounded-full p-[3px] " + (follow === key ? "justify-end bg-brand" : "border border-rule bg-sunk")}>
-              <span className="size-5 rounded-full bg-surface" />
-            </span>
-          </Link>
-        ))}
-      </aside>
     </div>
   );
 }

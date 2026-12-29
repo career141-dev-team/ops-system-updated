@@ -21,7 +21,7 @@ import { bubbleWhen, firstName, initialsOf } from "@/lib/myWork";
 import MailMenu, { RemoveButton } from "./MailMenu";
 
 const micro = "t-micro text-ink-3";
-const chip = "rounded-full border border-rule bg-sunk px-3 py-1 t-small text-ink hover:text-brand hover:underline";
+const chip = "inline-flex items-center gap-2 rounded-[14px] bg-sunk px-3.5 py-2 t-small text-ink";
 
 /**
  * The reading pane of Inbox I1 (151:351), used by the Inbox and by the whole-conversation page.
@@ -88,7 +88,7 @@ export default function ReadingPane({
     (db.messages.find((m) => m.id === messageId)?.attachmentFileIds ?? []).flatMap((fid) => db.files.filter((f) => f.id === fid));
 
   return (
-    <section className="flex min-w-0 flex-1 flex-col gap-6 rounded-[28px] inbox-item bg-surface px-9 py-8">
+    <section className="flex min-w-0 flex-1 flex-col gap-6 rounded-[24px] bg-surface px-9 py-8">
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-3.5">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-sunk t-body-m text-ink-2">{initialsOf(who)}</span>
@@ -126,12 +126,22 @@ export default function ReadingPane({
             )}
             {/* Each file opens or downloads (21 Dec, Asma): an email's from the mailbox on the click, ours from the file store. */}
             {(item.attachmentNames.length > 0 || filesOf(item.id).length > 0) && (
-              <div className="flex flex-wrap gap-2">
+              <div className="mt-1 flex flex-wrap gap-2">
                 {item.attachmentNames.map((name) => (
-                  <a key={name} href={mailAttachmentHref(item.id, name)} target="_blank" rel="noreferrer" className={chip}>{name}</a>
+                  <span key={name} className={chip}>
+                    <Icon name="file" size={14} className="text-info shrink-0" />
+                    <span className="max-w-[220px] truncate font-medium">{name}</span>
+                    <a href={mailAttachmentHref(item.id, name)} target="_blank" rel="noreferrer" className="rounded-full bg-surface px-2.5 py-0.5 t-micro text-brand hover:bg-brand-soft">View</a>
+                    <a href={mailAttachmentHref(item.id, name)} download={name} className="rounded-full bg-surface px-2.5 py-0.5 t-micro text-ink-2 hover:text-ink">Download</a>
+                  </span>
                 ))}
                 {filesOf(item.id).map((f) => (
-                  <a key={f.id} href={viewHref(f)} target="_blank" rel="noreferrer" className={chip}>{f.name}</a>
+                  <span key={f.id} className={chip}>
+                    <Icon name="file" size={14} className="text-brand shrink-0" />
+                    <span className="max-w-[220px] truncate font-medium">{f.name}</span>
+                    <a href={viewHref(f)} target="_blank" rel="noreferrer" className="rounded-full bg-surface px-2.5 py-0.5 t-micro text-brand hover:bg-brand-soft">View</a>
+                    <a href={viewHref(f)} download={f.name} className="rounded-full bg-surface px-2.5 py-0.5 t-micro text-ink-2 hover:text-ink">Download</a>
+                  </span>
                 ))}
               </div>
             )}
@@ -229,7 +239,7 @@ export default function ReadingPane({
             <input type="hidden" name="subject" value={replySubject(thread.subject)} />
             <input type="hidden" name="back" value={here} />
             <p className={micro}>Reply</p>
-            <textarea id="mail-reply" name="body" required autoFocus={choose?.replying} rows={4} aria-label={"Reply to " + who} placeholder={"Reply to " + firstName(who)} className="w-full resize-y rounded-[10px] border border-rule bg-surface px-3.5 py-3 t-body text-ink outline-none placeholder:text-ink-3 focus:border-ink" />
+            <textarea id="mail-reply" name="body" required autoFocus={choose?.replying} rows={4} aria-label={"Reply to " + who} placeholder={"Reply to " + firstName(who)} className="w-full resize-y rounded-[12px] border border-rule bg-surface px-3.5 py-3 t-body text-ink outline-none placeholder:text-ink-3 focus:border-brand" />
             <div className="flex flex-wrap items-center gap-3">
               <SubmitButton id="mail-reply-send" name="sendNow" value="1" className={pillPrimary}>Send</SubmitButton>
               <SubmitButton id="mail-reply-draft" className={pillSecondary}>Save as draft</SubmitButton>

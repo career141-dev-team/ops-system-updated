@@ -1,3 +1,4 @@
+import DirectoryTitle from "@/app/ui/DirectoryTitle";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -50,7 +51,8 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
   let first = true;
 
   return (
-    <div className="mx-auto mt-6 w-full max-w-[720px] pb-10 md:mt-[72px]">
+    <div className="flex flex-col gap-[24px]">
+      <DirectoryTitle active="search" count={shown.reduce((sum, group) => sum + group.items.length, 0)} query={asked} />
       <div className="flex flex-col rounded-[24px] bg-surface pb-2 shadow-card">
         <form action="/find" className="flex items-center gap-3.5 border-b border-rule px-[26px] py-5">
           <Icon name="search" size={20} className="shrink-0 text-ink-3" />

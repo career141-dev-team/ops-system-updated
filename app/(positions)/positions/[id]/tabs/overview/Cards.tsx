@@ -94,7 +94,7 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
 
   return (
     <div className="flex flex-col gap-[22px]">
-      <div className="grid gap-[22px] pg-lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid gap-[20px] pg-xl:grid-cols-[minmax(0,1fr)_460px]">
         <div className="flex flex-col gap-[22px]">
           <Card title="Recruitment pipeline">
             <div className="grid grid-cols-2 gap-4 rounded-[18px] bg-bg-brand px-5 py-4 md:grid-cols-3">

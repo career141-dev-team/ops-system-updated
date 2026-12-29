@@ -1,8 +1,9 @@
+import DirectoryTitle from "@/app/ui/DirectoryTitle";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { Avatar, Card, EmptyState, PageTitle, panelInput, pillPrimary } from "@/app/ui/figma";
+import { Avatar, Card, EmptyState, panelInput, pillPrimary } from "@/app/ui/figma";
 import { desk } from "@/data/desk";
 import { candidatesOnDesk, searchCandidates, tileLines } from "@/lib/candidates";
 import { currentMember } from "@/lib/session";
@@ -26,15 +27,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
 
   return (
     <div className="flex flex-col gap-[22px]">
-      <PageTitle
-        title="Candidates"
-        sub="People live in the TA System. This is a window onto the ones in your openings."
-        right={
-          <Link href="/candidates/add" className={pillPrimary}>
-            Add candidates
-          </Link>
-        }
-      />
+      <DirectoryTitle active="candidates" count={everyone.length} query={q} />
       <Card title="In your openings" sub={`${shown.length} ${shown.length === 1 ? "person" : "people"}`}>
         <form action="/candidates" className="flex flex-wrap items-center gap-2.5">
           {f && <input type="hidden" name="f" value={f} />}

@@ -23,8 +23,8 @@ export default function CallPanel({ db, task, mode, now, back, close }: { db: Op
   const subject = c.ctx.set;
   return (
     <Panel
-      kicker={writing ? "Write the result" : "Call the client"}
-      title={writing ? "Result of the call with " + name : "Call " + name}
+      kicker={writing ? "Ops Drawer · Write Result" : "Ops Drawer · ?panel=call-client"}
+      title={writing ? "Result of the call with " + name : "Log Call — " + name}
       sub={c.sub || undefined}
       closeHref={close}
     >
@@ -141,9 +141,9 @@ export default function CallPanel({ db, task, mode, now, back, close }: { db: Op
 
         <PanelSection title="What happens next">
           <p className="t-body text-ink-2">Saving writes the call down and finishes the call task. Nothing is dialled or sent from here.</p>
-          <div className="flex gap-3">
-            <button className={pillPrimary}>Save</button>
-            <Link href={close} replace scroll={false} className="inline-flex items-center rounded-full px-5 py-[11px] t-body-m text-ink-2 hover:text-ink">
+          <div className="flex flex-wrap gap-3">
+            <button className="inline-flex cursor-pointer items-center rounded-full bg-brand px-5 py-[11px] t-body-m text-white transition hover:bg-brand-strong">Save Outcome &amp; Mark Done</button>
+            <Link href={close} replace scroll={false} className="inline-flex items-center rounded-full bg-sunk px-5 py-[11px] t-body-m text-ink-2 hover:bg-rule hover:text-ink">
               Cancel
             </Link>
           </div>

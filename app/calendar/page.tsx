@@ -156,25 +156,25 @@ export default async function CalendarPage({
     <div className="flex flex-col gap-[22px]">
       <PageTitle
         title="Calendar"
-        sub="Your week and the team's"
+        sub="Your week and the team's · Teams meetings created inside Ops · Color-coded by event type"
         right={
           <div className="flex flex-wrap items-center gap-3">
+            {!table && (
+              <div className="inline-flex items-center gap-1 rounded-full bg-sunk px-1.5 py-1">
+                <Link href={here({ weekOffset: offset - 1 })} aria-label="Earlier week" className="flex size-8 items-center justify-center rounded-full text-ink-2 hover:bg-surface hover:text-ink">
+                  <Icon name="chevron-left" size={16} />
+                </Link>
+                <span className="px-2 text-[12.5px] font-medium text-ink">{weekLabel(week.days[0].startMs)}</span>
+                <Link href={here({ weekOffset: offset + 1 })} aria-label="Later week" className="flex size-8 items-center justify-center rounded-full text-ink-2 hover:bg-surface hover:text-ink">
+                  <Icon name="chevron-right" size={16} />
+                </Link>
+              </div>
+            )}
             {mayManage && (
               <Link href={panelHref("/calendar", sp, "start-interview")} scroll={false} className={pillPrimary}>
-                <Icon name="plus" size={16} />
-                Start a Discussion
+                <Icon name="plus" size={15} />
+                Start interview
               </Link>
-            )}
-            {!table && (
-              <>
-                <Link href={here({ weekOffset: offset - 1 })} aria-label="Earlier week" className="flex size-10 items-center justify-center rounded-full border border-rule bg-surface hover:bg-sunk">
-                  <Icon name="chevron-left" size={18} />
-                </Link>
-                <span className="t-body-m">{weekLabel(week.days[0].startMs)}</span>
-                <Link href={here({ weekOffset: offset + 1 })} aria-label="Later week" className="flex size-10 items-center justify-center rounded-full border border-rule bg-surface hover:bg-sunk">
-                  <Icon name="chevron-right" size={18} />
-                </Link>
-              </>
             )}
           </div>
         }
@@ -190,14 +190,14 @@ export default async function CalendarPage({
           Teams / Outlook events are missing from this week: {outlookProblem}
         </p>
       )}
-      <nav className={"flex flex-wrap items-center gap-3" + (table ? " hidden" : "")} aria-label="Show">
+      <nav className={"flex flex-wrap items-center gap-2.5" + (table ? " hidden" : "")} aria-label="Show">
         <div className="flex flex-wrap items-center gap-1.5">
           {CALENDAR_WHO_FILTERS.map((f) => (
             <Link
               key={f.key}
               href={here({ who: f.key })}
               aria-current={f.key === who && !person ? "page" : undefined}
-              className={"t-label whitespace-nowrap rounded-full px-3.5 py-[7px] " + (f.key === who && !person ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
+              className={"whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors " + (f.key === who && !person ? "bg-brand text-white" : "bg-sunk text-ink-2 hover:bg-shell hover:text-ink")}
             >
               {f.label}
             </Link>
@@ -210,7 +210,7 @@ export default async function CalendarPage({
                 key={m.id}
                 href={here({ person: m.id })}
                 aria-current={m.id === person ? "page" : undefined}
-                className={"t-label whitespace-nowrap rounded-full px-3.5 py-[7px] " + (m.id === person ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
+                className={"whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors " + (m.id === person ? "bg-info text-white" : "bg-sunk text-ink-2 hover:bg-shell hover:text-ink")}
               >
                 {m.name.split(" ")[0]}
               </Link>
@@ -224,7 +224,7 @@ export default async function CalendarPage({
               key={f.key}
               href={here({ kind: f.key })}
               aria-current={f.key === kind ? "page" : undefined}
-              className={"t-label whitespace-nowrap rounded-full px-3.5 py-[7px] " + (f.key === kind ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
+              className={"whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors " + (f.key === kind ? "bg-info text-white" : "bg-sunk text-ink-2 hover:bg-shell hover:text-ink")}
             >
               {f.label}
             </Link>
@@ -232,7 +232,7 @@ export default async function CalendarPage({
         </div>
       </nav>
 
-      <div className={"flex flex-col items-start gap-[22px] pg-xl:flex-row" + (table ? " hidden" : "")}>
+      <div className={"flex flex-col items-start gap-[20px] pg-xl:flex-row" + (table ? " hidden" : "")}>
         <div className="w-full min-w-0 flex-1">
           <Card className="gap-[18px] !p-6">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 pg-xl:grid-cols-6">
@@ -288,7 +288,7 @@ export default async function CalendarPage({
           </Card>
         </div>
 
-        <aside className="flex w-full shrink-0 flex-col gap-5 pg-xl:w-[360px]">
+        <aside className="flex w-full shrink-0 flex-col gap-5 pg-xl:w-[390px]">
           {selectedIv && selectedIv.iv && (
             <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
               <p className="t-micro text-ink-3">Selected</p>

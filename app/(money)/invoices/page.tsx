@@ -37,11 +37,11 @@ const COLOMBO = 5.5 * 3_600_000;
 const short = (at: number) => new Date(at + COLOMBO).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const longDay = (at: number) => new Date(at + COLOMBO).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
-const COLUMNS: { key: Column; title: string; dot: string }[] = [
-  { key: "to_send", title: "To be sent", dot: "bg-warn" },
-  { key: "sent", title: "Sent", dot: "bg-info" },
-  { key: "late", title: "Late payment", dot: "bg-danger" },
-  { key: "paid", title: "Paid", dot: "bg-brand" },
+const COLUMNS: { key: Column; title: string; dot: string; colBg: string; badge: string }[] = [
+  { key: "to_send", title: "To be sent", dot: "bg-warn", colBg: "bg-warn-soft/50", badge: "bg-warn-soft text-warn" },
+  { key: "sent", title: "Sent", dot: "bg-info", colBg: "bg-info-soft/50", badge: "bg-info-soft text-info" },
+  { key: "late", title: "Late payment", dot: "bg-danger", colBg: "bg-danger-soft/45", badge: "bg-danger-soft text-danger" },
+  { key: "paid", title: "Paid", dot: "bg-brand", colBg: "bg-brand-soft/50", badge: "bg-brand-soft text-brand" },
 ];
 
 const SHOW_FILTERS: { key: InvoiceFilter; label: string }[] = [
@@ -51,8 +51,8 @@ const SHOW_FILTERS: { key: InvoiceFilter; label: string }[] = [
   { key: "paid", label: "Paid" },
 ];
 
-const smallBtn = "inline-flex cursor-pointer items-center rounded-full border border-rule bg-surface px-3 py-[7px] t-label text-ink hover:bg-sunk";
-const smallInk = "inline-flex cursor-pointer items-center rounded-full bg-ink px-3 py-[7px] t-label text-ink-inverse";
+const smallBtn = "inline-flex cursor-pointer items-center rounded-full bg-sunk px-3.5 py-[7px] t-label text-ink-2 hover:bg-rule/60 hover:text-ink";
+const smallInk = "inline-flex cursor-pointer items-center rounded-full bg-brand px-3.5 py-[7px] t-label text-white hover:bg-brand/90";
 
 export default async function InvoicesPage({
   searchParams,
@@ -86,8 +86,6 @@ export default async function InvoicesPage({
   const visibleColumns = COLUMNS.filter((c) => columnsForFilter(show).includes(c.key));
   // Oldest late first: that is the one to chase.
   byColumn.get("late")?.sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0));
-  const oldestLate = byColumn.get("late")?.[0];
-  const oldestLateClient = oldestLate?.clientId ? clientIn(db, oldestLate.clientId)?.name : null;
 
   // Joined, and nobody has made the invoice (a replacement under the guarantee is not invoiced again).
   const joinedNoInvoice = db.placements.filter((p) => p.state === "joined" && !p.invoiceId && !p.isReplacementOf);
@@ -95,13 +93,6 @@ export default async function InvoicesPage({
 
   const invoiceCount = all.filter((i) => i.kind !== "credit_note").length;
 
-  const rail = [
-    { label: "Invoiced", value: sum.invoicedSum, bar: "bg-ink" },
-    { label: `Paid · ${sum.paidCount} invoice${sum.paidCount === 1 ? "" : "s"}`, value: sum.paidSum, bar: "bg-brand" },
-    { label: `Late · ${sum.late} invoice${sum.late === 1 ? "" : "s"}`, value: sum.lateSum, bar: "bg-danger" },
-    { label: "Sent, not due", value: sum.sentNotDueSum, bar: "bg-info" },
-  ];
-  const railMax = Math.max(1, ...rail.map((r) => r.value));
 
   const numbers = [
     { label: "To be sent", value: sum.toSend, tone: "text-warn", caption: "drafted, need you" },
@@ -116,24 +107,21 @@ export default async function InvoicesPage({
   const close = closeHref(PATH, sp);
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-[24px]">
       <PageTitle
-        title={view === "tracker" ? "Post-Placement Follow-up Tracker" : "Invoices"}
+        title={view === "tracker" ? "Post-Placement Follow-up Tracker" : "Accounts & Invoices"}
         sub={
           view === "tracker"
             ? `${db.placements.length} placement${db.placements.length === 1 ? "" : "s"} · ${db.guarantees.length} guarantee${db.guarantees.length === 1 ? "" : "s"} · ${longDay(now)}`
             : `${invoiceCount} invoice${invoiceCount === 1 ? "" : "s"} · ${longDay(now)}`
         }
+        active={view}
+        tabs={[
+          { key: "invoices", label: "Invoices", count: invoiceCount, href: "/invoices" },
+          { key: "tracker", label: "Guarantee Tracker", count: db.guarantees.length, href: "/invoices?view=tracker" },
+        ]}
         right={
           <div className="flex flex-wrap items-center gap-2">
-            <nav aria-label="Accounts views" className="flex items-center gap-1 rounded-full bg-sunk p-1">
-              <Link href="/invoices" className={"rounded-full px-3.5 py-1.5 t-label " + (view === "invoices" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}>
-                Invoices
-              </Link>
-              <Link href="/invoices?view=tracker" className={"rounded-full px-3.5 py-1.5 t-label " + (view === "tracker" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}>
-                Post-Placement Follow-up Tracker
-              </Link>
-            </nav>
             {canMoney && (
               <Link href="/invoices/payment" className={pillSecondary}>
                 Payments and refunds
@@ -238,17 +226,17 @@ export default async function InvoicesPage({
       ) : (
       <>
 
-      <section className="grid grid-cols-2 gap-6 rounded-[28px] bg-surface px-7 py-[22px] shadow-card md:grid-cols-5 md:gap-0">
+      <section className="grid grid-cols-2 gap-6 rounded-[22px] bg-surface px-7 py-[22px] md:grid-cols-5 md:gap-0">
         {numbers.map((n, i) => (
           <div key={n.label} className={"flex flex-col gap-1 md:px-7 " + (i > 0 ? "md:border-l md:border-rule" : "md:pl-0")}>
             <p className="t-micro text-ink-3">{n.label}</p>
-            <p className={"text-[36px] font-medium leading-[44px] " + n.tone}>{n.value}</p>
+            <p className={"text-[32px] font-light leading-[36px] tabular-nums " + n.tone}>{String(n.value).padStart(2, "0")}</p>
             <p className="t-small text-ink-3">{n.caption}</p>
           </div>
         ))}
       </section>
 
-      <div className="grid grid-cols-1 items-start gap-[22px] pg-xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="min-w-0">
         <Card title="Invoices" sub="Grouped by where each one stands. Each card has one button.">
           {(joinedNoInvoice.length > 0 || unreported.length > 0) &&
             <div className="flex flex-col gap-2">
@@ -308,11 +296,11 @@ export default async function InvoicesPage({
               const expanded = show !== "all" || (sp.more ?? "").split(",").includes(col.key);
               const shown = expanded ? rows : rows.slice(0, SHOWN);
               return (
-                <div key={col.key} className="flex min-w-0 flex-col gap-2.5 rounded-[20px] bg-sunk px-3 py-3.5">
+                <div key={col.key} className={"flex min-w-0 flex-col gap-2.5 rounded-[20px] px-3 py-3.5 " + col.colBg}>
                   <div className="flex items-center gap-2 px-1 pb-0.5">
                     <span className={"size-2 rounded-[4px] " + col.dot} />
-                    <h3 className="t-body-m flex-1">{col.title}</h3>
-                    <span className="t-small text-ink-3">{rows.length}</span>
+                    <h3 className="t-body-m flex-1 text-ink">{col.title}</h3>
+                    <span className={"rounded-full px-2 py-0.5 text-[11px] font-medium " + col.badge}>{rows.length}</span>
                   </div>
                   {rows.length === 0 && <p className="t-small px-1 text-ink-3">Nothing here.</p>}
                   {shown.map((inv) => {
@@ -323,7 +311,7 @@ export default async function InvoicesPage({
                     const late = inv.dueAt ? Math.floor((now - inv.dueAt) / 86_400_000) : 0;
                     const blockers = inv.kind === "fee" && col.key === "to_send" ? invoiceBlockers(pl) : [];
                     return (
-                      <article key={inv.id} className="flex flex-col gap-1.5 rounded-[16px] bg-surface p-3.5">
+                      <article key={inv.id} className="flex flex-col gap-1.5 rounded-[16px] bg-surface p-3.5 shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
                         <Link href={panelHref(PATH, sp, "invoice", inv.id)} scroll={false} className="t-body-m hover:underline">
                           {client?.name ?? "Client"}
                         </Link>
@@ -387,27 +375,6 @@ export default async function InvoicesPage({
           </div>
         </Card>
 
-        <aside className="flex flex-col gap-5">
-          <section className="flex flex-col gap-3 rounded-[28px] bg-ink p-6">
-            <p className="t-micro flex items-center gap-2 text-ink-3"><Icon name="sparkle" size={16} />Where it stands</p>
-            <p className="text-[20px] font-medium leading-7 text-surface">
-              {sum.late === 0 && sum.toSend === 0 ? "All clear." : `${sum.late} late, ${sum.toSend} to send.`}
-            </p>
-            <p className="t-small text-ink-3">
-              {sum.late > 0 && oldestLateClient ? `${oldestLateClient} is the oldest, ${sum.oldestLateDays} day${sum.oldestLateDays === 1 ? "" : "s"}.` : "Nothing is late."}
-              {sum.toSend > 0 ? ` Send the ${sum.toSend} draft${sum.toSend === 1 ? "" : "s"} today so their clock starts.` : ""}
-            </p>
-          </section>
-          <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
-            <p className="t-micro text-ink-3">This month · {month}</p>
-            {rail.map((r) => (
-              <div key={r.label} className="flex flex-col gap-1.5">
-                <p className="t-small flex"><span className="flex-1 text-ink">{r.label}</span><span className="text-ink-2">{moneyWhole(r.value, "LKR")}</span></p>
-                <div className="h-2 rounded bg-sunk"><div className={"h-2 rounded " + r.bar} style={{ width: Math.round((r.value / railMax) * 100) + "%" }} /></div>
-              </div>
-            ))}
-          </section>
-        </aside>
       </div>
       </>
       )}

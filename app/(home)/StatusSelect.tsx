@@ -7,13 +7,13 @@ import { setTaskStatusAction } from "@/app/actions/tasks";
 import { STATUS_LABEL, type TaskStatus } from "@/lib/taskPlacement";
 
 const TONE: Record<TaskStatus, string> = {
-  open: "bg-sunk text-ink-2",
-  in_progress: "bg-info/15 text-info",
-  followup: "bg-danger/12 text-danger",
-  waiting: "bg-warn/15 text-warn",
-  done: "bg-brand/15 text-brand",
+  open: "border border-card-line bg-sunk text-ink-2",
+  in_progress: "border border-info/20 bg-info-soft text-info",
+  followup: "border border-danger/20 bg-danger-soft text-danger",
+  waiting: "border border-warn/20 bg-warn-soft text-warn",
+  done: "border border-success/20 bg-bg-brand text-success",
 };
-const PILL = "w-fit shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium ";
+const PILL = "w-fit shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-medium leading-4 ";
 
 /** A task's status, changed where it is shown. It has no `name`, so it can sit inside another form. */
 export function StatusSelect({ taskId, status }: { taskId: string; status: TaskStatus }) {

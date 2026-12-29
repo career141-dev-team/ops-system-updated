@@ -9,7 +9,11 @@ import PopupBox from "@/app/ui/PopupBox";
 import { Avatar, PageTitle, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { activeMembers, desk, settingValue, taRosterPeople } from "@/data/desk";
 import { ASSIGNABLE_ROLES, ROLE_LABEL, can } from "@/lib/roles";
-import { clerkSignInConfigured, currentMember } from "@/lib/session";
+import { clerkSignInConfigured, currentMember, devSignInAllowed } from "@/lib/session";
+import { mailboxes } from "@/lib/graphMail";
+import { availableMailboxesFor, extraMailboxesOf } from "@/lib/outlookIntake";
+import { senderMailbox } from "@/lib/senders";
+
 import { fakeTa, readsEnabled } from "@/lib/ta";
 import { TA_ROLES, TA_ROSTER_KEY, parseTaRoster, taRoleLabel } from "@/lib/taRoster";
 
@@ -46,15 +50,18 @@ export default async function AccountPage({
     .filter((m) => m.active || !m.email.endsWith("@example.test"))
     .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
 
-  const cardShell = "flex flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card";
+  const cardShell = "flex min-w-0 flex-col gap-[18px] rounded-[22px] border border-card-line bg-surface px-[24px] py-[20px] shadow-card-plain";
   const helpRow = "flex items-center justify-between gap-4 rounded-[16px] border border-rule bg-surface px-4 py-3 transition-colors hover:bg-sunk";
   const caption = "text-[12px] font-medium uppercase leading-4 tracking-[0.4px] text-ink-faint";
   const assignable = ASSIGNABLE_ROLES.filter((r) => r !== "admin" || me.role === "admin");
+  const ownBox = senderMailbox(me.email, devSignInAllowed());
+  const record = db.members.find(m => m.id === me.id);
+  const boxes = availableMailboxesFor(ownBox, record ? extraMailboxesOf(record) : [], mailboxes());
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-[24px]">
       <PageTitle
-        title={me.name}
+        title="My Account & Mailboxes"
         sub={`${ROLE_LABEL[me.role]} · ${myClients.length} client${myClients.length === 1 ? "" : "s"}`}
         right={
           <span className="flex size-[56px] shrink-0 items-center justify-center rounded-full bg-brand-tint text-[22px] text-brand">
@@ -70,10 +77,11 @@ export default async function AccountPage({
       )}
 
       {/* Logged-in Ops member's own details & assigned positions */}
+      <div className="grid items-start gap-[20px] pg-lg:grid-cols-2">
       <section className={cardShell}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <div className={caption}>YOUR DETAILS</div>
+            <div className={caption}>Identity & Role Permissions</div>
             <h2 className="t-h2 text-ink">{me.name}</h2>
             <p className="t-small text-ink-3">
               {me.email} · {ROLE_LABEL[me.role]} · {me.active ? "Active" : "Inactive"}
@@ -119,7 +127,18 @@ export default async function AccountPage({
           )}
         </div>
       </section>
-
+      <section className={cardShell}>
+        <h2 className="t-h2">Tracked Outlook Mailboxes</h2>
+        {boxes.map(box => (
+          <Link key={box.address} href={"/mail?box=" + encodeURIComponent(box.address)}
+            className="flex flex-wrap items-center justify-between gap-2 border-t border-rule py-3 text-[13px] hover:text-brand">
+            <span className="break-all">{box.address}</span>
+            <span className="t-small rounded-full bg-sunk px-3 py-1 text-ink-2">{box.label}</span>
+          </Link>
+        ))}
+        <Link href="/mail" className="t-label text-brand">Open Inbox</Link>
+      </section>
+      </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className={cardShell}>
           <div className={caption}>WHILE I&rsquo;M AWAY</div>

@@ -48,7 +48,7 @@ export default function TaskDetailPanel({
   const team = db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead"));
 
   return (
-    <Panel kicker="Task details" title={task.title} sub={sub} closeHref={closeHref}>
+    <Panel kicker="Slide-over Drawer · ?panel=task-detail" title={task.title} sub={sub} closeHref={closeHref}>
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink-3">
         <span>
           Due: <strong className="text-ink">{dueLabel(task.dueAt)}</strong>

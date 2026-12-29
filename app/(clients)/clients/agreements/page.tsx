@@ -5,7 +5,7 @@ import Icon from "@/app/Icon";
 import { EmptyState, pillSecondary } from "@/app/ui/figma";
 import { desk } from "@/data/desk";
 import { agreementDrop, type AgreementColumn } from "@/lib/clientsBoard";
-import { type AgreementCard, AGREEMENT_FILTERS, agreementCards, chaseLadder, clientTotals, clientsLine, columnShown, dayWords } from "@/lib/clientsView";
+import { type AgreementCard, AGREEMENT_FILTERS, agreementCards, clientTotals, clientsLine, columnShown, dayWords } from "@/lib/clientsView";
 import { closeHref, panelHref } from "@/lib/panel";
 import LeadStepDrawer from "../../leads/LeadStepDrawer";
 import { closeSendHref, sendHref } from "@/lib/sendModal";
@@ -14,7 +14,7 @@ import { currentMember } from "@/lib/session";
 import BoardDrag, { type Moves } from "../../BoardDrag";
 import { ChaseAgreementSendModal, SendAgreementModal } from "../../ClientSendModals";
 import CopyButton from "../../CopyButton";
-import { ClientsHead, FlowStrip, Msg, RailCard, StandsCard, TILE_TONE, TONE_TEXT } from "../../parts";
+import { ClientsHead, Msg, TILE_TONE, TONE_TEXT } from "../../parts";
 import { AgreementDeclinedPanel, ChaseAgreementPanel } from "./AgreementPanels";
 
 type SP = { f?: string; msg?: string; q?: string; panel?: string; send?: string; on?: string };
@@ -43,7 +43,6 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   const chasing = inColumn("chasing", all);
   const changes = inColumn("changes", all);
   const signed = inColumn("signed", all);
-  const dueNow = chasing.filter((c) => c.copy);
 
   // A client's agreement is on their page, an enquiry with no client record keeps it on the enquiry. Either opens
   // over this board as a popup (30 Nov): both addresses are intercepted by the `@modal` slot.
@@ -52,14 +51,6 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
     return client ? "/clients/agreements/client/" + client.id : "/clients/agreements?panel=lead-agreement&on=" + leadId;
   };
 
-  const stands = {
-    head: chasing.length + (chasing.length === 1 ? " agreement is" : " agreements are") + " being followed up.",
-    body: [
-      ...dueNow.slice(0, 1).map((c) => c.company + " is on follow-up " + c.copy!.step + " today."),
-      ...changes.slice(0, 1).map((c) => c.company + " wants changes and waits for an answer."),
-      ...signed.slice(0, 1).map((c) => c.company + " has signed and waits for the Director's signature."),
-    ].join(" "),
-  };
   const mayManage = can(me, "client.manage");
   const close = closeHref("/clients/agreements", sp);
   const moves: Moves = Object.fromEntries(
@@ -81,7 +72,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   const open = all.filter((c) => c.column === "chasing" || c.column === "changes" || c.column === "send").map((c) => ({ id: c.id, company: c.company }));
 
   return (
-    <div data-popup-page className="flex flex-col gap-[22px]">
+    <div data-popup-page className="flex flex-col gap-[24px]">
       <ClientsHead
         tab="agreements"
         line={clientsLine(totals)}
@@ -94,29 +85,33 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
           </Link>
         }
       />
-      <FlowStrip
-        items={[
-          { label: "New", n: totals.enquiryCards.filter((c) => c.column === "new").length, dot: true, href: "/leads" },
-          { label: "Call", n: totals.enquiryCards.filter((c) => c.column === "intro").length, href: "/leads" },
-          { label: "Agreement to send", n: totals.enquiryCards.filter((c) => c.column === "send").length, dot: true, href: "/leads" },
-          { label: "Agreements", n: totals.agreements },
-          { label: "Active clients", n: totals.clients, href: "/clients" },
-        ]}
-      />
+      {/* Exact 1:1 Figma 14 · Clients — Agreements 4-stat metric dock (14:5007) */}
+      <section className="grid grid-cols-2 divide-x divide-rule rounded-[20px] bg-surface py-5 shadow-[0_2px_10px_rgb(15_23_42/0.05)] md:grid-cols-4">
+        {(
+          [
+            ["Countersigned", "Active client ESAs", inColumn("done", all).length, "text-success"],
+            ["Sent · Awaiting reply", "Follow-up 1 after 3 days", chasing.length, "text-info"],
+            ["In legal revision", "Changes requested", changes.length, "text-warn"],
+            ["Awaiting countersignature", "Director sign-off pending", signed.length, "text-violet"],
+          ] as const
+        ).map(([label, sub, value, numCls]) => (
+          <div key={label} className="flex flex-col gap-1 px-6">
+            <span className={"text-[34px] font-light leading-[42px] tabular-nums " + numCls}>{String(value).padStart(2, "0")}</span>
+            <span className="text-[13.5px] font-medium leading-[20px] text-ink">{label}</span>
+            <span className="text-[11.5px] leading-[17px] text-ink-3">{sub}</span>
+          </div>
+        ))}
+      </section>
       <Msg msg={msg} />
       <div className="flex items-start gap-[22px] max-pg-xl:flex-col">
         <section data-popup-board className="flex min-w-0 flex-1 flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card max-pg-xl:w-full">
-          <div className="flex flex-col gap-0.5">
-            <h2 className="t-h2">Agreements</h2>
-            <p className="t-small text-ink-3">Each agreement moves right: send it, follow it up, record the answer, then the Director countersigns.</p>
-          </div>
           <nav aria-label="Agreement status" className="flex flex-wrap gap-2">
             {AGREEMENT_FILTERS.map((x) => (
               <Link
                 key={x.key}
                 href={x.key === "all" ? "/clients/agreements" + (q ? "?q=" + encodeURIComponent(q) : "") : "/clients/agreements?f=" + x.key + (q ? "&q=" + encodeURIComponent(q) : "")}
                 aria-current={(f || "all") === x.key ? "true" : undefined}
-                className={"t-label rounded-full px-3.5 py-1.5 " + ((f || "all") === x.key ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
+                className={"rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors " + ((f || "all") === x.key ? "bg-brand text-white" : "bg-sunk text-ink-2 hover:bg-shell hover:text-ink")}
               >
                 {x.label}
               </Link>
@@ -127,21 +122,21 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
               One appears here when an intro call is held and its agreement is drafted.
             </EmptyState>
           ) : (
-            <BoardDrag moves={moves} className="flex snap-x gap-3.5 overflow-x-auto pb-2">
+            <BoardDrag moves={moves} className="flex flex-col divide-y divide-rule">
+              <div className="t-micro hidden grid-cols-[1.4fr_1fr_1fr_1fr_1fr_1.5fr] gap-3 py-3 text-ink-3 pg-xl:grid">
+                <span>Client</span><span>Fee structure</span><span>Guarantee</span><span>Status</span><span>Last updated</span><span>Action</span>
+              </div>
               {COLUMNS.filter((col) => columnShown(col.key, f)).map((col) => {
                 const list = inColumn(col.key);
                 return (
-                  <div key={col.key} data-column={col.key} className="flex w-[calc((100%-28px)/2.5)] min-w-[220px] shrink-0 snap-start flex-col gap-2.5 self-start rounded-[20px] bg-sunk px-3 py-3.5">
-                    <div className="flex items-center gap-2 px-1 pb-0.5">
-                      <span aria-hidden="true" className={"size-2 rounded-[4px] " + col.dot} />
-                      <h3 className="t-body-m flex-1">{col.label}</h3>
-                      <span className="t-small text-ink-3">{list.length}</span>
-                    </div>
-                    {/* The cards scroll under a heading that stays put. */}
-                    <div className="flex max-h-[62vh] min-h-[80px] flex-col gap-2.5 overflow-y-auto">
+                  <div key={col.key} data-column={col.key} className="divide-y divide-rule">
+                    <h3 className="t-small flex items-center gap-2 py-2 text-ink-3 pg-xl:sr-only">
+                      <span className={"size-2 rounded-full " + col.dot} />{col.label} ({list.length})
+                    </h3>
+                    {!list.length && mayManage && <p className="sr-only">Drop here · {col.label}</p>}
                     {list.map((c) => {
                       const openHref = agreementHref(c.leadId);
-                      const pill = "t-label inline-flex items-center gap-1.5 rounded-full border border-rule bg-surface px-3 py-[7px] hover:bg-sunk";
+                      const pill = "inline-flex items-center gap-1.5 rounded-full bg-sunk px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-shell";
                       const rowEsa = db.agreements.find((a) => a.id === c.id);
                       const docFile = rowEsa
                         ? (rowEsa.countersignedFileId ? db.files.find((f) => f.id === rowEsa.countersignedFileId) : null) ??
@@ -151,51 +146,53 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                           null
                         : null;
                       return (
-                        <article key={c.id} data-card={c.id} draggable={mayManage} className={"flex shrink-0 flex-col gap-2 rounded-[16px] bg-surface p-3.5" + (mayManage ? " cursor-grab active:cursor-grabbing" : "")}>
-                          <div className="flex items-center gap-2.5">
-                            <span className={"t-label flex size-8 shrink-0 items-center justify-center rounded-full " + TILE_TONE[col.key === "done" ? "neutral" : col.key === "signed" ? "info" : col.key === "chasing" && /^Next follow-up/.test(c.state.text) ? "neutral" : "warn"]}>{c.tile}</span>
-                            <div className="flex min-w-0 flex-1 flex-col">
-                              <Link href={col.key === "chasing" ? panelHref("/clients/agreements", sp, "chase-agreement", c.id) : openHref} scroll={false} className="t-body-m hover:underline">
-                                {c.company}
-                              </Link>
-                              <span className="t-small text-ink-3">{c.line}</span>
-                            </div>
-                            <Link href={openHref} scroll={false} aria-label={"Open " + c.company} className="flex size-7 shrink-0 items-center justify-center rounded-[14px] text-ink-3 hover:bg-sunk">
-                              <Icon name="more" size={14} />
+                        <article key={c.id} data-card={c.id} draggable={mayManage} className={"grid items-center gap-3 py-[14px] text-[12.5px] pg-xl:grid-cols-[1.4fr_1fr_1fr_1fr_1fr_1.5fr]" + (mayManage ? " cursor-grab active:cursor-grabbing" : "")}>
+                          <div className="flex min-w-0 flex-col">
+                            <Link href={col.key === "chasing" ? panelHref("/clients/agreements", sp, "chase-agreement", c.id) : openHref} scroll={false} className="truncate text-[13.5px] font-medium text-ink hover:text-brand hover:underline">
+                              {c.company}
                             </Link>
                           </div>
-                          {col.key === "chasing" && c.due && (
-                            <p className={"t-label w-fit rounded-full px-3 py-1.5 " + (c.due.tone === "info" ? "bg-info-soft text-info" : "bg-danger-soft text-danger")}>
+                          <span><span className="pg-xl:hidden">Fee · </span>{rowEsa?.fields.feeMonths ? rowEsa.fields.feeMonths + " months" : "—"}</span>
+                          <span><span className="pg-xl:hidden">Guarantee · </span>{rowEsa?.fields.guaranteeDays ? rowEsa.fields.guaranteeDays + " days" : "—"}</span>
+                          <div className="flex flex-col gap-1">
+                          {col.key === "chasing" && c.due ? (
+                            <span className={"w-fit rounded-full px-2.5 py-1 text-[11.5px] font-medium " + (c.due.tone === "info" ? "bg-info-soft text-info" : "bg-danger-soft text-danger")}>
                               Next follow-up · {dayWords(c.due.at)}
-                            </p>
+                            </span>
+                          ) : (
+                            <span className={"w-fit rounded-full px-2.5 py-1 text-[11.5px] font-medium " + (col.key === "done" ? "bg-bg-brand text-success" : col.key === "signed" ? "bg-violet-soft text-violet" : col.key === "changes" ? "bg-warn-soft text-warn" : col.key === "chasing" ? "bg-info-soft text-info" : "bg-warn-soft text-warn")}>
+                              {c.state.text}
+                            </span>
                           )}
-                          {!(col.key === "chasing" && c.due?.tone === "info") && <p className={"t-small " + TONE_TEXT[c.state.tone]}>{c.state.text}</p>}
-                          {c.extra && <p className="t-small text-ink-3">{c.extra}</p>}
+                          {c.extra && <p className="text-[11px] text-ink-3">{c.extra}</p>}
+                          </div>
+                          <span>{rowEsa ? dayWords(rowEsa.updatedAt) : "—"}</span>
                           <div className="flex flex-wrap gap-1.5">
+                            <Link href={openHref} scroll={false} className={pill}>{mayManage ? "Edit Agreement" : "View Agreement"}</Link>
                             {col.key === "send" && (
-                              <Link href={sendHref("/clients/agreements", sp, "send-agreement", c.leadId)} scroll={false} className={pill}>
-                                <Icon name="mail" size={14} />
-                                Send the agreement
+                              <Link href={sendHref("/clients/agreements", sp, "send-agreement", c.leadId)} scroll={false} className="inline-flex items-center gap-1.5 rounded-full bg-brand px-3 py-1.5 text-[12px] font-medium text-white hover:bg-brand-strong">
+                                <Icon name="mail" size={13} />
+                                Send ESA
                               </Link>
                             )}
                             {col.key === "chasing" &&
                               (c.copy ? (
                                 <CopyButton text={c.copy.text} label={c.copy.label} tone="pill" />
                               ) : (
-                                <Link href={openHref} scroll={false} className={pill}>
-                                  <Icon name="check" size={14} />
+                                <Link href={openHref} scroll={false} className="inline-flex items-center gap-1.5 rounded-full bg-info-soft px-3 py-1.5 text-[12px] font-medium text-info hover:brightness-95">
+                                  <Icon name="check" size={13} />
                                   Signed back
                                 </Link>
                               ))}
                             {col.key === "changes" && (
-                              <Link href={openHref} scroll={false} className={pill}>
-                                <Icon name="user" size={14} />
-                                Record his answer
+                              <Link href={openHref} scroll={false} className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-3 py-1.5 text-[12px] font-medium text-warn hover:brightness-95">
+                                <Icon name="user" size={13} />
+                                Record answer
                               </Link>
                             )}
                             {col.key === "signed" && (
-                              <Link href={openHref} scroll={false} className={pill}>
-                                <Icon name="check" size={14} />
+                              <Link href={openHref} scroll={false} className="inline-flex items-center gap-1.5 rounded-full bg-bg-brand px-3 py-1.5 text-[12px] font-medium text-success hover:brightness-95">
+                                <Icon name="check" size={13} />
                                 Countersigned
                               </Link>
                             )}
@@ -209,31 +206,12 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
                         </article>
                       );
                     })}
-                    </div>
                   </div>
                 );
               })}
             </BoardDrag>
           )}
         </section>
-        <aside className="flex w-[360px] shrink-0 flex-col gap-5 max-pg-xl:w-full">
-          <StandsCard
-            head={stands.head}
-            body={stands.body}
-            copies={dueNow.slice(0, 1).map((c) => ({ label: c.copy!.label, text: c.copy!.text }))}
-            links={changes[0] ? [{ label: "Record his answer", href: agreementHref(changes[0].leadId) }] : []}
-          />
-          <RailCard title="How the follow-up goes">
-            <ol className="flex flex-col gap-2.5">
-              {chaseLadder().map((s) => (
-                <li key={s.n} className="t-small flex gap-3">
-                  <span className="w-3 shrink-0 text-ink-3">{s.n}</span>
-                  <span>{s.text}</span>
-                </li>
-              ))}
-            </ol>
-          </RailCard>
-        </aside>
       </div>
       {panel === "chase-agreement" && esa && card && <ChaseAgreementPanel db={db} esa={esa} card={card} now={now} close={close} mayManage={mayManage} />}
       {on && (panel === "lead-agreement" || panel === "esa-view") && <LeadStepDrawer id={on} panel={panel} sp={sp} close={close} />}

@@ -184,9 +184,9 @@ export default function FindOrDo() {
         onClick={() => setOpen(true)}
         aria-label="Search the desk or ask AURA"
         title="Search or ask AURA (/)"
-        className="flex h-[max(2.875rem,40px)] w-[21.25rem] min-w-[40px] cursor-pointer items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-full bg-sunk px-[11px] text-[12.5px] text-ink-3 transition-colors hover:bg-shell"
+        className="flex h-[38px] w-[236px] min-w-[38px] max-xl:w-[180px] cursor-pointer items-center gap-2 overflow-hidden whitespace-nowrap rounded-full bg-sunk px-4 text-[12.5px] font-medium text-ink-3 transition-colors hover:bg-shell"
       >
-        <Icon name="search" size={18} className="shrink-0 text-ink" />
+        <Icon name="search" size={15} className="shrink-0 text-ink-3" />
         <span>Search or ask AURA</span>
       </button>
 

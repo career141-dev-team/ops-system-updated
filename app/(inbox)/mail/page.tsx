@@ -7,7 +7,7 @@ import { WhatsAppImportPanel } from "@/app/(home)/WhatsAppImportPanel";
 import Icon from "@/app/Icon";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import { aboutWhom } from "@/lib/aboutWhom";
-import { EmptyState, figmaField, figmaLabel, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { PageTitle, EmptyState, figmaField, figmaLabel, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { aiOffReason, anyKeySet } from "@/lib/ai";
 import { filterNews, followFrom, teamNewsView, whatsappView } from "@/lib/inboxChannels";
 import { sampleNews } from "@/lib/inboxChannelsSample";
@@ -151,7 +151,7 @@ export default async function InboxPage({
         href={hrefMail({ t: t.key })}
         scroll={false}
         aria-current={on ? "page" : undefined}
-        className={"flex flex-col gap-1 rounded-[22px] bg-surface px-[22px] py-[18px] " + (on ? "border-2 border-ink shadow-[0_0_10px_rgb(15_23_31/0.1),0_2px_8px_rgb(15_23_31/0.07)]" : "inbox-item hover:bg-sunk/50")}
+        className={"flex flex-col gap-1 rounded-[20px] bg-surface px-[22px] py-[18px] transition-colors " + (on ? "ring-2 ring-brand shadow-[0_8px_24px_rgb(22_91_66/0.08)]" : "hover:bg-sunk/50")}
       >
         <span className="flex items-baseline gap-2">
           <span className="t-body-m">{t.withName.replace(/@.*/, "") || t.with[0]}</span>
@@ -173,58 +173,23 @@ export default async function InboxPage({
   );
 
   return (
-    <div className="flex flex-col gap-[22px]">
-      {/* The head of I1/I2/I3: the title on the left, the segmented Mail / WhatsApp / Team news on the right. */}
-      <div className="flex flex-wrap items-center gap-4 p-1">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5 max-md:basis-full">
-          {view === "mail" ? (
-            <>
-              <h1 className="sr-only">Inbox</h1>
-              <nav aria-label="Mail folders" className="flex w-fit items-center gap-1 rounded-full bg-sunk p-1">
-                {(
-                  [
-                    { key: "inbox", label: "Inbox", href: hrefMail({ folder: undefined, t: undefined }) },
-                    { key: "sent", label: "Sent", href: hrefMail({ folder: "sent", t: undefined }) },
-                    { key: "drafts", label: "Draft", href: hrefMail({ folder: "drafts", t: undefined }) },
-                  ] as const
-                ).map((f) => (
-                  <Link key={f.key} href={f.href} aria-current={folder === f.key ? "page" : undefined} className={"t-h2 rounded-full px-4 py-1.5 " + (folder === f.key ? "bg-ink !text-ink-inverse" : "!text-ink-3 hover:!text-ink")}>
-                    {f.label}
-                  </Link>
-                ))}
-              </nav>
-            </>
-          ) : (
-            <h1 className="t-display">Inbox</h1>
-          )}
-          <p className="t-small text-ink-3">{sub}</p>
-        </div>
-        {view === "mail" && mayWrite && (
-          <Link href={hrefMail({ compose: "1" })} className={pillPrimary}>
-            <Icon name="plus" size={16} />
-            New message
-          </Link>
-        )}
-        <nav aria-label="Inbox" className="flex max-w-full items-start overflow-x-auto max-md:[&>a]:shrink-0 gap-1 rounded-full bg-sunk p-1">
-          {(
-            [
-              { key: "mail", label: "Mail", href: "/mail", count: inbox.length },
-              { key: "whatsapp", label: "WhatsApp", href: "/mail?view=whatsapp", count: waCount },
-              { key: "news", label: "Team news", href: "/mail?view=news", count: undefined },
-            ] as const
-          ).map((t) => (
-            <Link
-              key={t.key}
-              href={t.href}
-              aria-current={view === t.key ? "page" : undefined}
-              className={"t-label flex items-center gap-1.5 rounded-full px-3.5 py-[7px] " + (view === t.key ? "bg-ink text-ink-inverse" : "text-ink-2")}
-            >
-              {t.label}
-              {t.count !== undefined && <span className={view === t.key ? "" : "text-ink-3"}>{t.count}</span>}
-            </Link>
-          ))}
-        </nav>
-      </div>
+    <div className="flex flex-col gap-[24px]">
+      <PageTitle
+        title={view === "mail" ? "Inbox" : view === "news" ? "Team news" : "WhatsApp Task Extraction"}
+        sub={sub}
+        active={view}
+        tabs={[
+          { key: "mail", label: "Mail", href: "/mail", count: inbox.length },
+          { key: "whatsapp", label: "WhatsApp (Upload-only)", href: "/mail?view=whatsapp", count: waCount },
+          { key: "news", label: "Team news", href: "/mail?view=news", count: news.length },
+        ]}
+        right={view === "mail" ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <MailboxSwitcher options={mailboxOptions} activeValue={activeBoxKey} />
+            {mayWrite && <Link href={hrefMail({ compose: "1" })} className={pillPrimary}><Icon name="plus" size={16} />Compose</Link>}
+          </div>
+        ) : view === "whatsapp" ? <span className="t-small rounded-full bg-warn-soft px-4 py-2 font-medium text-warn">Upload-only · No live WhatsApp sync</span> : null}
+      />
       {sp.msg && <p className="rounded-[16px] bg-sunk px-4 py-3 t-body">{sp.msg}</p>}
 
       {view === "whatsapp" && (
@@ -244,10 +209,14 @@ export default async function InboxPage({
       {view === "news" && <NewsPanel items={news} now={now} name={firstName(member.name)} memberId={member.id} follow={follow} mayModerate={can(member, "task.reassign")} />}
       {view === "mail" && (
         <div className="flex flex-col gap-4">
-          {/* Mailbox dropdown bar: switch between own email, all tracked boxes, shared functional mailboxes, or custom tracked addresses */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-surface px-4 py-3 inbox-item">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <MailboxSwitcher options={mailboxOptions} activeValue={activeBoxKey} />
+              <nav aria-label="Mail folders" className="flex flex-wrap gap-2">
+                {([["inbox", "Inbox", inbox.length], ["sent", "Sent", sent.length], ["drafts", "Drafts", drafts.length]] as const).map(([key, label, count]) => (
+                  <Link key={key} href={hrefMail({ folder: key === "inbox" ? undefined : key, t: undefined })} aria-current={folder === key ? "page" : undefined}
+                    className="t-small rounded-full bg-sunk px-4 py-2 text-ink-2 aria-[current=page]:bg-brand aria-[current=page]:text-white">{label} {count}</Link>
+                ))}
+              </nav>
               {activeBoxMeta?.kind === "tracked" && (
                 <form action={updateTrackedMailboxesAction} className="inline">
                   <input type="hidden" name="mode" value="remove" />
@@ -270,15 +239,15 @@ export default async function InboxPage({
                 type="email"
                 placeholder="Track another email…"
                 aria-label="Track another mailbox email address"
-                className="w-52 rounded-full border border-ink/15 bg-sunk px-3 py-1.5 t-small text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none"
+                className="w-52 rounded-full bg-sunk px-3.5 py-1.5 t-small text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand/25"
               />
-              <button type="submit" className="rounded-full bg-sunk px-3.5 py-1.5 t-small text-ink hover:bg-ink hover:text-ink-inverse">
+              <button type="submit" className="rounded-full bg-brand px-3.5 py-1.5 t-small font-medium text-white hover:bg-brand/90">
                 + Track
               </button>
             </form>)}
           </div>
-        <div className="flex items-start gap-[22px] max-pg-lg:flex-col">
-          <div className="flex w-[620px] max-w-[45%] shrink-0 flex-col gap-3 max-pg-lg:w-full max-pg-lg:max-w-none">
+        <div className="flex items-start gap-[20px] max-pg-lg:flex-col">
+          <div className="flex w-[470px] max-w-[45%] shrink-0 flex-col gap-3 max-pg-lg:w-full max-pg-lg:max-w-none">
             <div className="flex flex-wrap items-center gap-3 px-2 t-small text-ink-3">
               <span className="t-label text-ink">
                 {activeBoxKey === "all"
@@ -333,7 +302,7 @@ export default async function InboxPage({
               cancelHref: hrefMail({ t: chosen.key }),
             } : undefined} />
           ) : (
-            <section className="flex min-w-0 flex-1 rounded-[28px] inbox-item bg-surface px-9 py-8">
+            <section className="flex min-w-0 flex-1 rounded-[24px] bg-surface px-9 py-8">
               <p className="t-body text-ink-3">A conversation opens here when somebody writes to us.</p>
             </section>
           )}
@@ -352,7 +321,7 @@ function Compose({ db, from, back, cancel, forward }: { db: Awaited<ReturnType<t
     ...db.positions.map((p) => ({ value: "position|" + p.id, label: "Position · " + p.title })),
   ].slice(0, 200);
   return (
-    <form action={writeNewMessage} className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-[28px] inbox-item bg-surface px-9 py-8">
+    <form action={writeNewMessage} className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-[24px] bg-surface px-9 py-8">
       <input type="hidden" name="back" value={back} />
       <div>
         <h2 className="t-h2">{forward ? "Forward" : "New message"}</h2>

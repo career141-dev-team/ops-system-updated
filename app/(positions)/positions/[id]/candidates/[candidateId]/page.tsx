@@ -129,7 +129,7 @@ export default async function PositionCandidatePage({
           <span className="text-[14px] leading-[22px] text-ink-faint">
             Application · {position.title} · {clientName}
           </span>
-          <h1 className="text-[40px] font-light leading-[50px] text-ink">
+          <h1 className="t-display text-ink">
             {candidate.name}
           </h1>
         </div>

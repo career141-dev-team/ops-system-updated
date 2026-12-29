@@ -1,8 +1,9 @@
+import PositionTools from "@/app/ui/PositionTools";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { BackBar, StatusChip } from "@/app/ui/figma";
+import { StatusChip } from "@/app/ui/figma";
 import { adsNewestFirst, desk, member as memberIn, runClocks } from "@/data/desk";
 import { adInWords } from "@/lib/adverts";
 import { day, foundInWords, listed, type Listed } from "@/lib/listing";
@@ -43,8 +44,8 @@ export default async function AdvertsPage({
   const shown = listed(rows, q, sort);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-6 rounded-[28px] bg-surface px-7 py-8 shadow-card">
-      <BackBar href="/positions" label="Openings" />
+    <div className="flex w-full flex-col gap-[24px]">
+      <PositionTools active="adverts" />
 
       {msg && (
         <div className="rounded-[16px] border border-rule bg-sunk px-4 py-3 text-[14px] text-ink">
@@ -57,7 +58,7 @@ export default async function AdvertsPage({
           <span className="text-[14px] leading-[22px] text-ink-faint">
             TopJobs paid adverts · {spent > 0 ? `LKR ${spent.toLocaleString("en-US")} ordered so far` : "2-week run per advert"}
           </span>
-          <h1 className="text-[40px] font-light leading-[50px] text-ink">Paid adverts</h1>
+          <h2 className="t-h2">Paid adverts</h2>
         </div>
 
         <form action="/adverts" method="get" className="flex h-[44px] w-[320px] items-center gap-2.5 rounded-full bg-sunk px-4">

@@ -67,10 +67,27 @@ export default function Requirement({ c, sp }: TabProps) {
 
   return (
     <>
-      <div className="grid gap-[22px] pg-xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_380px] pg-xl:items-start">
+      <section className="flex flex-wrap items-center gap-[14px] rounded-[16px] bg-ink px-[20px] py-[14px] text-ink-inverse">
+        <Icon name="sparkle" size={18} />
+        <div className="min-w-[180px] flex-1">
+          <h2 className="t-label">{standsHead}</h2>
+          {standsBody && <p className="t-small opacity-80">{standsBody}</p>}
+        </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {!locked && mayManage && (
+                <Link href={`${path}?view=requirement&open=requirement#change-requirement`} scroll={false} className="inline-flex rounded-full bg-surface px-3.5 py-2 text-[13px] font-medium leading-5 text-ink">
+                  Change the requirement
+                </Link>
+              )}
+              <Link href={`${path}?view=requirement&open=jd#jd`} scroll={false} className="inline-flex rounded-full border border-ink-faint px-3.5 py-2 text-[13px] font-medium leading-5 text-ink-inverse">
+                Open the JD
+              </Link>
+            </div>
+      </section>
+      <div className="grid gap-[20px] pg-xl:grid-cols-[minmax(0,1fr)_460px] pg-xl:items-start">
         <div className="flex flex-col gap-[22px]">
           <Card
-            title="Requirement"
+            title="Requirement & Job Advert"
             sub={requirement ? `Version ${(requirement.version ?? 1)} · changed ${dayMonth(requirement.updatedAt)}` : "Nothing recorded yet"}
             right={requirement ? <span className="inline-flex shrink-0 rounded-full bg-info-soft px-2.5 py-1 text-[12px] font-medium leading-4 text-info">Version {(requirement.version ?? 1)}</span> : undefined}
           >
@@ -158,9 +175,6 @@ export default function Requirement({ c, sp }: TabProps) {
               </div>
             </details>
           </Card>
-        </div>
-
-        <div className="flex flex-col gap-[22px]">
           <Card title="Hand-over and team">
             <div className="grid grid-cols-2 gap-x-6 gap-y-5">
               <Field label="Primary TA" sub={team.length ? `${team.join(", ")} also ${team.length === 1 ? "works" : "work"} on it` : undefined}>
@@ -258,24 +272,11 @@ export default function Requirement({ c, sp }: TabProps) {
         </div>
 
         <aside className="flex flex-col gap-[18px]">
-          <section className="flex flex-col gap-3 rounded-[28px] bg-ink px-6 py-[22px] text-ink-inverse shadow-card">
-            <p className="t-micro flex items-center gap-2 text-ink-faint">
-              <Icon name="sparkle" size={13} />
-              WHERE IT STANDS
-            </p>
-            <h2 className="t-h2 text-ink-inverse">{standsHead}</h2>
-            {standsBody && <p className="t-small text-ink-faint">{standsBody}</p>}
-            <div className="flex flex-wrap gap-2 pt-1">
-              {!locked && mayManage && (
-                <Link href={`${path}?view=requirement&open=requirement#change-requirement`} scroll={false} className="inline-flex rounded-full bg-surface px-3.5 py-2 text-[13px] font-medium leading-5 text-ink">
-                  Change the requirement
-                </Link>
-              )}
-              <Link href={`${path}?view=requirement&open=jd#jd`} scroll={false} className="inline-flex rounded-full border border-ink-faint px-3.5 py-2 text-[13px] font-medium leading-5 text-ink-inverse">
-                Open the JD
-              </Link>
-            </div>
-          </section>
+          <Card title="Next Scheduled Dates">
+            {position.hundredPercentDay && <p className="t-small">100% day · {position.hundredPercentDay}</p>}
+            {adLive && ad?.closesAt && <p className="t-small">Advert closes · {dayMonth(ad.closesAt)}</p>}
+            <Link href={path + "?view=interviews"} className="t-label text-brand">View interview schedule</Link>
+          </Card>
 
           <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
             <p className="t-micro text-ink-3">CVS BY SOURCE</p>

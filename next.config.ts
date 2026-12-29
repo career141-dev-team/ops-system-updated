@@ -25,11 +25,9 @@ const nextConfig: NextConfig = {
     return [
       // /calls -> /?view=calls and /interviews -> /calendar return when My work's calls view and the calendar's
       // startInterview form land; until then those two list pages stay as they are.
-      to("/sets", "/positions"),
+      // Page 2, frame 14:6732 gives sets, holds and adverts their own tabs again.
       to("/placements", "/positions"),
       to("/guarantees", "/invoices?view=tracker"),
-      to("/holds", "/positions"),
-      to("/adverts", "/positions"),
       to("/money", "/invoices"),
     ];
   },

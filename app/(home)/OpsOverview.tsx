@@ -10,7 +10,7 @@ import {
   requestDeadlineExtensionAction,
   updateTaskProgressAction,
 } from "@/app/actions/tasks";
-import { badge, Box, Field, Item, Legend, MailLine, More, Row, rowOk, Rows, rowView, TaskLine } from "@/app/(home)/LeadOverview";
+import { badge, Box, type BoxTone, Field, Item, Legend, MailLine, More, Row, rowOk, Rows, rowView, TaskLine } from "@/app/(home)/LeadOverview";
 import { panelInput, pillBrand, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import type { OpsDayPlan, OpsInterview, OpsTask } from "@/data/types";
 import type { MailRow } from "@/lib/leadOverview";
@@ -31,7 +31,9 @@ const STEP_TONE: Record<PlanStatus, string> = {
 const PRIORITY_TONE = { High: "bg-danger-soft text-danger", Medium: "bg-warn-soft text-warn", Low: "bg-sunk text-ink-2" };
 const STATUS_TONE = { "In Progress": "bg-info-soft text-info", "Not Started": "bg-sunk text-ink-2", Pending: "bg-warn-soft text-warn" };
 const REMINDER_ICON: Record<string, IconName> = { candidate: "user", client: "building", confirm: "check", feedback: "chat", cv: "file", offer: "briefcase", deadline: "clock" };
+const REMINDER_TONE: Record<string, BoxTone> = { candidate: "teal", client: "indigo", confirm: "violet", feedback: "rose", cv: "teal", offer: "emerald", deadline: "rose" };
 const PENDING_ICON: Record<string, IconName> = { feedback: "chat", cvs: "file", client: "building", candidate: "user", docs: "file", offer: "briefcase", joining: "calendar" };
+const PENDING_TONE: Record<string, BoxTone> = { feedback: "rose", cvs: "amber", client: "violet", candidate: "indigo", docs: "neutral", offer: "emerald", joining: "rose" };
 
 /**
  * The Ops person's Overview tab (21 Dec, the Ops lead's M1 mockup): the day on one page, and the work done from
@@ -72,16 +74,16 @@ export function OpsOverview({
   const items = [...(plan?.items ?? [])].sort((a, b) => a.order - b.order);
   const ivs = ivTab === "today" ? interviews.today : interviews.upcoming;
   const cards: { label: string; line: string; n: number; icon: IconName; tint: string; ink: string; href: string }[] = [
-    { label: "Today's Tasks", line: "Open and due by tonight", n: counts.todayTasks, icon: "list", tint: "bg-brand-tint", ink: "text-brand", href: "/?view=tasks" },
-    { label: "Completed", line: "Finished today", n: counts.completed, icon: "check", tint: "bg-sunk", ink: "text-ink", href: "/?view=tasks#col-done" },
-    { label: "Pending", line: "Every open task of yours", n: counts.pending, icon: "clock", tint: "bg-warn-soft", ink: "text-warn", href: "/?view=tasks" },
+    { label: "Today's Tasks", line: "Open and due by tonight", n: counts.todayTasks, icon: "list", tint: "bg-followup-soft", ink: "text-followup", href: "/?view=tasks" },
+    { label: "Completed", line: "Finished today", n: counts.completed, icon: "check", tint: "bg-bg-brand", ink: "text-success", href: "/?view=tasks#col-done" },
+    { label: "Pending", line: "Incomplete open tasks", n: counts.pending, icon: "clock", tint: "bg-warn-soft", ink: "text-warn", href: "/?view=tasks" },
     { label: "Overdue", line: "Past their deadline", n: counts.overdue, icon: "alert", tint: "bg-danger-soft", ink: "text-danger", href: "/?view=tasks#col-late" },
-    { label: "Upcoming Interviews", line: "Today and the next 7 days", n: counts.interviews, icon: "calendar", tint: "bg-meet-soft", ink: "text-meet", href: "#interviews" },
-    { label: "Follow-ups Due", line: "Candidate and client follow-ups due today", n: counts.followUpsDue, icon: "bell", tint: "bg-violet-soft", ink: "text-violet", href: "#reminders" },
+    { label: "Upcoming Interviews", line: "Today and the next 7 days", n: counts.interviews, icon: "calendar", tint: "bg-info-soft", ink: "text-info", href: "#interviews" },
+    { label: "Follow-ups Due", line: "Candidate & client due today", n: counts.followUpsDue, icon: "bell", tint: "bg-violet-soft", ink: "text-violet", href: "#reminders" },
   ];
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-[24px]">
       {/* What the last button did, kept in sight wherever on the page she pressed it. */}
       {note && (
         <p role="status" className="t-small fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-5 py-3 font-medium text-surface shadow-card">
@@ -89,22 +91,27 @@ export function OpsOverview({
           {note}
         </p>
       )}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+      {/* 6-Color Architectural Metric Dock (Figma OPS 01) */}
+      <div className="grid grid-cols-2 divide-y divide-card-line rounded-[20px] border border-card-line bg-surface shadow-card sm:grid-cols-3 sm:divide-x pg-xl:grid-cols-6 pg-xl:divide-y-0">
         {cards.map((c) => (
-          <a key={c.label} href={c.href} className={"flex flex-col gap-2 rounded-[24px] px-6 py-5 ring-1 ring-card-line transition hover:brightness-[0.98] " + c.tint}>
+          <a key={c.label} href={c.href} className="flex flex-col gap-[6px] px-[18px] py-[18px] transition-colors first:rounded-tl-[20px] last:rounded-br-[20px] hover:bg-sunk/60">
             <span className="flex items-center gap-3">
-              <Icon name={c.icon} size={24} className={c.ink} />
-              <span className={"t-num " + c.ink}>{String(c.n).padStart(2, "0")}</span>
+              <span className={"flex size-[34px] shrink-0 items-center justify-center rounded-[10px] " + c.tint}>
+                <Icon name={c.icon} size={16} className={c.ink} />
+              </span>
+              <span className={"text-[30px] font-light leading-[34px] tabular-nums " + c.ink}>{String(c.n).padStart(2, "0")}</span>
             </span>
-            <span className="t-body-m text-ink">{c.label}</span>
-            <span className="t-small text-ink-2">{c.line}</span>
+            <span className="flex flex-col gap-0.5">
+              <span className="text-[13px] font-medium leading-[18px] text-ink">{c.label}</span>
+              <span className="text-[11px] font-normal leading-[15px] text-ink-2">{c.line}</span>
+            </span>
           </a>
         ))}
       </div>
 
-      {/* Plan the Day | My Assigned Tasks. */}
-      <div className="grid gap-[22px] xl:grid-cols-2">
-        <Box id="plan" icon="calendar" title="Plan the Day" sub="Create and organise your daily plan. Once you're ready, send it to the Lead for approval." href="/?view=plan">
+      {/* Plan the Day | My Assigned Tasks (Figma OPS 01 exact card icon tiles & badges). */}
+      <div className="grid gap-[20px] pg-xl:grid-cols-[minmax(0,818fr)_minmax(0,600fr)]">
+        <Box id="plan" icon="calendar" tone="emerald" title="Plan the Day" sub="Organise your daily plan and submit to your Lead for approval" href="/?view=plan" linkLabel="Open My plan ›">
           <div className="flex flex-wrap items-center gap-2">
             <span className="t-small text-ink-2">Plan status:</span>
             {PLAN_STEPS.map((s) => (
@@ -166,7 +173,7 @@ export function OpsOverview({
           )}
         </Box>
 
-        <Box id="assigned" icon="briefcase" title="My Assigned Tasks" sub="Tasks assigned by the Lead with deadlines and current status. Use ⋯ to update one." count={assigned.length} href="/?view=tasks">
+        <Box id="assigned" icon="briefcase" tone="indigo" title="My Assigned Tasks" sub="Tasks assigned by Lead with deadlines & quick updates" count={assigned.length} countLabel="open" href="/?view=tasks" linkLabel="View ›">
           {assigned.length === 0 ? (
             <p className="t-small rounded-[16px] bg-sunk px-4 py-3 text-ink-2">Nobody has assigned you a task right now.</p>
           ) : (
@@ -175,20 +182,20 @@ export function OpsOverview({
         </Box>
       </div>
 
-      {/* Reminders | Pending Actions | Interviews. */}
-      <div className="grid gap-[22px] lg:grid-cols-3">
-        <Box id="reminders" icon="bell" title="Reminders & Follow-ups" count={reminders.reduce((n, r) => n + r.tasks.length, 0)} href="/?view=tasks">
-          <ListRows rows={reminders} icons={REMINDER_ICON} nameOf={nameOf} />
+      {/* Reminders | Pending Actions | Interviews (Figma OPS 01 bottom row). */}
+      <div className="grid gap-[20px] pg-xl:grid-cols-3">
+        <Box id="reminders" icon="bell" tone="amber" title="Reminders & Follow-ups" count={reminders.reduce((n, r) => n + r.tasks.length, 0)} countLabel="due" href="/?view=tasks" linkLabel="View ›">
+          <ListRows rows={reminders} icons={REMINDER_ICON} tones={REMINDER_TONE} nameOf={nameOf} />
           <Link href="/?view=plan&panel=plan-task" className={pillSecondary + " w-fit"}><Icon name="plus" />Add manual reminder</Link>
         </Box>
-        <Box id="pending" icon="list" title="Pending Actions" count={pending.reduce((n, r) => n + r.tasks.length, 0)} href="/?view=tasks">
-          <ListRows rows={pending} icons={PENDING_ICON} nameOf={nameOf} />
+        <Box id="pending" icon="list" tone="violet" title="Pending Actions" count={pending.reduce((n, r) => n + r.tasks.length, 0)} countLabel="open" href="/?view=tasks" linkLabel="View ›">
+          <ListRows rows={pending} icons={PENDING_ICON} tones={PENDING_TONE} nameOf={nameOf} />
         </Box>
-        <Box id="interviews" icon="calendar" title="Upcoming Interviews & Schedule" count={interviews.today.length + interviews.upcoming.length} href="/calendar">
+        <Box id="interviews" icon="calendar" tone="indigo" title="Upcoming Interviews" count={interviews.today.length + interviews.upcoming.length} href="/calendar" linkLabel="Calendar">
           <div className="flex gap-2">
             {(["today", "upcoming"] as const).map((k) => (
-              <Link key={k} href={"/?iv=" + k + "#interviews"} scroll={false} className={"rounded-full px-3.5 py-1.5 text-[13px] font-medium " + (ivTab === k ? "bg-ink text-surface" : "bg-sunk text-ink-2 hover:bg-rule")}>
-                {k === "today" ? "Today's interviews" : "Upcoming interviews"} ({interviews[k].length})
+              <Link key={k} href={"/?iv=" + k + "#interviews"} scroll={false} className={"rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors " + (ivTab === k ? "bg-info text-white" : "bg-sunk text-ink-2 hover:bg-rule")}>
+                {k === "today" ? "Today" : "Upcoming"} ({interviews[k].length})
               </Link>
             ))}
           </div>
@@ -203,7 +210,7 @@ export function OpsOverview({
 
       {/* Email & WhatsApp | End-of-Day Summary. */}
       <div className="grid gap-[22px] xl:grid-cols-[minmax(0,13fr)_minmax(0,7fr)]">
-        <Box id="mail" icon="mail" title="Email & WhatsApp Action Tracker" sub="Track and manage actionable queries from Outlook and WhatsApp." count={mail.filter((m) => m.tone !== "green").length} href="/mail">
+        <Box id="mail" icon="mail" tone="violet" title="Email & WA Tracker" sub="Track and manage actionable queries from Outlook and uploaded WhatsApp exports." count={mail.filter((m) => m.tone !== "green").length} href="/mail" linkLabel="View ›" extra={<span className="rounded-full bg-sunk px-2.5 py-0.5 text-[10.5px] font-normal text-ink-2">Upload-only · Inbox / WA</span>}>
           <div className="t-small flex flex-wrap items-center gap-4 text-ink-2">
             <Legend tone="red" word="Overdue" />
             <Legend tone="amber" word="Pending" />
@@ -217,20 +224,20 @@ export function OpsOverview({
           <p className="t-small text-ink-3">Linked to original email or WhatsApp conversation.</p>
         </Box>
 
-        <Box id="eod" icon="reports" title="End-of-Day Summary" sub="Filled by the system from your day; add the blockers and a note for the Lead." href="/?view=plan">
+        <Box id="eod" icon="reports" tone="emerald" title="End-of-Day Summary" sub="Filled by the system from your day; add blockers and a note for the Lead." href="/?view=plan" linkLabel="My plan ›">
           <Rows>
             {(
               [
-                ["Tasks completed", eod.completed],
-                ["Tasks pending", eod.pending],
-                ["Tasks carried forward", eod.carried],
-                ["Follow-ups completed", eod.followUps],
-                ["New requests received", eod.newRequests],
+                ["Tasks completed", eod.completed, "bg-bg-brand text-success"],
+                ["Tasks pending", eod.pending, "bg-warn-soft text-warn"],
+                ["Tasks carried forward", eod.carried, "bg-violet-soft text-violet"],
+                ["Follow-ups completed", eod.followUps, "bg-followup-soft text-followup"],
+                ["New requests received", eod.newRequests, "bg-info-soft text-info"],
               ] as const
-            ).map(([label, n]) => (
+            ).map(([label, n, pillCls]) => (
               <div key={label} className="flex items-center justify-between py-2.5">
-                <span className="t-body text-ink">{label}</span>
-                <span className={badge + " min-w-[52px] bg-bg-brand text-center font-semibold text-brand"}>{String(n).padStart(2, "0")}</span>
+                <span className="text-[13px] text-ink">{label}</span>
+                <span className={"min-w-[40px] rounded-full px-2.5 py-0.5 text-center text-[11px] font-medium tabular-nums " + pillCls}>{String(n).padStart(2, "0")}</span>
               </div>
             ))}
           </Rows>
@@ -255,11 +262,11 @@ export function OpsOverview({
   );
 }
 
-function ListRows({ rows, icons, nameOf }: { rows: ListRow[]; icons: Record<string, IconName>; nameOf: (id: string) => string }) {
+function ListRows({ rows, icons, tones, nameOf }: { rows: ListRow[]; icons: Record<string, IconName>; tones: Record<string, BoxTone>; nameOf: (id: string) => string }) {
   return (
     <Rows>
       {rows.map((r) => (
-        <Row key={r.key} icon={icons[r.key] ?? "list"} label={r.label} n={r.tasks.length} red={Boolean(r.red && r.tasks.length)}>
+        <Row key={r.key} icon={icons[r.key] ?? "list"} tone={tones[r.key] ?? "teal"} label={r.label} n={r.tasks.length} red={Boolean(r.red && r.tasks.length)}>
           {r.key === "feedback" && r.tasks[0]?.id.startsWith("iv:") ? (
             <More rows={r.tasks} render={(t) => <Item key={t.id} href={t.link ?? "/interviews"} left={t.title} right={dueLabel(t.dueAt)} />} />
           ) : (
@@ -276,28 +283,28 @@ function InterviewLine({ i, position, client }: { i: OpsInterview; position: str
   const mode = interviewMode(i);
   const confirmed = i.state === "reconfirmed";
   return (
-    <div className="flex flex-col gap-1.5 py-3">
+    <div className="flex flex-col gap-1.5 rounded-[12px] bg-sunk/60 px-3.5 py-3 my-1.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="t-body-m text-ink">
-          {dayShort(at)}, {clockOf(at)} – {clockOf(at + (i.calendarLengthMin ?? 60) * 60_000)}
+        <span className="text-[12px] font-medium text-info tabular-nums">
+          {dayShort(at)} · {clockOf(at)} – {clockOf(at + (i.calendarLengthMin ?? 60) * 60_000)}
         </span>
-        <span className={badge + " " + (confirmed ? "bg-bg-brand text-brand" : "bg-warn-soft text-warn")}>{confirmed ? "Confirmed" : "Pending Confirmation"}</span>
+        <span className={"shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium " + (confirmed ? "bg-bg-brand text-success" : "bg-warn-soft text-warn")}>{confirmed ? "Confirmed" : "Pending Confirm"}</span>
       </div>
-      <p className="t-small text-ink">{position} · {i.candidateName} | {client}</p>
-      <p className="t-small text-ink-3">
-        {mode}
+      <p className="text-[13px] font-medium text-ink">{i.candidateName} · {position}</p>
+      <p className="text-[11.5px] text-ink-2">
+        {client} · {mode}
         {i.whereOrLink && (
           <>
             {" · "}
             {mode === "Online" && /^https?:\/\//i.test(i.whereOrLink) ? (
-              <a href={i.whereOrLink} target="_blank" rel="noreferrer" className="text-info hover:underline">Meeting link</a>
+              <a href={i.whereOrLink} target="_blank" rel="noreferrer" className="font-medium text-info hover:underline">Meeting link</a>
             ) : (
               i.whereOrLink
             )}
           </>
         )}
       </p>
-      <Link href={i.positionId ? "/positions/" + i.positionId + "?view=interviews" : "/interviews"} className="t-small w-fit font-medium text-brand hover:underline">Open the interview</Link>
+      <Link href={i.positionId ? "/positions/" + i.positionId + "?view=interviews" : "/interviews"} className="text-[11.5px] w-fit font-medium text-followup hover:underline">Open interview ›</Link>
     </div>
   );
 }

@@ -77,34 +77,41 @@ export default function Bell({ initial, round = false }: { initial: BellCount; r
     return (
       <Popover
         label={words}
-        width={480}
-        triggerClass="relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-sunk text-ink transition-colors hover:bg-shell"
+        width={380}
+        triggerClass="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-sunk text-ink transition-colors hover:bg-shell"
         trigger={
           <>
-            <Icon name="bell" size={18} className={rose ? "motion-safe:animate-[ring_600ms_ease-out]" : ""} />
+            <Icon name="bell" size={16} className={rose ? "motion-safe:animate-[ring_600ms_ease-out]" : ""} />
             {bell.waiting > 0 && (
-              <span aria-hidden="true" className={"absolute right-[10px] top-[10px] size-2 rounded-full " + (rose ? "badge-pulse " : "") + (bell.late ? "bg-danger" : "bg-brand")} />
+              <span aria-hidden="true" className={"absolute right-[6px] top-[5px] size-[7px] rounded-full " + (rose ? "badge-pulse " : "") + (bell.late ? "bg-danger" : "bg-brand")} />
             )}
           </>
         }
       >
-        <div className="flex flex-col gap-[18px] p-7">
-          <div>
-            <p className="t-h2">Notifications</p>
-            <p className="t-small text-ink-faint">What is waiting on you now</p>
+        <div className="flex flex-col gap-3.5 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="t-body-m text-ink">Recent Notifications</p>
+              <p className="t-small text-ink-faint">What is waiting on you now</p>
+            </div>
+            {bell.waiting > 0 && (
+              <span className="rounded-full bg-bg-brand px-2.5 py-0.5 text-[11px] font-medium text-brand">
+                {bell.waiting} waiting
+              </span>
+            )}
           </div>
           <div className="h-px bg-rule" />
-          {lines.length === 0 && <p className="t-body text-ink-2">Nothing is waiting. A client's reply or a pending task shows here.</p>}
+          {lines.length === 0 && <p className="t-small text-ink-2">Nothing is waiting. A client&apos;s reply or a pending task shows here.</p>}
           {lines.map((one) => (
-            <Link key={one.text} href={one.href} className={line}>
+            <Link key={one.text} href={one.href} className={line + " px-2"}>
               <span className="flex pt-[6px]">
                 <span className={"size-2 rounded-full " + one.dot} />
               </span>
-              <span className="t-body min-w-0 flex-1">{one.text}</span>
+              <span className="t-small min-w-0 flex-1 text-ink">{one.text}</span>
             </Link>
           ))}
-          <Link href="/notifications" className="t-label text-brand">
-            Open all notifications
+          <Link href="/notifications" className="t-small font-medium text-brand hover:underline">
+            Open all notifications ›
           </Link>
         </div>
       </Popover>

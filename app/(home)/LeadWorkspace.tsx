@@ -7,7 +7,7 @@ import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalActi
 import { StatStrip } from "@/app/(home)/parts";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
 import { TaskBoard, TeamChips } from "@/app/(home)/TaskBoard";
-import { Card, EmptyState, panelInput, pillGhost, pillPrimary } from "@/app/ui/figma";
+import { Avatar, Card, EmptyState, panelInput, pillBrand, pillGhost, pillPrimary } from "@/app/ui/figma";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { OpsClient, OpsDayPlan, OpsMember, OpsPosition, OpsTask } from "@/data/types";
@@ -144,69 +144,84 @@ export function LeadWorkspace({
       {/* The Overview tab is its own page (21 Dec, LeadOverview); the drawers below still serve it. */}
       {tab === "overview" && overview}
 
-      {/* Team Plans Tab: one card per person (OPS-02, the Ops lead's review 17-18 Dec) */}
+      {/* Team Plans Tab: one card per person (Figma LEAD 02) */}
       {tab === "plans" && (
-        <Card title={`Team Day Plans · ${date}`} sub="Each person's plan and today's tasks. Click a number to see those tasks.">
-          <div className="grid gap-3 md:grid-cols-2">
-            {view.teamPlans.map((row) => {
-              const st = row.plan?.state ?? "draft";
-              const n = counts?.get(row.member.id);
-              const review = (at: string) => panelHref("review-plan", row.member.id) + "#" + at;
-              return (
-                <article key={row.member.id} className="flex flex-col gap-3 rounded-[14px] border border-rule bg-surface p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="t-body-m text-ink">{row.member.name}</p>
-                    <span className={"shrink-0 rounded-full px-3 py-1 text-[12px] font-medium " + (row.plan && st !== "draft" ? PLAN_BADGE[st] : PLAN_BADGE.draft)}>
-                      {row.plan ? CARD_PLAN_LABEL[st] : "No plan yet"}
-                    </span>
+        <div className="grid gap-[18px] pg-lg:grid-cols-2">
+          {view.teamPlans.map((row) => {
+            const st = row.plan?.state ?? "draft";
+            const n = counts?.get(row.member.id);
+            const review = (at: string) => panelHref("review-plan", row.member.id) + "#" + at;
+            return (
+              <article key={row.member.id} className="flex flex-col gap-3.5 rounded-[20px] border border-rule bg-surface p-5 shadow-card">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar name={row.member.name} size="36" />
+                    <div className="min-w-0">
+                      <p className="t-body-m truncate text-ink">{row.member.name}</p>
+                      <p className="t-small truncate text-ink-3">
+                        {row.plan ? `Rev ${row.plan.revision} · ${row.plannedCount} planned` : "Draft not submitted yet"}
+                      </p>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {CARD_COUNTS.map((c) => {
-                      const v = n?.[c.key] ?? 0;
-                      return (
-                        <Link
-                          key={c.key}
-                          href={teamHref({ member: row.member.id, status: c.key })}
-                          className="flex flex-col gap-0.5 rounded-[12px] border border-rule px-2.5 py-2 hover:bg-sunk"
-                        >
-                          <span className="t-small text-ink-3">{c.label}</span>
-                          <span className={"text-[18px] font-medium leading-6 " + (c.key === "overdue" && v ? "text-danger" : "text-ink")}>{v}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Link href={panelHref("review-plan", row.member.id)} scroll={false} className={cardBtn}>
-                      View
-                    </Link>
-                    <Link href={panelHref("edit-plan", row.member.id)} scroll={false} className={cardBtn}>
-                      Edit
-                    </Link>
-                    <Link href={review("plan-add-task")} scroll={false} className={cardBtn}>
-                      + Add tasks or instructions
-                    </Link>
+                  <span className={"shrink-0 rounded-full px-3 py-1 text-[12px] font-medium " + (row.plan && st !== "draft" ? PLAN_BADGE[st] : PLAN_BADGE.draft)}>
+                    • {row.plan ? CARD_PLAN_LABEL[st] : "No plan yet"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 rounded-[14px] bg-sunk/70 p-2.5 sm:grid-cols-6">
+                  {CARD_COUNTS.map((c) => {
+                    const v = n?.[c.key] ?? 0;
+                    const tone =
+                      c.key === "overdue" && v
+                        ? "text-danger"
+                        : c.key === "pending" && v
+                          ? "text-warn"
+                          : c.key === "completed" && v
+                            ? "text-brand"
+                            : "text-ink";
+                    return (
+                      <Link
+                        key={c.key}
+                        href={teamHref({ member: row.member.id, status: c.key })}
+                        className="flex flex-col items-center gap-0.5 rounded-[10px] px-1.5 py-1.5 text-center transition-colors hover:bg-surface"
+                      >
+                        <span className={"text-[20px] font-light leading-6 tabular-nums " + tone}>{String(v).padStart(2, "0")}</span>
+                        <span className="text-[11px] text-ink-3">{c.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <Link href={panelHref("review-plan", row.member.id)} scroll={false} className={cardBtn}>
+                    View
+                  </Link>
+                  <Link href={panelHref("edit-plan", row.member.id)} scroll={false} className={cardBtn}>
+                    Edit
+                  </Link>
+                  <Link href={review("plan-add-task")} scroll={false} className="t-small rounded-full bg-info-soft px-3.5 py-2 font-medium text-info hover:brightness-95">
+                    + Add tasks or instructions
+                  </Link>
+                  <div className="ml-auto flex flex-wrap gap-2">
                     {row.plan?.state === "submitted" && (
                       <>
+                        <Link href={review("plan-decision")} scroll={false} className="t-small rounded-full bg-danger-soft px-3.5 py-2 font-medium text-danger hover:brightness-95">
+                          Request revisions
+                        </Link>
                         <form action={reviewDayPlanAction}>
                           <input type="hidden" name="memberId" value={row.member.id} />
                           <input type="hidden" name="date" value={date} />
                           <input type="hidden" name="back" value="/?view=plans" />
-                          <button type="submit" name="decision" value="approved" className={pillPrimary}>
+                          <button type="submit" name="decision" value="approved" className={pillBrand}>
                             Approve
                           </button>
                         </form>
-                        {/* A revision needs a comment, so it opens the plan at the comment box. */}
-                        <Link href={review("plan-decision")} scroll={false} className={cardBtn}>
-                          Request revisions
-                        </Link>
                       </>
                     )}
                   </div>
-                </article>
-              );
-            })}
-          </div>
-        </Card>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       )}
 
       {/* Team Tasks Tab: a board of cards with a team-member filter (OPS-01, the Ops lead's review 17-18 Dec) */}
@@ -230,9 +245,9 @@ export function LeadWorkspace({
                       key={m.id ?? "all"}
                       href={teamHref({ ...team, member: m.id })}
                       aria-current={on ? "true" : undefined}
-                      className={"t-small rounded-full border px-3.5 py-2 font-medium " + (on ? "border-ink bg-ink text-ink-inverse" : "border-rule bg-surface text-ink hover:bg-sunk")}
+                      className={"t-small rounded-full border px-3.5 py-2 font-medium transition-colors " + (on ? "border-info bg-info text-white" : "border-rule bg-surface text-ink hover:bg-sunk")}
                     >
-                      {m.name} <span className={on ? "text-ink-inverse/70" : "text-ink-3"}>{m.open}</span>
+                      {m.name} <span className={on ? "text-white/80" : "text-ink-3"}>{m.open}</span>
                     </Link>
                   );
                 })}
@@ -240,15 +255,30 @@ export function LeadWorkspace({
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Status">
                 {team.groups.map((g) => {
                   const on = team.status === g.key;
+                  const dot =
+                    g.key === "today"
+                      ? "bg-info"
+                      : g.key === "pending"
+                        ? "bg-warn"
+                        : g.key === "overdue"
+                          ? "bg-danger"
+                          : g.key === "waiting"
+                            ? "bg-violet"
+                            : g.key === "completed"
+                              ? "bg-brand"
+                              : "bg-ink-3";
                   return (
                     <Link
                       key={g.key}
                       href={teamHref({ ...team, status: on ? null : g.key })}
                       aria-current={on ? "true" : undefined}
-                      className={"flex flex-col gap-1 rounded-[14px] border px-3.5 py-3 " + (on ? "border-ink bg-ink text-ink-inverse" : "border-rule bg-surface text-ink hover:bg-sunk")}
+                      className={"flex flex-col gap-1 rounded-[14px] border px-3.5 py-3 transition-colors " + (on ? "border-info/40 bg-info-soft text-info" : "border-rule bg-surface text-ink hover:bg-sunk")}
                     >
-                      <span className={"t-small " + (on ? "text-ink-inverse/80" : "text-ink-3")}>{g.label}</span>
-                      <span className={"text-[22px] font-medium leading-7 " + (!on && g.key === "overdue" && g.count ? "text-danger" : "")}>{g.count}</span>
+                      <span className={"t-small flex items-center gap-1.5 " + (on ? "font-medium text-info" : "text-ink-3")}>
+                        <span aria-hidden="true" className={"size-1.5 rounded-full " + dot} />
+                        {g.label}
+                      </span>
+                      <span className={"text-[24px] font-light leading-7 tabular-nums " + (!on && g.key === "overdue" && g.count ? "text-danger" : !on && g.key === "pending" && g.count ? "text-warn" : !on && g.key === "completed" && g.count ? "text-brand" : "")}>{String(g.count).padStart(2, "0")}</span>
                     </Link>
                   );
                 })}
@@ -308,47 +338,169 @@ export function LeadWorkspace({
         </div>
       )}
 
-      {/* Approvals Tab */}
+      {/* Approvals Tab (Figma LEAD 04: physically separated Lead-only rejection banner + 2-column queues) */}
       {tab === "approvals" && (
         <div className="flex flex-col gap-5">
-          <Card title="Task sign-offs awaiting approval" sub="Explicitly gated tasks submitted by Ops team members.">
-            {view.pendingTaskApprovals.length === 0 ? (
-              <p className="t-small text-ink-3">No task sign-offs waiting.</p>
-            ) : (
-              <div className="flex flex-col divide-y divide-rule">
-                {view.pendingTaskApprovals.map((t) => (
-                  <div key={t.id} className="flex flex-col gap-3 py-3.5">
-                    <div>
-                      <Link href={"/tasks/" + t.id} className="t-body-m text-ink hover:underline">
-                        {t.title}
-                      </Link>
-                      <p className="t-small text-ink-3">
-                        {memberName(t.assigneeId)} · Due {dueLabel(t.dueAt)}
-                        {t.approvalNote ? ` · Note: ${t.approvalNote}` : ""}
-                      </p>
-                    </div>
-                    <form action={decideTaskApprovalAction} className="flex flex-wrap items-center gap-2">
-                      <input type="hidden" name="taskId" value={t.id} />
-                      <input type="hidden" name="back" value="/?view=approvals" />
-                      <input name="note" placeholder="Comment (required if returning)" className={panelInput + " !w-[260px]"} />
-                      <button type="submit" name="decision" value="approved" className={pillPrimary}>
-                        Approve
-                      </button>
-                      <button type="submit" name="decision" value="revision_required" className={pillGhost}>
-                        Request changes
-                      </button>
-                    </form>
+          {rejections.length > 0 && (
+            <div className="flex flex-col gap-3 rounded-[20px] border border-danger/25 bg-danger-soft/60 p-5">
+              {rejections.map((rej) => (
+                <div key={rej.messageId} className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-danger">
+                      • Outbound Rejection Email · Lead Only
+                    </span>
+                    <p className="t-body-m mt-1.5 text-ink">
+                      {rej.candidate}
+                      {rej.where ? ` — ${rej.where}` : ""}
+                    </p>
+                    <p className="t-small text-ink-2">
+                      Physically separated from internal task approvals — review the full email before sending.
+                    </p>
                   </div>
-                ))}
-              </div>
-            )}
-          </Card>
+                  <div className="flex flex-wrap gap-2">
+                    <Link href={"/messages/" + rej.messageId} className="rounded-full border border-rule bg-surface px-4 py-2 text-[13px] font-medium text-ink hover:bg-sunk">
+                      Review Full Draft
+                    </Link>
+                    <Link href={"/?view=approve&d=" + rej.messageId} className="rounded-full bg-danger px-4 py-2 text-[13px] font-medium text-white hover:brightness-95">
+                      Approve &amp; Send
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="grid items-start gap-[20px] pg-lg:grid-cols-2">
+            <Card
+              title="Task sign-offs awaiting approval"
+              sub="Explicitly gated tasks submitted by Ops team members."
+              right={
+                <span className="rounded-full bg-violet-soft px-3 py-1 text-[12px] font-medium text-violet">
+                  {view.pendingTaskApprovals.length} pending
+                </span>
+              }
+            >
+              {view.pendingTaskApprovals.length === 0 ? (
+                <p className="t-small text-ink-3">No task sign-offs waiting.</p>
+              ) : (
+                <div className="flex flex-col divide-y divide-rule">
+                  {view.pendingTaskApprovals.map((t) => (
+                    <div key={t.id} className="flex flex-col gap-3 py-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="inline-flex rounded-full bg-bg-brand px-2.5 py-0.5 text-[11px] font-medium text-brand">• Gated Task Sign-off</span>
+                          <p className="mt-1">
+                            <Link href={"/tasks/" + t.id} className="t-body-m text-ink hover:underline">
+                              {t.title}
+                            </Link>
+                          </p>
+                          <p className="t-small text-ink-3">
+                            {memberName(t.assigneeId)} · Due {dueLabel(t.dueAt)}
+                            {t.approvalNote ? ` · Note: ${t.approvalNote}` : ""}
+                          </p>
+                        </div>
+                        <Link href={"/tasks/" + t.id} className="t-small shrink-0 font-medium text-info hover:underline">
+                          View task
+                        </Link>
+                      </div>
+                      <form action={decideTaskApprovalAction} className="flex flex-wrap items-center gap-2">
+                        <input type="hidden" name="taskId" value={t.id} />
+                        <input type="hidden" name="back" value="/?view=approvals" />
+                        <input name="note" placeholder="Comment (required if returning)" className={panelInput + " min-w-[200px] flex-1"} />
+                        <button type="submit" name="decision" value="approved" className={pillBrand}>
+                          Approve
+                        </button>
+                        <button type="submit" name="decision" value="revision_required" className="t-small cursor-pointer rounded-full bg-danger-soft px-4 py-2 font-medium text-danger hover:brightness-95">
+                          Request changes
+                        </button>
+                      </form>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <Card
+              title="Extensions & Candidate Withdrawals"
+              sub="Deadline extension requests and interview withdrawal sign-offs."
+              right={
+                <span className="rounded-full bg-warn-soft px-3 py-1 text-[12px] font-medium text-warn">
+                  {view.pendingExtensions.length + removals.length} pending
+                </span>
+              }
+            >
+              {view.pendingExtensions.length === 0 && removals.length === 0 ? (
+                <p className="t-small text-ink-3">No extensions or candidate withdrawals waiting.</p>
+              ) : (
+                <div className="flex flex-col divide-y divide-rule">
+                  {view.pendingExtensions.map((t) => (
+                    <div key={t.id} className="flex flex-col gap-2.5 py-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="inline-flex rounded-full bg-warn-soft px-2.5 py-0.5 text-[11px] font-medium text-warn">• Deadline Extension</span>
+                          <p className="t-body-m mt-1 text-ink">{t.title}</p>
+                          <p className="t-small text-ink-3">
+                            {memberName(t.assigneeId)} · Current due {dueLabel(t.dueAt)}
+                            {t.extensionRequestedDueAt ? ` → ${dayShort(t.extensionRequestedDueAt)}` : ""}
+                            {t.extensionReason ? ` · ${t.extensionReason}` : ""}
+                          </p>
+                        </div>
+                        <Link href={"/tasks/" + t.id} className="t-small shrink-0 font-medium text-info hover:underline">
+                          View details
+                        </Link>
+                      </div>
+                      <form action={decideDeadlineExtensionAction} className="flex flex-wrap gap-2">
+                        <input type="hidden" name="taskId" value={t.id} />
+                        <input type="hidden" name="back" value="/?view=approvals" />
+                        <button type="submit" name="decision" value="approved" className={pillBrand}>
+                          Approve
+                        </button>
+                        <button type="submit" name="decision" value="rejected" className="t-small cursor-pointer rounded-full bg-danger-soft px-4 py-2 font-medium text-danger hover:brightness-95">
+                          Reject
+                        </button>
+                      </form>
+                    </div>
+                  ))}
+                  {removals.map((rm) => (
+                    <div key={rm.approvalId} className="flex flex-col gap-2.5 py-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="inline-flex rounded-full bg-danger-soft px-2.5 py-0.5 text-[11px] font-medium text-danger">• Candidate Withdrawal</span>
+                          <p className="t-body-m mt-1 text-ink">
+                            {rm.candidate} · {rm.stage}
+                            {rm.where ? ` — ${rm.where}` : ""}
+                          </p>
+                          <p className="t-small text-ink-3">
+                            {memberName(rm.by)} · Reason: {rm.reason || "Not provided"}
+                          </p>
+                        </div>
+                        <Link href={"/interviews/" + rm.interviewId} className="t-small shrink-0 font-medium text-info hover:underline">
+                          View details
+                        </Link>
+                      </div>
+                      <form action={decideWithdrawalApprovalAction} className="flex flex-wrap gap-2">
+                        <input type="hidden" name="approvalId" value={rm.approvalId} />
+                        <input type="hidden" name="back" value="/?view=approvals" />
+                        <button type="submit" name="decision" value="approved" className={pillBrand}>
+                          Approve
+                        </button>
+                        <button type="submit" name="decision" value="rejected" className="t-small cursor-pointer rounded-full bg-danger-soft px-4 py-2 font-medium text-danger hover:brightness-95">
+                          Reject
+                        </button>
+                      </form>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
         </div>
       )}
 
-      {/* 680px Drawer: Review Member Day Plan */}
+      {/* 680px Drawer: Review Member Day Plan (Figma 14:3376) */}
       {reviewRow && (
         <Panel
+          kicker="Slide-over Drawer · ?panel=review-plan"
           title={`${reviewRow.member.name} · Daily Plan (${date})`}
           sub={reviewRow.plan ? `${PLAN_STATE_LABEL[reviewRow.plan.state]} · Rev ${reviewRow.plan.revision}` : "No plan submitted yet"}
           closeHref={closeHref}
@@ -452,13 +604,16 @@ export function LeadWorkspace({
                   placeholder="Optional note on approval, or required feedback when requesting revision..."
                   className={panelInput}
                 />
-                <div className="flex gap-2">
-                  <button type="submit" name="decision" value="approved" formNoValidate className={pillPrimary}>
-                    Approve plan
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" name="decision" value="approved" formNoValidate className={pillBrand}>
+                    Approve Plan
                   </button>
-                  <button type="submit" name="decision" value="revision_required" className={pillGhost}>
-                    Request revision
+                  <button type="submit" name="decision" value="revision_required" className="t-small cursor-pointer rounded-full bg-danger-soft px-4 py-2 font-medium text-danger hover:brightness-95">
+                    Request Revision
                   </button>
+                  <Link href={panelHref("edit-plan", reviewRow.member.id)} scroll={false} className={pillGhost}>
+                    Edit Order
+                  </Link>
                 </div>
               </form>
             </PanelSection>

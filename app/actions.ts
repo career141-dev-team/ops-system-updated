@@ -1645,6 +1645,8 @@ export async function recordCall(formData: FormData): Promise<void> {
   if (taskId) await finishTaskWrite(taskId, member.id, "Called " + input.spokeTo + ": " + input.outcome);
   revalidatePath("/calls");
   revalidatePath("/");
+  revalidatePath("/leads");
+  revalidatePath("/clients");
   shutPanel(formData);
   back("Written down." + (taskId ? " The call task is finished." : ""));
 }
@@ -2539,6 +2541,10 @@ async function bookIntro(
   }
   if (teams.unsure && onboarding) inviteSentence = " An Outlook invite may already have gone: check the calendar before sending anything.";
   revalidatePath(here);
+  revalidatePath("/leads");
+  revalidatePath("/clients");
+  revalidatePath("/calendar");
+  revalidatePath("/");
   warning = warningAboutBooking(at, db.holidays.map((h) => h.date)) ?? "";
   clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
   } catch (e) {
@@ -2671,6 +2677,9 @@ export async function markMeetingHeld(formData: FormData): Promise<void> {
   }
 
   revalidatePath(here);
+  revalidatePath("/leads");
+  revalidatePath("/clients");
+  revalidatePath("/");
   const missing = missingFromHeld(notes);
   const said =
     (call.startsAgreement ? "Saved. The agreement is due in " + hours + " hours." : "Saved. The requirement call is held.") +
@@ -4839,6 +4848,10 @@ async function bookRequirement(formData: FormData, member: OpsMember, leadId: st
       formData.get("sendNow") === "on",
     )) + fileNotes.join("");
   revalidatePath(here);
+  revalidatePath("/leads");
+  revalidatePath("/clients");
+  revalidatePath("/calendar");
+  revalidatePath("/");
   warning = warningAboutBooking(at, db.holidays.map((h) => h.date)) ?? "";
   clash = await outlookClash(db, db.members.find((m) => m.id === teams.organiserId)?.email ?? member.email, at, teams.lengthMin);
   } catch (e) {
@@ -9379,6 +9392,9 @@ export async function quickAdd(formData: FormData): Promise<void> {
       by: member.id,
     });
     revalidatePath("/calls");
+    revalidatePath("/");
+    revalidatePath("/leads");
+    revalidatePath("/clients");
     saved("Written down." + (client ? " Filed under " + client.name + "." : ""));
   }
 
