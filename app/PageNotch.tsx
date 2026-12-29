@@ -13,7 +13,9 @@ import { pageAndSectionFor } from "@/lib/nav";
  * profile, a notification) has no notch. The desk only; a phone has its own bars.
  */
 export default function PageNotch() {
-  const found = pageAndSectionFor(usePathname() ?? "/");
+  const path = usePathname() ?? "/";
+  const found = pageAndSectionFor(path);
+  const label = path === "/account" ? "Settings" : ["/find", "/candidates", "/notifications"].includes(path) ? "Positions" : found?.page.what;
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 0);
@@ -21,14 +23,14 @@ export default function PageNotch() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-  if (!found) return null;
+  if (!label) return null;
   return (
     <div
       aria-hidden="true"
       className={"pointer-events-none hidden justify-center transition-[opacity,transform] duration-150 motion-reduce:transition-none md:flex " + (scrolled ? "-translate-y-2 opacity-0" : "opacity-100")}
     >
       <Cap />
-      <div className="t-body-m -mx-px flex h-10 min-w-[100px] items-center justify-center bg-sunk px-2 font-medium text-ink">{found.page.what}</div>
+      <div className="-mx-px flex h-[38px] min-w-[106px] items-center justify-center bg-sunk px-2 text-[13.5px] font-medium leading-[19px] text-ink">{label}</div>
       <Cap flip />
     </div>
   );
@@ -37,7 +39,7 @@ export default function PageNotch() {
 /** One slanted end of the notch, its lower corner rounded; the right one is the left turned over. */
 function Cap({ flip = false }: { flip?: boolean }) {
   return (
-    <svg width="40" height="40" viewBox="0 0 40 40" className={"shrink-0 fill-sunk " + (flip ? "-scale-x-100" : "")}>
+    <svg width="38" height="38" viewBox="0 0 40 40" className={"shrink-0 fill-sunk " + (flip ? "-scale-x-100" : "")}>
       <path d="M0 0H40V40H36Q28 40 23.4 33.4Z" />
     </svg>
   );

@@ -1,8 +1,9 @@
+import PositionTools from "@/app/ui/PositionTools";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { BackBar, PageBox, StatusChip } from "@/app/ui/figma";
+import { StatusChip } from "@/app/ui/figma";
 import { clientSetsNewestFirst, desk, member as memberIn, runClocks } from "@/data/desk";
 import { MIN_CVS, whereItStands } from "@/lib/clientSets";
 import { day, foundInWords, listed, type Listed } from "@/lib/listing";
@@ -49,8 +50,8 @@ export default async function SetsPage({
   const shown = listed(rows, q, sort);
 
   return (
-    <PageBox width="full" className="gap-6">
-      <BackBar href="/positions" label="Openings" />
+    <div className="flex w-full flex-col gap-[24px]">
+      <PositionTools active="sets" />
 
       {msg && (
         <div className="rounded-[16px] border border-rule bg-sunk px-4 py-3 text-[14px] text-ink">
@@ -63,7 +64,7 @@ export default async function SetsPage({
           <span className="text-[14px] leading-[22px] text-ink-faint">
             At least {MIN_CVS} prepared CVs per set · 7 working days of client ownership
           </span>
-          <h1 className="text-[40px] font-light leading-[50px] text-ink">CV sets</h1>
+          <h2 className="t-h2">CV sets</h2>
         </div>
 
         <form action="/sets" method="get" className="flex h-[44px] w-[320px] items-center gap-2.5 rounded-full bg-sunk px-4">
@@ -115,6 +116,6 @@ export default async function SetsPage({
           ))}
         </div>
       )}
-    </PageBox>
+    </div>
   );
 }

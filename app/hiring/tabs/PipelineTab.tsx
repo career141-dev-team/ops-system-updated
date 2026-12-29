@@ -64,12 +64,12 @@ export default function PipelineTab({
           </EmptyState>
         </Card>
       ) : (
-        <div className="flex gap-3 overflow-x-auto pb-3">
+        <div className="flex gap-[10px] overflow-x-auto pb-3">
           {columns.map((col) => {
             const visible = col.items.slice(0, MAX_CARDS_PER_COL);
             const extra = col.items.length - visible.length;
             return (
-              <section key={col.key} className="flex w-[240px] shrink-0 flex-col gap-2.5 self-start rounded-[18px] border border-rule bg-sunk/60 p-2.5">
+              <section key={col.key} className="flex min-w-[196px] flex-1 flex-col gap-2.5 self-start rounded-[18px] bg-sunk/65 p-2.5">
                 <header className={"flex items-center justify-between gap-2 rounded-[12px] px-3 py-2 " + col.headerClass}>
                   <span className="t-small font-semibold">{col.label}</span>
                   <span className="t-label tabular-nums">{col.items.length}</span>
@@ -82,7 +82,7 @@ export default function PipelineTab({
                     <Link
                       key={r.id}
                       href={`/hiring/${r.vacancyId}?panel=details&on=${r.id}`}
-                      className="flex flex-col gap-1.5 rounded-[14px] border border-rule bg-surface p-3 shadow-bar hover:border-brand/40"
+                      className="flex flex-col gap-1.5 rounded-[14px] bg-surface p-3 shadow-[0_1px_2px_rgb(15_23_42/0.04)] transition-shadow hover:shadow-card"
                     >
                       <div className="flex items-start justify-between gap-1.5">
                         <span className="t-body-m text-[13px] leading-tight text-ink">{r.name}</span>

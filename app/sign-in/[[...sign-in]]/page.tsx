@@ -1,3 +1,5 @@
+import Image from "next/image";
+import { brandAsset } from "@/lib/brandAssets";
 import { SignIn, SignOutButton } from "@clerk/nextjs";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -23,7 +25,7 @@ async function choose(formData: FormData) {
 }
 
 const buttonClass =
-  "inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[14px] font-medium text-ink-inverse transition-transform active:scale-[0.98]";
+  "inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-[11px] text-[14px] font-medium text-ink-inverse transition-transform active:scale-[0.98]";
 
 export default async function SignInPage({
   searchParams,
@@ -43,9 +45,10 @@ export default async function SignInPage({
       redirect("/");
     }
     return (
-      <div className="mx-auto flex max-w-[460px] flex-col gap-5 py-6">
+      <div className="mx-auto flex w-full max-w-[480px] flex-col gap-[24px] rounded-[28px] border border-card-line bg-surface px-5 py-[42px] shadow-card md:px-[44px]">
         <div>
-          <h1 className="t-h1 text-ink">Career 141 Ops</h1>
+          <Image unoptimized src={brandAsset("career141-lockup.png")} alt="Career 141" width={180} height={58} className="mx-auto mb-[18px]" />
+          <h1 className="text-center text-[24px] font-light leading-[36px] text-ink">Sign in to Career 141 Ops</h1>
           <p className="mt-1 text-[13.5px] text-ink-soft">
             Sign in with your Career 141 account. Access is granted to Ops team members and Admins.
           </p>
@@ -76,8 +79,9 @@ export default async function SignInPage({
   }
 
   return (
-    <div className="max-w-[560px]">
-      <h1 className="text-[17px] font-medium">Career 141 Ops</h1>
+    <div className="mx-auto max-w-[480px] rounded-[28px] border border-card-line bg-surface px-5 py-[42px] shadow-card md:px-[44px]">
+      <Image unoptimized src={brandAsset("career141-lockup.png")} alt="Career 141" width={180} height={58} className="mx-auto mb-[18px]" />
+          <h1 className="text-center text-[24px] font-light leading-[36px]">Sign in to Career 141 Ops</h1>
 
       {problem && (
         <p className="mt-3 rounded-lg border border-danger bg-bg-danger px-3 py-2 text-[13px] text-danger">

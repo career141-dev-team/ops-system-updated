@@ -39,82 +39,67 @@
 
   --shadow-bar: 0 1px 2px rgb(15 23 31 / 0.04), 0 6px 18px -4px rgb(15 23 31 / 0.05);
   /* The top bar and the air above it; what sits under the bar is measured from this. */
-  --topbar: calc(max(2.125rem, 14px) + max(4.5rem, 58px));
+  --topbar: 90px;
 
-  /* Surfaces: the page, the cards on it, and the quiet fill inside a card. */
-  --color-paper: #f6f7f9; /* color/canvas */
-  --color-dot: #d5d9df; /* the dots on it */
-  --color-surface: #ffffff; /* color/surface */
-  --color-sunk: #f3f4f6; /* color/surface-2 */
+  /* Surfaces: exact Figma Page 2 (14:2) tokens. */
+  --color-paper: #f1f5f9; /* canvas */
+  --color-dot: #cbd5e1; /* subtle canvas dots */
+  --color-surface: #ffffff; /* var(--surface/card) */
+  --color-sunk: #f1f5f9; /* var(--surface/sunk) */
 
   /*
    * The shell: the sidebar, in ash (6 Nov).
-   *
-   * It was white on white - the only thing dividing the navigation from the
-   * work was a hairline, so the eye had to look for the edge instead of
-   * seeing it. Ash gives the frame a weight of its own and lets the white of
-   * the work read as the thing you are actually in.
-   *
-   * It is a warm grey with a trace of the green in it rather than a flat
-   * neutral. A pure grey beside a green accent looks like a grey nobody
-   * chose; this one looks like part of the same palette, which is the whole
-   * difference between quiet and cheap.
    */
-  --color-shell: #eceef1; /* color/surface-3 */
-  --color-shell-sunk: #e4e7eb;
-  --color-shell-rule: #dcdfe4;
+  --color-shell: #e9eef5; /* var(--border/subtle) */
+  --color-shell-sunk: #e2e8f0;
+  --color-shell-rule: #d3ddfb;
 
-  /* Ink, in three weights and no more (24, section 6). */
-  --color-ink: #16191d; /* color/ink */
-  --color-ink-soft: #4e5862; /* color/ink-2 */
-  /* 19 Nov: Figma's ink-3 (#8a939c), lighter than the #646d78 this was. About 3:1 on white at 12px, which is
-     below AA; it is the design's value and the owner's call, flagged in docs/09. */
-  --color-ink-faint: #8a939c; /* color/ink-3 */
-  --color-ink-inverse: #ffffff; /* color/ink-inverse */
+  /* Ink, exact Figma Page 2 tokens. */
+  --color-ink: #111827; /* var(--ink/primary) */
+  --color-ink-soft: #374151; /* var(--ink/secondary) */
+  --color-ink-faint: #5b6475; /* var(--ink/muted) */
+  --color-ink-inverse: #ffffff; /* var(--ink/inverse) */
 
-  /* Hairlines. The whole layout is made of these. */
-  --color-rule: #e7e9ed;
-  --color-rule-strong: #d3d7dd; /* color/border-strong */
+  /* Hairlines. */
+  --color-rule: #e9eef5; /* var(--border/subtle) */
+  --color-rule-strong: #cbd5e1;
 
-  /* The one accent. */
-  --color-brand: #165b42; /* color/brand */
-  --color-brand-strong: #0f4430;
-  --color-bg-brand: #e6f2ec; /* color/brand-soft */
+  /* Brand & semantic 6-color architectural palette (Figma OPS 01 / LEAD 01). */
+  --color-brand: #2b8c7b; /* var(--brand/primary) */
+  --color-brand-strong: #217466;
+  --color-bg-brand: #e8f7f4; /* emerald soft pill */
 
-  /* Meaning, not decoration: late, careful, settled. */
-  --color-danger: #d93a31; /* color/danger */
-  --color-warning: #8a5a12;
-  --color-bg-warning: #fdf3e3;
-  --color-bg-danger: #fdeceb; /* color/danger-soft */
+  /* Meaning, not decoration: rose/danger, amber/warn, emerald/ok, teal/followup, indigo/info, violet. */
+  --color-danger: #d1576f; /* rose text */
+  --color-warning: #c77842; /* warm amber text */
+  --color-bg-warning: #fff3eb; /* warm amber soft */
+  --color-bg-danger: #fff0f4; /* rose soft */
   --color-danger-soft: var(--color-bg-danger);
   --color-brand-soft: var(--color-bg-brand);
-  --color-bg-ok: #e6f2ec; /* color/brand-soft */
-  --color-brand-tint: #f2f8f5; /* color/brand-tint: our side of a conversation */
+  --color-bg-ok: #ecf7f2;
+  --color-brand-tint: #ecf7f2;
 
-  /* The avatar tones (Figma "Avatar · AURA tones"), and late-ish amber. */
-  --color-warn: #a8791b; /* color/warn */
-  --color-warn-soft: #fcf5e3; /* color/warn-soft */
-  --color-violet: #6e4fe8; /* color/violet */
-  --color-violet-soft: #f0ecfe; /* color/violet-soft */
-  --color-followup: #0b6b6b; /* activity: follow up */
-  --color-followup-soft: #e0f3f2;
-  --color-meet: #3a45bd; /* activity: call or interview */
-  --color-meet-soft: #e9ebfb;
-  --color-info: #1f6fb5; /* color/info */
-  --color-info-soft: #e7f1fa; /* color/info-soft */
+  /* The 6-color semantic accents (Figma OPS 01 / LEAD 01 tags, pills & metric dock). */
+  --color-warn: #c77842;
+  --color-warn-soft: #fff3eb;
+  --color-violet: #8a5bb8;
+  --color-violet-soft: #f6f0fc;
+  --color-followup: #2b8c7b;
+  --color-followup-soft: #e8f7f4;
+  --color-meet: #4d6fd3;
+  --color-meet-soft: #eef2ff;
+  --color-info: #4d6fd3;
+  --color-info-soft: #eef2ff;
   --color-ok: var(--color-success);
-  --color-success: #1e8a4c; /* color/success: "is free", a held interview */
+  --color-success: #3e8b6e;
 
-  /* The design's two shadows and its large radii (WB/Shadow/*, radius/*).
-     New names, so Tailwind's own rounded-md and shadow-md keep their sizes
-     on the pages that already use them. */
-  /* The small boxes (25 Nov, the owner): the v6 drop shadow with a light 1px line round it, a little lighter than the pop-ups' border. */
-  --color-card-line: #e0e3e8;
-  --shadow-card-plain: 0 8px 14px rgb(23 26 28 / 0.06); /* the v6 drop shadow, as the bars keep it */
-  --shadow-card: 0 0 0 1px var(--color-card-line), 0 0 10px rgb(23 26 28 / 0.09), 0 8px 14px rgb(23 26 28 / 0.06); /* the glow is on every side, the drop below as before */
-  --shadow-float: 0 2px 6px rgb(15 23 31 / 0.06), 0 18px 40px -8px rgb(15 23 31 / 0.1);
-  --radius-panel: 16px; /* radius/md */
-  --radius-sheet: 32px; /* radius/xl */
+  /* Card lines & shadows (Figma Workspace Sheet & Card elevation). */
+  --color-card-line: #e6ecf4;
+  --shadow-card-plain: 0 4px 14px rgb(15 23 42 / 0.04);
+  --shadow-card: 0 0 0 1px var(--color-card-line), 0 4px 16px rgb(15 23 42 / 0.04);
+  --shadow-float: 0 2px 6px rgb(15 23 42 / 0.06), 0 18px 40px -8px rgb(15 23 42 / 0.12);
+  --radius-panel: 16px;
+  --radius-sheet: 28px;
 
   /* The v6 names for the same colours, so new code can write what the Figma file says. */
   --color-ink-2: var(--color-ink-soft);
@@ -123,13 +108,13 @@
   --color-canvas: var(--color-paper);
   --color-border: var(--color-rule);
 
-  /* The soft chips on a row, as the reference screens use them. */
+  /* The soft chips on a row, mapped to Figma's exact tag fills & inks. */
   --color-chip-a: #eef2ff;
-  --color-chip-a-ink: #3f4ea8;
-  --color-chip-b: #fdeef2;
-  --color-chip-b-ink: #a33a5b;
-  --color-chip-c: #eef7ee;
-  --color-chip-c-ink: #2f6b3a;
+  --color-chip-a-ink: #4d6fd3;
+  --color-chip-b: #fff0f4;
+  --color-chip-b-ink: #d1576f;
+  --color-chip-c: #ecf7f2;
+  --color-chip-c-ink: #3e8b6e;
 
   /* What sits over a page when a card is opened from the bar or a file is shown (16 Nov), and
      the aside's edge shadow: tokens, so the dark theme can have its own. */
@@ -494,15 +479,15 @@ nav[data-sliding] > a {
  * micro caption), sized as the new UI's scale (14 Dec). Written as utilities so a page says t-h2 and not four numbers.
  */
 @utility t-display {
-  font-size: max(2.5rem, 28px);
-  line-height: 1.25;
+  font-size: 30px;
+  line-height: 1.26;
   font-weight: 300;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
 @utility t-num {
-  font-size: 36px;
-  line-height: 44px;
-  font-weight: 500;
+  font-size: 30px;
+  line-height: 34px;
+  font-weight: 300;
 }
 @utility t-h1 {
   font-size: max(2.5rem, 28px);
@@ -517,7 +502,7 @@ nav[data-sliding] > a {
   letter-spacing: -0.006em;
 }
 @utility t-h2 {
-  font-size: max(1.625rem, 20px);
+  font-size: 18px;
   line-height: 1.31;
   font-weight: 400;
   letter-spacing: -0.015em;

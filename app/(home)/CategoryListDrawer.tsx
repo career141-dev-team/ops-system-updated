@@ -81,14 +81,13 @@ export function CategoryListDrawer({
 }) {
   if (!category) return null;
   return (
-    <Panel title={category.label} sub={`${category.items.length} items · earliest deadline first`} closeHref={closeHref} boxed>
+    <Panel kicker="Ops Drawer · ?panel=category" title={`${category.label} (${category.items.length} due)`} sub="Filtered list opened directly from Reminders & Pending Actions" closeHref={closeHref} boxed>
       <PanelSection title="Matching work">
         <div className="flex flex-col divide-y divide-rule">
           {category.items.map((item) => (
-            <Link
+            <div
               key={item.id}
-              href={item.href}
-              className="-mx-2 flex items-start justify-between gap-3 rounded-[12px] px-2 py-3 hover:bg-sunk"
+              className="-mx-2 flex items-center justify-between gap-3 rounded-[12px] px-2 py-3 hover:bg-sunk"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -102,13 +101,20 @@ export function CategoryListDrawer({
                   {item.context}
                   {showOwner ? ` · ${item.ownerName}` : ""}
                   {item.waitingOn ? ` · Waiting on: ${item.waitingOn}` : ""}
+                  {" · "}
+                  <span className={item.overdue ? "font-medium text-danger" : ""}>
+                    {item.overdue ? "Overdue " : "Due "}
+                    {dayShort(item.dueAt)}
+                  </span>
                 </p>
               </div>
-              <span className={"shrink-0 t-small font-medium " + (item.overdue ? "text-danger" : "text-ink-3")}>
-                {item.overdue ? "Pending · " : ""}
-                {dayShort(item.dueAt)}
-              </span>
-            </Link>
+              <Link
+                href={item.href}
+                className="shrink-0 rounded-full bg-sunk px-3.5 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-rule"
+              >
+                Open ›
+              </Link>
+            </div>
           ))}
         </div>
       </PanelSection>

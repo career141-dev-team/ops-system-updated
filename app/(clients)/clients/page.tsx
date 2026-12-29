@@ -6,7 +6,6 @@ import { StatusChip, pillSecondary } from "@/app/ui/figma";
 import { EmptyState } from "@/app/ui/figma";
 import { desk, member as memberIn, switchedOn, taRosterPeople } from "@/data/desk";
 import { teamsFake } from "@/lib/graphCalendar";
-import { agoShort } from "@/lib/clientCards";
 import {
   CLIENT_FILTERS,
   checkInText,
@@ -15,18 +14,16 @@ import {
   clientTotals,
   clientsLine,
   filterCards,
-  standsClients,
 } from "@/lib/clientsView";
-import { entryInWords, gather } from "@/lib/timeline";
 import { safeBack } from "@/lib/back";
 import { closeHref, panelHref } from "@/lib/panel";
-import { closeSendHref, sendHref } from "@/lib/sendModal";
+import { closeSendHref } from "@/lib/sendModal";
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
 import { contactFace } from "@/lib/contacts";
-import { ClientsHead, EDGE_TONE, Msg, PILL_TONE, RailCard, StandsCard, TILE_TONE } from "../parts";
+import { ClientsHead, Msg, TILE_TONE } from "../parts";
 import { deleteClientAction } from "@/app/actions";
 import PopupBox from "@/app/ui/PopupBox";
 import CircleStack from "@/app/ui/CircleStack";
@@ -38,7 +35,7 @@ import NewClientPanel from "./NewClientPanel";
 
 type SP = { msg?: string; q?: string; f?: string; filter?: string; all?: string; panel?: string; send?: string; on?: string; after?: string };
 
-/** C1 · Clients, all clients (v6 frame 177:122): a card for each client, the rail on the right. */
+/** C1 · Clients, all clients (v6 frame 177:122): a card for each client, three across on desktop. */
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const me = await currentMember();
   if (!me) redirect("/sign-in");
@@ -55,13 +52,6 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const shown = filterCards(cards, f, q, me.id);
   const visible = all ? shown : shown.slice(0, 10);
   const totals = clientTotals(db, now);
-  const stands = standsClients(cards);
-
-  // The latest word on any client, lead or agreement: the audit trail in the desk's own sentences.
-  const ids = new Set<string>([...db.clients.map((c) => c.id), ...db.leads.map((l) => l.id), ...db.agreements.map((a) => a.id)]);
-  const latest = gather(db, ids)
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 5);
 
   const keep = (extra: Record<string, string>) => {
     const p = new URLSearchParams();
@@ -77,140 +67,137 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const sendCheckInCard = send === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
 
   return (
-    <div className="flex flex-col gap-[22px]">
-      <ClientsHead tab="clients" line={clientsLine(totals)} counts={totals} q={q} filter={f} mayAdd={can(me, "client.manage")} />
+    <div className="flex flex-col gap-[24px]">
+      <ClientsHead tab="clients" line={clientsLine(totals)} counts={totals} q={q} filter={f} filters={CLIENT_FILTERS.map((x) => ({ ...x, href: keep({ f: chipFilter(x.key, f) }) }))} mayAdd={can(me, "client.manage")} />
       <Msg msg={msg} />
-      <div className="flex items-start gap-[22px] max-pg-xl:flex-col">
+      <div>
         <div className="flex min-w-0 flex-1 flex-col gap-[22px] max-pg-xl:w-full">
-          <div className="flex flex-wrap items-center gap-2">
-            {CLIENT_FILTERS.map((x) => (
-              <Link
-                key={x.key}
-                href={keep({ f: chipFilter(x.key, f) })}
-                aria-current={(f || "all") === x.key ? "true" : undefined}
-                className={"t-label rounded-full px-3.5 py-1.5 " + ((f || "all") === x.key ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
-              >
-                {x.label}
-              </Link>
-            ))}
-          </div>
           {visible.length === 0 ? (
             <EmptyState icon="clients" title={cards.length === 0 ? "No clients yet" : "Nobody matches"}>
               {cards.length === 0 ? "A client appears here when an enquiry becomes a company we work for." : "Try another filter, or clear the search."}
             </EmptyState>
           ) : (
-            <div data-stagger className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
-              {visible.map((c) => (
-                // Colours by where the client stands (21 Dec, Asma): the top edge and the chip share the status tone.
-                <article key={c.id} className={"relative flex flex-col gap-3 rounded-[20px] border-t-4 bg-surface p-4 shadow-card " + EDGE_TONE[c.chip.tone] + " transition-shadow hover:z-10 hover:shadow-float focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20"}>
-                  <div className="flex items-start gap-2.5">
-                    <span aria-hidden="true" className={"t-label flex size-10 shrink-0 items-center justify-center rounded-[14px] " + TILE_TONE[c.stageTone]}>
+            <div data-stagger className="grid grid-cols-1 gap-[18px] @min-[650px]/page:grid-cols-2 pg-xl:grid-cols-3">
+              {visible.map((c) => {
+                const primaryContact = c.contacts[0] ? contactFace(c.contacts[0]) : null;
+                return (
+                // Exact 1:1 Figma 12 · Clients — All Clients (14:4402): borderless white equal-height cards.
+                <article key={c.id} className="relative flex flex-col gap-3.5 rounded-[20px] bg-surface p-5 shadow-[0_2px_10px_rgb(15_23_42/0.05)] transition-shadow hover:z-10 hover:shadow-float focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20">
+                  {/* Header: 38x38 tile + Company/Sub + inline Status Pill + subtle menu */}
+                  <div className="flex items-start gap-3">
+                    <span aria-hidden="true" className={"flex size-[38px] shrink-0 items-center justify-center rounded-[11px] text-[13px] font-medium " + TILE_TONE[c.stageTone]}>
                       {c.tile}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <Link href={c.href} className="t-body-m line-clamp-2 after:absolute after:inset-0 after:rounded-[20px]">
+                      <Link href={c.href} className="block truncate text-[15px] font-medium leading-[22px] text-ink after:absolute after:inset-0 after:rounded-[20px] hover:text-brand">
                         {c.name}
                       </Link>
-                      {c.about && <p className="t-small truncate text-ink-3">{c.about}</p>}
-                      <div className="pt-1.5">
-                        <StatusChip label={c.chip.text} tone={c.chip.tone} />
-                      </div>
+                      <p className="truncate text-[12px] leading-[17px] text-ink-3">{c.about || "Client record"}</p>
                     </div>
-                    <details className="relative z-20 shrink-0 self-start open:z-30">
-                      <summary aria-label={"More about " + c.name} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full text-ink-3 hover:bg-sunk hover:text-ink [&::-webkit-details-marker]:hidden">
-                        <Icon name="more" size={18} />
-                      </summary>
-                      <CloseOnOutside />
-                      <div className="absolute right-0 top-10 z-20 flex w-44 flex-col gap-0.5 rounded-[18px] bg-surface p-2 shadow-float">
-                        <Link href={c.href} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
-                          <Icon name="eye" size={16} />
-                          View
-                        </Link>
-                        <Link href={c.href + "?view=contacts"} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
-                          <Icon name="pen" size={16} />
-                          Edit
-                        </Link>
-                        {can(me, "client.manage") && (
-                          <Link href={panelHref("/clients", sp, "delete", c.id)} scroll={false} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 text-danger hover:bg-danger-soft">
-                            <Icon name="trash" size={16} />
-                            Delete client
+                    <div className="relative z-10 flex shrink-0 items-center gap-1">
+                      <StatusChip label={c.chip.text} tone={c.chip.tone} />
+                      <details className="relative z-20 shrink-0 open:z-30">
+                        <summary aria-label={"More about " + c.name} className="flex size-7 cursor-pointer list-none items-center justify-center rounded-full text-ink-3 hover:bg-sunk hover:text-ink [&::-webkit-details-marker]:hidden">
+                          <Icon name="more" size={15} />
+                        </summary>
+                        <CloseOnOutside />
+                        <div className="absolute right-0 top-8 z-20 flex w-44 flex-col gap-0.5 rounded-[16px] bg-surface p-2 shadow-float">
+                          <Link href={c.href} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
+                            <Icon name="eye" size={16} />
+                            View
                           </Link>
-                        )}
-                      </div>
-                    </details>
+                          <Link href={panelHref("/clients", sp, "contacts", c.id)} scroll={false} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
+                            <Icon name="user" size={16} />
+                            Contacts ({c.contacts.length})
+                          </Link>
+                          {c.copy?.kind === "checkin" && (
+                            <Link href={panelHref("/clients", sp, "check-in", c.id)} scroll={false} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
+                              <Icon name="mail" size={16} />
+                              Check in
+                            </Link>
+                          )}
+                          <Link href={c.href + "?view=contacts"} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
+                            <Icon name="pen" size={16} />
+                            Edit
+                          </Link>
+                          {can(me, "client.manage") && (
+                            <Link href={panelHref("/clients", sp, "delete", c.id)} scroll={false} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 text-danger hover:bg-danger-soft">
+                              <Icon name="trash" size={16} />
+                              Delete client
+                            </Link>
+                          )}
+                        </div>
+                      </details>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+
+                  {/* Inline 2-stat horizontal bar with 1x22 vertical divider (Figma 14:4519) */}
+                  <div className="relative z-10 flex items-center rounded-[12px] bg-sunk/70 px-4 py-2.5">
                     {c.openRoles.length ? (
-                      <Link href={panelHref("/clients", sp, "positions", c.id)} scroll={false} className="relative z-10 rounded-[14px] bg-info-soft px-3 py-2 text-info hover:brightness-95">
-                        <span className="t-h2 block">{c.openRoles.length}</span>
-                        <span className="t-small">Open roles</span>
+                      <Link href={panelHref("/clients", sp, "positions", c.id)} scroll={false} className="flex flex-1 items-baseline gap-2 text-info hover:underline">
+                        <span className="text-[22px] font-light leading-[30px] tabular-nums">{c.openRoles.length}</span>
+                        <span className="text-[12px] font-normal text-ink-2">Open positions</span>
                       </Link>
                     ) : (
-                      <div className="rounded-[14px] bg-sunk px-3 py-2 text-ink-3">
-                        <span className="t-h2 block">0</span>
-                        <span className="t-small">Open roles</span>
+                      <div className="flex flex-1 items-baseline gap-2 text-ink-3">
+                        <span className="text-[22px] font-light leading-[30px] tabular-nums">0</span>
+                        <span className="text-[12px] font-normal text-ink-3">Open positions</span>
                       </div>
                     )}
-                    <div className={"rounded-[14px] px-3 py-2 " + (c.placedThisYear ? "bg-bg-brand text-brand" : "bg-sunk text-ink-3")}>
-                      <span className="t-h2 block">{c.placedThisYear}</span>
-                      <span className="t-small">Placed this year</span>
+                    <span aria-hidden="true" className="mx-3 h-[22px] w-px shrink-0 bg-card-line" />
+                    <div className={"flex flex-1 items-baseline gap-2 " + (c.placedThisYear ? "text-success" : "text-ink-3")}>
+                      <span className="text-[22px] font-light leading-[30px] tabular-nums">{c.placedThisYear}</span>
+                      <span className="text-[12px] font-normal text-ink-2">Placed this year</span>
                     </div>
                   </div>
-                  {/* Who to call, on the card itself (21 Dec, Asma E1: "directly on the face of the card, no button click"). */}
-                  {c.contacts.length > 0 && (
-                    <div className="relative z-10 flex flex-col gap-2">
-                      {c.contacts.slice(0, 2).map((p, i) => {
-                        const f = contactFace(p);
-                        return (
-                          <div key={i} className="t-small flex flex-col gap-0.5 rounded-[14px] bg-sunk px-3 py-2">
-                            <span className="truncate font-medium text-ink">{f.name}</span>
-                            <span className="truncate text-ink-3">{f.designation ?? "No job title written down"}</span>
-                            {f.phone && (
-                              <a href={"tel:" + f.phone.replace(/[^\d+]/g, "")} className="truncate text-ink-2 hover:text-brand hover:underline">
-                                {f.phone}
-                              </a>
-                            )}
-                            {f.email && (
-                              <a href={"mailto:" + f.email} className="truncate text-ink-2 hover:text-brand hover:underline">
-                                {f.email}
-                              </a>
-                            )}
-                          </div>
-                        );
-                      })}
-                      {c.contacts.length > 2 && (
-                        <Link href={panelHref("/clients", sp, "contacts", c.id)} scroll={false} className="t-small text-brand hover:underline">
-                          {c.contacts.length - 2} more contact{c.contacts.length > 3 ? "s" : ""}
-                        </Link>
-                      )}
-                    </div>
-                  )}
-                  <div className="mt-auto flex flex-col gap-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <CircleStack
-                        href={panelHref("/clients", sp, "contacts", c.id)}
-                        label={c.contacts.length ? "Contacts of " + c.name + ": " + c.contacts.map((p) => p.name || p.email).join(", ") : "Add a contact for " + c.name}
-                        names={c.contacts.map((p) => p.name || p.email)}
-                        empty="Add a contact"
-                      />
-                      {c.copy &&
-                        (c.copy.kind === "checkin" ? (
-                          <Link href={panelHref("/clients", sp, "check-in", c.id)} scroll={false} className="t-label relative z-10 shrink-0 rounded-full border border-rule bg-surface px-3 py-1.5 hover:bg-sunk">
-                            Check in
-                          </Link>
-                        ) : (
-                          <span className="relative z-10 shrink-0">
-                            <CopyButton
-                              text={c.copy.text}
-                              label={c.copy.label}
-                              className={"t-label inline-flex cursor-pointer items-center rounded-full px-3 py-1.5 " + (c.needsYou ? "bg-ink text-ink-inverse" : "border border-rule bg-surface")}
-                            />
-                          </span>
-                        ))}
-                    </div>
+
+                  {/* Direct contact lines on the face of the card (Figma 14:4527: Name · Designation, Phone, Email) */}
+                  <div className="relative z-10 flex min-h-[60px] flex-col gap-1 text-[12px]">
+                    {primaryContact ? (
+                      <>
+                        <div className="flex items-baseline gap-1.5 truncate">
+                          <span className="text-[13px] font-medium text-ink">{primaryContact.name}</span>
+                          {primaryContact.designation && <span className="truncate text-ink-3">· {primaryContact.designation}</span>}
+                          {c.contacts.length > 1 && (
+                            <Link href={panelHref("/clients", sp, "contacts", c.id)} scroll={false} className="ml-auto shrink-0 text-[11px] font-medium text-followup hover:underline">
+                              +{c.contacts.length - 1} more
+                            </Link>
+                          )}
+                        </div>
+                        {primaryContact.phone && (
+                          <a href={"tel:" + primaryContact.phone.replace(/[^\d+]/g, "")} className="inline-flex w-fit items-center gap-1.5 text-ink-2 hover:text-brand hover:underline">
+                            <Icon name="phone" size={12} className="shrink-0 text-ink-3" />
+                            <span>{primaryContact.phone}</span>
+                          </a>
+                        )}
+                        {primaryContact.email && (
+                          <a href={"mailto:" + primaryContact.email} className="inline-flex w-fit max-w-full items-center gap-1.5 truncate text-ink-2 hover:text-brand hover:underline">
+                            <Icon name="mail" size={12} className="shrink-0 text-ink-3" />
+                            <span className="truncate">{primaryContact.email}</span>
+                          </a>
+                        )}
+                      </>
+                    ) : (
+                      <Link href={panelHref("/clients", sp, "contacts", c.id)} scroll={false} className="my-auto w-fit text-[12px] text-ink-3 hover:text-brand hover:underline">
+                        + Add primary contact
+                      </Link>
+                    )}
+                  </div>
+
+                  {/* Clean footer: View client › (left) + + Add Position pill (right) (Figma 14:4540) */}
+                  <div className="relative z-10 mt-auto flex items-center justify-between gap-2 border-t border-rule pt-3">
+                    <Link href={c.href} className="text-[12.5px] font-medium text-followup hover:underline">
+                      View client ›
+                    </Link>
+                    {can(me, "client.manage") && (
+                      <Link href={c.href + "?panel=new-position"} className="inline-flex items-center rounded-full bg-info-soft px-3 py-1 text-[12px] font-medium text-info transition-colors hover:brightness-95">
+                        + Add Position
+                      </Link>
+                    )}
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           )}
           {!all && shown.length > visible.length && (
@@ -221,24 +208,6 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             </div>
           )}
         </div>
-        <aside className="flex w-[360px] shrink-0 flex-col gap-5 max-pg-xl:w-full">
-          <StandsCard head={stands.head} body={stands.body} people={stands.people.map((p) => ({ ...p, href: "/work", label: "Open work" }))} more={stands.more} />
-          <RailCard title="Latest">
-            {latest.length === 0 ? (
-              <p className="t-small text-ink-3">Nothing has happened with a client yet.</p>
-            ) : (
-              latest.map((e) => (
-                <div key={e.id} className="flex items-start gap-3">
-                  <span className="flex pt-1.5">
-                    <span aria-hidden="true" className={"size-1.5 rounded-[3px] " + (/chase|follow-up|draft|negotiat|changes|hold/i.test(e.action) ? "bg-warn" : "bg-info")} />
-                  </span>
-                  <span className="t-small w-[70px] shrink-0 text-ink-3">{agoShort(e.at, now)}</span>
-                  <span className="t-small min-w-0 flex-1">{entryInWords(e)}</span>
-                </div>
-              ))
-            )}
-          </RailCard>
-        </aside>
       </div>
       {panel === "new-client" && (
         <NewClientPanel

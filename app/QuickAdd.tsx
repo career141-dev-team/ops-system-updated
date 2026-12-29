@@ -32,27 +32,28 @@ export default function QuickAdd({ phone = false }: { phone?: boolean }) {
   const open = (name: string) => panelHref(path, params, name);
 
   const items: ({ icon: IconName; what: string; href: string } | "line")[] = [
+    { icon: "check", what: "New task (Assign to team)", href: open("add-task") },
+    { icon: "inbox", what: "New client / enquiry", href: open("add-enquiry") },
+    { icon: "briefcase", what: "New position", href: "/positions" },
+    { icon: "calendar", what: "Book Teams interview", href: "/calendar" },
+    { icon: "chat", what: "Upload WhatsApp chat (.txt/.zip)", href: "/mail?view=whatsapp" },
+    "line",
     { icon: "pen", what: "Note", href: open("add-note") },
     { icon: "phone", what: "Call note", href: open("add-call") },
-    { icon: "check", what: "Task", href: open("add-task") },
-    { icon: "calendar", what: "Meeting", href: "/calendar" },
     { icon: "file", what: "File", href: "/files" },
-    { icon: "inbox", what: "Enquiry", href: open("add-enquiry") },
-    { icon: "briefcase", what: "Role", href: "/positions" },
     { icon: "user", what: "Candidate", href: "/candidates/add" },
-    "line",
     { icon: "building", what: "Vacancy (internal)", href: "/hiring" },
   ];
 
   return (
     <Popover
-      label="Add a note, a call, an enquiry and more"
-      width={400}
+      label="Quick Create — add a task, enquiry, position, interview and more"
+      width={360}
       above={phone}
       triggerClass={
         phone
           ? "flex flex-1 cursor-pointer flex-col items-center gap-[3px] text-ink-3"
-          : "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-sunk text-ink transition-colors hover:bg-shell active:scale-[0.96]"
+          : "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-sunk text-ink transition-colors hover:bg-shell active:scale-[0.96]"
       }
       trigger={
         phone ? (
@@ -61,20 +62,24 @@ export default function QuickAdd({ phone = false }: { phone?: boolean }) {
             <span className="t-micro !normal-case">Add</span>
           </>
         ) : (
-          <Icon name="plus" size={20} />
+          <Icon name="plus" size={16} />
         )
       }
     >
-      <div className="flex flex-col gap-0.5 p-3">
-        <p className="t-micro pb-1.5 text-ink-3">Add</p>
+      <div className="flex flex-col gap-0.5 p-3.5">
+        <div className="px-2 pb-2">
+          <p className="t-body-m text-ink">Quick Create</p>
+          <p className="t-small text-ink-3">Global actions accessible from every page</p>
+        </div>
+        <div className="mb-1 h-px bg-rule" />
         {items.map((one, i) =>
           one === "line" ? (
-            <div key={i} className="px-3.5 py-1.5">
+            <div key={i} className="px-2 py-1.5">
               <div className="h-px bg-rule" />
             </div>
           ) : (
-            <Link key={one.what} href={one.href} scroll={false} className="t-body flex items-center gap-3.5 rounded-[12px] px-3.5 py-3 hover:bg-sunk">
-              <Icon name={one.icon} size={20} className="shrink-0" />
+            <Link key={one.what} href={one.href} scroll={false} className="flex items-center gap-3 rounded-[10px] px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-sunk">
+              <Icon name={one.icon} size={16} className="shrink-0 text-ink-2" />
               <span className="flex-1">{one.what}</span>
             </Link>
           ),

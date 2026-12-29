@@ -71,12 +71,12 @@ export default function ProfileMenu({
         title={who.name + " · " + who.role}
         className={"flex shrink-0 cursor-pointer items-center text-left " + (phone ? "" : "gap-2.5 pl-1 pr-1.5")}
       >
-        <span className={"t-label flex items-center justify-center rounded-full bg-ink text-ink-inverse " + (phone ? "size-9" : "size-10")}>{initials}</span>
-        <span className={"flex-col " + (phone ? "hidden" : "hidden 2xl:flex")}>
-          <span className="t-body-m max-w-[130px] truncate text-ink">{who.name}</span>
-          <span className="t-small max-w-[130px] truncate text-ink-3">{who.role}</span>
+        <span className={"t-label flex items-center justify-center rounded-full bg-ink text-ink-inverse " + (phone ? "size-9" : "size-8 text-[12px] font-semibold")}>{initials}</span>
+        <span className={"flex-col " + (phone ? "hidden" : "hidden xl:flex")}>
+          <span className="max-w-[130px] truncate text-[12.5px] font-medium leading-4 text-ink">{who.name}</span>
+          <span className="max-w-[130px] truncate text-[10.5px] font-medium leading-[15px] tracking-[0.2px] text-ink-3">{who.role}</span>
         </span>
-        {!phone && <Icon name="chevron-down" size={16} className="ml-1 hidden text-ink-3 2xl:block" />}
+        {!phone && <Icon name="chevron-down" size={14} className="ml-0.5 hidden text-ink-3 xl:block" />}
       </button>
 
       {open &&

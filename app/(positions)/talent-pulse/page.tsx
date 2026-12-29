@@ -1,8 +1,9 @@
+import PositionTools from "@/app/ui/PositionTools";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { compileTalentPulseNow, markTalentPulsePosted, saveTalentPulseLine } from "@/app/actions";
-import { BackBar, Card, PageTitle, StatusChip, figmaField, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { Card, StatusChip, figmaField, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { desk, issuesNewestFirst, member as memberIn, runClocks } from "@/data/desk";
 import { ISSUE_MEANINGS, type IssueState, issueInWords, problemWithIssue, weekOf } from "@/lib/adverts";
 import { can } from "@/lib/roles";
@@ -24,7 +25,6 @@ export default async function TalentPulsePage({ searchParams }: { searchParams: 
 
   return (
     <div className="flex flex-col gap-[22px]">
-      <BackBar href="/positions" label="Openings" />
 
       {msg && (
         <div className="rounded-[18px] bg-sunk px-4 py-3 t-small">
@@ -32,7 +32,7 @@ export default async function TalentPulsePage({ searchParams }: { searchParams: 
         </div>
       )}
 
-      <PageTitle title="Talent Pulse" sub="Weekly newsletter · compiled Tuesday, posted Wednesday by marketing" />
+      <PositionTools active="pulse" />
 
       {!thisWeek && (
         <Card title={`This week (${weekOf(now)})`}>

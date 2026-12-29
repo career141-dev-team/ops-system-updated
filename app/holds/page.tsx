@@ -1,7 +1,8 @@
+import PositionTools from "@/app/ui/PositionTools";
 import { redirect } from "next/navigation";
 
 import Icon from "@/app/Icon";
-import { BackBar, RecordCard } from "@/app/ui/figma";
+import { RecordCard } from "@/app/ui/figma";
 import { clientIn, desk, holdsNewestFirst, member as memberIn, runClocks } from "@/data/desk";
 import { HOLD_MEANINGS, type HoldState } from "@/lib/clientFeedback";
 import { currentMember } from "@/lib/session";
@@ -33,14 +34,14 @@ export default async function HoldsPage({
   const days = (from: number) => Math.max(1, Math.round((now - from) / 86_400_000));
 
   return (
-    <div className="mx-auto flex w-full flex-col gap-7 rounded-[28px] bg-surface px-7 py-8 shadow-card">
-      <BackBar href="/clients?filter=hold" label="Clients" />
+    <div className="flex w-full flex-col gap-[24px]">
+      <PositionTools active="holds" />
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[40px] font-light leading-[50px] text-ink">
+          <h2 className="t-h2">
             Clients &amp; positions on hold
-          </h1>
+          </h2>
           <p className="max-w-[70ch] text-[16px] font-normal leading-[26px] text-ink-soft">
             A client who has gone quiet does not lose their position: it goes on hold with a notice they receive, and never closes by itself — somebody is asked about it every thirty days until they decide.
           </p>

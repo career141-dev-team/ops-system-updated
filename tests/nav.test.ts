@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import type { NextConfig } from "next";
 
 import { COVERS, NAV, PHONE_ONLY, PHONE_PAGES, isHere, pageAndSectionFor } from "@/lib/nav";
 
@@ -30,6 +31,16 @@ function hasPage(href: string): boolean {
     .map((entry) => entry.name);
   return [".", ...groups].some((group) => existsSync(join(APP, group, ...rest, "page.tsx")));
 }
+
+test("the position tool tabs open their own lists", async () => {
+  const { default: config }: { default: NextConfig } = await import(new URL("../next.config.ts", import.meta.url).href);
+  const redirects = (await config.redirects?.()) ?? [];
+  for (const href of ["/talent-pulse", "/sets", "/holds", "/adverts"]) {
+    assert.ok(hasPage(href), href);
+    assert.ok(isHere(href, "/positions"), href);
+    assert.ok(!redirects.some(rule => rule.source === href), href);
+  }
+});
 
 test("every bar entry has a page behind it", () => {
   for (const section of NAV) {

@@ -14,7 +14,7 @@ import { toggleChat } from "@/app/actions";
  */
 export default function AuraLauncher() {
   const back = useRef<HTMLInputElement>(null);
-  const button = "flex size-14 items-center justify-center rounded-full shadow-float transition-transform hover:scale-[1.04] active:scale-[0.96]";
+  const button = "flex size-[46px] items-center justify-center rounded-full shadow-float transition-transform hover:scale-[1.04] active:scale-[0.96]";
   return (
     <>
       <form
@@ -22,15 +22,15 @@ export default function AuraLauncher() {
         onSubmit={() => {
           if (back.current) back.current.value = window.location.pathname + window.location.search;
         }}
-        className="fixed bottom-6 right-6 z-40 hidden lg:block"
+        className="fixed bottom-[24px] right-[50px] z-40 hidden lg:block"
       >
         <input ref={back} type="hidden" name="back" defaultValue="/" />
         <button aria-label="Open AURA" title="Open AURA" className={button}>
-          <AuraMark size={56} />
+          <AuraMark size={46} />
         </button>
       </form>
       <Link href="/chat" aria-label="Open AURA" title="Open AURA" className={"fixed bottom-24 right-4 z-40 lg:hidden " + button}>
-        <AuraMark size={56} />
+        <AuraMark size={46} />
       </Link>
     </>
   );

@@ -59,8 +59,14 @@ export function DayPlanView({
   const state = plan?.state ?? "draft";
   // A finished task stays in the plan it was part of, so sending changes again does not drop it.
   const listed = availableTasks.filter((t) => t.scope !== "personal" && (t.state === "open" || (t.state === "done" && planByTask.has(t.id))));
+  const doneCount = listed.filter((t) => t.state === "done").length;
+  const openCount = listed.filter((t) => t.state === "open").length;
+  const overdueCount = listed.filter((t) => t.state === "open" && t.dueAt < Date.now()).length;
+  const carriedCount = listed.filter((t) => Boolean(t.carriedFromDate)).length;
   return (
-    <div className="flex flex-col gap-5">
+    <>
+      {/* Strictly 2 direct grid children so End-of-Day Summary ALWAYS stays side-by-side beside Plan the Day. */}
+      <div className="grid items-start gap-5 pg-lg:grid-cols-[minmax(0,1fr)_360px] pg-xl:grid-cols-[minmax(0,1fr)_400px]">
       <Card
         title={`Plan the Day · ${date}`}
         sub={ownDay ? "Select and order your tasks for today, then start." : "Select and order your tasks for today, add estimates and remarks, and submit to your Ops Lead for approval."}
@@ -70,7 +76,7 @@ export function DayPlanView({
               {ownDay ? (state === "approved" ? "Started" : "Not started") : PLAN_STATE_LABEL[state]}
               {plan && !ownDay ? ` · Rev ${plan.revision}` : ""}
             </span>
-            <Link href={addHref} scroll={false} className="rounded-full bg-success px-4 py-2 text-[13px] font-medium text-white">
+            <Link href={addHref} scroll={false} className="rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">
               + Add a task
             </Link>
           </div>
@@ -220,8 +226,10 @@ export function DayPlanView({
                       />
                     </div>
                     <div className="flex w-full flex-col gap-2 pl-7">
-                      <StatusSelect taskId={t.id} status={statusOf(t)} />
-                      {!problemDeletingTask(member, t) && <DeleteTaskFields taskId={t.id} />}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusSelect taskId={t.id} status={statusOf(t)} />
+                        {!problemDeletingTask(member, t) && <DeleteTaskFields taskId={t.id} />}
+                      </div>
                       {t.instructions && <p className="t-small whitespace-pre-wrap text-ink-2">{t.instructions}</p>}
                       <TaskFiles taskId={t.id} />
                     </div>
@@ -231,10 +239,10 @@ export function DayPlanView({
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button type="submit" className={pillPrimary}>
+              <button type="submit" className="inline-flex cursor-pointer items-center justify-center rounded-full bg-brand px-5 py-2.5 text-[13px] font-medium text-white transition hover:bg-brand-strong">
                 {ownDay ? (state === "approved" ? "Update my day" : "Start my day") : state === "approved" ? "Send changes for approval again" : state === "revision_required" ? "Resubmit plan to Ops Lead" : "Submit plan to Ops Lead"}
               </button>
-              <button type="submit" formAction={saveDayPlanAction} className={pillGhost}>
+              <button type="submit" formAction={saveDayPlanAction} className="inline-flex cursor-pointer items-center justify-center rounded-full border border-card-line bg-surface px-4 py-2.5 text-[13px] font-medium text-ink transition hover:bg-sunk">
                 Save draft
               </button>
             </div>
@@ -243,55 +251,76 @@ export function DayPlanView({
 
       </Card>
 
-      {listed.filter((t) => !problemDeletingTask(member, t)).map((t) => (
-        <DeleteTaskForm key={t.id} taskId={t.id} back={backHref} />
-      ))}
-
-      {/* End of Day Handover & Auto-Carry-Forward */}
+      {/* End of Day Handover & Auto-Carry-Forward (Figma OPS 04 / LEAD 05 right rail) */}
       <Card
-        title={ownDay ? "Finish my day" : "End of day"}
-        sub={`${ownDay ? "Note any blockers and remarks." : "Share your completed work, blockers and remarks with your Ops Lead."} Unfinished tasks automatically carry into ${nextDate}'s draft plan with their original deadlines.`}
+        title={ownDay ? "End of Day Summary" : "End-of-Day Summary for Lead"}
+        sub={`Auto-carries unfinished tasks to ${nextDate}`}
         right={
-          plan?.eod ? (
-            <span className="rounded-full bg-brand/15 px-3 py-1 text-[12px] font-medium text-brand">EOD submitted</span>
-          ) : null
+          <span className={"rounded-full px-3 py-1 text-[12px] font-medium " + (plan?.eod ? "bg-brand/15 text-brand" : "bg-sunk text-ink-2")}>
+            {plan?.eod ? "Submitted" : "Draft"}
+          </span>
         }
       >
+        <div className="grid grid-cols-4 gap-2">
+          <div className="flex flex-col items-center rounded-[12px] bg-bg-brand px-2 py-2.5 text-center">
+            <span className="text-[18px] font-semibold leading-tight text-brand tabular-nums">{String(doneCount).padStart(2, "0")}</span>
+            <span className="text-[11px] font-medium text-brand/80">Done</span>
+          </div>
+          <div className="flex flex-col items-center rounded-[12px] bg-warn-soft px-2 py-2.5 text-center">
+            <span className="text-[18px] font-semibold leading-tight text-warn tabular-nums">{String(openCount).padStart(2, "0")}</span>
+            <span className="text-[11px] font-medium text-warn/80">Pending</span>
+          </div>
+          <div className="flex flex-col items-center rounded-[12px] bg-danger-soft px-2 py-2.5 text-center">
+            <span className="text-[18px] font-semibold leading-tight text-danger tabular-nums">{String(overdueCount).padStart(2, "0")}</span>
+            <span className="text-[11px] font-medium text-danger/80">Overdue</span>
+          </div>
+          <div className="flex flex-col items-center rounded-[12px] bg-violet-soft px-2 py-2.5 text-center">
+            <span className="text-[18px] font-semibold leading-tight text-violet tabular-nums">{String(carriedCount).padStart(2, "0")}</span>
+            <span className="text-[11px] font-medium text-violet/80">Carried</span>
+          </div>
+        </div>
         <form action={submitEodSummaryAction} className="flex flex-col gap-3">
           <input type="hidden" name="date" value={date} />
           <input type="hidden" name="back" value={backHref} />
-          <div className="grid gap-3 md:grid-cols-2">
-            <label className="flex flex-col gap-1">
-              <span className="t-small text-ink-3">Blockers (optional)</span>
-              <input
-                name="blockers"
-                defaultValue={plan?.eod?.blockers ?? ""}
-                placeholder="Waiting on client sign-off or missing JD..."
-                className={panelInput}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="t-small text-ink-3">End-of-day remarks</span>
-              <input
-                name="remarks"
-                defaultValue={plan?.eod?.remarks ?? ""}
-                placeholder="Key progress and handover notes"
-                className={panelInput}
-              />
-            </label>
+          <label className="flex flex-col gap-1">
+            <span className="t-small text-ink-3">{ownDay ? "Blockers (optional)" : "Blockers / Issues for Lead"}</span>
+            <textarea
+              name="blockers"
+              rows={2}
+              defaultValue={plan?.eod?.blockers ?? ""}
+              placeholder="Waiting on client sign-off or missing JD details..."
+              className={panelInput + " resize-none"}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="t-small text-ink-3">{ownDay ? "End-of-day remarks" : "End-of-Day Remarks"}</span>
+            <textarea
+              name="remarks"
+              rows={2}
+              defaultValue={plan?.eod?.remarks ?? ""}
+              placeholder="Key progress, decisions made, and handover notes..."
+              className={panelInput + " resize-none"}
+            />
+          </label>
+          <div className="rounded-[12px] border border-info/20 bg-info-soft/50 px-3.5 py-2.5">
+            <p className="text-[12px] font-medium text-info">Next working day · {nextDate}</p>
+            <p className="t-small mt-0.5 text-ink-2">
+              {nextPlan && nextPlan.items.length > 0
+                ? `Draft already holds ${nextPlan.items.length} carried-forward task(s) with original deadlines preserved.`
+                : "Unfinished tasks carry automatically into tomorrow's draft with original deadlines preserved."}
+            </p>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button type="submit" className={pillPrimary}>
-              {plan?.eod ? "Send again" : "Finish day & carry forward"}
-            </button>
-            {nextPlan && nextPlan.items.length > 0 && (
-              <span className="t-small text-ink-3">
-                Next working day ({nextDate}) draft already has {nextPlan.items.length} carried-forward task(s).
-              </span>
-            )}
-          </div>
+          <button type="submit" className="inline-flex w-full cursor-pointer items-center justify-center rounded-full bg-brand px-5 py-2.5 text-[13px] font-medium text-white transition hover:bg-brand-strong">
+            {plan?.eod ? "Update & send again ›" : ownDay ? "Finish day & carry forward ›" : "Send End-of-Day Summary to Lead ›"}
+          </button>
         </form>
       </Card>
+      </div>
+
+      {/* Hidden delete forms & modal sit outside the 2-column grid so they never push End-of-Day Summary down. */}
+      {listed.filter((t) => !problemDeletingTask(member, t)).map((t) => (
+        <DeleteTaskForm key={t.id} taskId={t.id} back={backHref} />
+      ))}
 
       {adding && (
         <Panel title="Add a task to this plan" sub={date} closeHref={backHref} centred>
@@ -333,6 +362,6 @@ export function DayPlanView({
           </form>
         </Panel>
       )}
-    </div>
+    </>
   );
 }

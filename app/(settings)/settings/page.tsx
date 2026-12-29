@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { addOpsMember, changeSetting, saveBankDetails, saveCover, saveTemplateWording } from "@/app/actions";
-import Icon from "@/app/Icon";
+import Icon, { type IconName } from "@/app/Icon";
 import { Avatar, PageTitle, PillTabs, figmaField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { desk, member as memberIn, numberOf, switchedOn, textOf } from "@/data/desk";
 import { hiringInterviewersFrom } from "@/lib/hiring";
@@ -17,18 +17,15 @@ export const dynamic = "force-dynamic";
 
 type SP = { msg?: string; view?: string; open?: string };
 
-const COLOMBO = 5.5 * 3_600_000;
-const shortDay = (at: number) =>
-  new Date(at + COLOMBO).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /**
- * Settings (v6 frames S1 Rules 3:5712 & S2 Templates and people 3:5836).
+ * Settings (v6 frames S1 Rules 3:5712 & S2 Templates & People 3:5836).
  *
  * Two tabs:
  * - Rules: 6 grouped rule cards in a 2-column grid + right-rail "Before you change one" & "Last changes"
  *   (backed by real `opsSettings` & `opsAudit`), plus a quiet System & Admin strip below so outbound
  *   switches, bank details, holidays, files, TA link, import, AI and health remain reachable.
- * - Templates and people: 2-column grid of message templates + "People and cover" card + right-rail
+ * - Templates & People: 2-column grid of message templates + "People and cover" card + right-rail
  *   "Open template" live editor backed by `saveTemplateWording` and `saveCover`.
  */
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -46,9 +43,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const switches = settings.filter((s) => s.key.startsWith("switch.") || typeof s.value === "boolean");
 
   // Six v6 S1 rule groups, mapped to live settings keys.
-  const groups = [
+  const groups: { title: string; icon: IconName; tint: string; keys: string[]; lines: string[] }[] = [
     {
       title: "Agreement follow-up",
+      icon: "file",
+      tint: "bg-violet-soft text-violet",
       keys: ["esa.chase1Days", "esa.chase2Days", "esa.callDay", "esa.expiryDays"],
       lines: [
         `Follow-up 1 goes after ${numberOf(db, "esa.chase1Days", 3)} days with no reply`,
@@ -58,6 +57,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     },
     {
       title: "CV ownership",
+      icon: "clients",
+      tint: "bg-info-soft text-info",
       keys: ["set.ownershipWorkingDays", "set.minCvs", "set.requireInternalInterview"],
       lines: [
         `Career141 owns a CV for ${numberOf(db, "set.ownershipWorkingDays", 7)} working days after a set`,
@@ -69,6 +70,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     },
     {
       title: "Interviews",
+      icon: "calendar",
+      tint: "bg-warn-soft text-warn",
       keys: ["interview.reconfirmHours", "interview.slotsChaseDays", "interview.feedbackDueHours", "hiring.interviewers"],
       lines: [
         `Reconfirm the day before (${numberOf(db, "interview.reconfirmHours", 24)} hours before)`,
@@ -79,6 +82,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     },
     {
       title: "Joining",
+      icon: "check",
+      tint: "bg-bg-brand text-brand",
       keys: ["placement.joinCheckDays", "placement.joinRemindDays"],
       lines: [
         `Reconfirm the joining date ${numberOf(db, "placement.joinRemindDays", 1)} to ${numberOf(db, "placement.joinCheckDays", 7)} days before`,
@@ -88,6 +93,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     },
     {
       title: "Guarantee and refund",
+      icon: "shield",
+      tint: "bg-followup-soft text-followup",
       keys: ["guarantee.days", "guarantee.replacementWorkingDays", "guarantee.refundPct"],
       lines: [
         `The guarantee runs ${numberOf(db, "guarantee.days", 90)} days from joining`,
@@ -97,6 +104,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     },
     {
       title: "Late charge",
+      icon: "money",
+      tint: "bg-danger-soft text-danger",
       keys: ["invoice.dueDays", "invoice.latePctPerMonth", "invoice.writeOffDays"],
       lines: [
         `An invoice falls due ${numberOf(db, "invoice.dueDays", 30)} days after joining`,
@@ -105,12 +114,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       ],
     },
   ];
-
-  // Recent setting changes from audit trail.
-  const recentChanges = db.audit
-    .filter((a) => a.action.startsWith("setting."))
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 6);
 
   // S2 Templates & Cover
   const templates = [...db.templates].sort((a, b) => a.name.localeCompare(b.name));
@@ -138,12 +141,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const holidayDays = db.holidays.filter((h) => h.date.startsWith(String(holidayYear))).length;
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-[24px]">
       <PageTitle
-        title="Settings"
+        title={view === "templates" ? "Settings · Templates & People" : "Settings"}
         sub={
           view === "rules"
-            ? "The rules the whole team works by"
+            ? "Operational timing rules, message templates, team cover and workspace administration"
             : view === "recipients"
               ? "When a client is added, the welcome email goes to their contact, to the person who added them, and to everyone here."
               : "The messages you copy and send, and who covers whom"
@@ -159,8 +162,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <PillTabs
         active={view}
         items={[
-          { key: "rules", label: "Rules", href: "/settings" },
-          { key: "templates", label: "Templates and people", href: "/settings?view=templates" },
+          { key: "rules", label: "Rules", count: groups.length, href: "/settings" },
+          { key: "templates", label: "Templates & People", count: templates.length, href: "/settings?view=templates" },
           { key: "recipients", label: "Email Recipients", href: "/settings?view=recipients" },
         ]}
       />
@@ -169,17 +172,21 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <EmailRecipients db={db} mayEdit={can(me, "client.manage")} />
       ) : view === "rules" ? (
         <>
-          <div className="grid items-start gap-[22px] pg-xl:grid-cols-[minmax(0,1fr)_340px]">
-            {/* 6 grouped rule cards (S1) */}
-            <div className="grid gap-5 md:grid-cols-2">
+          <div>
+            <div className="grid gap-[18px] md:grid-cols-2 pg-xl:grid-cols-3">
               {groups.map((g) => {
                 const groupSettings = g.keys
                   .map((k) => db.settings.find((s) => s.key === k) ?? (k === "hiring.interviewers" ? { key: k, value: "" } : undefined))
                   .filter((s): s is NonNullable<typeof s> => Boolean(s));
                 return (
-                  <section key={g.title} className="flex flex-col gap-4 rounded-[28px] bg-surface p-7 shadow-card">
+                  <section key={g.title} className="flex flex-col gap-[14px] rounded-[22px] bg-surface p-[22px]">
                     <div className="flex items-start justify-between gap-3">
-                      <h2 className="t-h2 text-ink">{g.title}</h2>
+                      <div className="flex items-center gap-2.5">
+                        <span className={"flex size-8 shrink-0 items-center justify-center rounded-[10px] " + g.tint}>
+                          <Icon name={g.icon} size={16} />
+                        </span>
+                        <h2 className="t-h2 text-ink">{g.title}</h2>
+                      </div>
                       {mayChange && groupSettings.length > 0 && (
                         <details className="group relative">
                           <summary className="t-label cursor-pointer list-none rounded-full border border-rule bg-surface px-4 py-1.5 text-ink hover:bg-sunk [&::-webkit-details-marker]:hidden">
@@ -230,42 +237,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </div>
 
             {/* Right rail: BEFORE YOU CHANGE ONE + LAST CHANGES */}
-            <aside className="flex flex-col gap-5">
-              <section className="flex flex-col gap-2.5 rounded-[28px] bg-surface p-7 shadow-card">
-                <p className="t-micro text-ink-3">Before you change one</p>
-                <h2 className="t-h2 text-ink">A change asks for a reason</h2>
-                <p className="t-body text-ink-2">
-                  Type why you are changing it. The reason is saved with the old and the new value, so anyone can see who changed what.
-                </p>
-              </section>
-
-              <section className="flex flex-col gap-3 rounded-[28px] bg-surface p-7 shadow-card">
-                <p className="t-micro text-ink-3">Last changes</p>
-                {recentChanges.length === 0 ? (
-                  <p className="t-small text-ink-3">No rule changes recorded yet.</p>
-                ) : (
-                  <ul className="flex flex-col gap-3">
-                    {recentChanges.map((a) => {
-                      const actor = a.actorId ? memberIn(db, a.actorId)?.name.split(" ")[0] : "";
-                      return (
-                        <li key={a.id} className="t-small flex items-start gap-2.5">
-                          <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-info" />
-                          <span className="w-[52px] shrink-0 text-ink-3">{shortDay(a.at)}</span>
-                          <span className="min-w-0 flex-1 text-ink">
-                            {a.reason || a.action}
-                            {actor ? ` · ${actor}` : ""}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
-            </aside>
           </div>
 
           {/* Quiet System & Admin strip so zero operational settings are lost */}
-          <section className="flex flex-col gap-6 rounded-[28px] bg-surface p-7 shadow-card">
+          <section className="flex flex-col gap-6 rounded-[24px] bg-surface p-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="t-micro text-ink-3">System &amp; admin</p>
@@ -356,7 +331,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </section>
         </>
       ) : (
-        /* S2 · Templates and people */
+        /* S2 · Templates & People */
         <div className="grid items-start gap-[22px] pg-xl:grid-cols-[minmax(0,1fr)_400px]">
           <div className="grid gap-5 md:grid-cols-2">
             {templates.map((t) => {
@@ -365,8 +340,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <article
                   key={t.key}
                   className={
-                    "flex flex-col gap-3 rounded-[28px] bg-surface p-7 shadow-card transition " +
-                    (isOpen ? "ring-1 ring-ink" : "")
+                    "flex flex-col gap-3 rounded-[22px] bg-surface p-6 transition " +
+                    (isOpen ? "ring-2 ring-brand" : "")
                   }
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -393,7 +368,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             })}
 
             {/* People and cover card */}
-            <section className="flex flex-col gap-4 rounded-[28px] bg-surface p-7 shadow-card">
+            <section className="flex flex-col gap-[14px] rounded-[22px] bg-surface p-[22px]">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="t-h2 text-ink">People and cover</h2>
                 {mayChange && (
@@ -493,7 +468,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
 
           {/* Right rail: OPEN TEMPLATE live editor */}
-          <aside className="flex flex-col gap-4 rounded-[28px] bg-surface p-7 shadow-card">
+          <aside className="flex flex-col gap-[14px] rounded-[22px] bg-surface p-[22px]">
             {selectedTemplate ? (
               <>
                 <div className="flex items-start justify-between gap-3">

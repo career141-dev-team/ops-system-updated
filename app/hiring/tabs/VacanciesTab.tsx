@@ -147,7 +147,7 @@ export default function VacanciesTab({
           />
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 pg-lg:grid-cols-2 pg-xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-[18px] pg-lg:grid-cols-2">
           {shown.map((v) => {
             const m = vacancyMetrics(v);
             const owner = (v.ownerId ? memberName.get(v.ownerId) : undefined) ?? v.hold?.who ?? "—";

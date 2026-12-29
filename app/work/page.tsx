@@ -166,8 +166,9 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   return (
     <div className="flex flex-col gap-[22px]">
       <PageTitle
-        title="The work"
-        sub={`Every enquiry and every position, in the stage it is really in. ${rows.length} ${rows.length === 1 ? "thing" : "things"} in all, ${mine} of them yours. A stage is where the work has got to, not something you drag: it moves when the thing itself moves.`}
+        title="The Work · Live Stage Journey"
+        sub={`${rows.length} enquiries and positions · ${mine} yours · Stages update as the work progresses`}
+        right={<Link href="/clients/owners" className="t-label rounded-full bg-brand px-4 py-2 text-white">Client owners</Link>}
       />
 
       {msg && <p className="rounded-[18px] bg-sunk px-4 py-2.5 t-small">{msg}</p>}
@@ -192,14 +193,22 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
             read as a broken page, and a desk with three enquiries is the
             normal case.
           */}
-          {live.map((stage) => {
+          {live.map((stage, idx) => {
+            const palette = [
+              { col: "bg-info-soft/45", dot: "bg-info", badge: "bg-info-soft text-info" },
+              { col: "bg-warn-soft/45", dot: "bg-warn", badge: "bg-warn-soft text-warn" },
+              { col: "bg-violet-soft/45", dot: "bg-violet", badge: "bg-violet-soft text-violet" },
+              { col: "bg-followup-soft/45", dot: "bg-followup", badge: "bg-followup-soft text-followup" },
+              { col: "bg-brand-soft/45", dot: "bg-brand", badge: "bg-brand-soft text-brand" },
+              { col: "bg-danger-soft/40", dot: "bg-danger", badge: "bg-danger-soft text-danger" },
+            ][idx % 6];
             const theirs = rowsInStage(rows, stage.key);
             if (theirs.length === 0) {
               return (
                 <div
                   key={stage.key}
                   title={stage.about}
-                  className="flex w-[128px] shrink-0 flex-col rounded-[18px] bg-sunk px-3 py-2.5"
+                  className="flex w-[128px] shrink-0 flex-col rounded-[18px] bg-sunk/80 px-3 py-2.5"
                 >
                   <div className="flex items-baseline gap-2">
                     <span className="h-2 w-2 shrink-0 rounded-full bg-rule-strong" aria-hidden="true" />
@@ -210,12 +219,12 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
               );
             }
             return (
-              <div key={stage.key} className="flex w-[264px] shrink-0 flex-col gap-2 rounded-[18px] bg-sunk p-2">
+              <div key={stage.key} className={"flex min-w-[232px] flex-1 flex-col gap-2.5 rounded-[20px] p-2.5 " + palette.col}>
                 <div className="px-1.5 pt-1 pb-0.5">
-                  <div className="flex items-baseline gap-2">
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-brand" aria-hidden="true" />
-                    <span className="text-[13px] font-medium">{stage.what}</span>
-                    <span className="ml-auto rounded-full bg-surface px-2 text-[11.5px] text-ink-soft">{theirs.length}</span>
+                  <div className="flex items-center gap-2">
+                    <span className={"h-2 w-2 shrink-0 rounded-full " + palette.dot} aria-hidden="true" />
+                    <span className="text-[13px] font-medium text-ink">{stage.what}</span>
+                    <span className={"ml-auto rounded-full px-2 py-0.5 text-[11.5px] font-medium " + palette.badge}>{theirs.length}</span>
                   </div>
                   <p className="mt-0.5 text-[11.5px] leading-snug text-ink-faint">{stage.about}</p>
                 </div>
@@ -224,10 +233,10 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
                   <Link
                     key={row.id}
                     href={row.href}
-                    className="block rounded-[14px] border border-rule bg-surface px-3 py-2.5 hover:border-rule-strong"
+                    className="block rounded-[14px] bg-surface px-3.5 py-3 shadow-[0_1px_2px_rgb(15_23_42/0.04)] transition-shadow hover:shadow-card"
                   >
-                    <p className="text-[13px] font-medium leading-snug">{row.title}</p>
-                    <p className={"mt-1 text-[12px] leading-snug " + (row.late ? "text-danger" : "text-ink-soft")}>
+                    <p className="text-[13px] font-medium leading-snug text-ink">{row.title}</p>
+                    <p className={"mt-1 text-[12px] leading-snug " + (row.late ? "text-danger font-medium" : "text-ink-soft")}>
                       {row.waiting}
                     </p>
                     <p className="mt-1.5 text-[11.5px] text-ink-faint">

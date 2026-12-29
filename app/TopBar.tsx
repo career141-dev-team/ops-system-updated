@@ -99,17 +99,17 @@ export default function TopBar({
       <div
         ref={bar}
         className={
-          "fixed inset-x-0 top-0 z-20 px-11 pt-[max(2.125rem,14px)] transition-transform duration-200 ease-out motion-reduce:transition-none " +
+          "fixed inset-x-0 top-0 z-20 px-[40px] pt-[22px] transition-transform duration-200 ease-out motion-reduce:transition-none " +
           (shown ? "translate-y-0" : "-translate-y-[120%]")
         }
       >
         {/* Drawn at 1920px. Below 1536px (a laptop) the search narrows and the name goes, so the
             workspaces fit beside it. The tabs never scroll (owner, 24 Nov). */}
-        <header data-welcome="bar" className="flex h-[max(4.5rem,58px)] items-center gap-3 rounded-full bg-surface pl-[max(1.875rem,18px)] pr-[max(1.5rem,14px)] shadow-card">
-          <Link href="/" aria-label="My work" className="relative -top-1 shrink-0">
-            <Image unoptimized src={brandAsset("career141-lockup.png")} alt="career141 · 20 years" width={151} height={48} priority className="h-auto w-[max(9.4375rem,132px)]" />
+        <header data-welcome="bar" className="flex h-[68px] items-center gap-[12px] rounded-full border border-rule bg-surface pl-[24px] pr-[20px] shadow-card">
+          <Link href="/" aria-label="My work" className="relative -top-0.5 shrink-0">
+            <Image unoptimized src={brandAsset("career141-lockup.png")} alt="career141 · 20 years" width={151} height={48} priority className="h-auto w-[148px] max-lg:w-[110px]" />
           </Link>
-          <nav aria-label="Workspaces" className="relative ml-[max(2.5rem,16px)] flex h-full items-stretch border-l border-rule" onMouseLeave={() => gsap.to(glow.current, { opacity: 0, duration: 0.18 })}>
+          <nav aria-label="Workspaces" className="relative ml-[14px] flex h-full min-w-0 items-stretch overflow-x-auto [scrollbar-width:none] border-l border-rule" onMouseLeave={() => gsap.to(glow.current, { opacity: 0, duration: 0.18 })}>
             <span ref={glow} aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 bg-sunk opacity-0" />
             {workspaces.pages.filter((page) => !page.needs || may[page.needs]).map((page) => {
                 const here = isHere(path, page.href);
@@ -120,7 +120,7 @@ export default function TopBar({
                     title={page.about}
                     onMouseEnter={(e) => glide(e.currentTarget)}
                     aria-current={here ? "page" : undefined}
-                    className={"relative flex shrink-0 items-center whitespace-nowrap border-r border-rule px-[max(1.5rem,14px)] text-[max(1rem,14.5px)] transition-colors max-[1519px]:px-[9px] max-[1150px]:px-[6px] max-[1150px]:text-[13px] " + (here ? "bg-sunk text-ink shadow-[inset_0_-2px_0_var(--color-brand)]" : "text-ink-2 hover:text-ink")}
+                    className={"relative flex shrink-0 items-center whitespace-nowrap border-r border-rule px-[20px] text-[13.5px] transition-colors max-[1519px]:px-3 max-[1150px]:px-2 max-[1150px]:text-[13px] " + (here ? "bg-sunk font-medium text-ink shadow-[inset_0_-2.5px_0_var(--color-brand)]" : "font-normal text-ink-2 hover:text-ink")}
                   >
                     {page.what}
                   </Link>
@@ -128,7 +128,7 @@ export default function TopBar({
               })}
           </nav>
 
-          <div className="min-w-4 flex-1" />
+          <div className="min-w-3 flex-1" />
 
           <FindOrDo />
 

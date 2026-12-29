@@ -760,10 +760,10 @@ export function SegmentedBar({
 
 /** Figma button class helpers matching node `1:131`. */
 export const pillPrimary =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-ink px-5 py-[11px] text-[14px] font-medium leading-[21px] text-ink-inverse transition-transform duration-150 motion-safe:active:scale-[0.97] cursor-pointer";
+  "inline-flex items-center justify-center gap-2 rounded-full bg-brand px-[16px] py-[8px] text-[12px] font-medium leading-[18px] text-white hover:bg-brand-strong transition-transform duration-150 motion-safe:active:scale-[0.97] cursor-pointer";
 
 export const pillSecondary =
-  "inline-flex items-center justify-center gap-2 rounded-full border border-rule-strong bg-surface px-5 py-[11px] text-[14px] font-medium leading-[21px] text-ink transition-[background-color,transform] duration-150 hover:bg-sunk motion-safe:active:scale-[0.97] cursor-pointer";
+  "inline-flex items-center justify-center gap-2 rounded-full border border-card-line bg-surface px-[16px] py-[7px] text-[12px] font-medium leading-[18px] text-ink transition-[background-color,transform] duration-150 hover:bg-sunk motion-safe:active:scale-[0.97] cursor-pointer";
 
 export const pillDanger =
   "inline-flex items-center justify-center gap-2 rounded-full bg-bg-danger px-5 py-[11px] text-[14px] font-medium leading-[21px] text-danger transition-transform duration-150 motion-safe:active:scale-[0.97] cursor-pointer";
@@ -803,12 +803,12 @@ export function Card({
   children?: ReactNode;
 }) {
   return (
-    <section id={id} className={"flex flex-col gap-[18px] rounded-[28px] bg-surface px-7 py-[26px] shadow-card " + className}>
+    <section id={id} className={"flex min-w-0 flex-col gap-[16px] rounded-[22px] bg-surface px-[24px] py-[20px] shadow-[0_2px_10px_rgb(15_23_42/0.05)] " + className}>
       {(title || right) && (
         <div className="flex items-center gap-4">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             {title && <h2 className="t-h2">{title}</h2>}
-            {sub && <p className="t-small text-ink-3">{sub}</p>}
+            {sub && <p className="text-[12.5px] leading-[19px] text-ink-3">{sub}</p>}
           </div>
           {right}
         </div>
@@ -819,7 +819,7 @@ export function Card({
 }
 
 /**
- * The page heading of the v6 frames: the light 40px display line, the small line under it, and
+ * The page heading of the v6 frames: the light 30px display line, the small line under it, and
  * the pill tabs below when the page has views. The tabs are links, so a view is an address.
  */
 export function PageTitle({
@@ -838,11 +838,11 @@ export function PageTitle({
   right?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-[22px]">
-      <div className="flex items-center gap-4 p-1">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+    <div className="flex flex-col gap-[24px]">
+      <div className="flex flex-wrap items-center gap-[16px]">
+        <div className="flex min-w-0 flex-1 flex-col gap-[3px] max-md:basis-full">
           <h1 className={titleClassName ? `t-display ${titleClassName}` : "t-display"}>{title}</h1>
-          {sub && <p className="t-small text-ink-3">{sub}</p>}
+          {sub && <p className="text-[12.5px] leading-[19px] text-ink-3">{sub}</p>}
         </div>
         {right}
       </div>
@@ -851,7 +851,46 @@ export function PageTitle({
   );
 }
 
-/** The pill tabs of W1: the open one is solid ink, the rest white with a hairline; counts in small type. */
+const TAB_ACCENT: Record<string, { bar: string; badge: string }> = {
+  overview: { bar: "bg-followup", badge: "bg-followup-soft text-followup" },
+  today: { bar: "bg-info", badge: "bg-info-soft text-info" },
+  team: { bar: "bg-info", badge: "bg-info-soft text-info" },
+  tasks: { bar: "bg-warn", badge: "bg-warn-soft text-warn" },
+  plans: { bar: "bg-warn", badge: "bg-warn-soft text-warn" },
+  approvals: { bar: "bg-violet", badge: "bg-violet-soft text-violet" },
+  calls: { bar: "bg-violet", badge: "bg-violet-soft text-violet" },
+  plan: { bar: "bg-success", badge: "bg-bg-brand text-success" },
+  approve: { bar: "bg-danger", badge: "bg-danger-soft text-danger" },
+  clients: { bar: "bg-followup", badge: "bg-followup-soft text-followup" },
+  enquiries: { bar: "bg-violet", badge: "bg-violet-soft text-violet" },
+  agreements: { bar: "bg-success", badge: "bg-bg-brand text-success" },
+  mail: { bar: "bg-info", badge: "bg-info-soft text-info" },
+  whatsapp: { bar: "bg-success", badge: "bg-bg-brand text-success" },
+  news: { bar: "bg-violet", badge: "bg-violet-soft text-violet" },
+  agreement: { bar: "bg-success", badge: "bg-bg-brand text-success" },
+  contacts: { bar: "bg-info", badge: "bg-info-soft text-info" },
+  history: { bar: "bg-violet", badge: "bg-violet-soft text-violet" },
+  interviews: { bar: "bg-info", badge: "bg-info-soft text-info" },
+  sets: { bar: "bg-followup", badge: "bg-followup-soft text-followup" },
+  offer: { bar: "bg-success", badge: "bg-bg-brand text-success" },
+  requirement: { bar: "bg-warn", badge: "bg-warn-soft text-warn" },
+  vacancies: { bar: "bg-followup", badge: "bg-followup-soft text-followup" },
+  candidates: { bar: "bg-info", badge: "bg-info-soft text-info" },
+  pipeline: { bar: "bg-violet", badge: "bg-violet-soft text-violet" },
+  offers: { bar: "bg-success", badge: "bg-bg-brand text-success" },
+  sourcing: { bar: "bg-warn", badge: "bg-warn-soft text-warn" },
+  reports: { bar: "bg-danger", badge: "bg-danger-soft text-danger" },
+  invoices: { bar: "bg-followup", badge: "bg-followup-soft text-followup" },
+  tracker: { bar: "bg-violet", badge: "bg-violet-soft text-violet" },
+  closes: { bar: "bg-success", badge: "bg-bg-brand text-success" },
+  unreported: { bar: "bg-warn", badge: "bg-warn-soft text-warn" },
+  rules: { bar: "bg-followup", badge: "bg-followup-soft text-followup" },
+  templates: { bar: "bg-info", badge: "bg-info-soft text-info" },
+  recipients: { bar: "bg-violet", badge: "bg-violet-soft text-violet" },
+  admin: { bar: "bg-warn", badge: "bg-warn-soft text-warn" },
+};
+
+/** Underline Tab Bar (Figma Page 2 OPS 01-06 / LEAD 01-06): color-coded active bar + tinted count pills. */
 export function PillTabs({
   items,
   active,
@@ -860,9 +899,10 @@ export function PillTabs({
   active: string;
 }) {
   return (
-    <nav className="relative flex items-center gap-2 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 md:flex-wrap">
+    <nav className="relative flex items-center gap-[24px] border-b border-card-line max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 md:flex-wrap">
       {items.map((item) => {
         const on = item.key === active;
+        const accent = TAB_ACCENT[item.key] ?? { bar: "bg-brand", badge: "bg-bg-brand text-brand" };
         return (
           <Link
             key={item.key}
@@ -870,16 +910,25 @@ export function PillTabs({
             scroll={false}
             aria-current={on ? "page" : undefined}
             className={
-              "t-body-m inline-flex shrink-0 items-center gap-2 relative z-[1] whitespace-nowrap rounded-full px-4 py-2.5 transition-colors " +
-              (on ? "bg-ink text-ink-inverse" : "border border-rule bg-surface text-ink hover:bg-sunk")
+              "relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap pb-3 pt-0.5 text-[13.5px] leading-[19px] transition-colors " +
+              (on ? "font-medium text-ink" : "font-normal text-ink-2 hover:text-ink")
             }
           >
-            {item.label}
-            {typeof item.count === "number" && <span className={"t-label " + (on ? "text-ink-inverse" : "text-ink-3")}>{item.count}</span>}
+            <span>{item.label}</span>
+            {typeof item.count === "number" && (
+              <span
+                className={
+                  "rounded-full px-2 py-0.5 text-[11px] font-normal leading-4 tabular-nums " +
+                  (on ? accent.badge : "bg-sunk text-ink-2")
+                }
+              >
+                {item.count}
+              </span>
+            )}
+            {on && <span aria-hidden="true" className={"absolute inset-x-0 -bottom-px h-[2.5px] rounded-full " + accent.bar} />}
           </Link>
         );
       })}
-      <TabSlide active={active} />
     </nav>
   );
 }

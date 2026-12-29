@@ -1,3 +1,4 @@
+import DirectoryTitle from "@/app/ui/DirectoryTitle";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -39,11 +40,12 @@ export default async function NotificationsPage() {
     (at >= todayMs ? "Today " : day(at) + " ") + new Date(at + 5.5 * 3_600_000).toISOString().slice(11, 16);
 
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-5 pb-10 pt-2 md:pt-6">
+    <div className="flex flex-col gap-[24px]">
+      <DirectoryTitle active="notifications" count={unread} />
       <div className="flex flex-col gap-[18px] rounded-[28px] bg-surface p-7 shadow-card">
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-0.5">
-            <h1 className="t-h2">Notifications</h1>
+            <h2 className="t-h2">Notifications</h2>
             <p className="t-small text-ink-3">
               {unread > 0 ? `${unread} unread · ` : ""}Tasks, daily plans, approvals and blockers
             </p>

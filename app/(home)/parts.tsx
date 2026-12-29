@@ -14,13 +14,13 @@ export function StatStrip({ stats }: { stats: { label: string; value: ReactNode;
   const tile = "-mx-3 -my-2 flex min-w-0 flex-1 flex-col gap-1 rounded-[16px] px-3 py-2 transition-colors hover:bg-sunk";
   const body = (s: (typeof stats)[number]) => (
     <>
-      <p className="t-micro text-ink-3">{s.label}</p>
+      <p className="order-2 text-[14px] font-medium">{s.label}</p>
       <p className={"t-num " + tone[s.tone ?? "ink"]}>{typeof s.value === "number" ? <CountUp value={s.value} /> : s.value}</p>
-      <p className="t-small text-ink-3">{s.caption}</p>
+      <p className="order-3 text-[12px] text-ink-3">{s.caption}</p>
     </>
   );
   return (
-    <section className="flex items-center rounded-[28px] bg-surface px-7 py-[22px] shadow-card max-md:flex-col max-md:items-stretch max-md:gap-5">
+    <section className="flex items-center rounded-[20px] border border-card-line bg-surface px-[24px] py-[18px] shadow-card-plain max-md:flex-col max-md:items-stretch max-md:gap-5">
       {stats.map((s, i) => (
         <div key={s.label} className="flex min-w-0 flex-1 items-center gap-7">
           {i > 0 && <span aria-hidden="true" className="h-16 w-px shrink-0 bg-rule max-md:hidden" />}
@@ -35,9 +35,9 @@ export function StatStrip({ stats }: { stats: { label: string; value: ReactNode;
             </Link>
           ) : (
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <p className="t-micro text-ink-3">{s.label}</p>
+              <p className="order-2 text-[14px] font-medium">{s.label}</p>
               <p className={"t-num " + tone[s.tone ?? "ink"]}>{typeof s.value === "number" ? <CountUp value={s.value} /> : s.value}</p>
-              <p className="t-small text-ink-3">{s.caption}</p>
+              <p className="order-3 text-[12px] text-ink-3">{s.caption}</p>
             </div>
           )}
         </div>
@@ -46,32 +46,34 @@ export function StatStrip({ stats }: { stats: { label: string; value: ReactNode;
   );
 }
 
-/** The dark "Where it stands" card (W1 128:143). `action` is the one white pill. */
+/** Soft emerald "Where it stands" static summary card (Figma LEAD 06 / OPS 05). */
 export function StandsCard({ line, sub, action, ai }: { line: string; sub: string; action?: WorkButton | null; ai?: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 rounded-[28px] bg-ink p-6 text-ink-inverse">
-      <p className="t-micro flex items-center gap-2 text-ink-3">
-        <Icon name="sparkle" size={16} />
-        Where it stands
-      </p>
-      <p className="t-h2">{line}</p>
-      <p className="t-small text-ink-3">{sub}</p>
+    <section className="flex flex-col gap-3 rounded-[20px] bg-bg-brand p-5 text-ink">
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-surface text-success shadow-xs">
+          <Icon name="sparkle" size={15} />
+        </span>
+        <p className="t-micro text-success">Where it stands · Static summary</p>
+      </div>
+      <p className="text-[16px] font-medium leading-[22px] text-ink">{line}</p>
+      <p className="t-small text-ink-2">{sub}</p>
       {action && (
         <div>
-          <Link href={action.href} scroll={false} className="inline-flex rounded-full bg-surface px-3.5 py-2 text-[12px] font-medium leading-4 text-ink">
+          <Link href={action.href} scroll={false} className="inline-flex rounded-full bg-brand px-4 py-2 text-[12px] font-medium leading-4 text-white transition-colors hover:bg-brand-strong">
             {action.label}
           </Link>
         </div>
       )}
-      {ai && <div className="border-t border-white/15 pt-3">{ai}</div>}
+      {ai && <div className="border-t border-success/15 pt-3">{ai}</div>}
     </section>
   );
 }
 
-/** A white rail card with a small capital title. */
+/** A clean borderless white rail card with a small capital title. */
 export function RailCard({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return (
-    <section id={id} className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
+    <section id={id} className="flex flex-col gap-3 rounded-[22px] bg-surface px-6 py-5 shadow-[0_2px_10px_rgb(15_23_42/0.05)]">
       <p className="t-micro text-ink-3">{title}</p>
       {children}
     </section>
@@ -101,8 +103,8 @@ export function AttentionRow({ row, children }: { row: WorkRow; children?: React
           href={b.href}
           scroll={false}
           className={
-            "shrink-0 whitespace-nowrap rounded-full px-3 py-[7px] text-[12px] font-medium leading-4 " +
-            (b.primary ? "bg-ink text-ink-inverse" : "border border-rule bg-surface text-ink hover:bg-sunk")
+            "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-medium leading-4 transition-colors " +
+            (b.primary ? "bg-brand text-white hover:bg-brand-strong" : "bg-surface text-ink shadow-xs hover:bg-shell")
           }
         >
           {b.label}

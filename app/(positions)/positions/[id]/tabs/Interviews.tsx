@@ -32,9 +32,9 @@ import InterviewPanel, { INTERVIEW_PANELS } from "./interviews/panels";
 import CandidateEmail, { AFTER_INTERVIEW_EMAILS, addressOf } from "./interviews/CandidateEmail";
 import { RoundSection } from "./interviews/RoundTables";
 
-const small = "inline-flex items-center rounded-full px-3 py-[7px] t-label";
-const solid = small + " bg-ink text-ink-inverse";
-const line = small + " border border-rule bg-surface text-ink hover:bg-sunk";
+const small = "inline-flex items-center rounded-full px-3.5 py-[7px] t-label transition-colors";
+const solid = small + " bg-brand text-white hover:bg-brand/90";
+const line = small + " bg-sunk text-ink hover:bg-rule/60";
 
 /**
  * The role page's Interviews tab (Pic 05, 15 Dec): the progress strip, what needs a look (a moved interview, withdrawals
@@ -171,14 +171,19 @@ export default async function Interviews({ c, sp }: TabProps) {
     <>
       <>
           <Card title="Recruitment progress">
-            <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-6 pg-xl:grid-cols-12">
-              {strip.map(([value, label, sub], i) => (
-                <div key={i} className="flex flex-col">
-                  <span className="text-[28px] font-light leading-[34px]">{value}</span>
-                  <span className="t-small text-ink-2">{label}</span>
-                  {sub && <span className="t-small text-ink-3">{sub}</span>}
-                </div>
-              ))}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-5 pg-xl:grid-cols-10">
+              {strip.map(([value, label, sub], i) => {
+                const isResched = label === "Reschedules";
+                const isWithd = label === "Withdrawals";
+                const numCls = isResched ? "text-warn" : isWithd ? "text-danger" : label === "Joined" ? "text-brand" : label === "Finals" ? "text-violet" : "text-ink";
+                return (
+                  <div key={i} className="flex flex-col">
+                    <span className={"text-[28px] font-light leading-[34px] tabular-nums " + numCls}>{value}</span>
+                    <span className="t-small text-ink-2">{label}</span>
+                    {sub && <span className="t-small text-ink-3">{sub}</span>}
+                  </div>
+                );
+              })}
             </div>
           </Card>
 
@@ -241,14 +246,14 @@ export default async function Interviews({ c, sp }: TabProps) {
                   <Link
                     scroll={false}
                     href={`${path}?view=interviews`}
-                    className={"rounded-full px-3 py-1 t-small font-medium " + (shortlistTab === "external" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}
+                    className={"rounded-full px-3 py-1 t-small font-medium " + (shortlistTab === "external" ? "bg-brand text-white" : "text-ink-2 hover:text-ink")}
                   >
                     External ({externalShortlisted.length})
                   </Link>
                   <Link
                     scroll={false}
                     href={`${path}?view=interviews&sl=internal`}
-                    className={"rounded-full px-3 py-1 t-small font-medium " + (shortlistTab === "internal" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}
+                    className={"rounded-full px-3 py-1 t-small font-medium " + (shortlistTab === "internal" ? "bg-brand text-white" : "text-ink-2 hover:text-ink")}
                   >
                     Internal ({internalShortlisted.length})
                   </Link>
@@ -328,8 +333,8 @@ export default async function Interviews({ c, sp }: TabProps) {
                                     className={
                                       "rounded-full px-2.5 py-1 text-[11px] font-medium " +
                                       (x.callStatus === val
-                                        ? "bg-ink text-ink-inverse"
-                                        : "border border-rule bg-surface text-ink-2 hover:bg-sunk")
+                                        ? "bg-brand text-white"
+                                        : "bg-sunk text-ink-2 hover:bg-rule/60")
                                     }
                                   >
                                     {lbl}
@@ -401,7 +406,7 @@ export default async function Interviews({ c, sp }: TabProps) {
           )}
 
           {/* The team's interview sheet, under the rounds at a glance (21 Dec, Asma: "under the position", moved off the Calendar). */}
-        <section id="sheet" className="flex flex-col gap-4 rounded-[28px] bg-surface p-7 shadow-card">
+        <section id="sheet" className="flex flex-col gap-4 rounded-[24px] bg-surface p-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="t-h2 text-ink">{scheduleTitle}</h2>

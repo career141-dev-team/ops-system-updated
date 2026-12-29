@@ -1,3 +1,5 @@
+import Image from "next/image";
+import { brandAsset } from "@/lib/brandAssets";
 import { SignOutButton, SignUp } from "@clerk/nextjs";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -5,7 +7,7 @@ import { Suspense } from "react";
 import { clerkSessionState, clerkSignInConfigured } from "@/lib/session";
 
 const buttonClass =
-  "inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[14px] font-medium text-ink-inverse transition-transform active:scale-[0.98]";
+  "inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-[11px] text-[14px] font-medium text-ink-inverse transition-transform active:scale-[0.98]";
 
 /**
  * Clerk invitation acceptance & sign-up route (`/sign-up`).
@@ -23,9 +25,10 @@ export default async function SignUpPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-[460px] flex-col gap-5 py-6">
+    <div className="mx-auto flex w-full max-w-[480px] flex-col gap-[24px] rounded-[28px] border border-card-line bg-surface px-5 py-[42px] shadow-card md:px-[44px]">
       <div>
-        <h1 className="t-h1 text-ink">Join Career 141 Ops</h1>
+        <Image unoptimized src={brandAsset("career141-lockup.png")} alt="Career 141" width={180} height={58} className="mx-auto mb-[18px]" />
+          <h1 className="text-center text-[24px] font-light leading-[36px] text-ink">Join Career 141 Ops</h1>
         <p className="mt-1 text-[13.5px] text-ink-soft">
           Finish setting up your invited Career 141 account to enter Ops.
         </p>

@@ -118,23 +118,28 @@ export default async function HiringPage({
   const defaultInterviewAt = colomboDateTimeInput(defaultHiringInterviewAt(now, db.holidays.map((h) => h.date)));
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-[24px]">
       <PageTitle
-        title="Internal Hiring"
+        title={tab === "pipeline" || tab === "candidates" ? "Internal Hiring · " + TABS.find(t => t.k === tab)?.label : "Internal Hiring"}
+        active={tab}
+        tabs={TABS.map(({ k, label }) => ({
+          key: k, label, href: k === "overview" ? "/hiring" : "/hiring?tab=" + k,
+          count: ({vacancies: view.vacancies.length, candidates: rows.length, interviews: allInterviews.length, offers: allOffers.length} as Partial<Record<HiringTabKey, number>>)[k],
+        }))}
         sub="Career141's own hiring pipeline"
         right={
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
               href={panelHref("/hiring", sp, "followups")}
               scroll={false}
-              className="flex items-center gap-2.5 rounded-[16px] border border-rule bg-surface px-3.5 py-2 shadow-card-plain transition-colors hover:bg-sunk"
+              className="flex items-center gap-2.5 rounded-[16px] bg-warn-soft/75 px-3.5 py-2 transition-colors hover:bg-warn-soft"
             >
-              <span className="flex size-7 items-center justify-center rounded-full bg-sunk text-ink">
-                <Icon name="bell" size={14} />
+              <span className="flex size-8 items-center justify-center rounded-[10px] bg-warn-soft text-warn">
+                <Icon name="bell" size={15} />
               </span>
               <span className="flex flex-col text-left">
-                <span className="t-label text-[12px] text-ink">Follow-ups &amp; Reminders</span>
-                <span className="text-[11px] text-ink-3">
+                <span className="t-label text-[12px] text-warn">Follow-ups &amp; Reminders</span>
+                <span className="text-[11px] text-ink-2">
                   {followUps.due} due
                   {followUps.overdue > 0 ? (
                     <>
@@ -145,29 +150,13 @@ export default async function HiringPage({
                 </span>
               </span>
             </Link>
+            {mayManage && (tab === "vacancies" || tab === "overview") && (
+              <Link href={panelHref("/hiring", sp, "add-vacancy")} scroll={false} className={pillPrimary}>+ New vacancy</Link>
+            )}
           </div>
         }
       />
 
-      {/* 8-tab navigation bar */}
-      <nav className="flex flex-wrap items-center gap-2" aria-label="Internal Hiring sections">
-        {TABS.map((t) => {
-          const active = t.k === tab;
-          return (
-            <Link
-              key={t.k}
-              href={t.k === "overview" ? "/hiring" : `/hiring?tab=${t.k}`}
-              aria-current={active ? "page" : undefined}
-              className={
-                "t-label rounded-full px-4 py-2 transition-colors " +
-                (active ? "bg-brand text-ink-inverse shadow-bar" : "bg-surface text-ink-2 ring-1 ring-rule hover:bg-sunk hover:text-ink")
-              }
-            >
-              {t.label}
-            </Link>
-          );
-        })}
-      </nav>
 
       {tab === "interviews" ? (
         <InterviewsTab
@@ -216,13 +205,26 @@ export default async function HiringPage({
         <>
           {tab === "overview" && <OverviewTab view={view} members={db.members} now={now} />}
           {tab === "vacancies" && (
-            <VacanciesTab
+              <>
+              <section className="grid grid-cols-2 divide-x divide-rule rounded-[22px] bg-surface py-[20px] pg-lg:grid-cols-4">
+                {[
+                  {label:"Vacancies", count:view.vacancies.length, href:"vacancies", tone:"text-brand"},
+                  {label:"Candidates", count:rows.length, href:"candidates", tone:"text-info"},
+                  {label:"Upcoming Interviews", count:allInterviews.filter(i => i.status === "scheduled" && i.interviewAt && i.interviewAt >= now).length, href:"interviews", tone:"text-violet"},
+                  {label:"Offers & Hires", count:allOffers.length, href:"offers", tone:"text-warn"},
+                ].map(item => <Link key={item.href} href={"/hiring?tab=" + item.href} className="flex flex-col gap-1.5 px-[22px] transition-colors hover:bg-sunk/50">
+                  <span className={"text-[34px] font-light leading-[38px] tabular-nums " + item.tone}>{String(item.count).padStart(2,"0")}</span>
+                  <span className="text-[14px] font-medium text-ink">{item.label}</span>
+                </Link>)}
+              </section>
+              <VacanciesTab
               vacancies={view.vacancies}
               members={db.members}
               filters={{ q: one("q"), status: one("status"), ownerId: one("owner"), department: one("dept") }}
               layout={layout}
-              addVacancyHref={mayManage ? panelHref("/hiring", sp, "add-vacancy") : null}
-            />
+                addVacancyHref={null}
+              />
+              </>
           )}
           {tab === "candidates" && (
             <CandidatesTab

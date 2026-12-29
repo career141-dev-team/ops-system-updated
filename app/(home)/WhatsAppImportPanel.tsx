@@ -55,20 +55,15 @@ export function WhatsAppImportPanel({
       <Card
         title="Upload WhatsApp chat export (.txt or .zip)"
         sub="Upload-only: export a chat without media from WhatsApp, upload it in the box for its group, preview parsed messages, and review cited AI suggestions before any task is created."
-        right={
-          <span className="rounded-full bg-sunk px-3 py-1 text-[12px] font-medium text-ink-2">
-            Upload-only · No live WhatsApp
-          </span>
-        }
       >
         <p className="rounded-[12px] bg-warn/10 px-3.5 py-2.5 t-small text-warn">{TEXT_ONLY_LINE}</p>
         {/* Two boxes (21 Dec, Asma): an internal instruction and a client's query are never mixed. */}
-        <div className="grid gap-4 pg-lg:grid-cols-2">
-          {CHAT_KINDS.map(({ kind, title }) => (
+        <div className="grid gap-[20px] pg-lg:grid-cols-2">
+          {CHAT_KINDS.map(({ kind }) => (
             <form key={kind} action={uploadWhatsAppExportAction} className="grid gap-3 rounded-[16px] border border-rule p-4 md:grid-cols-2">
               <input type="hidden" name="back" value={baseHref} />
               <input type="hidden" name="chatKind" value={kind} />
-              <p className="t-body-m text-ink md:col-span-2">{title}</p>
+              <p className="t-body-m text-ink md:col-span-2">{kind === "internal" ? "Internal Extractions" : "Client Extractions"}</p>
               <label className="flex flex-col gap-1 md:col-span-2">
                 <span className="t-small text-ink-3">WhatsApp export file (.txt or .zip, max 25 MB) *</span>
                 <FilePicker name="file" accept=".txt,.zip" required />

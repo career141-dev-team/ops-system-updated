@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import Icon from "@/app/Icon";
-import { PageTitle, pillPrimary, type Tone } from "@/app/ui/figma";
+import { PageTitle, pillBrand, type Tone } from "@/app/ui/figma";
 import CopyButton from "./CopyButton";
 
 /**
@@ -68,7 +68,7 @@ export function ClientsHead({
   line,
   counts,
   q,
-  filter,
+  filter, filters,
   extra,
   mayAdd = true,
 }: {
@@ -77,12 +77,13 @@ export function ClientsHead({
   counts: { clients: number; enquiries: number; agreements: number };
   q: string;
   filter?: string;
+  filters?: { key: string; label: string; href: string }[];
   extra?: ReactNode;
   /** Whoever may not change client records (2 Dec) is not offered the button that opens the form. */
   mayAdd?: boolean;
 }) {
   const tabs: { key: ClientsTab; label: string; href: string; n: number }[] = [
-    { key: "clients", label: "Overview", href: "/clients", n: counts.clients },
+    { key: "clients", label: "All clients", href: "/clients", n: counts.clients },
     { key: "enquiries", label: "Enquiries", href: "/leads", n: counts.enquiries },
     { key: "agreements", label: "Agreements", href: "/clients/agreements", n: counts.agreements },
   ];
@@ -90,40 +91,35 @@ export function ClientsHead({
   return (
     <>
       <PageTitle
-        title="Clients"
-        sub={line}
+        title={tab === "clients" ? "Clients" : tab === "enquiries" ? "Enquiries" : "Client Agreements (ESA)"}
+        sub={tab === "clients" ? line : tab === "enquiries" ? "Move each enquiry right after checks, the intro call and the agreement." : "Track signed and pending agreements and review the terms for each client."}
+        active={tab}
+        tabs={tabs.map(({ n, ...item }) => ({ ...item, count: n }))}
         right={
           <div className="flex items-center gap-3">
             {extra}
             {mayAdd && (
               /* On Enquiries it adds an enquiry (3 Dec): the same panel the top bar's + opens, drawn by the layout. */
-              <Link href={tab === "enquiries" ? "/leads?panel=add-enquiry" : "/clients?panel=new-client"} scroll={false} className={pillPrimary}>
-                <Icon name="plus" size={16} />
-                {tab === "enquiries" ? "Add Enquiries" : "Add a client"}
+              <Link href={tab === "enquiries" ? "/leads?panel=add-enquiry" : "/clients?panel=new-client"} scroll={false} className={pillBrand + " !px-4 !py-2 !text-[13px]"}>
+                <Icon name="plus" size={15} />
+                {tab === "enquiries" ? "New enquiry" : "Add client"}
               </Link>
             )}
           </div>
         }
       />
       <div className="flex flex-wrap items-center gap-4">
-        <nav className="flex items-center gap-1.5">
-          {tabs.map((t) => (
-            <Link
-              key={t.key}
-              href={t.href}
-              aria-current={t.key === tab ? "page" : undefined}
-              className={"t-body-m inline-flex items-center gap-2 rounded-full px-[18px] py-2.5 " + (t.key === tab ? "bg-surface text-ink shadow-card" : "text-ink-3 hover:text-ink")}
-            >
-              {t.label}
-              <span className={"t-label " + (t.key === tab ? "text-ink-3" : "")}>{t.n}</span>
-            </Link>
-          ))}
-        </nav>
+        {filters?.map(x => (
+          <Link key={x.key} href={x.href} aria-current={(filter || "all") === x.key ? "true" : undefined}
+            className="rounded-full bg-sunk px-[14px] py-[7px] text-[12px] text-ink-2 hover:text-ink aria-current:bg-brand aria-current:text-white">
+            {x.label}
+          </Link>
+        ))}
         <div className="flex-1" />
-        <form action={action} className="flex h-10 w-[340px] max-w-full items-center gap-2.5 rounded-full border border-rule bg-surface px-4">
+        <form action={action} className="flex h-[36px] w-[260px] max-w-full items-center gap-2.5 rounded-full bg-sunk px-4">
           {filter && <input type="hidden" name="f" value={filter} />}
-          <Icon name="search" size={16} className="shrink-0 text-ink-3" />
-          <input name="q" defaultValue={q} autoComplete="off" placeholder="Client or contact" aria-label="Client or contact" className="t-body min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-3" />
+          <Icon name="search" size={15} className="shrink-0 text-ink-3" />
+          <input name="q" defaultValue={q} autoComplete="off" placeholder="Search company or contact…" aria-label="Search company or contact" className="min-w-0 flex-1 bg-transparent text-[12.5px] text-ink outline-none placeholder:text-ink-3" />
         </form>
       </div>
     </>
@@ -178,24 +174,26 @@ export function StandsCard({
 }) {
   const buttons = "t-label inline-flex cursor-pointer items-center rounded-full px-3.5 py-2";
   return (
-    <section className="flex flex-col gap-3 rounded-[28px] bg-ink p-6">
-      <p className="t-micro flex items-center gap-2 text-ink-3">
-        <Icon name="sparkle" size={16} />
-        WHERE IT STANDS
-      </p>
-      <p className="t-h2 text-ink-inverse" style={{ lineHeight: "28px" }}>
+    <section className="flex flex-col gap-3 rounded-[20px] bg-violet-soft p-5 text-ink">
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-surface text-violet shadow-xs">
+          <Icon name="sparkle" size={15} />
+        </span>
+        <p className="t-micro text-violet">WHERE IT STANDS · STATIC SUMMARY</p>
+      </div>
+      <p className="text-[16px] font-medium leading-[22px] text-ink">
         {head}
       </p>
-      {body && <p className="t-small text-ink-3">{body}</p>}
+      {body && <p className="t-small text-ink-2">{body}</p>}
       {people.length > 0 && (
         <ul className="flex flex-col gap-2">
           {people.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 rounded-[16px] bg-white/10 py-2 pl-3.5 pr-2">
+            <li key={p.id} className="flex items-center gap-3 rounded-[14px] bg-surface px-3.5 py-2 shadow-xs">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="t-body-m truncate text-ink-inverse">{p.name}</span>
+                <span className="t-body-m truncate text-ink">{p.name}</span>
                 <span className="t-small truncate text-ink-3">{p.why}</span>
               </span>
-              <Link href={p.href} className="t-label shrink-0 rounded-full bg-surface px-3 py-1.5 text-ink">
+              <Link href={p.href} className="t-label shrink-0 rounded-full bg-brand px-3 py-1.5 text-white hover:bg-brand-strong">
                 {p.label}
               </Link>
             </li>

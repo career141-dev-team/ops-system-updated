@@ -24,9 +24,8 @@ import { aiOffReason, anyKeySet } from "@/lib/ai";
 import { notSaidInWords, type Summary } from "@/lib/aiTasks";
 import { STAGE_MEANINGS, type ClientStage, callKindFor, canMoveStage } from "@/lib/clients";
 import { requirementOrganiser } from "@/lib/meetings";
-import { lastTalkWords } from "@/lib/clientsBoard";
-import { agreementCards, clientCards, dayWords, lastTalkAt, talksOf } from "@/lib/clientsView";
-import { ESA_FIELDS, STATE_MEANINGS as ESA_STATES, agreementVersions, type EsaState } from "@/lib/esa";
+import { agreementCards, clientCards, dayWords, talksOf } from "@/lib/clientsView";
+import { STATE_MEANINGS as ESA_STATES, agreementVersions, type EsaState } from "@/lib/esa";
 import { buildThreads, ownMail, threadInWords } from "@/lib/mailbox";
 import PopupBox from "@/app/ui/PopupBox";
 import { closeHref, panelHref } from "@/lib/panel";
@@ -37,7 +36,7 @@ import { senderMailbox } from "@/lib/senders";
 import { currentMember, devSignInAllowed } from "@/lib/session";
 import { byDay, subjectsOfClient, timeline } from "@/lib/timeline";
 import { everyoneOnce } from "@/lib/teams";
-import { Msg, RailCard, ReachIcons, StandsCard } from "../../parts";
+import { Msg, RailCard, ReachIcons } from "../../parts";
 
 type SP = { msg?: string; tab?: string; view?: string; q?: string; summary?: string; panel?: string; on?: string; send?: string; position?: string; email?: string; locked?: string };
 type View = "overview" | "agreement" | "contacts" | "history";
@@ -91,7 +90,6 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const card = clientCards(db, now).find((c) => c.id === client.id)!;
   const contacts = client.contacts ?? [];
   const person = card.person;
-  const talk = lastTalkAt(db, client);
   const roles = db.positions.filter((p) => p.clientId === client.id && p.stage !== "closed");
   const taSide = (view === "overview" || sp.panel === "requirement-call") ? await taRosterPeople(db) : null;
   const taById = new Map((taSide?.ok ? taSide.data : []).map((t) => [t.id, t.fullName]));
@@ -108,7 +106,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const summary: Summary | null = summaryJson ? (JSON.parse(summaryJson) as Summary) : null;
   const aiOn = anyKeySet() && aiSwitches(db).on;
   const since = new Date(client.createdAt + 5.5 * 3_600_000).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
-  const stageChip = activeHold || client.stage === "on_hold" ? { label: "On hold", tone: "warn" as const } : client.stage === "active" ? { label: "Active", tone: "brand" as const } : { label: STAGE_MEANINGS[client.stage as ClientStage]?.split(" — ")[0] ?? client.stage, tone: "neutral" as const };
+  const stageChip = activeHold || client.stage === "on_hold" ? { label: "On hold", tone: "warn" as const } : client.stage === "active" ? { label: "Active Client", tone: "brand" as const } : { label: STAGE_MEANINGS[client.stage as ClientStage]?.split(" — ")[0] ?? client.stage, tone: "neutral" as const };
   const fee = esa ? [esa.fields.feeMonths && esa.fields.feeMonths + (esa.fields.feeMonths === "1" ? " month" : " months") + " of salary", esa.fields.feeBasis ? "(" + esa.fields.feeBasis + ")" : ""].filter(Boolean).join(" ") : "";
   const dayOf = (t: number | null) => (t ? dayWords(t).replace(/^\w+ /, "") + " " + new Date(t + 5.5 * 3_600_000).getUTCFullYear() : "—");
 
@@ -173,7 +171,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   );
 
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-[24px]">
       {/* Head: back, the name with its chip, and the call button */}
       <div className="flex items-center gap-4 p-1">
         <Link href="/clients" aria-label="Back to Clients" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface shadow-card hover:bg-sunk">
@@ -199,12 +197,23 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <p className="t-small text-ink-3">{["owner " + ownerName.split(" ")[0], "client since " + since].join(" · ")}</p>
           </div>
         </div>
-        {person?.phone && (
-          <a href={"tel:" + person.phone.replace(/\s/g, "")} className={pillPrimary + " !gap-2"}>
-            <Icon name="phone" size={16} />
-            Call {person.name.split(" ")[0]}
-          </a>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {esa && mayManage && !locked && (
+            <Link href={panelHref(path, sp, "esa-edit")} scroll={false} className={pillSecondary}>
+              Edit Agreement
+            </Link>
+          )}
+          <Link href={panelHref(path, sp, "requirement-call")} scroll={false} className={pillPrimary}>
+            <Icon name="plus" size={16} />
+            Add Position
+          </Link>
+          {person?.phone && (
+            <a href={"tel:" + person.phone.replace(/\s/g, "")} className={pillSecondary + " !gap-2"}>
+              <Icon name="phone" size={15} />
+              Call {person.name.split(" ")[0]}
+            </a>
+          )}
+        </div>
         <details className="relative">
           <summary aria-label="More about this client" className="flex size-10 cursor-pointer list-none items-center justify-center rounded-full bg-surface shadow-card hover:bg-sunk [&::-webkit-details-marker]:hidden">
             <Icon name="more" size={18} />
@@ -238,7 +247,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       />
       {sp.panel !== "requirement-call" && <Msg msg={msg} />}
 
-      <div className="flex items-start gap-[22px] max-pg-xl:flex-col">
+      <div className="flex items-start gap-[20px] max-pg-xl:flex-col">
         <div className="flex min-w-0 flex-1 flex-col gap-[18px] max-pg-xl:w-full">
           {view === "overview" && (
             <>
@@ -248,77 +257,6 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   {holdForm}
                 </Card>
               )}
-              <div className="grid grid-cols-1 gap-[18px] pg-lg:grid-cols-[1.05fr_1fr]">
-                <Card title="Agreement" sub={esa ? (esa.state === "countersigned" || esa.state === "signed" ? "Signed and active" : (ESA_STATES[esa.state as EsaState] ?? esa.state)) : "No agreement on file here"} right={esa ? <StatusChip label={esa.state === "countersigned" ? "Signed" : (ESA_STATES[esa.state as EsaState]?.split(".")[0] ?? esa.state)} tone={esa.state === "signed" || esa.state === "countersigned" ? "brand" : "warn"} /> : undefined}>
-                  {esa ? (
-                    <>
-                      <dl className="grid grid-cols-3 gap-x-4 gap-y-5">
-                        {[
-                          ["Version", String(esa.version), ""],
-                          ["Signed", dayOf(esa.signedAt), ""],
-                          ["Countersigned", dayOf(esa.countersignedAt), esa.countersignedAt ? "Director" : ""],
-                          ["Fee", fee || "—", ""],
-                          ["Guarantee", esa.fields.guaranteeDays ? esa.fields.guaranteeDays + " days" : "—", ""],
-                          ["Payment", esa.fields.paymentDays ? esa.fields.paymentDays + " days" : "—", ""],
-                        ].map(([k, v, s]) => (
-                          <div key={k} className="flex flex-col gap-1">
-                            <dt className={label}>{k.toUpperCase()}</dt>
-                            <dd className="t-body-m">{v}</dd>
-                            {s && <span className="t-small -mt-0.5 text-ink-3">{s}</span>}
-                          </div>
-                        ))}
-                      </dl>
-                      <Link href={href("agreement")} className={pillSecondary + " !px-3.5 !py-2 !text-[12px] self-start"}>
-                        <Icon name="chevron-right" size={14} />
-                        Open the agreement
-                      </Link>
-                    </>
-                  ) : (
-                    <p className="t-body text-ink-2">{card.agreementNotSigned ? "No signed agreement yet." : "Standard Career 141 terms, signed before Ops or through the TA System (" + (client.taClientId || "not linked yet") + ")."}</p>
-                  )}
-                </Card>
-                <Card title="Contacts" sub="Who gets what">
-                  {contacts.length === 0 && !person ? (
-                    <EmptyState icon="user" title="Nobody written down">
-                      <Link href={href("contacts")} className="text-brand underline">
-                        Add the people we write to.
-                      </Link>
-                    </EmptyState>
-                  ) : (
-                    <div className="flex flex-col">
-                      {/* Name · Designation · Number · Email on the card itself, no click (21 Dec, Asma). */}
-                      {(contacts.length ? contacts : person ? [person] : []).map((c, i) => {
-                        const f = contactFace(c);
-                        return (
-                          <div key={c.email || c.name} className="flex items-start gap-3 border-t border-rule py-3 first:border-t-0 first:pt-0">
-                            {/* v6 C4: the first contact is blue, the second green, the rest grey. */}
-                            <Avatar name={f.name} size="40" tone={(["info", "brand", "neutral"] as const)[Math.min(i, 2)]} />
-                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <span className="t-body-m">{f.name}</span>
-                              <span className="t-small text-ink-2">{[f.designation ?? "No job title written down", f.sends].filter(Boolean).join(" · ")}</span>
-                              {f.phone && (
-                                <a href={"tel:" + f.phone.replace(/\s/g, "")} className="t-small w-fit text-ink hover:text-brand hover:underline">
-                                  {f.phone}
-                                </a>
-                              )}
-                              {f.email && (
-                                <a href={"mailto:" + f.email} className="t-small w-fit text-ink [overflow-wrap:anywhere] hover:text-brand hover:underline">
-                                  {/* Breaks at the @ when it must, never in the middle of a word. */}
-                                  {f.email.split("@")[0]}
-                                  <wbr />@{f.email.split("@").slice(1).join("@")}
-                                </a>
-                              )}
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <ReachIcons phone={c.phone} email={c.email} />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </Card>
-              </div>
               <Card
                 title="Talks with the client"
                 sub="The last 5"
@@ -370,16 +308,16 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                           <div className="grid grid-cols-5 gap-2 text-center">
                             {(
                               [
-                                ["Sets", sum.setsSent],
-                                ["Shortlisted", sum.shortlisted],
-                                ["Interviews", sum.interviews],
-                                ["Offered", sum.offered],
-                                ["Joined", sum.joined],
+                                ["Sets", sum.setsSent, "bg-info-soft/55 text-info"],
+                                ["Shortlisted", sum.shortlisted, "bg-violet-soft/60 text-violet"],
+                                ["Interviews", sum.interviews, "bg-warn-soft/60 text-warn"],
+                                ["Offered", sum.offered, "bg-followup-soft/60 text-followup"],
+                                ["Joined", sum.joined, "bg-brand-soft/65 text-brand"],
                               ] as const
-                            ).map(([label, n]) => (
-                              <span key={label} className="flex flex-col rounded-[12px] bg-sunk px-1 py-2">
-                                <span className="t-body-m">{n}</span>
-                                <span className="t-micro text-ink-3">{label.toUpperCase()}</span>
+                            ).map(([label, n, tone]) => (
+                              <span key={label} className={"flex flex-col rounded-[12px] px-1.5 py-2.5 " + tone}>
+                                <span className="font-light text-[20px] leading-tight tabular-nums">{n}</span>
+                                <span className="t-micro mt-0.5 text-ink-2">{label}</span>
                               </span>
                             ))}
                           </div>
@@ -717,15 +655,80 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
         {/* The Agreement view gives the whole width to the document (25 Nov, the owner): no rail beside it. */}
         {view !== "agreement" && (
-          <aside className="flex w-[360px] shrink-0 flex-col gap-5 max-pg-xl:w-full">
-            <StandsCard
-              head={card.needsYou ? card.status.text + "." : activeHold ? "On hold." : "Good."}
-              body={(talk ? "Last contact " + lastTalkWords(talk, now).replace("last talk ", "") + "." : "No talk is written down yet.") + (card.status.tone === "info" || card.needsYou ? " " + card.status.text + "." : "")}
-              links={[
-                { label: "Copy a check-in", href: sendHref(path, sp, "check-in", client.id) },
-                { label: "Add a call note", href: panelHref(path, sp, "add-call", client.id) },
-              ]}
-            />
+          <aside className="flex w-[440px] shrink-0 flex-col gap-[20px] max-pg-xl:w-full">
+            {view === "overview" ? (
+              <>
+                <Card title="Client Contacts" sub="Who gets what">
+                  {contacts.length === 0 && !person ? (
+                    <EmptyState icon="user" title="Nobody written down">
+                      <Link href={href("contacts")} className="text-brand underline">
+                        Add the people we write to.
+                      </Link>
+                    </EmptyState>
+                  ) : (
+                    <div className="flex flex-col">
+                      {/* Name · Designation · Number · Email on the card itself, no click (21 Dec, Asma). */}
+                      {(contacts.length ? contacts : person ? [person] : []).map((c, i) => {
+                        const f = contactFace(c);
+                        return (
+                          <div key={c.email || c.name} className="flex items-start gap-3 border-t border-rule py-3 first:border-t-0 first:pt-0">
+                            {/* v6 C4: the first contact is blue, the second green, the rest grey. */}
+                            <Avatar name={f.name} size="40" tone={(["info", "brand", "neutral"] as const)[Math.min(i, 2)]} />
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span className="t-body-m">{f.name}</span>
+                              <span className="t-small text-ink-2">{[f.designation ?? "No job title written down", f.sends].filter(Boolean).join(" · ")}</span>
+                              {f.phone && (
+                                <a href={"tel:" + f.phone.replace(/\s/g, "")} className="t-small w-fit text-ink hover:text-brand hover:underline">
+                                  {f.phone}
+                                </a>
+                              )}
+                              {f.email && (
+                                <a href={"mailto:" + f.email} className="t-small w-fit text-ink [overflow-wrap:anywhere] hover:text-brand hover:underline">
+                                  {/* Breaks at the @ when it must, never in the middle of a word. */}
+                                  {f.email.split("@")[0]}
+                                  <wbr />@{f.email.split("@").slice(1).join("@")}
+                                </a>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <ReachIcons phone={c.phone} email={c.email} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </Card>
+                <Card title="Agreement Summary" sub={esa ? (esa.state === "countersigned" || esa.state === "signed" ? "Signed and active" : (ESA_STATES[esa.state as EsaState] ?? esa.state)) : "No agreement on file here"} right={esa ? <StatusChip label={esa.state === "countersigned" ? "Signed" : (ESA_STATES[esa.state as EsaState]?.split(".")[0] ?? esa.state)} tone={esa.state === "signed" || esa.state === "countersigned" ? "brand" : "warn"} /> : undefined}>
+                  {esa ? (
+                    <>
+                      <dl className="grid grid-cols-3 gap-x-4 gap-y-5">
+                        {[
+                          ["Version", String(esa.version), ""],
+                          ["Signed", dayOf(esa.signedAt), ""],
+                          ["Countersigned", dayOf(esa.countersignedAt), esa.countersignedAt ? "Director" : ""],
+                          ["Fee", fee || "—", ""],
+                          ["Guarantee", esa.fields.guaranteeDays ? esa.fields.guaranteeDays + " days" : "—", ""],
+                          ["Payment", esa.fields.paymentDays ? esa.fields.paymentDays + " days" : "—", ""],
+                        ].map(([k, v, s]) => (
+                          <div key={k} className="flex flex-col gap-1">
+                            <dt className={label}>{k.toUpperCase()}</dt>
+                            <dd className="t-body-m">{v}</dd>
+                            {s && <span className="t-small -mt-0.5 text-ink-3">{s}</span>}
+                          </div>
+                        ))}
+                      </dl>
+                      <Link href={href("agreement")} className={pillSecondary + " !px-3.5 !py-2 !text-[12px] self-start"}>
+                        <Icon name="chevron-right" size={14} />
+                        Open the agreement
+                      </Link>
+                    </>
+                  ) : (
+                    <p className="t-body text-ink-2">{card.agreementNotSigned ? "No signed agreement yet." : "Standard Career 141 terms, signed before Ops or through the TA System (" + (client.taClientId || "not linked yet") + ")."}</p>
+                  )}
+                </Card>
+              </>
+            ) : (
             <RailCard title="Client details">
               {[
                 ["Operates in", (client.countries ?? []).join(", ")],
@@ -740,6 +743,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 </div>
               ))}
             </RailCard>
+            )}
+            <Link className="t-label self-start text-brand" href={sendHref(path, sp, "check-in", client.id)} scroll={false}>Copy a check-in</Link>
           </aside>
         )}
       </div>
