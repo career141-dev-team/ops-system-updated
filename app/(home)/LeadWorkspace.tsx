@@ -4,6 +4,7 @@ import { leadAddTaskToPlanAction, leadEditPlanAction, reviewDayPlanAction } from
 import TaskPlacementFields from "@/app/ui/TaskPlacementFields";
 import { decideWithdrawalApprovalAction } from "@/app/actions/interviews";
 import { createTaskAction, decideDeadlineExtensionAction, decideTaskApprovalAction } from "@/app/actions/tasks";
+import Icon from "@/app/Icon";
 import { StatStrip } from "@/app/(home)/parts";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
 import { TaskBoard, TeamChips } from "@/app/(home)/TaskBoard";
@@ -11,7 +12,6 @@ import { Avatar, Card, EmptyState, panelInput, pillBrand, pillGhost, pillPrimary
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { OpsClient, OpsDayPlan, OpsMember, OpsPosition, OpsTask } from "@/data/types";
-import { PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import type { LeadView } from "@/lib/myWorkView";
 import { clockOf, dayShort, dueLabel } from "@/lib/myWorkView";
 import { STATUS_LABEL, statusOf } from "@/lib/taskPlacement";
@@ -30,6 +30,12 @@ const CARD_PLAN_LABEL: Record<OpsDayPlan["state"], string> = {
   submitted: "Pending Approval",
   approved: "Approved",
   revision_required: "Revision Required",
+};
+const PLAN_TAG_TONE: Record<OpsDayPlan["state"], "info" | "warn" | "brand" | "danger"> = {
+  draft: "info",
+  submitted: "warn",
+  approved: "brand",
+  revision_required: "danger",
 };
 const cardBtn = "t-small rounded-full border border-rule bg-surface px-4 py-2 font-medium text-ink hover:bg-sunk";
 const CARD_COUNTS: { key: TeamGroup; label: string }[] = [
@@ -73,7 +79,7 @@ export function LeadWorkspace({
   /** Withdrawal requests the Ops person already sent (18 Dec): fetched before, never shown on the work day. */
   removals: { approvalId: string; interviewId: string; candidate: string; stage: string; where: string; reason: string; by: string }[];
   /** Rejection emails drafted by the team; only a Lead may send them (18 Dec). */
-  rejections: { messageId: string; candidate: string; where: string; by: string }[];
+  rejections: { messageId: string; candidate: string; where: string; by: string; createdAt: number }[];
   /** Team tasks (OPS-01): the filtered board, built by teamBoard() in src/lib/teamTasks.ts. */
   team?: TeamBoard | null;
   tasks?: OpsTask[];
@@ -97,7 +103,7 @@ export function LeadWorkspace({
 
   return (
     <div className="flex flex-col gap-5">
-      {tab !== "overview" && (
+      {tab === "plans" && (
         <StatStrip
           stats={[
             {
@@ -210,7 +216,7 @@ export function LeadWorkspace({
                           <input type="hidden" name="memberId" value={row.member.id} />
                           <input type="hidden" name="date" value={date} />
                           <input type="hidden" name="back" value="/?view=plans" />
-                          <button type="submit" name="decision" value="approved" className={pillBrand}>
+                          <button type="submit" name="decision" value="approved" className={pillBrand + " !py-2 !text-[13px] !leading-5"}>
                             Approve
                           </button>
                         </form>
@@ -227,83 +233,71 @@ export function LeadWorkspace({
       {/* Team Tasks Tab: a board of cards with a team-member filter (OPS-01, the Ops lead's review 17-18 Dec) */}
       {tab === "team" && team && (
         <div className="flex flex-col gap-5">
-          <Card
-            title="All authorised team tasks"
-            sub="Private personal notes are never shown here. Pick a person and a status; click a card to read it."
-            right={
-              <Link href={panelHref("assign-task")} scroll={false} className={pillPrimary}>
-                + Assign task
-              </Link>
-            }
-          >
+          <Card>
             <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap gap-2" aria-label="Team member">
-                {[{ id: null as string | null, name: "All", open: team.allOpen }, ...team.members].map((m) => {
-                  const on = team.member === m.id;
-                  return (
-                    <Link
-                      key={m.id ?? "all"}
-                      href={teamHref({ ...team, member: m.id })}
-                      aria-current={on ? "true" : undefined}
-                      className={"t-small rounded-full border px-3.5 py-2 font-medium transition-colors " + (on ? "border-info bg-info text-white" : "border-rule bg-surface text-ink hover:bg-sunk")}
-                    >
-                      {m.name} <span className={on ? "text-white/80" : "text-ink-3"}>{m.open}</span>
-                    </Link>
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-3">
+                <nav className="flex flex-wrap gap-2" aria-label="Team member">
+                  {[{ id: null as string | null, name: "All", open: team.allOpen }, ...team.members].map((m) => {
+                    const on = team.member === m.id;
+                    return (
+                      <Link
+                        key={m.id ?? "all"}
+                        href={teamHref({ ...team, member: m.id })}
+                        aria-current={on ? "page" : undefined}
+                        className={"inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12px] font-medium transition-colors " + (on ? "bg-info text-white" : "bg-sunk text-ink-2 hover:bg-info-soft")}
+                      >
+                        {m.name}
+                        <span className={on ? "text-white/80" : "text-ink-3"}>{m.open}</span>
+                      </Link>
+                    );
+                  })}
+                </nav>
+                <form action="/" role="search" className="relative ml-auto w-full max-w-[290px]">
+                  <input type="hidden" name="view" value="team" />
+                  {team.member && <input type="hidden" name="member" value={team.member} />}
+                  {team.status && <input type="hidden" name="status" value={team.status} />}
+                  <Icon name="search" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3" />
+                  <input
+                    type="search"
+                    name="q"
+                    defaultValue={team.q}
+                    placeholder="Search task title, client or position"
+                    aria-label="Search task title, client or position"
+                    className={panelInput + " !h-9 !w-full !pl-10"}
+                  />
+                </form>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Status">
                 {team.groups.map((g) => {
                   const on = team.status === g.key;
-                  const dot =
+                  const tone =
                     g.key === "today"
-                      ? "bg-info"
+                      ? { dot: "bg-info", tile: "border-info/25 bg-info-soft/60", label: "text-info", count: "text-info" }
                       : g.key === "pending"
-                        ? "bg-warn"
+                        ? { dot: "bg-warn", tile: "border-card-line bg-surface", label: "text-ink-2", count: "text-warn" }
                         : g.key === "overdue"
-                          ? "bg-danger"
+                          ? { dot: "bg-danger", tile: "border-card-line bg-surface", label: "text-ink-2", count: "text-danger" }
                           : g.key === "waiting"
-                            ? "bg-violet"
+                            ? { dot: "bg-violet", tile: "border-card-line bg-surface", label: "text-ink-2", count: "text-violet" }
                             : g.key === "completed"
-                              ? "bg-brand"
-                              : "bg-ink-3";
+                              ? { dot: "bg-brand", tile: "border-card-line bg-surface", label: "text-ink-2", count: "text-brand" }
+                              : { dot: "bg-ink-3", tile: "border-card-line bg-surface", label: "text-ink-2", count: "text-ink-2" };
                   return (
                     <Link
                       key={g.key}
                       href={teamHref({ ...team, status: on ? null : g.key })}
-                      aria-current={on ? "true" : undefined}
-                      className={"flex flex-col gap-1 rounded-[14px] border px-3.5 py-3 transition-colors " + (on ? "border-info/40 bg-info-soft text-info" : "border-rule bg-surface text-ink hover:bg-sunk")}
+                      aria-current={on ? "page" : undefined}
+                      className={"flex flex-col gap-1 rounded-[14px] border px-3.5 py-5 transition-colors " + tone.tile + (on ? " ring-1 ring-current" : " hover:brightness-[0.98]")}
                     >
-                      <span className={"t-small flex items-center gap-1.5 " + (on ? "font-medium text-info" : "text-ink-3")}>
-                        <span aria-hidden="true" className={"size-1.5 rounded-full " + dot} />
+                      <span className={"t-small flex items-center gap-1.5 " + tone.label + (on ? " font-medium" : "")}>
+                        <span aria-hidden="true" className={"size-1.5 rounded-full " + tone.dot} />
                         {g.label}
                       </span>
-                      <span className={"text-[24px] font-light leading-7 tabular-nums " + (!on && g.key === "overdue" && g.count ? "text-danger" : !on && g.key === "pending" && g.count ? "text-warn" : !on && g.key === "completed" && g.count ? "text-brand" : "")}>{String(g.count).padStart(2, "0")}</span>
+                      <span className={"text-[24px] font-light leading-7 tabular-nums " + tone.count}>{String(g.count).padStart(2, "0")}</span>
                     </Link>
                   );
                 })}
               </div>
-              <form action="/" className="flex flex-wrap items-center gap-2">
-                <input type="hidden" name="view" value="team" />
-                {team.member && <input type="hidden" name="member" value={team.member} />}
-                {team.status && <input type="hidden" name="status" value={team.status} />}
-                <input
-                  type="search"
-                  name="q"
-                  defaultValue={team.q}
-                  placeholder="Search task title, client or position"
-                  aria-label="Search task title, client or position"
-                  className={panelInput + " !w-[320px] max-w-full"}
-                />
-                <button type="submit" className={pillGhost}>
-                  Search
-                </button>
-                {team.q && (
-                  <Link href={teamHref({ ...team, q: null })} className="t-small text-ink-3 hover:underline">
-                    Clear
-                  </Link>
-                )}
-              </form>
             </div>
           </Card>
           {team.status === "transferred" || team.status === "cancelled" ? (
@@ -345,6 +339,9 @@ export function LeadWorkspace({
             <div className="flex flex-col gap-3 rounded-[20px] border border-danger/25 bg-danger-soft/60 p-5">
               {rejections.map((rej) => (
                 <div key={rej.messageId} className="flex flex-wrap items-center justify-between gap-4">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-surface text-danger">
+                    <Icon name="mail" size={18} />
+                  </span>
                   <div className="min-w-0 flex-1">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-danger">
                       • Outbound Rejection Email · Lead Only
@@ -355,6 +352,9 @@ export function LeadWorkspace({
                     </p>
                     <p className="t-small text-ink-2">
                       Physically separated from internal task approvals — review the full email before sending.
+                    </p>
+                    <p className="t-small mt-1 text-ink-3">
+                      Drafted by {memberName(rej.by)} · {dayShort(rej.createdAt)} {clockOf(rej.createdAt)}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -407,7 +407,7 @@ export function LeadWorkspace({
                         <input type="hidden" name="taskId" value={t.id} />
                         <input type="hidden" name="back" value="/?view=approvals" />
                         <input name="note" placeholder="Comment (required if returning)" className={panelInput + " min-w-[200px] flex-1"} />
-                        <button type="submit" name="decision" value="approved" className={pillBrand}>
+                        <button type="submit" name="decision" value="approved" className={pillBrand + " !py-2 !text-[13px] !leading-5"}>
                           Approve
                         </button>
                         <button type="submit" name="decision" value="revision_required" className="t-small cursor-pointer rounded-full bg-danger-soft px-4 py-2 font-medium text-danger hover:brightness-95">
@@ -452,7 +452,7 @@ export function LeadWorkspace({
                       <form action={decideDeadlineExtensionAction} className="flex flex-wrap gap-2">
                         <input type="hidden" name="taskId" value={t.id} />
                         <input type="hidden" name="back" value="/?view=approvals" />
-                        <button type="submit" name="decision" value="approved" className={pillBrand}>
+                        <button type="submit" name="decision" value="approved" className={pillBrand + " !py-2 !text-[13px] !leading-5"}>
                           Approve
                         </button>
                         <button type="submit" name="decision" value="rejected" className="t-small cursor-pointer rounded-full bg-danger-soft px-4 py-2 font-medium text-danger hover:brightness-95">
@@ -502,7 +502,9 @@ export function LeadWorkspace({
         <Panel
           kicker="Slide-over Drawer · ?panel=review-plan"
           title={`${reviewRow.member.name} · Daily Plan (${date})`}
-          sub={reviewRow.plan ? `${PLAN_STATE_LABEL[reviewRow.plan.state]} · Rev ${reviewRow.plan.revision}` : "No plan submitted yet"}
+          tag={reviewRow.plan ? CARD_PLAN_LABEL[reviewRow.plan.state] : "No plan yet"}
+          tagTone={reviewRow.plan ? PLAN_TAG_TONE[reviewRow.plan.state] : "info"}
+          sub={reviewRow.plan ? `Rev ${reviewRow.plan.revision}` : "No plan submitted yet"}
           closeHref={closeHref}
           boxed
         >
@@ -623,7 +625,14 @@ export function LeadWorkspace({
 
       {/* 680px Drawer: the Lead edits a member's plan (OPS-02) */}
       {editRow && (
-        <Panel title={`${editRow.member.name} · Edit plan (${date})`} sub="Change the order, minutes or remarks, or take a task off the plan." closeHref={closeHref} boxed>
+        <Panel
+          title={`${editRow.member.name} · Edit plan (${date})`}
+          tag={editRow.plan ? CARD_PLAN_LABEL[editRow.plan.state] : "No plan yet"}
+          tagTone={editRow.plan ? PLAN_TAG_TONE[editRow.plan.state] : "info"}
+          sub="Change the order, minutes or remarks, or take a task off the plan."
+          closeHref={closeHref}
+          boxed
+        >
           <PanelSection title="Planned & added tasks">
             <PanelMsg />
             {!editRow.plan || editRow.plan.items.length === 0 ? (
