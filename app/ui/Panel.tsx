@@ -26,6 +26,9 @@ const KICKER_PILL: Record<"info" | "warn" | "brand" | "danger", { wrap: string; 
 export default function Panel({
   title,
   sub,
+  tag,
+  tagTone = "info",
+  tagPlacement = "below-title",
   kicker,
   kickerTone,
   closeHref,
@@ -38,6 +41,10 @@ export default function Panel({
   title: string;
   /** The line under the title: "Serendib Foods > Sales Executive > Round 1". */
   sub?: string;
+  /** A compact context or status tag directly below the heading. */
+  tag?: string;
+  tagTone?: "info" | "warn" | "brand" | "danger";
+  tagPlacement?: "above-title" | "below-title";
   /** The small capital caption over the title. */
   kicker?: string;
   /** Renders the kicker as a tinted dot-pill and aligns Close beside it (29 Dec Ops drawers). */
@@ -58,6 +65,12 @@ export default function Panel({
       <Icon name="x" size={16} />
     </Link>
   );
+  const tagPill = tag && (
+    <span className={"inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium " + KICKER_PILL[tagTone].wrap}>
+      <span aria-hidden="true" className={"size-1.5 rounded-full " + KICKER_PILL[tagTone].dot} />
+      {tag}
+    </span>
+  );
   const body = (
     <>
       {/* Sticky, so it stays in the corner while the form scrolls. */}
@@ -74,12 +87,14 @@ export default function Panel({
         ) : (
           kicker && <p className="t-micro text-ink-faint">{kicker}</p>
         )}
+        {tagPlacement === "above-title" && tagPill}
         <div className="flex items-start gap-4 pt-1">
           <h2 id="panel-title" className={(kicker && kickerTone ? "text-[22px] font-medium leading-7 tracking-[-0.015em] text-ink" : "t-display") + " min-w-0 flex-1 [overflow-wrap:anywhere] max-md:!text-[22px] max-md:!leading-7"}>
             {title}
           </h2>
           {!step && !(kicker && kickerTone) && close("mt-8 max-md:mt-0")}
         </div>
+        {tagPlacement !== "above-title" && tagPill}
         {sub && <p className="t-small pt-0.5 text-ink-faint">{sub}</p>}
       </div>
       <div className="mt-[20px] flex flex-col">{children}</div>

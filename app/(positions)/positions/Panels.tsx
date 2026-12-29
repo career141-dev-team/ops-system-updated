@@ -291,7 +291,7 @@ export function NewPositionPanel(p: {
   msg?: string;
 }) {
   return (
-    <Panel step kicker="New position" title="New position" sub="Pick the client, then name the position" closeHref={p.closeHref} boxed>
+    <Panel step title="New position" tag="New position" tagTone="warn" tagPlacement="above-title" sub="Pick the client, then name the position" closeHref={p.closeHref} boxed>
       {p.msg && <p className="t-small mb-3.5 rounded-[14px] bg-warn-soft px-4 py-3">{p.msg}</p>}
       <form action={createPosition} className="flex flex-col gap-5">
         {/* A refused save comes back to this panel, not to the closed page. */}
