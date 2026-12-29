@@ -88,24 +88,33 @@ export default function ReadingPane({
     (db.messages.find((m) => m.id === messageId)?.attachmentFileIds ?? []).flatMap((fid) => db.files.filter((f) => f.id === fid));
 
   return (
-    <section className="flex min-w-0 flex-1 flex-col gap-6 rounded-[24px] bg-surface px-9 py-8">
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-3.5">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-sunk t-body-m text-ink-2">{initialsOf(who)}</span>
+    <section className="flex min-w-0 flex-1 flex-col gap-6 rounded-[24px] border border-card-line bg-surface px-8 py-7 shadow-card">
+      <div className="flex flex-col gap-4">
+        <div className="flex items-start gap-3.5">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-info-soft text-info">
+            <Icon name="mail" size={18} />
+          </span>
           <div className="flex min-w-0 flex-1 flex-col">
-            <p className="t-body-m truncate">{who}</p>
-            <p className="t-small truncate text-ink-3">{[company, thread.with[0] !== who ? thread.with[0] : null, bubbleWhen(latest.at, now)].filter(Boolean).join(" · ")}</p>
+            <h2 className="text-[18px] font-medium leading-6 text-ink">{thread.subject || "(no subject)"}</h2>
+            <p className="t-small mt-0.5 truncate text-ink-3">
+              {[who, company, thread.with[0] !== who ? thread.with[0] : null, bubbleWhen(latest.at, now)].filter(Boolean).join(" · ")}
+            </p>
           </div>
+          {mayWrite && (
+            <div className="flex shrink-0 items-center gap-2">
+              <a href="#reply" className="rounded-full bg-brand px-4 py-1.5 text-[12.5px] font-medium text-white hover:bg-brand-strong">Reply</a>
+              <Link href={here + (here.includes("?") ? "&" : "?") + "compose=1&forward=" + encodeURIComponent(thread.key)} className="rounded-full border border-card-line bg-surface px-4 py-1.5 text-[12.5px] font-medium text-ink hover:bg-sunk">Forward</Link>
+            </div>
+          )}
           {lastMail?.readState === "filed" && (
             <form action={markMailDone}>
               <input type="hidden" name="inboundId" value={lastMail.id} />
               <input type="hidden" name="back" value={here} />
-              <button className={pillSecondary}>Archive</button>
+              <button className={pillSecondary}>Mark answered</button>
             </form>
           )}
           <MailMenu key={thread.key} threadKey={thread.key} subject={thread.subject} fullView={!standalone} mayWrite={mayWrite} mayDelete={mayDelete} />
         </div>
-        <h2 className="t-h2">{thread.subject || "(no subject)"}</h2>
         {lastMail?.setMailMeta && lastMail.setMailMeta.status !== "filed" && (
           <p className="rounded-[14px] bg-sunk px-3.5 py-2 t-small text-ink">Not yet a set: {lastMail.setMailMeta.reason}</p>
         )}
@@ -126,23 +135,33 @@ export default function ReadingPane({
             )}
             {/* Each file opens or downloads (21 Dec, Asma): an email's from the mailbox on the click, ours from the file store. */}
             {(item.attachmentNames.length > 0 || filesOf(item.id).length > 0) && (
-              <div className="mt-1 flex flex-wrap gap-2">
-                {item.attachmentNames.map((name) => (
-                  <span key={name} className={chip}>
-                    <Icon name="file" size={14} className="text-info shrink-0" />
-                    <span className="max-w-[220px] truncate font-medium">{name}</span>
-                    <a href={mailAttachmentHref(item.id, name)} target="_blank" rel="noreferrer" className="rounded-full bg-surface px-2.5 py-0.5 t-micro text-brand hover:bg-brand-soft">View</a>
-                    <a href={mailAttachmentHref(item.id, name)} download={name} className="rounded-full bg-surface px-2.5 py-0.5 t-micro text-ink-2 hover:text-ink">Download</a>
-                  </span>
-                ))}
-                {filesOf(item.id).map((f) => (
-                  <span key={f.id} className={chip}>
-                    <Icon name="file" size={14} className="text-brand shrink-0" />
-                    <span className="max-w-[220px] truncate font-medium">{f.name}</span>
-                    <a href={viewHref(f)} target="_blank" rel="noreferrer" className="rounded-full bg-surface px-2.5 py-0.5 t-micro text-brand hover:bg-brand-soft">View</a>
-                    <a href={viewHref(f)} download={f.name} className="rounded-full bg-surface px-2.5 py-0.5 t-micro text-ink-2 hover:text-ink">Download</a>
-                  </span>
-                ))}
+              <div className="mt-2 rounded-[16px] border border-info/20 bg-info-soft/35 p-4">
+                <p className="mb-3 flex items-center gap-2 text-[12.5px] font-medium text-info">
+                  <Icon name="file" size={14} />
+                  Attachments ({item.attachmentNames.length + filesOf(item.id).length} {item.attachmentNames.length + filesOf(item.id).length === 1 ? "file" : "files"})
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  {item.attachmentNames.map((name) => (
+                    <span key={name} className="inline-flex min-w-[260px] flex-1 items-center gap-2.5 rounded-[12px] border border-card-line bg-surface px-3.5 py-2.5 text-[12.5px]">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-danger-soft text-danger">
+                        <Icon name="file" size={14} />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-medium text-ink">{name}</span>
+                      <a href={mailAttachmentHref(item.id, name)} target="_blank" rel="noreferrer" className="rounded-full bg-sunk px-2.5 py-1 text-[11.5px] font-medium text-ink hover:bg-rule">View</a>
+                      <a href={mailAttachmentHref(item.id, name)} download={name} className="rounded-full bg-info-soft px-2.5 py-1 text-[11.5px] font-medium text-info hover:brightness-95">Download</a>
+                    </span>
+                  ))}
+                  {filesOf(item.id).map((f) => (
+                    <span key={f.id} className="inline-flex min-w-[260px] flex-1 items-center gap-2.5 rounded-[12px] border border-card-line bg-surface px-3.5 py-2.5 text-[12.5px]">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-bg-brand text-brand">
+                        <Icon name="file" size={14} />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-medium text-ink">{f.name}</span>
+                      <a href={viewHref(f)} target="_blank" rel="noreferrer" className="rounded-full bg-sunk px-2.5 py-1 text-[11.5px] font-medium text-ink hover:bg-rule">View</a>
+                      <a href={viewHref(f)} download={f.name} className="rounded-full bg-info-soft px-2.5 py-1 text-[11.5px] font-medium text-info hover:brightness-95">Download</a>
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
             {item.direction === "out" && item.state !== "sent" && (

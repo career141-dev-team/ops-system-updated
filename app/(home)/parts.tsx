@@ -9,13 +9,15 @@ import type { Tone, WorkButton, WorkRow } from "@/lib/myWorkView";
 
 /** The numbers strip under the tabs (W1 128:47): equal columns split by hairlines. */
 /** A number with an `href` opens the place that lists what it counts (owner, 18 Dec: every number is clickable). */
-export function StatStrip({ stats }: { stats: { label: string; value: ReactNode; caption: string; tone?: "danger" | "warn" | "info" | "ink" | "ok"; href?: string }[] }) {
-  const tone = { danger: "text-danger", warn: "text-warn", info: "text-info", ink: "text-ink", ok: "text-success" };
+export function StatStrip({ stats, pad = false }: { stats: { label: string; value: ReactNode; caption: string; tone?: "danger" | "warn" | "info" | "violet" | "ink" | "ok"; href?: string }[]; pad?: boolean }) {
+  const tone = { danger: "text-danger", warn: "text-warn", info: "text-info", violet: "text-violet", ink: "text-ink", ok: "text-success" };
   const tile = "-mx-3 -my-2 flex min-w-0 flex-1 flex-col gap-1 rounded-[16px] px-3 py-2 transition-colors hover:bg-sunk";
+  const renderVal = (v: ReactNode) =>
+    typeof v === "number" ? (pad ? String(v).padStart(2, "0") : <CountUp value={v} />) : v;
   const body = (s: (typeof stats)[number]) => (
     <>
       <p className="order-2 text-[14px] font-medium">{s.label}</p>
-      <p className={"t-num " + tone[s.tone ?? "ink"]}>{typeof s.value === "number" ? <CountUp value={s.value} /> : s.value}</p>
+      <p className={"t-num tabular-nums " + tone[s.tone ?? "ink"]}>{renderVal(s.value)}</p>
       <p className="order-3 text-[12px] text-ink-3">{s.caption}</p>
     </>
   );
@@ -36,7 +38,7 @@ export function StatStrip({ stats }: { stats: { label: string; value: ReactNode;
           ) : (
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <p className="order-2 text-[14px] font-medium">{s.label}</p>
-              <p className={"t-num " + tone[s.tone ?? "ink"]}>{typeof s.value === "number" ? <CountUp value={s.value} /> : s.value}</p>
+              <p className={"t-num tabular-nums " + tone[s.tone ?? "ink"]}>{renderVal(s.value)}</p>
               <p className="order-3 text-[12px] text-ink-3">{s.caption}</p>
             </div>
           )}

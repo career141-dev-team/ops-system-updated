@@ -23,7 +23,8 @@ export default function CallPanel({ db, task, mode, now, back, close }: { db: Op
   const subject = c.ctx.set;
   return (
     <Panel
-      kicker={writing ? "Ops Drawer · Write Result" : "Ops Drawer · ?panel=call-client"}
+      kicker={writing ? "Ops Drawer · ?panel=write-result" : "Ops Drawer · ?panel=call-client"}
+      kickerTone="info"
       title={writing ? "Result of the call with " + name : "Log Call — " + name}
       sub={c.sub || undefined}
       closeHref={close}
@@ -134,8 +135,24 @@ export default function CallPanel({ db, task, mode, now, back, close }: { db: Op
           <PanelField label="Who you spoke to">
             <input name="spokeTo" defaultValue={c.person?.name ?? ""} placeholder="a name, or that nobody answered" required className={panelInput} />
           </PanelField>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { value: "reached", label: "Reached" },
+                { value: "no_answer", label: "No answer" },
+                { value: "call_back", label: "Call back later" },
+              ] as const
+            ).map((opt, idx) => (
+              <label key={opt.value} className="relative inline-flex cursor-pointer">
+                <input type="radio" name="callQuickOutcome" value={opt.value} defaultChecked={idx === 0} className="peer sr-only" />
+                <span className="inline-flex items-center rounded-full bg-sunk px-4 py-1.5 text-[12.5px] font-medium text-ink-2 transition-colors hover:bg-rule peer-checked:bg-brand peer-checked:text-white">
+                  {opt.label}
+                </span>
+              </label>
+            ))}
+          </div>
           <PanelField label="Call result" hint="One line about what was said. A call is not finished until it is written down.">
-            <textarea name="outcome" rows={3} required placeholder="Note: what was said, what happens next" className={panelInput} />
+            <textarea name="outcome" rows={3} required placeholder="Record call summary & next follow-up date..." className={panelInput} />
           </PanelField>
         </PanelSection>
 

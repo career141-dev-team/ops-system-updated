@@ -113,75 +113,76 @@ export function WhatsAppPanel({ view, now }: { view: WhatsAppView; now: number }
   );
 }
 
-const TONE = { good: "bg-bg-ok text-success", info: "bg-info-soft text-info", warn: "bg-warn-soft text-warn" } as const;
+const TONE = { good: "bg-bg-brand text-brand", info: "bg-info-soft text-info", warn: "bg-warn-soft text-warn" } as const;
 
 /** I3 (133:384). Posted team notes merged with desk milestones; authors can delete their own note (22 Nov). */
 export function NewsPanel({ items, now, name, memberId, follow, mayModerate = false }: { items: NewsItem[]; now: number; name: string; memberId: string; follow: NewsFollow; mayModerate?: boolean }) {
-  const days = groupByDay(items);
-  const dayLabel = (d: string) => {
-    const today = new Date(now + 5.5 * 3_600_000).toISOString().slice(0, 10);
-    const days = Math.round((Date.parse(today) - Date.parse(d)) / 86_400_000);
-    if (days === 0) return "Today";
-    if (days === 1) return "Yesterday";
-    return new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-  };
   return (
     <div className="flex flex-col gap-[18px]">
-      <nav aria-label="Follow" className="flex flex-wrap gap-2">
-        {([["mine", "My clients"], ["all", "All"], ["placements", "Placements only"]] as const).map(([key, label]) => (
-          <Link key={key} href={"/mail?view=news&follow=" + key} replace scroll={false} aria-current={follow === key ? "true" : undefined}
-            className="t-small rounded-full bg-sunk px-4 py-2 text-ink-2 aria-current:bg-brand aria-current:text-white">{label}</Link>
+      <nav aria-label="Follow" className="flex flex-wrap items-center gap-2">
+        {([
+          ["all", `Everything (${items.length})`],
+          ["mine", "My clients"],
+          ["placements", "Offers & Joining"],
+        ] as const).map(([key, label]) => (
+          <Link
+            key={key}
+            href={"/mail?view=news&follow=" + key}
+            replace
+            scroll={false}
+            aria-current={follow === key ? "true" : undefined}
+            className="rounded-full bg-sunk px-4 py-1.5 text-[12.5px] font-medium text-ink-2 transition-colors hover:bg-rule aria-current:bg-violet aria-current:text-white"
+          >
+            {label}
+          </Link>
         ))}
       </nav>
-      <div className="flex min-w-0 flex-1 flex-col gap-3 max-pg-lg:w-full">
-        <form action={postTeamNote} className="flex items-center gap-4 rounded-[20px] bg-surface px-[22px] py-[18px]">
-          <input type="hidden" name="back" value="/mail?view=news" />
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-soft t-body-m text-brand">{initialsOf(name)}</span>
-          <input name="body" required minLength={2} maxLength={500} aria-label="Write a note to the team" placeholder="Write a note to the team" className="min-w-0 flex-1 h-11 rounded-full bg-sunk px-[18px] t-body outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-brand/25" />
-          <SubmitButton id="post-note" className="t-label rounded-full bg-brand px-4 py-2 text-white hover:bg-brand/90">Post</SubmitButton>
-        </form>
-        {days.length === 0 ? (
-          <EmptyState icon="bell" title="No team news yet">
-            Signed agreements, booked interviews, placements, and team notes will appear here as they happen.
-          </EmptyState>
+      <form action={postTeamNote} className="flex items-center gap-3 rounded-[20px] border border-card-line bg-surface px-5 py-3.5 shadow-card-plain">
+        <input type="hidden" name="back" value="/mail?view=news" />
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-violet-soft text-[12.5px] font-medium text-violet">{initialsOf(name)}</span>
+        <input name="body" required minLength={2} maxLength={500} aria-label="Write a note to the team" placeholder="Write a note to the team" className="h-10 min-w-0 flex-1 rounded-full bg-sunk px-4 t-body outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-violet/25" />
+        <SubmitButton id="post-note" className="rounded-full bg-brand px-4 py-2 text-[12.5px] font-medium text-white hover:bg-brand-strong">Post</SubmitButton>
+      </form>
+      <div className="rounded-[22px] border border-card-line bg-surface px-6 py-2 shadow-card">
+        {items.length === 0 ? (
+          <div className="py-6">
+            <EmptyState icon="bell" title="No team news yet">
+              Signed agreements, booked interviews, placements, and team notes will appear here as they happen.
+            </EmptyState>
+          </div>
         ) : (
-          days.map((g) => (
-            <div key={g.day} className="flex flex-col gap-3">
-              <div className="flex items-center gap-2.5 px-2 pb-1 pt-3.5">
-                <span className="size-2 rounded-[4px] bg-ink-2" />
-                <span className="t-body-m text-ink-2">{dayLabel(g.day)}</span>
-                <span className="t-small text-ink-3">{g.items.length}</span>
-              </div>
-              {g.items.map((n) => (
-                <div key={n.id} className="flex items-start gap-4 rounded-[20px] bg-surface px-[22px] py-[18px]">
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-sunk t-body-m text-ink-2">{initialsOf(n.by)}</span>
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <p className="flex items-center gap-2.5">
-                      <span className={"t-label flex items-center gap-1.5 rounded-full px-2.5 py-1 " + TONE[n.tone]}>
-                        <span aria-hidden="true" className="size-1.5 rounded-[3px] bg-current" />
-                        {n.kind}
-                      </span>
-                      <span className="t-small text-ink-3">{n.by} · {bubbleWhen(n.at, now)}</span>
-                    </p>
-                    <p className="t-body-m">{n.text}</p>
-                    {n.about && (
-                      <p className="t-small flex items-center gap-1.5 text-brand">
-                        <Icon name="link" size={14} />
-                        {n.href ? <Link href={n.href} className="hover:underline">{n.about}</Link> : n.about}
-                      </p>
-                    )}
-                  </div>
+          <div className="flex flex-col divide-y divide-rule">
+            {items.map((n) => (
+              <div key={n.id} className="flex items-center gap-4 py-4 max-md:flex-wrap">
+                <span className="w-[78px] shrink-0 text-[12px] text-ink-3 tabular-nums">{bubbleWhen(n.at, now)}</span>
+                <span className={"inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-medium " + TONE[n.tone]}>
+                  <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                  {n.kind}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="t-body-m truncate text-ink">{n.text}</p>
+                  <p className="t-small mt-0.5 truncate text-ink-3">
+                    {n.by}
+                    {n.about ? ` · ${n.about}` : ""}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {n.href && (
+                    <Link href={n.href} className="text-[12.5px] font-medium text-brand hover:underline">
+                      Open ›
+                    </Link>
+                  )}
                   {(n.authorId === memberId || mayModerate) && n.authorId && (
                     <form action={deleteTeamNote}>
                       <input type="hidden" name="back" value="/mail?view=news" />
                       <input type="hidden" name="id" value={n.id} />
-                      <SubmitButton id={"del-" + n.id} aria-label={"Delete note: " + n.text.slice(0, 40)} className={pillSecondary + " !py-1.5"}>Delete</SubmitButton>
+                      <SubmitButton id={"del-" + n.id} aria-label={"Delete note: " + n.text.slice(0, 40)} className={pillSecondary + " !py-1"}>Delete</SubmitButton>
                     </form>
                   )}
                 </div>
-              ))}
-            </div>
-          ))
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>

@@ -28,6 +28,12 @@ const STEP_TONE: Record<PlanStatus, string> = {
   Approved: "bg-bg-brand text-brand",
   "Revision Required": "bg-danger-soft text-danger",
 };
+const STEP_DOT: Record<PlanStatus, string> = {
+  Draft: "bg-ink-3",
+  "Pending Approval": "bg-warn",
+  Approved: "bg-brand",
+  "Revision Required": "bg-danger",
+};
 const PRIORITY_TONE = { High: "bg-danger-soft text-danger", Medium: "bg-warn-soft text-warn", Low: "bg-sunk text-ink-2" };
 const STATUS_TONE = { "In Progress": "bg-info-soft text-info", "Not Started": "bg-sunk text-ink-2", Pending: "bg-warn-soft text-warn" };
 const REMINDER_ICON: Record<string, IconName> = { candidate: "user", client: "building", confirm: "check", feedback: "chat", cv: "file", offer: "briefcase", deadline: "clock" };
@@ -115,26 +121,29 @@ export function OpsOverview({
           <div className="flex flex-wrap items-center gap-2">
             <span className="t-small text-ink-2">Plan status:</span>
             {PLAN_STEPS.map((s) => (
-              <span key={s} className={badge + " " + (s === status ? STEP_TONE[s] + " ring-1 ring-current" : "bg-sunk text-ink-3")}>{s}</span>
+              <span key={s} className={badge + " inline-flex items-center gap-1.5 " + (s === status ? STEP_TONE[s] : "bg-sunk text-ink-3")}>
+                {s === status && <span aria-hidden="true" className={"size-1.5 rounded-full " + STEP_DOT[s]} />}
+                {s}
+              </span>
             ))}
             {status === "Draft" && <span className={badge + " " + STEP_TONE.Draft}>Not sent yet</span>}
           </div>
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-2">
             <Link href="/?view=plan&panel=plan-task" className={pillSecondary}><Icon name="plus" />Add tasks</Link>
             <Link href="/?view=plan&panel=plan-task" className={pillSecondary}><Icon name="plus" />Add personal tasks</Link>
-            <Link href="/?view=plan" className={pillSecondary}><Icon name="list" />Include tasks assigned by the Lead</Link>
-            <Link href="/?view=plan" className={pillSecondary}><Icon name="refresh" />Rearrange task priorities</Link>
-            <Link href="/?view=plan" className={pillSecondary}><Icon name="pen" />Edit the plan</Link>
+            <Link href="/?view=plan" className={pillSecondary}>Include Lead tasks</Link>
+            <Link href="/?view=plan" className={pillSecondary}>Rearrange</Link>
+            <Link href="/?view=plan" className={pillSecondary}>Edit plan</Link>
           </div>
           {items.length === 0 ? (
             <p className="t-small rounded-[16px] bg-sunk px-4 py-3 text-ink-2">Nothing is in today&apos;s plan yet. Add tasks, then send it to the Lead.</p>
           ) : (
             <div className="overflow-x-auto rounded-[16px] ring-1 ring-rule">
-              <table className="w-full min-w-[640px] text-left">
-                <thead className="bg-sunk">
+              <table className="w-full min-w-[560px] text-left">
+                <thead className="bg-sunk/70">
                   <tr className="t-micro text-ink-3">
-                    {["Task", "Related to", "Priority", "Time", "Expected finish", "Remarks"].map((h) => (
-                      <th key={h} className="px-3 py-3 font-medium first:pl-4">{h}</th>
+                    {["Task description", "Related position / client", "Priority", "Est.", "Finish"].map((h) => (
+                      <th key={h} className="px-3 py-3 font-medium uppercase first:pl-4">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -143,16 +152,15 @@ export function OpsOverview({
                     const t = taskOf(it.taskId);
                     const word = priorityChip(t?.priority);
                     return (
-                      <tr key={it.taskId} className="border-t border-rule align-top">
-                        <td className="py-3 pl-4 pr-3">
+                      <tr key={it.taskId} className="border-t border-rule align-middle">
+                        <td className="py-3.5 pl-4 pr-3">
                           {t ? <Link href={"/tasks/" + t.id} className="font-medium hover:underline">{t.title}</Link> : "A task that is gone"}
                           {t?.state === "done" && <span className="ml-2 text-brand">✓ done</span>}
                         </td>
-                        <td className="px-3 py-3 text-ink-2">{t ? relatedOf(t) : "–"}</td>
-                        <td className="px-3 py-3"><span className={badge + " " + PRIORITY_TONE[word]}>{word}</span></td>
-                        <td className="whitespace-nowrap px-3 py-3">{it.estimatedMinutes ? (it.estimatedMinutes >= 60 ? it.estimatedMinutes / 60 + " hr" : it.estimatedMinutes + " min") : "–"}</td>
-                        <td className="whitespace-nowrap px-3 py-3">{it.expectedFinishAt ? clockOf(it.expectedFinishAt) : "–"}</td>
-                        <td className="px-3 py-3 text-ink-2">{it.remarks || "–"}</td>
+                        <td className="px-3 py-3.5 text-ink-2">{t ? relatedOf(t) : "–"}</td>
+                        <td className="px-3 py-3.5"><span className={badge + " " + PRIORITY_TONE[word]}>{word}</span></td>
+                        <td className="whitespace-nowrap px-3 py-3.5 tabular-nums">{it.estimatedMinutes ? (it.estimatedMinutes >= 60 ? it.estimatedMinutes / 60 + "h" : it.estimatedMinutes + "m") : "–"}</td>
+                        <td className="whitespace-nowrap px-3 py-3.5 tabular-nums">{it.expectedFinishAt ? clockOf(it.expectedFinishAt) : "–"}</td>
                       </tr>
                     );
                   })}
@@ -164,12 +172,15 @@ export function OpsOverview({
             <form action={submitDayPlanAction}>
               <input type="hidden" name="date" value={date} />
               <input type="hidden" name="back" value="/#plan" />
-              <button type="submit" className={pillBrand}><Icon name="arrow-right" />Send plan to Lead</button>
+              <button type="submit" className={pillBrand}>Send plan to Lead ›</button>
             </form>
           ) : (
-            <p className="t-small text-ink-2">
-              {status === "Pending Approval" ? "The plan is submitted for approval." : status === "Approved" ? "The Lead approved your plan. Work from Today." : "Add tasks to send the plan."}
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/?view=plan" className={pillBrand}>Send plan to Lead ›</Link>
+              <p className="t-small text-ink-3">
+                {status === "Pending Approval" ? "Plan submitted · awaiting approval" : status === "Approved" ? "Approved by your Lead. Work from Today." : "Add tasks to send the plan."}
+              </p>
+            </div>
           )}
         </Box>
 
@@ -191,20 +202,28 @@ export function OpsOverview({
         <Box id="pending" icon="list" tone="violet" title="Pending Actions" count={pending.reduce((n, r) => n + r.tasks.length, 0)} countLabel="open" href="/?view=tasks" linkLabel="View ›">
           <ListRows rows={pending} icons={PENDING_ICON} tones={PENDING_TONE} nameOf={nameOf} />
         </Box>
-        <Box id="interviews" icon="calendar" tone="indigo" title="Upcoming Interviews" count={interviews.today.length + interviews.upcoming.length} href="/calendar" linkLabel="Calendar">
-          <div className="flex gap-2">
-            {(["today", "upcoming"] as const).map((k) => (
-              <Link key={k} href={"/?iv=" + k + "#interviews"} scroll={false} className={"rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors " + (ivTab === k ? "bg-info text-white" : "bg-sunk text-ink-2 hover:bg-rule")}>
-                {k === "today" ? "Today" : "Upcoming"} ({interviews[k].length})
-              </Link>
-            ))}
-          </div>
+        <Box
+          id="interviews"
+          icon="calendar"
+          tone="indigo"
+          title="Upcoming Interviews"
+          href="/calendar"
+          linkLabel=""
+          extra={
+            <div className="flex gap-1.5">
+              {(["today", "upcoming"] as const).map((k) => (
+                <Link key={k} href={"/?iv=" + k + "#interviews"} scroll={false} className={"rounded-full px-3 py-1 text-[11.5px] font-medium transition-colors " + (ivTab === k ? "bg-info text-white" : "bg-sunk text-ink-2 hover:bg-rule")}>
+                  {k === "today" ? "Today" : "Upcoming"} ({interviews[k].length})
+                </Link>
+              ))}
+            </div>
+          }
+        >
           {ivs.length === 0 ? (
             <p className="t-small text-ink-3">{ivTab === "today" ? "No interview today." : "No interview in the next 7 days."}</p>
           ) : (
             <More rows={ivs} render={(i) => <InterviewLine key={i.id} i={i} position={interviews.position(i)} client={interviews.client(i)} />} />
           )}
-          <p className="t-small text-ink-3">Includes interview time and venue, mode and meeting link, candidate and client details, and interview confirmation status.</p>
         </Box>
       </div>
 
@@ -323,18 +342,24 @@ function AssignedLine({ t, nameOf }: { t: OpsTask; nameOf: (id: string) => strin
   );
   return (
     <details className="group/task py-3.5">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-56">
-          <p className="t-body-m text-ink">{t.title}</p>
+      <summary className="flex cursor-pointer list-none flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="t-body-m min-w-0 flex-1 truncate text-ink">{t.title}</p>
+          <span className={badge + " inline-flex shrink-0 items-center gap-1.5 " + STATUS_TONE[st]}>
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-current opacity-70" />
+            {st}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className={"t-small " + (late ? "text-danger" : "text-ink-3")}>
-            Assigned by {nameOf(t.createdBy ?? "")} · {dueLabel(t.dueAt)}{late ? " · overdue" : ""}
+            {nameOf(t.createdBy ?? "")} · {t.priority ?? word} · {dueLabel(t.dueAt)}{late ? " · overdue" : ""}
             {t.blockerNote ? " · blocker told" : ""}
             {t.extensionRequestedDueAt ? " · more time asked" : ""}
           </p>
+          <span className="shrink-0 text-[11.5px] font-medium text-brand group-open/task:underline">
+            Mark done · Extension · Blocker
+          </span>
         </div>
-        <span className={badge + " " + PRIORITY_TONE[word]}>{word}</span>
-        <span className={badge + " " + STATUS_TONE[st]}>{st}</span>
-        <span className={rowView + " group-open/task:bg-ink group-open/task:text-surface"} aria-label="Actions">⋯</span>
       </summary>
       <div className="mt-3 grid gap-4 rounded-[16px] bg-sunk/70 p-4 md:grid-cols-2">
         <form action={updateTaskProgressAction} className="flex flex-col gap-2">

@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import Icon from "@/app/Icon";
 import { createTaskAction } from "@/app/actions/tasks";
 import { TaskFiles } from "@/app/(home)/TaskFiles";
 import { DeleteTaskFields, DeleteTaskForm } from "@/app/(home)/DeleteTask";
@@ -64,33 +65,43 @@ export function DayPlanView({
   const overdueCount = listed.filter((t) => t.state === "open" && t.dueAt < Date.now()).length;
   const carriedCount = listed.filter((t) => Boolean(t.carriedFromDate)).length;
   return (
-    <>
+    <div className="flex flex-col gap-5">
+      {state === "submitted" && !ownDay && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-warn/25 bg-warn-soft/60 px-5 py-3.5">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-surface text-warn shadow-xs">
+              <Icon name="clock" size={14} />
+            </span>
+            <div>
+              <p className="text-[13.5px] font-medium text-warn">Sent to your Ops Lead · Waiting for approval</p>
+              <p className="text-[12px] text-ink-2">You can continue ordinary tasks while waiting. Any task added after approval is tagged &lsquo;Added mid-day&rsquo;.</p>
+            </div>
+          </div>
+          {plan && plan.items.length > 0 && (
+            <span className="shrink-0 rounded-full bg-surface px-3.5 py-1 text-[12px] font-medium text-ink shadow-xs tabular-nums">
+              Planned: {perf.plannedCompleted}/{perf.plannedTotal}{perf.planCompletionPct !== null ? ` (${perf.planCompletionPct}%)` : ""}
+            </span>
+          )}
+        </div>
+      )}
+      {state === "approved" && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-success/25 bg-bg-brand px-5 py-3.5 text-success">
+          <div>
+            <p className="t-body-m">{ownDay ? "Your day is started. Work through it now." : "Your plan is approved. Work through it now."}</p>
+            <p className="t-small text-ink-2">Open a task to do it and mark it done. Anything you add from here is marked &ldquo;Added mid-day&rdquo;.</p>
+          </div>
+          {plan && plan.items.length > 0 && (
+            <span className="shrink-0 rounded-full bg-surface px-3.5 py-1 text-[12px] font-medium text-ink shadow-xs tabular-nums">
+              Planned: {perf.plannedCompleted}/{perf.plannedTotal}{perf.planCompletionPct !== null ? ` (${perf.planCompletionPct}%)` : ""}
+            </span>
+          )}
+        </div>
+      )}
       {/* Strictly 2 direct grid children so End-of-Day Summary ALWAYS stays side-by-side beside Plan the Day. */}
       <div className="grid items-start gap-5 pg-lg:grid-cols-[minmax(0,1fr)_360px] pg-xl:grid-cols-[minmax(0,1fr)_400px]">
       <Card
-        title={`Plan the Day · ${date}`}
-        sub={ownDay ? "Select and order your tasks for today, then start." : "Select and order your tasks for today, add estimates and remarks, and submit to your Ops Lead for approval."}
-        right={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <span className={"rounded-full px-3 py-1 text-[12px] font-medium " + STATE_TONE[state]}>
-              {ownDay ? (state === "approved" ? "Started" : "Not started") : PLAN_STATE_LABEL[state]}
-              {plan && !ownDay ? ` · Rev ${plan.revision}` : ""}
-            </span>
-            <Link href={addHref} scroll={false} className="rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">
-              + Add a task
-            </Link>
-          </div>
-        }
+        title="Today's Plan Items (Order · Mins · Finish · Remarks)"
       >
-        {state === "approved" && (
-          <div role="status" className="rounded-[14px] border border-success bg-success/10 px-4 py-3 text-success">
-            <p className="t-body-m">{ownDay ? "Your day is started. Work through it now." : "Your plan is approved. Work through it now."}</p>
-            <p className="t-small">Open a task to do it and mark it done. Anything you add from here is marked &ldquo;Added mid-day&rdquo;.</p>
-          </div>
-        )}
-        {state === "submitted" && !ownDay && (
-          <p role="status" className="t-small rounded-[14px] bg-warn/10 px-4 py-3 text-warn">Sent to your Ops Lead. Waiting for approval.</p>
-        )}
 
         {plan?.reviewComment && (
           <div
@@ -111,7 +122,7 @@ export function DayPlanView({
           </div>
         )}
 
-        {plan && plan.items.length > 0 && (
+        {plan && plan.items.length > 0 && state !== "submitted" && state !== "approved" && (
           <div className="flex flex-wrap gap-3 text-[12px] text-ink-3">
             <span>
               Planned: <strong className="text-ink">{perf.plannedCompleted}/{perf.plannedTotal}</strong>
@@ -362,6 +373,6 @@ export function DayPlanView({
           </form>
         </Panel>
       )}
-    </>
+    </div>
   );
 }
