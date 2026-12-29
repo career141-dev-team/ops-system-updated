@@ -26,6 +26,16 @@ export const BOARD_COLUMNS = [
 
 type Card = BoardCard & { team?: TeamCard["team"] };
 
+const TEAM_STATUS_TEXT: Record<TeamCard["team"]["chip"], string> = {
+  "In Progress": "text-info",
+  "Not Started": "text-ink-2",
+  Pending: "text-warn",
+  Overdue: "text-danger",
+  Completed: "text-success",
+  Transferred: "text-ink-2",
+  Cancelled: "text-ink-3",
+};
+
 const PRIORITY_CHIP = {
   High: "border border-danger/20 bg-danger-soft text-danger",
   Medium: "border border-warn/20 bg-warn-soft text-warn",
@@ -81,11 +91,11 @@ export function TaskBoard({
   finishOf?: (taskId: string) => React.ReactNode;
 }) {
   return (
-    <Card>
+    <div className="min-w-0">
       <p className="sr-only">{sub}</p>
-      <TaskDrag className="flex gap-4 overflow-x-auto pb-2">
+      <TaskDrag className="grid grid-cols-1 gap-3.5 overflow-x-auto pb-2 sm:grid-cols-2 lg:grid-cols-3 pg-lg:grid-cols-5">
         {BOARD_COLUMNS.map((col) => (
-          <div key={col.key} id={"col-" + col.key} data-column={col.key} className={"flex min-w-[295px] flex-1 flex-col gap-3 rounded-[18px] border p-3.5 " + col.tint}>
+          <div key={col.key} id={"col-" + col.key} data-column={col.key} className={"flex min-w-[210px] flex-1 flex-col gap-3 rounded-[18px] border p-3.5 " + col.tint}>
             <p className="t-body-m flex items-center gap-2 px-1">
               <span aria-hidden="true" className={"size-2 rounded-full " + col.dot} />
               <span className="flex-1 text-[13.5px] font-medium text-ink">{col.label}</span>
@@ -99,13 +109,29 @@ export function TaskBoard({
                   const prog = stepProgress(full?.steps);
                   return (
                     <article key={t.key} className={"flex flex-col gap-1.5 rounded-[14px] border bg-white p-4 shadow-[0_2px_8px_rgb(15_23_42/0.05)] dark:bg-surface " + col.cardBorder}>
-                      <span className={"w-fit rounded-full px-2.5 py-0.5 text-[11px] font-medium " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={"w-fit rounded-full px-2.5 py-0.5 text-[11px] font-medium " + ACTIVITY[t.activity].chip}>
+                          {ACTIVITY[t.activity].label}{t.team ? " · " + (full?.priority ?? "P3") : ""}
+                        </span>
+                        {t.team && (
+                          <span title={t.team.ownerName} className="grid size-6 shrink-0 place-items-center rounded-full bg-info-soft text-[10px] font-medium text-info">
+                            {t.team.owner}
+                          </span>
+                        )}
+                      </div>
                       <Link scroll={false} href={panel("task-detail", t.key)} className="text-[13.5px] font-medium leading-[19px] text-ink hover:text-brand hover:underline">
                         {t.title}
                       </Link>
                       <p className="text-[12px] text-ink-2">{t.sub}</p>
-                      <p className="text-[11.5px] text-ink-3">{t.due}</p>
-                      {t.team && <TeamChips team={t.team} />}
+                      {t.team ? (
+                        <div className="flex items-center justify-between gap-2 border-t border-rule pt-2">
+                          <span className={"text-[11.5px] font-medium " + TEAM_STATUS_TEXT[t.team.chip]}>{t.team.chip}</span>
+                          <span className="text-[11.5px] text-ink-3">{t.due.replace(/^Done /, "")}</span>
+                        </div>
+                      ) : (
+                        <p className="text-[11.5px] text-ink-3">{t.due}</p>
+                      )}
+                      {t.team?.assignedBy && <p className="text-[11px] text-ink-3">Assigned by {t.team.assignedBy}</p>}
                       {prog.total > 0 && (
                         <span className="w-fit rounded-full bg-bg-brand px-2.5 py-0.5 text-[11px] font-medium text-success">
                           {prog.done}/{prog.total} steps done
@@ -123,6 +149,11 @@ export function TaskBoard({
                 board[col.key].map((t) => {
                   const full = tasks.find((x) => x.id === t.key);
                   const prog = stepProgress(full?.steps);
+                  const teamDue = t.team
+                    ? t.team.chip === "Completed"
+                      ? t.due.replace(/^Done /, "")
+                      : t.due.replace(/^(?:Overdue · )?Due /, "")
+                    : "";
                   return (
                     <article
                       key={t.key}
@@ -130,16 +161,35 @@ export function TaskBoard({
                       draggable
                       className={"flex cursor-grab flex-col gap-1.5 rounded-[14px] border bg-white p-4 shadow-[0_2px_8px_rgb(15_23_42/0.05)] transition-shadow hover:shadow-[0_4px_12px_rgb(15_23_42/0.08)] active:cursor-grabbing dark:bg-surface " + col.cardBorder}
                     >
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={"w-fit rounded-full px-2.5 py-0.5 text-[11px] font-medium " + ACTIVITY[t.activity].chip}>{ACTIVITY[t.activity].label}</span>
-                        {t.byLead && <ByLeadBadge />}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={"w-fit rounded-full px-2.5 py-0.5 text-[11px] font-medium " + ACTIVITY[t.activity].chip}>
+                            {ACTIVITY[t.activity].label}{t.team ? " · " + (full?.priority ?? "P3") : ""}
+                          </span>
+                          {!t.team && t.byLead && <ByLeadBadge />}
+                        </div>
+                        {t.team && (
+                          <span title={t.team.ownerName} className="grid size-6 shrink-0 place-items-center rounded-full bg-info-soft text-[10px] font-medium text-info">
+                            {t.team.owner}
+                          </span>
+                        )}
                       </div>
                       <Link scroll={false} href={panel("task-detail", t.key)} className="text-[13.5px] font-medium leading-[19px] text-ink hover:text-brand hover:underline">
                         {t.title}
                       </Link>
                       <p className="text-[12px] text-ink-2">{t.sub}</p>
-                      {t.team ? <TeamChips team={t.team} /> : t.status && <StatusSelect taskId={t.key} status={t.status} />}
-                      <p className={"text-[11.5px] font-medium " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due}</p>
+                      {t.team ? (
+                        <div className="flex items-center justify-between gap-2 border-t border-rule pt-2">
+                          <span className={"text-[11.5px] font-medium " + TEAM_STATUS_TEXT[t.team.chip]}>{t.team.chip}</span>
+                          <span className="text-[11.5px] text-ink-3">{teamDue}</span>
+                        </div>
+                      ) : (
+                        <>
+                          {t.status && <StatusSelect taskId={t.key} status={t.status} />}
+                          <p className={"text-[11.5px] font-medium " + (col.key === "late" ? "text-danger" : col.key === "waits" ? "text-warn" : "text-ink-3")}>{t.due}</p>
+                        </>
+                      )}
+                      {t.team?.assignedBy && <p className="text-[11px] text-ink-3">Assigned by {t.team.assignedBy}</p>}
                       {finishOf?.(t.key)}
                       {prog.total > 0 && (
                         <Link
@@ -205,6 +255,6 @@ export function TaskBoard({
           </div>
         ))}
       </TaskDrag>
-    </Card>
+    </div>
   );
 }

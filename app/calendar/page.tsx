@@ -190,14 +190,14 @@ export default async function CalendarPage({
           Teams / Outlook events are missing from this week: {outlookProblem}
         </p>
       )}
-      <nav className={"flex flex-wrap items-center gap-2.5" + (table ? " hidden" : "")} aria-label="Show">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <nav className={"flex flex-wrap items-center gap-2 rounded-[20px] border border-card-line bg-surface px-4 py-2.5 shadow-card" + (table ? " hidden" : "")} aria-label="Show">
+        <div className="flex flex-wrap items-center gap-1 rounded-full bg-sunk p-1">
           {CALENDAR_WHO_FILTERS.map((f) => (
             <Link
               key={f.key}
               href={here({ who: f.key })}
               aria-current={f.key === who && !person ? "page" : undefined}
-              className={"whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors " + (f.key === who && !person ? "bg-brand text-white" : "bg-sunk text-ink-2 hover:bg-shell hover:text-ink")}
+              className={"whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-medium transition-colors " + (f.key === who && !person ? "bg-ink text-ink-inverse shadow-xs" : "text-ink-2 hover:text-ink")}
             >
               {f.label}
             </Link>
@@ -219,32 +219,51 @@ export default async function CalendarPage({
         )}
         <span className="h-4 w-px bg-rule" aria-hidden="true" />
         <div className="flex flex-wrap items-center gap-1.5">
-          {CALENDAR_CATEGORY_FILTERS.map((f) => (
-            <Link
-              key={f.key}
-              href={here({ kind: f.key })}
-              aria-current={f.key === kind ? "page" : undefined}
-              className={"whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors " + (f.key === kind ? "bg-info text-white" : "bg-sunk text-ink-2 hover:bg-shell hover:text-ink")}
-            >
-              {f.label}
-            </Link>
-          ))}
+          {CALENDAR_CATEGORY_FILTERS.map((f) => {
+            const on = f.key === kind;
+            const st = f.key !== "all" ? KIND_STYLE[f.key as CalendarKind] : null;
+            return (
+              <Link
+                key={f.key}
+                href={here({ kind: f.key })}
+                aria-current={on ? "page" : undefined}
+                className={
+                  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors " +
+                  (on
+                    ? "bg-info text-white"
+                    : st
+                      ? st.box + " " + st.clock + " hover:brightness-95"
+                      : "bg-sunk text-ink-2 hover:bg-shell hover:text-ink")
+                }
+              >
+                {st && <span aria-hidden="true" className={"size-1.5 rounded-full " + (on ? "bg-white" : st.dot)} />}
+                {f.label}
+              </Link>
+            );
+          })}
         </div>
       </nav>
 
       <div className={"flex flex-col items-start gap-[20px] pg-xl:flex-row" + (table ? " hidden" : "")}>
         <div className="w-full min-w-0 flex-1">
-          <Card className="gap-[18px] !p-6">
+          <div className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 pg-xl:grid-cols-6">
               {days.map((day) => {
                 const there = booked.filter((c) => c.when! >= day.startMs && c.when! < day.endMs);
                 return (
-                  <div key={day.name} className="flex min-h-[120px] flex-col gap-2 pg-xl:min-h-[560px] pg-xl:border-l pg-xl:border-rule pg-xl:pl-3 pg-xl:first:border-l-0 pg-xl:first:pl-0">
-                    <div className={"flex flex-col gap-0.5 rounded-[14px] px-2.5 py-2 " + (day.isToday ? "bg-brand-soft text-brand" : "")}>
-                      <p className={"t-micro " + (day.isToday ? "" : "text-ink-3")}>{day.name}</p>
-                      <p className={"t-h2 " + (day.isToday ? "" : "text-ink")}>{day.dayNum}</p>
+                  <div key={day.name} className={"flex min-h-[140px] flex-col gap-2.5 rounded-[18px] border bg-surface p-3 shadow-card-plain pg-xl:min-h-[540px] " + (day.isToday ? "border-info/35" : "border-card-line")}>
+                    <div className="flex items-center justify-between gap-2 px-0.5">
+                      <p className={"text-[13px] font-medium " + (day.isToday ? "text-info" : "text-ink")}>
+                        {day.name} {day.dayNum}
+                      </p>
+                      {day.isToday && (
+                        <span className="rounded-full bg-info-soft px-2 py-0.5 text-[10.5px] font-medium text-info">
+                          Today
+                        </span>
+                      )}
                     </div>
                     <div className="h-px bg-rule" />
+                    {there.length === 0 && <p className="px-0.5 text-[11.5px] text-ink-3">No events</p>}
                     {there.map((c) => {
                       const st = KIND_STYLE[c.kind];
                       const isSel = selected?.id === c.id;
@@ -277,46 +296,59 @@ export default async function CalendarPage({
                   : "Nothing is booked for this filter yet."}
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-5">
-              {(Object.keys(KIND_STYLE) as CalendarKind[]).map((k) => (
-                <span key={k} className="t-small flex items-center gap-1.5 text-ink-3">
-                  <span className={"size-2 rounded-[4px] " + KIND_STYLE[k].dot} />
-                  {KIND_STYLE[k].legend}
-                </span>
-              ))}
-            </div>
-          </Card>
+          </div>
         </div>
 
         <aside className="flex w-full shrink-0 flex-col gap-5 pg-xl:w-[390px]">
           {selectedIv && selectedIv.iv && (
-            <section className="flex flex-col gap-3 rounded-[28px] bg-surface px-6 py-[22px] shadow-card">
-              <p className="t-micro text-ink-3">Selected</p>
-              <Link href={`/interviews/${selectedIv.iv.id}`} className="t-h2 hover:underline">
-                {selectedIv.iv.candidateName}
-              </Link>
-              <p className="t-body-m">
-                {roundWord(selectedIv)} · {dayWord(selectedIv.when!)}, {clockOf(selectedIv.when!)}
-              </p>
-              <p className="t-small text-ink-3">
-                {selectedIv.clientName} · {selectedIv.roleTitle}. {FORMAT_MEANINGS[selectedIv.iv.format as InterviewFormat] ?? selectedIv.iv.format}
-                {selectedIv.iv.interviewers.length > 0 ? ", with " + selectedIv.iv.interviewers.join(", ") : ""}.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <span className={"t-label inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 " + (selectedIv.iv.state === "reconfirmed" ? "bg-brand-soft text-brand" : "bg-warn-soft text-warn")}>
-                  <span className={"size-1.5 rounded-[3px] " + (selectedIv.iv.state === "reconfirmed" ? "bg-brand" : "bg-warn")} />
-                  {selectedIv.iv.state === "reconfirmed" ? "Client reconfirmed" : selectedIv.status?.label}
+            <section className="flex flex-col gap-3.5 rounded-[24px] border border-card-line bg-surface px-6 py-5 shadow-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-info-soft px-3 py-1 text-[11.5px] font-medium text-info">
+                  <span aria-hidden="true" className="size-1.5 rounded-full bg-info" />
+                  Client Interview · {roundWord(selectedIv)}
+                </span>
+                <span className={"inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium " + (selectedIv.iv.state === "reconfirmed" ? "bg-bg-brand text-brand" : "bg-warn-soft text-warn")}>
+                  {selectedIv.iv.state === "reconfirmed" ? "Confirmed" : selectedIv.status?.label}
                 </span>
               </div>
-              <div className="flex gap-2.5 pt-1">
+              <div className="border-b border-rule pb-3">
+                <Link href={`/interviews/${selectedIv.iv.id}`} className="text-[20px] font-medium leading-7 text-ink hover:underline">
+                  {selectedIv.iv.candidateName}
+                </Link>
+                <p className="t-small mt-0.5 text-ink-2">
+                  {selectedIv.roleTitle} · {selectedIv.clientName}
+                </p>
+              </div>
+              <div className="flex flex-col gap-2.5 text-[13px]">
+                <div>
+                  <p className="text-[11.5px] text-ink-3">Schedule Time</p>
+                  <p className="font-medium text-ink">{dayWord(selectedIv.when!)} · {clockOf(selectedIv.when!)} (Sri Lanka)</p>
+                </div>
+                <div>
+                  <p className="text-[11.5px] text-ink-3">Mode</p>
+                  <p className="font-medium text-ink">{FORMAT_MEANINGS[selectedIv.iv.format as InterviewFormat] ?? selectedIv.iv.format}</p>
+                </div>
+                {selectedIv.iv.interviewers.length > 0 && (
+                  <div>
+                    <p className="text-[11.5px] text-ink-3">Panel</p>
+                    <p className="font-medium text-ink">{selectedIv.iv.interviewers.join(", ")}</p>
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                {selectedIv.positionId && (
+                  <Link href={`/positions/${selectedIv.positionId}?view=interviews`} className="inline-flex flex-1 items-center justify-center rounded-full bg-brand px-4 py-2 text-[12.5px] font-medium text-white hover:bg-brand-strong">
+                    Open Position ›
+                  </Link>
+                )}
                 {selectedIv.iv.state === "booked" && roleLink(selectedIv, "reconfirm") && (
-                  <Link href={roleLink(selectedIv, "reconfirm")!} className={pillPrimary}>
+                  <Link href={roleLink(selectedIv, "reconfirm")!} className="inline-flex items-center justify-center rounded-full bg-bg-brand px-4 py-2 text-[12.5px] font-medium text-brand hover:brightness-95">
                     Reconfirmed
                   </Link>
                 )}
                 {roleLink(selectedIv, "find-a-time") && (
-                  <Link href={roleLink(selectedIv, "find-a-time")!} className={pillSecondary}>
-                    Move
+                  <Link href={roleLink(selectedIv, "find-a-time")!} className="inline-flex flex-1 items-center justify-center rounded-full bg-warn-soft px-4 py-2 text-[12.5px] font-medium text-warn hover:brightness-95">
+                    Reschedule
                   </Link>
                 )}
               </div>
@@ -387,15 +419,16 @@ export default async function CalendarPage({
 
       {panel === "start-interview" && mayManage && (
         <Panel
-          boxed
-          kicker="Calendar"
-          title="Start a Discussion"
-          sub="Say whose hiring it is, who it is for, and when."
+          step
+          kicker="Calendar Drawer · ?panel=start-interview"
+          kickerTone="info"
+          title="Start a new interview"
+          sub="Creates Microsoft Teams link & sends invites directly inside Ops"
           closeHref={closeHref("/calendar", sp)}
         >
           <PanelMsg />
           {/* Chips, not PillTabs: a page has one sliding tab bar, and it is Week / Table. */}
-          <nav className="flex flex-wrap gap-1.5 pb-4" aria-label="Whose hiring">
+          <nav className="flex flex-wrap gap-2 pb-4" aria-label="Whose hiring">
             {(["external", "internal"] as const).map((k) => {
               const on = (k === "internal") === internal;
               return (
@@ -405,9 +438,9 @@ export default async function CalendarPage({
                   replace
                   scroll={false}
                   aria-current={on ? "true" : undefined}
-                  className={"t-label rounded-full px-3.5 py-[7px] " + (on ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:bg-shell")}
+                  className={"rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-colors " + (on ? "bg-info text-white" : "bg-sunk text-ink-2 hover:bg-shell")}
                 >
-                  {k === "external" ? "External (client)" : "Internal (Career141)"}
+                  {k === "external" ? "External Client Interview" : "Internal Hiring Interview"}
                 </Link>
               );
             })}

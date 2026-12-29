@@ -28,7 +28,7 @@ import { getAuditBySubject } from "@/data/domains/files";
 import { getDayPlan, listDayPlansForDate } from "@/data/domains/dailyPlans";
 import type { OpsTask } from "@/data/types";
 import { testToolsShown } from "@/lib/clockPass";
-import { computeEodSummary, nextPlanDateKey, pinnedToday, planDateKey } from "@/lib/dailyPlans";
+import { computeEodSummary, nextPlanDateKey, pinnedToday, planDateKey, PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import { ACTIVITY, DRAFT_ACTIVITY } from "@/lib/activityKinds";
 import { draftKind, DRAFT_KINDS } from "@/lib/messages";
 import { firstName, greetingFor } from "@/lib/myWork";
@@ -108,6 +108,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const thanks = thanksToSend(db, member.id, now);
   const openCategory = sp.panel === "category" && sp.on ? categories.find((c) => c.key === sp.on) ?? null : null;
   const myTasksAll = db.tasks.filter((t) => t.assigneeId === member.id);
+  const eodSummary = myPlan?.eod ?? computeEodSummary(member.id, myPlan, db.tasks, db.calls, todayDate, "", "", now);
 
   // Removal (withdrawal) requests the Ops person already sent - shown on the Lead's work day (18 Dec).
   const removals = !leadView ? [] : leadView.pendingApprovals.filter((a) => a.kind === "withdrawal" && a.subjectType === "interview").flatMap((a) => {
@@ -125,18 +126,59 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         .map((m) => {
           const iv = m.subjectType === "interview" ? db.interviews.find((i) => i.id === m.subjectId) : undefined;
           const pos = iv ? db.positions.find((p) => p.id === iv.positionId) : undefined;
-          return { messageId: m.id, candidate: iv?.candidateName ?? m.subject, where: pos?.title ?? "", by: m.createdBy ?? "" };
+          const client = pos ? db.clients.find((c) => c.id === pos.clientId) : undefined;
+          return {
+            messageId: m.id,
+            candidate: iv?.candidateName ?? m.subject,
+            where: [pos?.title, client?.name ? `(${client.name})` : ""].filter(Boolean).join(" "),
+            by: m.createdBy ?? "",
+            createdAt: m.createdAt,
+          };
         });
+  const approvalQueueCount = leadView
+    ? leadView.pendingTaskApprovals.length + leadView.pendingExtensions.length + removals.length + rejections.length
+    : 0;
   const leadDecisions = leadView
     ? leadView.counts.plansAwaitingApproval + leadView.counts.taskApprovalsPending + leadView.counts.extensionRequestsPending + removals.length + rejections.length
     : 0;
+  const rejectionDraftCount = w.drafts.filter((m) => m.templateKey === "candidate.non_selection").length;
+  const groupDraftCount = w.drafts.filter((m) => m.channel === "group_post").length;
+  const chaseDrafts = w.drafts.filter(
+    (m) => m.channel !== "group_post" && m.templateKey !== "candidate.non_selection" && draftKind(m) === "chases",
+  );
+  const interviewDrafts = w.drafts.filter(
+    (m) =>
+      m.channel !== "group_post" &&
+      m.templateKey !== "candidate.non_selection" &&
+      m.subjectType === "interview" &&
+      draftKind(m) !== "chases",
+  );
+  const classifiedDraftIds = new Set([
+    ...w.drafts.filter((m) => m.templateKey === "candidate.non_selection").map((m) => m.id),
+    ...chaseDrafts.map((m) => m.id),
+    ...interviewDrafts.map((m) => m.id),
+    ...w.drafts.filter((m) => m.channel === "group_post").map((m) => m.id),
+  ]);
+  const otherDraftCount = w.drafts.filter((m) => !classifiedDraftIds.has(m.id)).length;
+  const draftHighlights = [
+    { label: "Rejection", count: rejectionDraftCount, tone: "bg-danger-soft text-danger" },
+    { label: "Chase", count: chaseDrafts.length, tone: "bg-warn-soft text-warn" },
+    { label: "Interview", count: interviewDrafts.length, tone: "bg-info-soft text-info" },
+    { label: "Group", count: groupDraftCount, tone: "bg-bg-brand text-brand" },
+    ...(otherDraftCount > 0 ? [{ label: "Other", count: otherDraftCount, tone: "bg-sunk text-ink-2" }] : []),
+  ];
+  const countText = (count: number, singular: string, plural = singular + "s") => `${count} ${count === 1 ? singular : plural}`;
+  const draftSummaryLine =
+    w.drafts.length === 0
+      ? "No drafts are waiting for review."
+      : `${countText(rejectionDraftCount, "lead-gated rejection draft")}, ${countText(chaseDrafts.length, "chase draft")}, ${countText(interviewDrafts.length, "interview draft")}, ${countText(groupDraftCount, "copy-only group post")}${otherDraftCount > 0 ? ` and ${countText(otherDraftCount, "other draft")}` : ""} · Nothing reaches a client until you click Send.`;
 
   const tabs = leadMode
     ? [
         { key: "overview", label: "Overview", href: "/", count: leadDecisions },
         { key: "plans", label: "Team plans", href: "/?view=plans", count: leadView?.counts.plansAwaitingApproval ?? 0 },
         { key: "team", label: "Team tasks", href: "/?view=team", count: leadView?.counts.teamOpenTasks ?? 0 },
-        { key: "approvals", label: "Approvals", href: "/?view=approvals", count: leadView?.counts.taskApprovalsPending ?? 0 },
+        { key: "approvals", label: "Approvals", href: "/?view=approvals", count: approvalQueueCount },
         { key: "plan", label: "My plan", href: "/?view=plan", count: myPlan?.items.length ?? 0 },
         { key: "approve", label: "Drafts", href: "/?view=approve", count: w.counts.approve },
       ]
@@ -154,7 +196,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     team: "Team tasks & assignments",
     approvals: "Approval queue",
     today: greetingFor(now) + ", " + firstName(member.name),
-    plan: "Plan the Day",
+    plan: leadMode ? "Plan the Day" : "Plan the Day · " + todayDate,
     approve: leadMode ? "Drafts to send" : "My Drafts to Send",
     calls: "Calls to Make",
     tasks: "My Tasks",
@@ -162,13 +204,15 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const subs: Record<string, string> = {
     overview: leadMode ? `Team overview · Daily management · ${dayShort(now)}` : `Your daily workspace · ${dayShort(now)}`,
     plans: `${leadView?.counts.plansAwaitingApproval ?? 0} awaiting approval · ${todayDate}`,
-    team: `${leadView?.counts.teamOpenTasks ?? 0} open team tasks · ${leadView?.counts.teamOverdueTasks ?? 0} overdue · ${dayShort(now)}`,
-    approvals: `${leadView?.counts.taskApprovalsPending ?? 0} task sign-off(s) awaiting your decision · ${dayShort(now)}`,
+    team: `${leadView?.counts.teamOpenTasks ?? 0} open team tasks · ${leadView?.counts.teamOverdueTasks ?? 0} overdue · Private personal notes are never shown here`,
+    approvals: `${countText(approvalQueueCount, "item")} awaiting your decision · Outbound rejection emails kept strictly separate from internal sign-offs`,
     today: `${w.counts.today} ${w.counts.today === 1 ? "thing" : "things"} today · ${w.late} pending · ${dayShort(now)}`,
-    plan: `Colombo date ${todayDate}${leadMode ? "" : " · Submit to your Ops Lead for approval"}`,
-    approve: `${w.counts.approve} ${w.counts.approve === 1 ? "draft waits" : "drafts wait"} for you · ${dayShort(now)}`,
-    calls: `${w.counts.calls} to make · ${dayShort(now)}`,
-    tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.board.late.length} to follow up · ${dayShort(now)}`,
+    plan: leadMode
+      ? `Colombo date ${todayDate} · Select and order your tasks for today, then start.`
+      : "Select and order your tasks, add estimated mins & finish times, and submit to your Ops Lead for approval",
+    approve: leadMode ? draftSummaryLine : `${w.counts.approve} ${w.counts.approve === 1 ? "draft waits" : "drafts wait"} for you · ${dayShort(now)}`,
+    calls: `${w.counts.calls} to make · Log outcome directly after hanging up`,
+    tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.board.late.length} to follow up · Today holds tasks approved in your daily plan (private personal tasks stay private)`,
   };
 
 
@@ -187,31 +231,56 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   );
 
   // ── Today ──
+  const todayChip: Record<string, string> = {
+    danger: "bg-danger-soft text-danger",
+    warn: "bg-warn-soft text-warn",
+    info: "bg-info-soft text-info",
+    ink: "bg-bg-brand text-brand",
+  };
   const today = (
     <>
       <StatStrip
+        pad
         stats={[
-          { label: "Pending", href: "/?view=tasks#col-late", value: w.late, caption: w.oldestLate ? "oldest " + w.oldestLate : "nothing overdue", tone: w.late ? "danger" : "ink" },
-          { label: "Drafts", href: "/?view=approve", value: w.counts.approve, caption: "to read and send", tone: w.counts.approve ? "warn" : "ink" },
-          { label: "Calls", href: "/?view=calls", value: w.counts.calls, caption: w.calls[0] ? (w.calls[0].tone === "danger" ? w.calls[0].tag : "next " + w.calls[0].tag) : "none to make" },
-          { label: "Meetings today", href: "/calendar", value: w.meetings.length, caption: w.meetings[0] ? clockOf(w.meetings[0].at) : "none today", tone: w.meetings.length ? "info" : "ink" },
-          { label: "Waiting on others", href: "/?view=tasks#col-waits", value: w.waitsCount, caption: "explicit dependencies" },
+          { label: "Pending", href: "/?view=tasks#col-late", value: w.late, caption: w.oldestLate ? "Oldest " + w.oldestLate : "Nothing overdue", tone: w.late ? "danger" : "ink" },
+          { label: "Drafts", href: "/?view=approve", value: w.counts.approve, caption: "To read and send", tone: w.counts.approve ? "warn" : "ink" },
+          { label: "Calls", href: "/?view=calls", value: w.counts.calls, caption: w.calls[0] ? (w.calls[0].tone === "danger" ? w.calls[0].tag : "Next " + w.calls[0].tag) : "None to make" },
+          { label: "Meetings today", href: "/calendar", value: w.meetings.length, caption: w.meetings[0] ? clockOf(w.meetings[0].at) : "None today", tone: w.meetings.length ? "info" : "ink" },
+          { label: "Waiting on others", href: "/?view=tasks#col-waits", value: w.waitsCount, caption: "Explicit dependencies", tone: w.waitsCount ? "violet" : "ink" },
         ]}
       />
       <div className="grid items-start gap-[20px] pg-lg:grid-cols-2">
-        <Card title="Do First Today" sub="Pending first, then what needs you today. Each has one button.">
+        <Card title="Do First Today">
           {w.doFirst.length === 0 ? (
             <EmptyState icon="check" title="Nothing is waiting on you.">
               A new task, a draft or an email will appear here first.
             </EmptyState>
           ) : (
-            w.doFirst.map((r) => (
-              <AttentionRow key={r.key} row={r}>
-                {r.taskId && finishOf(r.taskId)}
-                {r.byLead && <ByLeadBadge />}
-                {r.taskId && r.status && <StatusSelect taskId={r.taskId} status={r.status} />}
-              </AttentionRow>
-            ))
+            <div className="flex flex-col divide-y divide-rule">
+              {w.doFirst.map((r) => (
+                <div key={r.key} className="flex items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1 max-md:flex-wrap">
+                  <div className="min-w-0 flex-1">
+                    <p className="t-body-m truncate text-ink">{r.title}</p>
+                    <p className="t-small mt-0.5 truncate text-ink-3">{r.line}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {r.byLead && <ByLeadBadge />}
+                    <span className={"rounded-full px-2.5 py-1 text-[11.5px] font-medium " + (todayChip[r.tone] ?? "bg-sunk text-ink-2")}>
+                      {r.tone === "danger" ? "Overdue" : r.tone === "warn" ? "Pending" : "Today"}
+                    </span>
+                    {r.button && (
+                      <Link
+                        href={r.button.href}
+                        scroll={false}
+                        className="rounded-full bg-sunk px-3.5 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-rule"
+                      >
+                        {r.button.label}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
           {w.waitsCount > 0 && (
             <p className="t-small text-ink-3">
@@ -219,64 +288,45 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             </p>
           )}
         </Card>
-        <div className="flex min-w-0 flex-col gap-[18px]">
-      {thanks.length > 0 && (
-        <Card title="Thank-you emails to send" sub="Candidates who attended an interview this week on your positions and have not been thanked yet.">
-          <div className="flex flex-col divide-y divide-rule">
-            {thanks.map((t) => (
-              <div key={t.interviewId} className="-mx-2 flex flex-col gap-3 rounded-[12px] px-2 py-3 hover:bg-sunk">
-                <div className="min-w-0">
-                  <p className="t-body-m flex items-center gap-2 text-ink">
-                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-followup" />
-                    <span className="truncate">Thank {t.candidateName} for attending</span>
-                  </p>
-                  <p className="t-small mt-0.5 truncate pl-4 text-ink-3">
-                    {stageLabel(t.round)} · {db.positions.find((p) => p.id === t.positionId)?.title ?? "Position"} · attended {dayShort(t.attendedAt)}
-                  </p>
-                </div>
-                <div className="pl-4">
+        <Card title="Thank-You Emails & Moved Interviews">
+          {!thanks.length && !moved.length ? (
+            <EmptyState icon="check" title="All caught up">No thank-you emails or interview changes need your attention.</EmptyState>
+          ) : (
+            <div className="flex flex-col divide-y divide-rule">
+              {thanks.map((t) => (
+                <div key={t.interviewId} className="flex items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1 max-md:flex-wrap">
+                  <div className="min-w-0 flex-1">
+                    <p className="t-body-m truncate text-ink">Thank {t.candidateName} for attending</p>
+                    <p className="t-small mt-0.5 truncate text-ink-3">
+                      {stageLabel(t.round)} · {db.positions.find((p) => p.id === t.positionId)?.title ?? "Position"} · Attended {dayShort(t.attendedAt)}
+                    </p>
+                  </div>
                   <Link
                     href={"/positions/" + t.positionId + "?view=interviews&panel=email-thank-you&on=" + t.interviewId}
-                    className="inline-flex rounded-full bg-sunk px-4 py-2 text-[13px] font-medium text-ink hover:bg-rule"
+                    className="shrink-0 whitespace-nowrap rounded-full bg-bg-brand px-4 py-1.5 text-[12px] font-medium text-brand transition-colors hover:brightness-95"
                   >
                     Write thank-you
                   </Link>
                 </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-      {moved.length > 0 && (
-        <Card title="Interviews moved by someone else" sub="On your positions. Acknowledge once you have seen the new time.">
-          <div className="flex flex-col divide-y divide-rule">
-            {moved.map((m) => (
-              <div key={m.interviewId} className="-mx-2 flex flex-col gap-3 rounded-[12px] px-2 py-3 hover:bg-sunk">
-                <div className="min-w-0">
-                  <p className="t-body-m flex items-center gap-2 text-ink">
-                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-meet" />
-                    <span className="truncate">{m.candidateName} · {stageLabel(m.round)} moved</span>
-                  </p>
-                  <p className="t-small mt-0.5 truncate pl-4 text-ink-3">
-                    {dayShort(m.from)}, {clockOf(m.from)} → {dayShort(m.to)}, {clockOf(m.to)} · {m.reason} · moved by {db.members.find((x) => x.id === m.by)?.name ?? "someone"}
-                  </p>
+              ))}
+              {moved.map((m) => (
+                <div key={m.interviewId} className="flex items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1 max-md:flex-wrap">
+                  <div className="min-w-0 flex-1">
+                    <p className="t-body-m truncate text-ink">Interview moved by {db.members.find((x) => x.id === m.by)?.name ?? "someone"}</p>
+                    <p className="t-small mt-0.5 truncate text-ink-3">
+                      {m.candidateName} moved to {dayShort(m.to)} {clockOf(m.to)} · {m.reason}
+                    </p>
+                  </div>
+                  <form action={acknowledgeRescheduleAction} className="shrink-0">
+                    <input type="hidden" name="interviewId" value={m.interviewId} />
+                    <input type="hidden" name="back" value={view === "today" ? "/?view=today" : "/"} />
+                    <button type="submit" className="cursor-pointer whitespace-nowrap rounded-full bg-warn-soft px-4 py-1.5 text-[12px] font-medium text-warn transition-colors hover:brightness-95">Acknowledge</button>
+                  </form>
                 </div>
-                <form action={acknowledgeRescheduleAction} className="pl-4">
-                  <input type="hidden" name="interviewId" value={m.interviewId} />
-                  <input type="hidden" name="back" value={view === "today" ? "/?view=today" : "/"} />
-                  <button type="submit" className="rounded-full bg-sunk px-4 py-2 text-[13px] font-medium text-ink hover:bg-rule">Acknowledge</button>
-                </form>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-          {!thanks.length && !moved.length && (
-            <Card title="Thank-You Emails & Moved Interviews">
-              <EmptyState icon="check" title="All caught up">No thank-you emails or interview changes need your attention.</EmptyState>
-            </Card>
+              ))}
+            </div>
           )}
-        </div>
+        </Card>
       </div>
     </>
   );
@@ -287,19 +337,59 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const kindNow = counts.find((k) => k.key === sp.kind) ?? null;
   const shown = kindNow ? w.drafts.filter((m) => draftKind(m) === kindNow.key) : w.drafts;
   const picked = shown.find((m) => m.id === sp.d) ?? shown[0];
-  const kindWord = (m: (typeof w.drafts)[number]) => DRAFT_KINDS.find((k) => k.key === draftKind(m))?.tag ?? "Message";
+  const routineDraftIds = new Set(w.routine.map((m) => m.id));
+  const kindWord = (m: (typeof w.drafts)[number]) => {
+    if (m.channel === "group_post") return "Group Post · Copy Only";
+    if (m.templateKey === "candidate.non_selection") return "Rejection · Lead Only";
+    if (m.subjectType === "interview") return "Interview";
+    if (draftKind(m) === "chases") return "Client Chase";
+    return DRAFT_KINDS.find((k) => k.key === draftKind(m))?.tag ?? "Message";
+  };
+  const kindTone = (m: (typeof w.drafts)[number]) =>
+    m.channel === "group_post"
+      ? "bg-bg-brand text-brand"
+      : m.templateKey === "candidate.non_selection"
+        ? "bg-danger-soft text-danger"
+        : m.subjectType === "interview"
+          ? "bg-info-soft text-info"
+          : ACTIVITY[DRAFT_ACTIVITY[draftKind(m)]].chip;
   const approve = (
     <>
-      <div className="flex flex-wrap items-center gap-3 rounded-[16px] border border-danger/15 bg-danger-soft px-[20px] py-[14px] text-danger">
-        <Icon name="mail" size={20} />
-        <p className="t-small flex-1">Rejection emails require Lead approval before sending. Group posts are copy-only.</p>
-        <span className="t-label">{leadMode ? "Lead View" : "Locked · Lead Only"}</span>
-      </div>
-      <div className="grid items-start gap-[20px] pg-lg:grid-cols-[minmax(320px,1fr)_2fr] pg-2xl:grid-cols-[470px_minmax(0,1fr)]">
+      {leadMode ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-[16px] border border-brand/20 bg-bg-brand px-5 py-3.5">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-surface text-brand">
+            <Icon name="check" size={17} />
+          </span>
+          <div className="min-w-[220px] flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-brand">Where it stands · Static summary</p>
+            <p className="t-small text-ink">{draftSummaryLine}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {draftHighlights.map((item) => (
+              <span key={item.label} className={"rounded-full px-2.5 py-1 text-[11px] font-medium " + item.tone}>
+                {String(item.count).padStart(2, "0")} {item.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 rounded-[16px] border border-danger/20 bg-danger-soft/70 px-[20px] py-[14px] text-danger">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface/80 text-danger">
+            <Icon name="lock" size={14} />
+          </span>
+          <p className="t-small flex-1">Rejection emails require Lead approval before sending. Group posts are copy-only.</p>
+          <span className="rounded-full border border-danger/20 bg-surface/70 px-3 py-1 text-[11.5px] font-medium">Locked · Lead Only</span>
+        </div>
+      )}
+      <div className="grid items-start gap-[20px] pg-lg:grid-cols-[minmax(320px,1fr)_2fr] pg-2xl:grid-cols-[440px_minmax(0,1fr)]">
         <Card
           id="drafts"
-          title={kindNow ? kindNow.what + " waiting for you" : "Your Draft Queue (" + shown.length + ")"}
-          sub={kindNow ? "Showing " + kindNow.what.toLowerCase() + " only." : "Check each draft. Each has one button."}
+          title={kindNow ? kindNow.what + " waiting for you" : "Waiting for you (" + shown.length + ")"}
+          right={
+            <Link href="/templates" className="shrink-0 text-[12px] font-medium text-brand hover:underline">
+              Templates ›
+            </Link>
+          }
         >
           {kindNow && (
             <Link href="/?view=approve#drafts" scroll={false} className="t-small w-fit text-brand hover:underline">
@@ -311,62 +401,124 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
               A draft appears here when a message is ready for a person to read and send.
             </EmptyState>
           ) : (
-            shown.map((m) => {
-              const l = draftLine(m);
-              return (
-                <div key={m.id} className={"flex items-center gap-[18px] rounded-[18px] px-5 py-4 max-md:flex-wrap " + "bg-sunk"}>
-                  <p className="flex w-[150px] shrink-0 items-center">
-                    <span className={"t-label rounded-full px-2.5 py-1 " + ACTIVITY[DRAFT_ACTIVITY[draftKind(m)]].chip}>{kindWord(m)}</span>
-                  </p>
-                  <Link href={"/?view=approve&d=" + m.id + (kindNow ? "&kind=" + kindNow.key : "")} scroll={false} className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="t-body-m truncate">{l.title}</span>
-                    <span className="t-small truncate text-ink-2">{l.line}</span>
-                  </Link>
-                  {m.channel === "group_post" ? (
-                    <CopyButton text={m.body} label="Copy" className={ghost} />
-                  ) : (
-                    <form action={approveAndSend}>
-                      <input type="hidden" name="messageId" value={m.id} />
-                      <input type="hidden" name="back" value={here} />
-                      <button className={ghost}>Send</button>
-                    </form>
-                  )}
-                </div>
-              );
-            })
+            <div className="flex flex-col gap-3">
+              {shown.map((m) => {
+                const l = draftLine(m);
+                const isSelected = m.id === picked?.id;
+                const selectedTone =
+                  m.templateKey === "candidate.non_selection"
+                    ? "border-danger/30 bg-danger-soft/60"
+                    : m.channel === "group_post"
+                      ? "border-brand/30 bg-bg-brand/60"
+                      : "border-warn/35 bg-warn-soft/60";
+                return (
+                  <div
+                    key={m.id}
+                    className={
+                      "flex items-center gap-3 rounded-[16px] border px-4 py-3.5 transition-colors " +
+                      (isSelected ? selectedTone : "border-card-line bg-sunk/50 hover:bg-sunk")
+                    }
+                  >
+                    <Link href={"/?view=approve&d=" + m.id + (kindNow ? "&kind=" + kindNow.key : "")} scroll={false} className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className={"w-fit rounded-full px-2.5 py-0.5 text-[11px] font-medium " + kindTone(m)}>{kindWord(m)}</span>
+                      <span className="t-body-m truncate text-ink">{l.title}</span>
+                      <span className="t-small truncate text-ink-3">{l.line}</span>
+                    </Link>
+                    {m.channel === "group_post" ? (
+                      <CopyButton text={m.body} label="Copy" className={ghost} />
+                    ) : (
+                      <form action={approveAndSend} className="shrink-0">
+                        <input type="hidden" name="messageId" value={m.id} />
+                        <input type="hidden" name="back" value={here} />
+                        <button className={isSelected ? "cursor-pointer rounded-full bg-brand px-4 py-1.5 text-[12px] font-medium text-white hover:bg-brand-strong" : ghost}>Send</button>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </Card>
         <div className="flex flex-col gap-5">
           {picked && (
-            <RailCard title={draftLine(picked).title}>
-              <div className="flex flex-col gap-2.5">
+            <section className="flex flex-col gap-4 rounded-[22px] bg-surface px-7 py-6 shadow-[0_2px_10px_rgb(15_23_42/0.05)]">
+              <span
+                className={
+                  "inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-medium " +
+                  (picked.channel === "group_post"
+                    ? "bg-bg-brand text-brand"
+                    : picked.templateKey === "candidate.non_selection"
+                      ? "bg-danger-soft text-danger"
+                      : routineDraftIds.has(picked.id)
+                        ? "bg-warn-soft text-warn"
+                        : "bg-info-soft text-info")
+                }
+              >
+                <span
+                  aria-hidden="true"
+                  className={
+                    "size-1.5 rounded-full " +
+                    (picked.channel === "group_post"
+                      ? "bg-brand"
+                      : picked.templateKey === "candidate.non_selection"
+                        ? "bg-danger"
+                        : routineDraftIds.has(picked.id)
+                          ? "bg-warn"
+                          : "bg-info")
+                  }
+                />
+                {picked.channel === "group_post"
+                  ? "Group Post · Copy Only"
+                  : picked.templateKey === "candidate.non_selection"
+                    ? "Draft Preview · Lead-Only Gate"
+                    : routineDraftIds.has(picked.id)
+                      ? "Routine Email Preview · Ready to Send"
+                      : "Draft Preview · Review Before Sending"}
+              </span>
+              <div className="flex flex-col gap-1 border-b border-rule pb-4">
+                <h3 className="text-[20px] font-medium leading-7 text-ink">{draftLine(picked).title}</h3>
+                <p className="t-small text-ink-3">{draftLine(picked).line}</p>
+              </div>
+              {picked.channel !== "group_post" && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[12px] border border-card-line bg-sunk/50 px-3.5 py-2.5 text-[11.5px] text-ink-2">
+                  <span className="min-w-0 break-all">
+                    To: {picked.to.length > 0 ? picked.to.join(", ") : "Recipient not set"}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-info-soft px-2.5 py-0.5 font-medium text-info">
+                    {picked.channel === "email" ? "Email" : "WhatsApp"}
+                  </span>
+                </div>
+              )}
+              <div className="flex flex-col gap-3">
                 {picked.body
                   .trim()
                   .split(/\n\s*\n/)
                   .map((para, i) => (
-                    <p key={i} className="t-small whitespace-pre-wrap text-ink-2">
+                    <p key={i} className="t-body whitespace-pre-wrap text-ink-2">
                       {para}
                     </p>
                   ))}
               </div>
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 {picked.channel === "group_post" ? (
                   <>
-                    <CopyButton text={picked.body} label="Copy the message" className={solid} />
+                    <CopyButton text={picked.body} label="Copy the message" className="cursor-pointer rounded-full bg-brand px-5 py-2 text-[13px] font-medium text-white hover:bg-brand-strong" />
                     <p className="t-small basis-full text-ink-3">Nothing can send this: copy it, then post it yourself.</p>
                   </>
                 ) : (
                   <form action={approveAndSend}>
                     <input type="hidden" name="messageId" value={picked.id} />
                     <input type="hidden" name="back" value={here} />
-                    <button className={solid}>Send</button>
+                    <button className="cursor-pointer rounded-full bg-brand px-5 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">
+                      {routineDraftIds.has(picked.id) ? "Send Routine Email" : picked.channel === "email" ? "Approve & Send Email" : "Send"}
+                    </button>
                   </form>
                 )}
-                <Link href={"/messages/" + picked.id} className={ghost}>
-                  Edit
+                <Link href={"/messages/" + picked.id} className="rounded-full bg-sunk px-4 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-rule">
+                  Edit Draft
                 </Link>
               </div>
-            </RailCard>
+            </section>
           )}
         </div>
       </div>
@@ -374,26 +526,53 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   );
 
   // ── Calls ──
+  const callIconTones = [
+    "bg-danger-soft text-danger",
+    "bg-info-soft text-info",
+    "bg-warn-soft text-warn",
+    "bg-bg-brand text-brand",
+  ];
+  const callPillTones: Record<string, { wrap: string; dot: string }> = {
+    danger: { wrap: "bg-danger-soft text-danger", dot: "bg-danger" },
+    warn: { wrap: "bg-warn-soft text-warn", dot: "bg-warn" },
+    info: { wrap: "bg-info-soft text-info", dot: "bg-info" },
+    ink: { wrap: "bg-bg-brand text-brand", dot: "bg-brand" },
+  };
   const calls = (
-    <>
-      <Card id="to-call">
-          {w.calls.length === 0 ? (
-            <EmptyState icon="phone" title="Nobody is waiting on a call.">
-              A call task appears here when the desk sets one.
-            </EmptyState>
-          ) : (
-            w.calls.map((r) => (
-              <AttentionRow key={r.key} row={r}>
+    <Card id="to-call">
+      {w.calls.length === 0 ? (
+        <EmptyState icon="phone" title="Nobody is waiting on a call.">
+          A call task appears here when the desk sets one.
+        </EmptyState>
+      ) : (
+        <div className="flex flex-col divide-y divide-rule">
+          {w.calls.map((r, idx) => {
+            const pTone = callPillTones[r.tone] ?? callPillTones.info;
+            const iconCls = r.tone === "danger" ? callIconTones[0] : callIconTones[(idx + 1) % callIconTones.length];
+            return (
+              <div key={r.key} className="flex items-center gap-4 py-4 first:pt-1 last:pb-1 max-md:flex-wrap">
+                <span className={"flex size-10 shrink-0 items-center justify-center rounded-[12px] " + iconCls}>
+                  <Icon name="phone" size={16} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="t-body-m truncate text-ink">{r.title}</p>
+                  <p className="t-small mt-0.5 truncate text-ink-3">{r.line}</p>
+                </div>
+                <span className={"inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-medium " + pTone.wrap}>
+                  <span aria-hidden="true" className={"size-1.5 rounded-full " + pTone.dot} />
+                  {r.tag}
+                </span>
                 {r.taskId && (
-                  <Link href={panel("write-result", r.taskId)} scroll={false} className="t-small shrink-0 rounded-full bg-brand px-4 py-2 text-white hover:bg-brand-strong">
+                  <Link href={panel("write-result", r.taskId)} scroll={false} className="t-small shrink-0 rounded-full bg-brand px-4 py-2 font-medium text-white transition-colors hover:bg-brand-strong">
                     Log Call Outcome
                   </Link>
                 )}
-              </AttentionRow>
-            ))
-          )}
-        </Card>
-    </>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Card>
   );
 
   // ── Tasks ──
@@ -460,7 +639,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 Add personal task
               </Link>
             ) : view === "team" ? (
-              <Link href={panel("add-task")} scroll={false} className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">
+              <Link href={panel("assign-task")} scroll={false} className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">
                 <Icon name="plus" size={14} />
                 Assign task
               </Link>
@@ -469,15 +648,49 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 <Icon name="plus" size={14} />
                 Log manual call
               </Link>
-          ) : view === "approve" && w.routine.length > 0 ? (
+            ) : view === "plan" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={
+                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium " +
+                    ((myPlan?.state ?? "draft") === "approved"
+                      ? "bg-bg-brand text-brand"
+                      : (myPlan?.state ?? "draft") === "submitted"
+                        ? "bg-warn-soft text-warn"
+                        : (myPlan?.state ?? "draft") === "revision_required"
+                          ? "bg-danger-soft text-danger"
+                          : "bg-sunk text-ink-2")
+                  }
+                >
+                  <span
+                    aria-hidden="true"
+                    className={
+                      "size-1.5 rounded-full " +
+                      ((myPlan?.state ?? "draft") === "approved"
+                        ? "bg-brand"
+                        : (myPlan?.state ?? "draft") === "submitted"
+                          ? "bg-warn"
+                          : (myPlan?.state ?? "draft") === "revision_required"
+                            ? "bg-danger"
+                            : "bg-ink-3")
+                    }
+                  />
+                  {leadMode ? ((myPlan?.state ?? "draft") === "approved" ? "Started" : "Not started") : PLAN_STATE_LABEL[myPlan?.state ?? "draft"]}
+                  {myPlan && !leadMode ? ` · Rev ${myPlan.revision}` : ""}
+                </span>
+                <Link href={panel("plan-task")} scroll={false} className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">
+                  <Icon name="plus" size={14} />
+                  Add a task
+                </Link>
+              </div>
+            ) : view === "approve" && w.routine.length > 0 ? (
               <form action={approveAllRoutine}>
                 <input type="hidden" name="back" value={here} />
-                <button title="Sends every draft made from a template somebody approved once. Nothing hand-written." className={solid + "flex items-center gap-1.5"}>
-                  <Icon name="check" size={14} />
+                <button title="Sends every draft made from a template somebody approved once. Nothing hand-written." className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">
                   Send routine ({w.routine.length})
                 </button>
               </form>
-          ) : undefined
+            ) : undefined
           }
         />
         {leadMode && leadView && leadViews.has(view) ? (
@@ -539,7 +752,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             const posOf = (id: string | null) => db.positions.find((p) => p.id === id);
             const clientName = (id: string | null | undefined) => db.clients.find((c) => c.id === id)?.name ?? "";
             const myMail = mailRows(db, now).filter((m) => m.assignedTo === member.name);
-            const eod = myPlan?.eod ?? computeEodSummary(member.id, myPlan, db.tasks, db.calls, todayDate, "", "", now);
             return (
               <OpsOverview
                 date={todayDate}
@@ -566,10 +778,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 ivTab={sp.iv === "upcoming" ? "upcoming" : "today"}
                 mail={myMail}
                 eod={{
-                  completed: eod.completedIds.length,
-                  pending: eod.pendingIds.length,
-                  carried: eod.carriedForwardIds.length,
-                  followUps: eod.followUpsCompleted,
+                  completed: eodSummary.completedIds.length,
+                  pending: eodSummary.pendingIds.length,
+                  carried: eodSummary.carriedForwardIds.length,
+                  followUps: eodSummary.followUpsCompleted,
                   newRequests: myMail.filter((m) => m.receivedAt >= dayBounds(now).start).length,
                   sent: Boolean(myPlan?.eod),
                 }}
@@ -587,6 +799,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             nextDate={nextDate}
             nextPlan={myNextPlan}
             ownDay={leadMode}
+            followUpsCount={eodSummary.followUpsCompleted}
           addHref={panel("plan-task")}
           adding={sp.panel === "plan-task"}
           />

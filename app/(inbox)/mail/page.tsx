@@ -35,13 +35,13 @@ import ReadingPane from "./ReadingPane";
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ follow?: string; view?: string; folder?: string; box?: string; import?: string; msg?: string; t?: string; compose?: string; forward?: string; reply?: string }>;
+  searchParams: Promise<{ follow?: string; view?: string; folder?: string; box?: string; import?: string; upload?: string; msg?: string; t?: string; compose?: string; forward?: string; reply?: string }>;
 }) {
   const member = await currentMember();
   if (!member) redirect("/sign-in");
   const sp = await searchParams;
   const view = sp.view === "whatsapp" || sp.view === "news" ? sp.view : "mail";
-  const folder = sp.folder === "sent" || sp.folder === "drafts" ? sp.folder : "inbox";
+  const folder = sp.folder === "needs" || sp.folder === "sent" || sp.folder === "drafts" ? sp.folder : "inbox";
 
   const all = await desk();
   const now = Date.now();
@@ -78,7 +78,7 @@ export default async function InboxPage({
   const sent = threads.filter((t) => inFolder(t, "sent", readState));
   // Draft is everything of yours that has not gone: waiting for approval, blocked or failed (2 Dec).
   const drafts = threads.filter((t) => inFolder(t, "drafts", readState) || t.hasTrouble);
-  const listed = folder === "sent" ? sent : folder === "drafts" ? drafts : [...needsYou, ...filed];
+  const listed = folder === "sent" ? sent : folder === "drafts" ? drafts : folder === "needs" ? needsYou : [...needsYou, ...filed];
   // WhatsApp and Team news are the desk's, not a mailbox: they keep the whole record.
   const wa = whatsappView(all);
   const waImports = view === "whatsapp" ? await listWhatsAppImports(isLeadRole(member) ? null : member.id) : [];
@@ -136,8 +136,8 @@ export default async function InboxPage({
       : view === "mail"
       ? `${inbox.length} ${inbox.length === 1 ? "conversation" : "conversations"} · ${needsYou.length} need you`
       : view === "whatsapp"
-        ? `${wa.replies.length} ${wa.replies.length === 1 ? "reply" : "replies"} on WhatsApp · ${wa.ready.length} ${wa.ready.length === 1 ? "message" : "messages"} ready to copy`
-        : "What happened across the team";
+        ? "Export a WhatsApp chat (.txt / .zip), upload it here, and review suggested tasks before adding to your list"
+        : "What happened across clients, positions, interviews and agreements today";
 
   const card = (t: Thread) => {
     // In Sent and Draft the card speaks of the mail that put it there, not of whatever came after.
@@ -145,22 +145,32 @@ export default async function InboxPage({
     const last = folder !== "inbox" && mine ? mine : t.items[t.items.length - 1];
     const why = folder === "drafts" && mine && mine.state !== "draft" ? (db.messages.find((m) => m.id === mine.id)?.note ?? mine.state) : null;
     const on = t.key === chosen?.key;
+    const isNeeds = needsYou.includes(t);
+    const attCount = last?.attachmentNames.length ?? 0;
     return (
       <Link
         key={t.key}
         href={hrefMail({ t: t.key })}
         scroll={false}
         aria-current={on ? "page" : undefined}
-        className={"flex flex-col gap-1 rounded-[20px] bg-surface px-[22px] py-[18px] transition-colors " + (on ? "ring-2 ring-brand shadow-[0_8px_24px_rgb(22_91_66/0.08)]" : "hover:bg-sunk/50")}
+        className={
+          "flex flex-col gap-1.5 rounded-[16px] border px-4 py-3.5 transition-colors " +
+          (on ? "border-info/35 bg-info-soft/55" : "border-card-line bg-surface hover:bg-sunk/60")
+        }
       >
         <span className="flex items-baseline gap-2">
-          <span className="t-body-m">{t.withName.replace(/@.*/, "") || t.with[0]}</span>
+          <span className="t-body-m truncate text-ink">{t.withName.replace(/@.*/, "") || t.with[0]}</span>
           <span className="t-small min-w-0 flex-1 truncate text-ink-3">{companyOf(t)}</span>
           <span className="t-small shrink-0 text-ink-3">{shortWhen(t.lastAt, now)}</span>
         </span>
-        <span className="t-body-m truncate">{t.subject || "(no subject)"}</span>
+        <span className="t-body-m truncate text-ink">{t.subject || "(no subject)"}</span>
         <span className="t-small line-clamp-2 text-ink-2">{mailText(last?.body ?? "").split("\n").find((l) => l.trim())?.trim()}</span>
-        {why && <span className="t-small line-clamp-2 text-warn">Not sent: {why}</span>}
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          {companyOf(t) && <span className="rounded-full bg-sunk px-2.5 py-0.5 text-[11px] font-medium text-ink-2">{companyOf(t)}</span>}
+          {attCount > 0 && <span className="rounded-full bg-info-soft px-2.5 py-0.5 text-[11px] font-medium text-info">{attCount} {attCount === 1 ? "file" : "files"} attached</span>}
+          {isNeeds && <span className="rounded-full bg-danger-soft px-2.5 py-0.5 text-[11px] font-medium text-danger">Needs reply</span>}
+          {why && <span className="rounded-full bg-warn-soft px-2.5 py-0.5 text-[11px] font-medium text-warn">Not sent: {why}</span>}
+        </div>
       </Link>
     );
   };
@@ -188,7 +198,14 @@ export default async function InboxPage({
             <MailboxSwitcher options={mailboxOptions} activeValue={activeBoxKey} />
             {mayWrite && <Link href={hrefMail({ compose: "1" })} className={pillPrimary}><Icon name="plus" size={16} />Compose</Link>}
           </div>
-        ) : view === "whatsapp" ? <span className="t-small rounded-full bg-warn-soft px-4 py-2 font-medium text-warn">Upload-only · No live WhatsApp sync</span> : null}
+        ) : view === "whatsapp" ? (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="rounded-full border border-card-line bg-sunk px-3.5 py-1.5 text-[12px] font-medium text-ink-2">Upload-only · No live WhatsApp sync</span>
+            <Link href="/mail?view=whatsapp&upload=client#wa-upload" scroll={false} className={pillPrimary}>Upload .txt / .zip export</Link>
+          </div>
+        ) : (
+          <span className="rounded-full border border-violet/25 bg-violet-soft px-3.5 py-1.5 text-[12px] font-medium text-violet">All desk updates</span>
+        )}
       />
       {sp.msg && <p className="rounded-[16px] bg-sunk px-4 py-3 t-body">{sp.msg}</p>}
 
@@ -197,6 +214,7 @@ export default async function InboxPage({
           <WhatsAppImportPanel
             imports={waImports}
             selectedId={sp.import ?? null}
+            uploadKind={sp.upload === "internal" || sp.upload === "client" ? sp.upload : null}
             clients={all.clients}
             positions={all.positions}
             clientSets={all.clientSets}
@@ -212,9 +230,20 @@ export default async function InboxPage({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <nav aria-label="Mail folders" className="flex flex-wrap gap-2">
-                {([["inbox", "Inbox", inbox.length], ["sent", "Sent", sent.length], ["drafts", "Drafts", drafts.length]] as const).map(([key, label, count]) => (
-                  <Link key={key} href={hrefMail({ folder: key === "inbox" ? undefined : key, t: undefined })} aria-current={folder === key ? "page" : undefined}
-                    className="t-small rounded-full bg-sunk px-4 py-2 text-ink-2 aria-[current=page]:bg-brand aria-[current=page]:text-white">{label} {count}</Link>
+                {([
+                  ["inbox", "Inbox", inbox.length, "bg-info text-white", "bg-sunk text-ink-2"],
+                  ["needs", "Needs you", needsYou.length, "bg-danger text-white", "bg-danger-soft text-danger"],
+                  ["sent", "Sent", sent.length, "bg-info text-white", "bg-sunk text-ink-2"],
+                  ["drafts", "Drafts", drafts.length, "bg-info text-white", "bg-sunk text-ink-2"],
+                ] as const).map(([key, label, count, onCls, offCls]) => (
+                  <Link
+                    key={key}
+                    href={hrefMail({ folder: key === "inbox" ? undefined : key, t: undefined })}
+                    aria-current={folder === key ? "page" : undefined}
+                    className={"rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-colors " + (folder === key ? onCls : offCls + " hover:brightness-95")}
+                  >
+                    {label} ({count})
+                  </Link>
                 ))}
               </nav>
               {activeBoxMeta?.kind === "tracked" && (
@@ -231,34 +260,35 @@ export default async function InboxPage({
                 </form>
               )}
             </div>
-            {memberRecord && can(memberRecord, "settings.manage") && ( <form action={updateTrackedMailboxesAction} className="flex items-center gap-1.5">
-              <input type="hidden" name="mode" value="add" />
-              <input type="hidden" name="back" value={here} />
-              <input
-                name="address"
-                type="email"
-                placeholder="Track another email…"
-                aria-label="Track another mailbox email address"
-                className="w-52 rounded-full bg-sunk px-3.5 py-1.5 t-small text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand/25"
-              />
-              <button type="submit" className="rounded-full bg-brand px-3.5 py-1.5 t-small font-medium text-white hover:bg-brand/90">
-                + Track
-              </button>
-            </form>)}
+            <div className="flex flex-wrap items-center gap-2">
+              {memberRecord && can(memberRecord, "settings.manage") && (
+                <form action={updateTrackedMailboxesAction} className="flex items-center gap-1.5">
+                  <input type="hidden" name="mode" value="add" />
+                  <input type="hidden" name="back" value={here} />
+                  <input
+                    name="address"
+                    type="email"
+                    placeholder="Track another email…"
+                    aria-label="Track another mailbox email address"
+                    className="w-48 rounded-full bg-sunk px-3.5 py-1.5 t-small text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand/25"
+                  />
+                  <button type="submit" className="rounded-full bg-sunk px-3.5 py-1.5 t-small font-medium text-ink hover:bg-rule">
+                    + Track
+                  </button>
+                </form>
+              )}
+              <form action={readMailNow}>
+                <button className="cursor-pointer rounded-full border border-card-line bg-surface px-4 py-1.5 text-[12.5px] font-medium text-ink shadow-xs transition-colors hover:bg-sunk">
+                  Sync Outlook now
+                </button>
+              </form>
+            </div>
           </div>
         <div className="flex items-start gap-[20px] max-pg-lg:flex-col">
-          <div className="flex w-[470px] max-w-[45%] shrink-0 flex-col gap-3 max-pg-lg:w-full max-pg-lg:max-w-none">
-            <div className="flex flex-wrap items-center gap-3 px-2 t-small text-ink-3">
-              <span className="t-label text-ink">
-                {activeBoxKey === "all"
-                  ? `All ${selectableBoxes.length} tracked mailboxes`
-                  : activeBoxMeta && activeBoxMeta.kind === "shared"
-                    ? `${activeBoxMeta.label} (${activeBoxMeta.address})`
-                    : activeBoxKey}
-              </span>
+          <div className="flex w-[440px] max-w-[44%] shrink-0 flex-col gap-2.5 rounded-[22px] border border-card-line bg-surface p-3.5 shadow-card max-pg-lg:w-full max-pg-lg:max-w-none">
+            <div className="flex flex-wrap items-center gap-2 px-1 t-small text-ink-3">
+              <span title={selectedAddresses.join(", ")}>{readerEnabled() ? "Synced every 5m" : "Mail reading is off"}</span>
               <span className="flex-1" />
-              <span title={selectedAddresses.join(", ")}>{readerEnabled() ? "Read every five minutes" : "Mail reading is off"}</span>
-              <form action={readMailNow}><button className="text-brand hover:underline">Read now</button></form>
               {devSignInAllowed() && (
                 <form action={pretendMailArrives}>
                   <input type="hidden" name="kind" value="reply" />
@@ -269,9 +299,7 @@ export default async function InboxPage({
             {folder === "inbox" ? (
               <>
                 {inbox.length === 0 && <EmptyState icon="mail" title="Nothing in the inbox">A conversation shows here when somebody writes to us.</EmptyState>}
-                {needsYou.length > 0 && section("warn", "Needs you", needsYou.length)}
                 {needsYou.map(card)}
-                {filed.length > 0 && section("ok", "Filed", filed.length)}
                 {filed.map(card)}
               </>
             ) : (
