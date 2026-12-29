@@ -13,36 +13,51 @@ const TONE: Record<TaskStatus, string> = {
   waiting: "border border-warn/20 bg-warn-soft text-warn",
   done: "border border-success/20 bg-bg-brand text-success",
 };
+const DOT_TONE: Record<TaskStatus, string> = {
+  open: "text-ink-2",
+  in_progress: "text-info",
+  followup: "text-danger",
+  waiting: "text-warn",
+  done: "text-success",
+};
 const PILL = "w-fit shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-medium leading-4 ";
 
 /** A task's status, changed where it is shown. It has no `name`, so it can sit inside another form. */
-export function StatusSelect({ taskId, status }: { taskId: string; status: TaskStatus }) {
+export function StatusSelect({ taskId, status, withDot = false }: { taskId: string; status: TaskStatus; withDot?: boolean }) {
   const router = useRouter();
   const [say, setSay] = useState("");
   const [busy, start] = useTransition();
   // Closing needs a line about what happened, so Done is only ever a label here.
-  if (status === "done") return <span className={PILL + TONE.done}>{STATUS_LABEL.done}</span>;
+  if (status === "done") return (
+    <span className={PILL + TONE.done + (withDot ? " inline-flex items-center gap-1.5" : "")}>
+      {withDot && <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />}
+      {STATUS_LABEL.done}
+    </span>
+  );
   return (
     <span className="flex flex-col gap-1">
-      <select
-        aria-label="Status"
-        value={status}
-        disabled={busy}
-        className={PILL + "cursor-pointer " + TONE[status]}
-        onChange={(e) => {
-          const next = e.target.value;
-          start(async () => {
-            setSay(await setTaskStatusAction(taskId, next));
-            router.refresh();
-          });
-        }}
-      >
-        {(["open", "in_progress", "followup", "waiting"] as const).map((k) => (
-          <option key={k} value={k}>
-            {STATUS_LABEL[k]}
-          </option>
-        ))}
-      </select>
+      <span className={"relative w-fit " + (withDot ? DOT_TONE[status] : "")}>
+        {withDot && <span aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-current" />}
+        <select
+          aria-label="Status"
+          value={status}
+          disabled={busy}
+          className={PILL + "cursor-pointer " + (withDot ? "!pl-5" : "") + " " + TONE[status]}
+          onChange={(e) => {
+            const next = e.target.value;
+            start(async () => {
+              setSay(await setTaskStatusAction(taskId, next));
+              router.refresh();
+            });
+          }}
+        >
+          {(["open", "in_progress", "followup", "waiting"] as const).map((k) => (
+            <option key={k} value={k}>
+              {STATUS_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </span>
       {say && (
         <span role="status" className="t-small text-warn">
           {say}

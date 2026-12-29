@@ -36,6 +36,7 @@ export function DayPlanView({
   nextPlan,
   backHref = "/?view=plan",
   ownDay = false,
+  followUpsCount,
   addHref,
   adding = false,
   member,
@@ -49,6 +50,7 @@ export function DayPlanView({
   backHref?: string;
   /** A Lead planning their own day: no approval and no review (owner, 15 Dec). */
   ownDay?: boolean;
+  followUpsCount: number;
   /** Opens the add-a-task popup (`?panel=plan-task`). */
   addHref: string;
   adding?: boolean;
@@ -60,10 +62,138 @@ export function DayPlanView({
   const state = plan?.state ?? "draft";
   // A finished task stays in the plan it was part of, so sending changes again does not drop it.
   const listed = availableTasks.filter((t) => t.scope !== "personal" && (t.state === "open" || (t.state === "done" && planByTask.has(t.id))));
-  const doneCount = listed.filter((t) => t.state === "done").length;
-  const openCount = listed.filter((t) => t.state === "open").length;
-  const overdueCount = listed.filter((t) => t.state === "open" && t.dueAt < Date.now()).length;
-  const carriedCount = listed.filter((t) => Boolean(t.carriedFromDate)).length;
+  const includedTasks = listed.filter((t) => planByTask.has(t.id));
+  const plannedTasks = includedTasks.filter((t) => planByTask.get(t.id)?.planned);
+  const unplannedTasks = listed.filter((t) => !planByTask.has(t.id));
+  const summaryTasks = ownDay ? plannedTasks : listed;
+  const doneCount = summaryTasks.filter((t) => t.state === "done").length;
+  const openCount = summaryTasks.filter((t) => t.state === "open").length;
+  const overdueCount = summaryTasks.filter((t) => t.state === "open" && t.dueAt < Date.now()).length;
+  const carriedCount = summaryTasks.filter((t) => Boolean(t.carriedFromDate)).length;
+  const plannedCount = ownDay
+    ? plan?.items.filter((item) => item.planned).length ?? 0
+    : plan?.items.length ?? 0;
+  const availableCount = listed.filter((t) => t.state === "open" && !planByTask.has(t.id)).length;
+  const estimatedMinutes = (plan?.items ?? []).reduce((total, item) => {
+    const task = availableTasks.find((t) => t.id === item.taskId);
+    return total + (item.estimatedMinutes ?? task?.estimatedMinutes ?? 0);
+  }, 0);
+  const estimatedTime = estimatedMinutes > 0
+    ? `Est. ${Math.floor(estimatedMinutes / 60)}h ${String(estimatedMinutes % 60).padStart(2, "0")}m`
+    : "Est. —";
+  const renderDetailedTask = (t: OpsTask) => {
+    const item = planByTask.get(t.id);
+    return (
+      <div key={t.id} className="flex flex-col gap-2 p-3.5 md:flex-row md:flex-wrap md:items-center md:gap-4">
+        <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            name="taskIds"
+            value={t.id}
+            defaultChecked={Boolean(item)}
+            disabled={t.state === "done"}
+            className="mt-1 size-4 accent-ink"
+          />
+          {t.state === "done" && <input type="hidden" name="taskIds" value={t.id} />}
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <Link href={"/tasks/" + t.id} className="t-body-m text-ink hover:underline">
+                {t.title}
+              </Link>
+              <span className="rounded-full bg-sunk px-2 py-0.5 text-[11px] font-medium text-ink-2">
+                {t.priority ?? "P3"}
+              </span>
+              {addedByLead(members, t) && <ByLeadBadge />}
+              {item && !item.planned && (
+                <span className="rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-medium text-info">
+                  Added mid-day
+                </span>
+              )}
+              {t.carriedFromDate && (
+                <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-medium text-warn">
+                  Carried from {t.carriedFromDate}
+                </span>
+              )}
+              {t.requiresApproval && (
+                <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-medium text-warn">
+                  Lead approval: {!t.approvalState || t.approvalState === "none" ? "needed" : t.approvalState.replace("_", " ")}
+                </span>
+              )}
+            </span>
+            <span className="t-small block text-ink-3">
+              Due {dueLabel(t.dueAt)}
+              {item?.expectedFinishAt ? ` · Expected finish ${clockOf(item.expectedFinishAt)}` : ""}
+              {t.waitingOn ? ` · Waiting on: ${t.waitingOn}` : ""}
+            </span>
+          </span>
+        </label>
+        <div className="flex flex-wrap items-center gap-2 pl-7 md:pl-0">
+          <input
+            type="number"
+            name={"ord_" + t.id}
+            min={1}
+            max={99}
+            defaultValue={item?.order ?? ""}
+            placeholder="#"
+            aria-label="Order"
+            title="Order in plan"
+            className={panelInput + " !w-[58px]"}
+          />
+          <input
+            type="number"
+            name={"est_" + t.id}
+            min={5}
+            max={480}
+            defaultValue={item?.estimatedMinutes ?? t.estimatedMinutes ?? ""}
+            placeholder="Mins"
+            aria-label="Estimated minutes"
+            className={panelInput + " !w-[78px]"}
+          />
+          <input
+            type="time"
+            name={"fin_" + t.id}
+            defaultValue={
+              item?.expectedFinishAt
+                ? new Date(item.expectedFinishAt + 5.5 * 3_600_000).toISOString().slice(11, 16)
+                : ""
+            }
+            aria-label="Expected finish time"
+            title="Expected finish time (Colombo)"
+            className={panelInput + " !w-[116px]"}
+          />
+          <input
+            type="text"
+            name={"rem_" + t.id}
+            defaultValue={item?.remarks ?? ""}
+            placeholder="Remarks"
+            aria-label="Plan remarks"
+            className={panelInput + " !w-[160px]"}
+          />
+        </div>
+        <div className="flex w-full flex-col gap-2 pl-7">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusSelect taskId={t.id} status={statusOf(t)} />
+            {!problemDeletingTask(member, t) && <DeleteTaskFields taskId={t.id} />}
+          </div>
+          {t.instructions && <p className="t-small whitespace-pre-wrap text-ink-2">{t.instructions}</p>}
+          <TaskFiles taskId={t.id} />
+        </div>
+      </div>
+    );
+  };
+  const eodMetrics = ownDay
+    ? [
+      { label: "Done", count: doneCount, tone: "bg-bg-brand text-brand" },
+      { label: "Pending", count: openCount, tone: "bg-warn-soft text-warn" },
+      { label: "Carried", count: carriedCount, tone: "bg-violet-soft text-violet" },
+      { label: "Follow-ups", count: followUpsCount, tone: "bg-info-soft text-info" },
+      ]
+    : [
+        { label: "Done", count: doneCount, tone: "bg-bg-brand text-brand" },
+        { label: "Pending", count: openCount, tone: "bg-warn-soft text-warn" },
+        { label: "Overdue", count: overdueCount, tone: "bg-danger-soft text-danger" },
+        { label: "Carried", count: carriedCount, tone: "bg-violet-soft text-violet" },
+      ];
   return (
     <div className="flex flex-col gap-5">
       {state === "submitted" && !ownDay && (
@@ -78,9 +208,16 @@ export function DayPlanView({
             </div>
           </div>
           {plan && plan.items.length > 0 && (
-            <span className="shrink-0 rounded-full bg-surface px-3.5 py-1 text-[12px] font-medium text-ink shadow-xs tabular-nums">
-              Planned: {perf.plannedCompleted}/{perf.plannedTotal}{perf.planCompletionPct !== null ? ` (${perf.planCompletionPct}%)` : ""}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="shrink-0 rounded-full bg-surface px-3.5 py-1 text-[12px] font-medium text-ink shadow-xs tabular-nums">
+                Planned: {perf.plannedCompleted}/{perf.plannedTotal}{perf.planCompletionPct !== null ? ` (${perf.planCompletionPct}%)` : ""}
+              </span>
+              {perf.addedTotal > 0 && (
+                <span className="shrink-0 rounded-full bg-surface px-3.5 py-1 text-[12px] font-medium text-info shadow-xs tabular-nums">
+                  Added mid-day: {perf.addedCompleted}/{perf.addedTotal}
+                </span>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -91,16 +228,29 @@ export function DayPlanView({
             <p className="t-small text-ink-2">Open a task to do it and mark it done. Anything you add from here is marked &ldquo;Added mid-day&rdquo;.</p>
           </div>
           {plan && plan.items.length > 0 && (
-            <span className="shrink-0 rounded-full bg-surface px-3.5 py-1 text-[12px] font-medium text-ink shadow-xs tabular-nums">
-              Planned: {perf.plannedCompleted}/{perf.plannedTotal}{perf.planCompletionPct !== null ? ` (${perf.planCompletionPct}%)` : ""}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="shrink-0 rounded-full bg-surface px-3.5 py-1 text-[12px] font-medium text-ink shadow-xs tabular-nums">
+                Planned: {perf.plannedCompleted}/{perf.plannedTotal}{perf.planCompletionPct !== null ? ` (${perf.planCompletionPct}%)` : ""}
+              </span>
+              {perf.addedTotal > 0 && (
+                <span className="shrink-0 rounded-full bg-surface px-3.5 py-1 text-[12px] font-medium text-info shadow-xs tabular-nums">
+                  Added mid-day: {perf.addedCompleted}/{perf.addedTotal}
+                </span>
+              )}
+            </div>
           )}
         </div>
       )}
       {/* Strictly 2 direct grid children so End-of-Day Summary ALWAYS stays side-by-side beside Plan the Day. */}
-      <div className="grid items-start gap-5 pg-lg:grid-cols-[minmax(0,1fr)_360px] pg-xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className={"grid gap-5 " + (ownDay ? "items-stretch " : "items-start ") + "pg-lg:grid-cols-[minmax(0,1fr)_360px] pg-xl:grid-cols-[minmax(0,1fr)_400px]"}>
       <Card
-        title="Today's Plan Items (Order · Mins · Finish · Remarks)"
+        title={`Today's Planned Tasks · ${plannedCount} ${plannedCount === 1 ? "task" : "tasks"}`}
+        sub={!ownDay && availableCount > 0 ? `${availableCount} other open tasks are available to add to your plan.` : undefined}
+        right={
+          <span className="shrink-0 rounded-full bg-sunk px-3 py-1 text-[12px] font-medium text-ink-2 tabular-nums">
+            {estimatedTime}
+          </span>
+        }
       >
 
         {plan?.reviewComment && (
@@ -136,7 +286,112 @@ export function DayPlanView({
           </div>
         )}
 
-        {listed.length === 0 ? (
+        {ownDay ? (
+          <form action={submitDayPlanAction} className="flex flex-1 flex-col gap-3">
+            <input type="hidden" name="date" value={date} />
+            <input type="hidden" name="back" value={backHref} />
+            <div className="flex flex-1 flex-col divide-y divide-rule rounded-[16px] border border-rule">
+              {includedTasks.length === 0 ? (
+                <div className="p-5 text-center">
+                  <p className="text-[13px] font-medium text-ink">No tasks are on your plan yet.</p>
+                  <p className="t-small mt-1 text-ink-2">Choose an open task below or add a new task to get started.</p>
+                </div>
+              ) : includedTasks.map((t) => {
+                const item = planByTask.get(t.id);
+                const minutes = item?.estimatedMinutes ?? t.estimatedMinutes;
+                return (
+                  <div key={t.id} className="flex flex-col gap-2 px-3.5 py-3 md:flex-row md:items-center md:gap-3">
+                    <span
+                      aria-label={t.state === "done" ? "Completed" : "Not completed"}
+                      className={"flex size-[18px] shrink-0 items-center justify-center rounded-full " + (t.state === "done" ? "bg-brand text-white" : "border border-card-line bg-surface")}
+                    >
+                      {t.state === "done" && <Icon name="check" size={11} />}
+                    </span>
+                    <div className="flex w-fit shrink-0 flex-col items-center rounded-[9px] bg-sunk px-2.5 py-1 text-center">
+                      <span className="text-[11px] font-medium leading-[15px] text-ink">
+                        {item?.expectedFinishAt ? clockOf(item.expectedFinishAt) : "—"}
+                      </span>
+                      <span className="text-[10px] leading-[13px] text-ink-3">
+                        #{item?.order ?? "–"}{minutes ? ` · ${minutes}m` : ""}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link href={"/tasks/" + t.id} className="text-[13px] font-medium text-ink hover:underline">
+                          {t.title}
+                        </Link>
+                        <span className={"rounded-full px-2 py-0.5 text-[10px] font-medium " + (t.priority === "P1" ? "bg-danger-soft text-danger" : t.priority === "P2" ? "bg-warn/15 text-warn" : "bg-sunk text-ink-2")}>
+                          {t.priority ?? "P3"}
+                        </span>
+                        {addedByLead(members, t) && <ByLeadBadge />}
+                        {item && !item.planned && (
+                          <span className="rounded-full bg-info/15 px-2 py-0.5 text-[10px] font-medium text-info">Added mid-day</span>
+                        )}
+                        {t.carriedFromDate && (
+                          <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[10px] font-medium text-warn">
+                            Carried from {t.carriedFromDate}
+                          </span>
+                        )}
+                        {t.requiresApproval && (
+                          <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[10px] font-medium text-warn">Lead approval</span>
+                        )}
+                      </div>
+                      <p className="t-small mt-0.5 text-ink-2">
+                        {item?.remarks || (t.waitingOn ? `Waiting on: ${t.waitingOn}` : `Due ${dueLabel(t.dueAt)}`)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 pl-[30px] md:pl-0">
+                      <StatusSelect taskId={t.id} status={statusOf(t)} withDot />
+                    </div>
+                    <details className="pl-[30px] md:pl-0">
+                      <summary title="Edit plan details" aria-label="Edit plan details" className="flex size-7 cursor-pointer list-none items-center justify-center rounded-full text-ink-3 hover:bg-sunk [&::-webkit-details-marker]:hidden">
+                        <Icon name="more" size={15} />
+                      </summary>
+                      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[12px] bg-sunk/60 p-3">
+                        <label className="flex items-center gap-2 text-[11px] text-ink-2">
+                          <input type="checkbox" name="taskIds" value={t.id} defaultChecked className="size-3.5 accent-ink" />
+                          Keep in my plan
+                        </label>
+                        <input type="number" name={"ord_" + t.id} min={1} max={99} defaultValue={item?.order ?? ""} placeholder="#" aria-label="Order" title="Order in plan" className={panelInput + " !w-[58px]"} />
+                        <input type="number" name={"est_" + t.id} min={5} max={480} defaultValue={item?.estimatedMinutes ?? t.estimatedMinutes ?? ""} placeholder="Mins" aria-label="Estimated minutes" className={panelInput + " !w-[78px]"} />
+                        <input
+                          type="time"
+                          name={"fin_" + t.id}
+                          defaultValue={item?.expectedFinishAt ? new Date(item.expectedFinishAt + 5.5 * 3_600_000).toISOString().slice(11, 16) : ""}
+                          aria-label="Expected finish time"
+                          title="Expected finish time (Colombo)"
+                          className={panelInput + " !w-[116px]"}
+                        />
+                        <input type="text" name={"rem_" + t.id} defaultValue={item?.remarks ?? ""} placeholder="Remarks" aria-label="Plan remarks" className={panelInput + " !w-[160px]"} />
+                        {!problemDeletingTask(member, t) && <DeleteTaskFields taskId={t.id} />}
+                        {t.instructions && <p className="t-small w-full whitespace-pre-wrap text-ink-2">{t.instructions}</p>}
+                        <TaskFiles taskId={t.id} />
+                      </div>
+                    </details>
+                  </div>
+                );
+              })}
+            </div>
+            {unplannedTasks.length > 0 && (
+              <details className="rounded-[14px] border border-rule bg-surface">
+                <summary className="cursor-pointer px-4 py-3 text-[12px] font-medium text-ink-2">
+                  Add an existing task to your plan · {unplannedTasks.length} available
+                </summary>
+                <div className="flex flex-col divide-y divide-rule border-t border-rule">
+                  {unplannedTasks.map(renderDetailedTask)}
+                </div>
+              </details>
+            )}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button type="submit" className="inline-flex cursor-pointer items-center justify-center rounded-full bg-brand px-5 py-2.5 text-[13px] font-medium text-white transition hover:bg-brand-strong">
+                {state === "approved" ? "Update my day" : "Start my day"}
+              </button>
+              <button type="submit" formAction={saveDayPlanAction} className="inline-flex cursor-pointer items-center justify-center rounded-full border border-card-line bg-surface px-4 py-2.5 text-[13px] font-medium text-ink transition hover:bg-sunk">
+                Save draft
+              </button>
+            </div>
+          </form>
+        ) : listed.length === 0 ? (
           <EmptyState icon="check" title="No open team tasks to plan.">
             Add your first task with the button above, or wait for one from your Ops Lead.
           </EmptyState>
@@ -146,107 +401,7 @@ export function DayPlanView({
             <input type="hidden" name="back" value={backHref} />
 
             <div className="flex flex-col divide-y divide-rule rounded-[16px] border border-rule">
-              {listed.map((t) => {
-                const item = planByTask.get(t.id);
-                const checked = Boolean(item);
-                return (
-                  <div key={t.id} className="flex flex-col gap-2 p-3.5 md:flex-row md:flex-wrap md:items-center md:gap-4">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                      <input
-                        type="checkbox"
-                        name="taskIds"
-                        value={t.id}
-                        defaultChecked={checked}
-                        disabled={t.state === "done"}
-                        className="mt-1 size-4 accent-ink"
-                      />
-                      {t.state === "done" && <input type="hidden" name="taskIds" value={t.id} />}
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <Link href={"/tasks/" + t.id} className="t-body-m text-ink hover:underline">
-                            {t.title}
-                          </Link>
-                          <span className="rounded-full bg-sunk px-2 py-0.5 text-[11px] font-medium text-ink-2">
-                            {t.priority ?? "P3"}
-                          </span>
-                          {addedByLead(members, t) && <ByLeadBadge />}
-                          {item && !item.planned && (
-                            <span className="rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-medium text-info">
-                              Added mid-day
-                            </span>
-                          )}
-                          {t.carriedFromDate && (
-                            <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-medium text-warn">
-                              Carried from {t.carriedFromDate}
-                            </span>
-                          )}
-                          {t.requiresApproval && (
-                            <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-medium text-warn">
-                              Lead approval: {!t.approvalState || t.approvalState === "none" ? "needed" : t.approvalState.replace("_", " ")}
-                            </span>
-                          )}
-                        </span>
-                        <span className="t-small block text-ink-3">
-                          Due {dueLabel(t.dueAt)}
-                          {item?.expectedFinishAt ? ` · Expected finish ${clockOf(item.expectedFinishAt)}` : ""}
-                          {t.waitingOn ? ` · Waiting on: ${t.waitingOn}` : ""}
-                        </span>
-                      </span>
-                    </label>
-                    <div className="flex flex-wrap items-center gap-2 pl-7 md:pl-0">
-                      <input
-                        type="number"
-                        name={"ord_" + t.id}
-                        min={1}
-                        max={99}
-                        defaultValue={item?.order ?? ""}
-                        placeholder="#"
-                        aria-label="Order"
-                        title="Order in plan"
-                        className={panelInput + " !w-[58px]"}
-                      />
-                      <input
-                        type="number"
-                        name={"est_" + t.id}
-                        min={5}
-                        max={480}
-                        defaultValue={item?.estimatedMinutes ?? t.estimatedMinutes ?? ""}
-                        placeholder="Mins"
-                        aria-label="Estimated minutes"
-                        className={panelInput + " !w-[78px]"}
-                      />
-                      <input
-                        type="time"
-                        name={"fin_" + t.id}
-                        defaultValue={
-                          item?.expectedFinishAt
-                            ? new Date(item.expectedFinishAt + 5.5 * 3_600_000).toISOString().slice(11, 16)
-                            : ""
-                        }
-                        aria-label="Expected finish time"
-                        title="Expected finish time (Colombo)"
-                        className={panelInput + " !w-[116px]"}
-                      />
-                      <input
-                        type="text"
-                        name={"rem_" + t.id}
-                        defaultValue={item?.remarks ?? ""}
-                        placeholder="Remarks"
-                        aria-label="Plan remarks"
-                        className={panelInput + " !w-[160px]"}
-                      />
-                    </div>
-                    <div className="flex w-full flex-col gap-2 pl-7">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusSelect taskId={t.id} status={statusOf(t)} />
-                        {!problemDeletingTask(member, t) && <DeleteTaskFields taskId={t.id} />}
-                      </div>
-                      {t.instructions && <p className="t-small whitespace-pre-wrap text-ink-2">{t.instructions}</p>}
-                      <TaskFiles taskId={t.id} />
-                    </div>
-                  </div>
-                );
-              })}
+              {listed.map(renderDetailedTask)}
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -273,22 +428,12 @@ export function DayPlanView({
         }
       >
         <div className="grid grid-cols-4 gap-2">
-          <div className="flex flex-col items-center rounded-[12px] bg-bg-brand px-2 py-2.5 text-center">
-            <span className="text-[18px] font-semibold leading-tight text-brand tabular-nums">{String(doneCount).padStart(2, "0")}</span>
-            <span className="text-[11px] font-medium text-brand/80">Done</span>
-          </div>
-          <div className="flex flex-col items-center rounded-[12px] bg-warn-soft px-2 py-2.5 text-center">
-            <span className="text-[18px] font-semibold leading-tight text-warn tabular-nums">{String(openCount).padStart(2, "0")}</span>
-            <span className="text-[11px] font-medium text-warn/80">Pending</span>
-          </div>
-          <div className="flex flex-col items-center rounded-[12px] bg-danger-soft px-2 py-2.5 text-center">
-            <span className="text-[18px] font-semibold leading-tight text-danger tabular-nums">{String(overdueCount).padStart(2, "0")}</span>
-            <span className="text-[11px] font-medium text-danger/80">Overdue</span>
-          </div>
-          <div className="flex flex-col items-center rounded-[12px] bg-violet-soft px-2 py-2.5 text-center">
-            <span className="text-[18px] font-semibold leading-tight text-violet tabular-nums">{String(carriedCount).padStart(2, "0")}</span>
-            <span className="text-[11px] font-medium text-violet/80">Carried</span>
-          </div>
+          {eodMetrics.map((metric) => (
+            <div key={metric.label} className={"flex flex-col items-center rounded-[12px] px-2 py-2.5 text-center " + metric.tone}>
+              <span className="text-[18px] font-semibold leading-tight tabular-nums">{String(metric.count).padStart(2, "0")}</span>
+              <span className="text-[11px] font-medium opacity-80">{metric.label}</span>
+            </div>
+          ))}
         </div>
         <form action={submitEodSummaryAction} className="flex flex-col gap-3">
           <input type="hidden" name="date" value={date} />

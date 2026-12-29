@@ -140,7 +140,7 @@ export function teamBoard(
 
   const card = (t: OpsTask, chip: StatusChip): TeamCard => {
     const c = ctx.get(t.id);
-    const where = [c?.client, c?.role].filter(Boolean).join(" · ");
+    const where = [c?.role, c?.client].filter(Boolean).join(" · ");
     const owner = nameOf(t.assigneeId) ?? "Unknown";
     const due = t.state === "done" ? "Done " + dayShort(t.doneAt ?? now) : (t.state === "open" && t.dueAt < now ? "Overdue · " : "") + "Due " + dueLabel(t.dueAt);
     return {
