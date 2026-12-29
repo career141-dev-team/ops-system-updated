@@ -108,6 +108,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const thanks = thanksToSend(db, member.id, now);
   const openCategory = sp.panel === "category" && sp.on ? categories.find((c) => c.key === sp.on) ?? null : null;
   const myTasksAll = db.tasks.filter((t) => t.assigneeId === member.id);
+  const eodSummary = myPlan?.eod ?? computeEodSummary(member.id, myPlan, db.tasks, db.calls, todayDate, "", "", now);
 
   // Removal (withdrawal) requests the Ops person already sent - shown on the Lead's work day (18 Dec).
   const removals = !leadView ? [] : leadView.pendingApprovals.filter((a) => a.kind === "withdrawal" && a.subjectType === "interview").flatMap((a) => {
@@ -125,18 +126,59 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         .map((m) => {
           const iv = m.subjectType === "interview" ? db.interviews.find((i) => i.id === m.subjectId) : undefined;
           const pos = iv ? db.positions.find((p) => p.id === iv.positionId) : undefined;
-          return { messageId: m.id, candidate: iv?.candidateName ?? m.subject, where: pos?.title ?? "", by: m.createdBy ?? "" };
+          const client = pos ? db.clients.find((c) => c.id === pos.clientId) : undefined;
+          return {
+            messageId: m.id,
+            candidate: iv?.candidateName ?? m.subject,
+            where: [pos?.title, client?.name ? `(${client.name})` : ""].filter(Boolean).join(" "),
+            by: m.createdBy ?? "",
+            createdAt: m.createdAt,
+          };
         });
+  const approvalQueueCount = leadView
+    ? leadView.pendingTaskApprovals.length + leadView.pendingExtensions.length + removals.length + rejections.length
+    : 0;
   const leadDecisions = leadView
     ? leadView.counts.plansAwaitingApproval + leadView.counts.taskApprovalsPending + leadView.counts.extensionRequestsPending + removals.length + rejections.length
     : 0;
+  const rejectionDraftCount = w.drafts.filter((m) => m.templateKey === "candidate.non_selection").length;
+  const groupDraftCount = w.drafts.filter((m) => m.channel === "group_post").length;
+  const chaseDrafts = w.drafts.filter(
+    (m) => m.channel !== "group_post" && m.templateKey !== "candidate.non_selection" && draftKind(m) === "chases",
+  );
+  const interviewDrafts = w.drafts.filter(
+    (m) =>
+      m.channel !== "group_post" &&
+      m.templateKey !== "candidate.non_selection" &&
+      m.subjectType === "interview" &&
+      draftKind(m) !== "chases",
+  );
+  const classifiedDraftIds = new Set([
+    ...w.drafts.filter((m) => m.templateKey === "candidate.non_selection").map((m) => m.id),
+    ...chaseDrafts.map((m) => m.id),
+    ...interviewDrafts.map((m) => m.id),
+    ...w.drafts.filter((m) => m.channel === "group_post").map((m) => m.id),
+  ]);
+  const otherDraftCount = w.drafts.filter((m) => !classifiedDraftIds.has(m.id)).length;
+  const draftHighlights = [
+    { label: "Rejection", count: rejectionDraftCount, tone: "bg-danger-soft text-danger" },
+    { label: "Chase", count: chaseDrafts.length, tone: "bg-warn-soft text-warn" },
+    { label: "Interview", count: interviewDrafts.length, tone: "bg-info-soft text-info" },
+    { label: "Group", count: groupDraftCount, tone: "bg-bg-brand text-brand" },
+    ...(otherDraftCount > 0 ? [{ label: "Other", count: otherDraftCount, tone: "bg-sunk text-ink-2" }] : []),
+  ];
+  const countText = (count: number, singular: string, plural = singular + "s") => `${count} ${count === 1 ? singular : plural}`;
+  const draftSummaryLine =
+    w.drafts.length === 0
+      ? "No drafts are waiting for review."
+      : `${countText(rejectionDraftCount, "lead-gated rejection draft")}, ${countText(chaseDrafts.length, "chase draft")}, ${countText(interviewDrafts.length, "interview draft")}, ${countText(groupDraftCount, "copy-only group post")}${otherDraftCount > 0 ? ` and ${countText(otherDraftCount, "other draft")}` : ""} · Nothing reaches a client until you click Send.`;
 
   const tabs = leadMode
     ? [
         { key: "overview", label: "Overview", href: "/", count: leadDecisions },
         { key: "plans", label: "Team plans", href: "/?view=plans", count: leadView?.counts.plansAwaitingApproval ?? 0 },
         { key: "team", label: "Team tasks", href: "/?view=team", count: leadView?.counts.teamOpenTasks ?? 0 },
-        { key: "approvals", label: "Approvals", href: "/?view=approvals", count: leadView?.counts.taskApprovalsPending ?? 0 },
+        { key: "approvals", label: "Approvals", href: "/?view=approvals", count: approvalQueueCount },
         { key: "plan", label: "My plan", href: "/?view=plan", count: myPlan?.items.length ?? 0 },
         { key: "approve", label: "Drafts", href: "/?view=approve", count: w.counts.approve },
       ]
@@ -154,7 +196,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     team: "Team tasks & assignments",
     approvals: "Approval queue",
     today: greetingFor(now) + ", " + firstName(member.name),
-    plan: "Plan the Day · " + todayDate,
+    plan: leadMode ? "Plan the Day" : "Plan the Day · " + todayDate,
     approve: leadMode ? "Drafts to send" : "My Drafts to Send",
     calls: "Calls to Make",
     tasks: "My Tasks",
@@ -162,11 +204,13 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const subs: Record<string, string> = {
     overview: leadMode ? `Team overview · Daily management · ${dayShort(now)}` : `Your daily workspace · ${dayShort(now)}`,
     plans: `${leadView?.counts.plansAwaitingApproval ?? 0} awaiting approval · ${todayDate}`,
-    team: `${leadView?.counts.teamOpenTasks ?? 0} open team tasks · ${leadView?.counts.teamOverdueTasks ?? 0} overdue · ${dayShort(now)}`,
-    approvals: `${leadView?.counts.taskApprovalsPending ?? 0} task sign-off(s) awaiting your decision · ${dayShort(now)}`,
+    team: `${leadView?.counts.teamOpenTasks ?? 0} open team tasks · ${leadView?.counts.teamOverdueTasks ?? 0} overdue · Private personal notes are never shown here`,
+    approvals: `${countText(approvalQueueCount, "item")} awaiting your decision · Outbound rejection emails kept strictly separate from internal sign-offs`,
     today: `${w.counts.today} ${w.counts.today === 1 ? "thing" : "things"} today · ${w.late} pending · ${dayShort(now)}`,
-    plan: leadMode ? "Select and order your tasks for today, then start." : "Select and order your tasks, add estimated mins & finish times, and submit to your Ops Lead for approval",
-    approve: `${w.counts.approve} ${w.counts.approve === 1 ? "draft waits" : "drafts wait"} for you · ${dayShort(now)}`,
+    plan: leadMode
+      ? `Colombo date ${todayDate} · Select and order your tasks for today, then start.`
+      : "Select and order your tasks, add estimated mins & finish times, and submit to your Ops Lead for approval",
+    approve: leadMode ? draftSummaryLine : `${w.counts.approve} ${w.counts.approve === 1 ? "draft waits" : "drafts wait"} for you · ${dayShort(now)}`,
     calls: `${w.counts.calls} to make · Log outcome directly after hanging up`,
     tasks: `${w.counts.tasks} ${w.counts.tasks === 1 ? "task" : "tasks"} · ${w.board.late.length} to follow up · Today holds tasks approved in your daily plan (private personal tasks stay private)`,
   };
@@ -293,20 +337,59 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const kindNow = counts.find((k) => k.key === sp.kind) ?? null;
   const shown = kindNow ? w.drafts.filter((m) => draftKind(m) === kindNow.key) : w.drafts;
   const picked = shown.find((m) => m.id === sp.d) ?? shown[0];
-  const kindWord = (m: (typeof w.drafts)[number]) => DRAFT_KINDS.find((k) => k.key === draftKind(m))?.tag ?? "Message";
+  const routineDraftIds = new Set(w.routine.map((m) => m.id));
+  const kindWord = (m: (typeof w.drafts)[number]) => {
+    if (m.channel === "group_post") return "Group Post · Copy Only";
+    if (m.templateKey === "candidate.non_selection") return "Rejection · Lead Only";
+    if (m.subjectType === "interview") return "Interview";
+    if (draftKind(m) === "chases") return "Client Chase";
+    return DRAFT_KINDS.find((k) => k.key === draftKind(m))?.tag ?? "Message";
+  };
+  const kindTone = (m: (typeof w.drafts)[number]) =>
+    m.channel === "group_post"
+      ? "bg-bg-brand text-brand"
+      : m.templateKey === "candidate.non_selection"
+        ? "bg-danger-soft text-danger"
+        : m.subjectType === "interview"
+          ? "bg-info-soft text-info"
+          : ACTIVITY[DRAFT_ACTIVITY[draftKind(m)]].chip;
   const approve = (
     <>
-      <div className="flex flex-wrap items-center gap-3 rounded-[16px] border border-danger/20 bg-danger-soft/70 px-[20px] py-[14px] text-danger">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface/80 text-danger">
-          <Icon name="lock" size={14} />
-        </span>
-        <p className="t-small flex-1">Rejection emails require Lead approval before sending. Group posts are copy-only.</p>
-        <span className="rounded-full border border-danger/20 bg-surface/70 px-3 py-1 text-[11.5px] font-medium">{leadMode ? "Lead View" : "Locked · Lead Only"}</span>
-      </div>
+      {leadMode ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-[16px] border border-brand/20 bg-bg-brand px-5 py-3.5">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-surface text-brand">
+            <Icon name="check" size={17} />
+          </span>
+          <div className="min-w-[220px] flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-brand">Where it stands · Static summary</p>
+            <p className="t-small text-ink">{draftSummaryLine}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {draftHighlights.map((item) => (
+              <span key={item.label} className={"rounded-full px-2.5 py-1 text-[11px] font-medium " + item.tone}>
+                {String(item.count).padStart(2, "0")} {item.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 rounded-[16px] border border-danger/20 bg-danger-soft/70 px-[20px] py-[14px] text-danger">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface/80 text-danger">
+            <Icon name="lock" size={14} />
+          </span>
+          <p className="t-small flex-1">Rejection emails require Lead approval before sending. Group posts are copy-only.</p>
+          <span className="rounded-full border border-danger/20 bg-surface/70 px-3 py-1 text-[11.5px] font-medium">Locked · Lead Only</span>
+        </div>
+      )}
       <div className="grid items-start gap-[20px] pg-lg:grid-cols-[minmax(320px,1fr)_2fr] pg-2xl:grid-cols-[440px_minmax(0,1fr)]">
         <Card
           id="drafts"
-          title={kindNow ? kindNow.what + " waiting for you" : "Your Draft Queue (" + shown.length + ")"}
+          title={kindNow ? kindNow.what + " waiting for you" : "Waiting for you (" + shown.length + ")"}
+          right={
+            <Link href="/templates" className="shrink-0 text-[12px] font-medium text-brand hover:underline">
+              Templates ›
+            </Link>
+          }
         >
           {kindNow && (
             <Link href="/?view=approve#drafts" scroll={false} className="t-small w-fit text-brand hover:underline">
@@ -322,16 +405,22 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
               {shown.map((m) => {
                 const l = draftLine(m);
                 const isSelected = m.id === picked?.id;
+                const selectedTone =
+                  m.templateKey === "candidate.non_selection"
+                    ? "border-danger/30 bg-danger-soft/60"
+                    : m.channel === "group_post"
+                      ? "border-brand/30 bg-bg-brand/60"
+                      : "border-warn/35 bg-warn-soft/60";
                 return (
                   <div
                     key={m.id}
                     className={
                       "flex items-center gap-3 rounded-[16px] border px-4 py-3.5 transition-colors " +
-                      (isSelected ? "border-warn/35 bg-warn-soft/60" : "border-card-line bg-sunk/50 hover:bg-sunk")
+                      (isSelected ? selectedTone : "border-card-line bg-sunk/50 hover:bg-sunk")
                     }
                   >
                     <Link href={"/?view=approve&d=" + m.id + (kindNow ? "&kind=" + kindNow.key : "")} scroll={false} className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className={"w-fit rounded-full px-2.5 py-0.5 text-[11px] font-medium " + ACTIVITY[DRAFT_ACTIVITY[draftKind(m)]].chip}>{kindWord(m)}</span>
+                      <span className={"w-fit rounded-full px-2.5 py-0.5 text-[11px] font-medium " + kindTone(m)}>{kindWord(m)}</span>
                       <span className="t-body-m truncate text-ink">{l.title}</span>
                       <span className="t-small truncate text-ink-3">{l.line}</span>
                     </Link>
@@ -353,14 +442,53 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         <div className="flex flex-col gap-5">
           {picked && (
             <section className="flex flex-col gap-4 rounded-[22px] bg-surface px-7 py-6 shadow-[0_2px_10px_rgb(15_23_42/0.05)]">
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-warn-soft px-3 py-1 text-[11.5px] font-medium text-warn">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-warn" />
-                {picked.channel === "group_post" ? "Group Post · Copy Only" : "Routine Email Preview · Ready to Send"}
+              <span
+                className={
+                  "inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-medium " +
+                  (picked.channel === "group_post"
+                    ? "bg-bg-brand text-brand"
+                    : picked.templateKey === "candidate.non_selection"
+                      ? "bg-danger-soft text-danger"
+                      : routineDraftIds.has(picked.id)
+                        ? "bg-warn-soft text-warn"
+                        : "bg-info-soft text-info")
+                }
+              >
+                <span
+                  aria-hidden="true"
+                  className={
+                    "size-1.5 rounded-full " +
+                    (picked.channel === "group_post"
+                      ? "bg-brand"
+                      : picked.templateKey === "candidate.non_selection"
+                        ? "bg-danger"
+                        : routineDraftIds.has(picked.id)
+                          ? "bg-warn"
+                          : "bg-info")
+                  }
+                />
+                {picked.channel === "group_post"
+                  ? "Group Post · Copy Only"
+                  : picked.templateKey === "candidate.non_selection"
+                    ? "Draft Preview · Lead-Only Gate"
+                    : routineDraftIds.has(picked.id)
+                      ? "Routine Email Preview · Ready to Send"
+                      : "Draft Preview · Review Before Sending"}
               </span>
               <div className="flex flex-col gap-1 border-b border-rule pb-4">
                 <h3 className="text-[20px] font-medium leading-7 text-ink">{draftLine(picked).title}</h3>
                 <p className="t-small text-ink-3">{draftLine(picked).line}</p>
               </div>
+              {picked.channel !== "group_post" && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[12px] border border-card-line bg-sunk/50 px-3.5 py-2.5 text-[11.5px] text-ink-2">
+                  <span className="min-w-0 break-all">
+                    To: {picked.to.length > 0 ? picked.to.join(", ") : "Recipient not set"}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-info-soft px-2.5 py-0.5 font-medium text-info">
+                    {picked.channel === "email" ? "Email" : "WhatsApp"}
+                  </span>
+                </div>
+              )}
               <div className="flex flex-col gap-3">
                 {picked.body
                   .trim()
@@ -381,7 +509,9 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                   <form action={approveAndSend}>
                     <input type="hidden" name="messageId" value={picked.id} />
                     <input type="hidden" name="back" value={here} />
-                    <button className="cursor-pointer rounded-full bg-brand px-5 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">Send Routine Email</button>
+                    <button className="cursor-pointer rounded-full bg-brand px-5 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">
+                      {routineDraftIds.has(picked.id) ? "Send Routine Email" : picked.channel === "email" ? "Approve & Send Email" : "Send"}
+                    </button>
                   </form>
                 )}
                 <Link href={"/messages/" + picked.id} className="rounded-full bg-sunk px-4 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-rule">
@@ -509,7 +639,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 Add personal task
               </Link>
             ) : view === "team" ? (
-              <Link href={panel("add-task")} scroll={false} className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">
+              <Link href={panel("assign-task")} scroll={false} className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-white hover:bg-brand-strong">
                 <Icon name="plus" size={14} />
                 Assign task
               </Link>
@@ -622,7 +752,6 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             const posOf = (id: string | null) => db.positions.find((p) => p.id === id);
             const clientName = (id: string | null | undefined) => db.clients.find((c) => c.id === id)?.name ?? "";
             const myMail = mailRows(db, now).filter((m) => m.assignedTo === member.name);
-            const eod = myPlan?.eod ?? computeEodSummary(member.id, myPlan, db.tasks, db.calls, todayDate, "", "", now);
             return (
               <OpsOverview
                 date={todayDate}
@@ -649,10 +778,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 ivTab={sp.iv === "upcoming" ? "upcoming" : "today"}
                 mail={myMail}
                 eod={{
-                  completed: eod.completedIds.length,
-                  pending: eod.pendingIds.length,
-                  carried: eod.carriedForwardIds.length,
-                  followUps: eod.followUpsCompleted,
+                  completed: eodSummary.completedIds.length,
+                  pending: eodSummary.pendingIds.length,
+                  carried: eodSummary.carriedForwardIds.length,
+                  followUps: eodSummary.followUpsCompleted,
                   newRequests: myMail.filter((m) => m.receivedAt >= dayBounds(now).start).length,
                   sent: Boolean(myPlan?.eod),
                 }}
@@ -670,6 +799,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             nextDate={nextDate}
             nextPlan={myNextPlan}
             ownDay={leadMode}
+            followUpsCount={eodSummary.followUpsCompleted}
           addHref={panel("plan-task")}
           adding={sp.panel === "plan-task"}
           />
