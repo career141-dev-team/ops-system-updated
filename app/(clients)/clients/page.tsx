@@ -82,7 +82,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                 const primaryContact = c.contacts[0] ? contactFace(c.contacts[0]) : null;
                 return (
                 // Exact 1:1 Figma 12 · Clients — All Clients (14:4402): borderless white equal-height cards.
-                <article key={c.id} className="relative flex flex-col gap-3.5 rounded-[20px] bg-surface p-5 shadow-[0_2px_10px_rgb(15_23_42/0.05)] transition-shadow hover:z-10 hover:shadow-float focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20">
+                <article key={c.id} className="relative flex flex-col gap-3.5 rounded-[20px] border border-card-line bg-surface p-5 shadow-[0_2px_10px_rgb(15_23_42/0.06)] transition-shadow hover:z-10 hover:shadow-[0_6px_18px_rgb(15_23_42/0.10)] focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20">
                   {/* Header: 38x38 tile + Company/Sub + inline Status Pill + subtle menu */}
                   <div className="flex items-start gap-3">
                     <span aria-hidden="true" className={"flex size-[38px] shrink-0 items-center justify-center rounded-[11px] text-[13px] font-medium " + TILE_TONE[c.stageTone]}>

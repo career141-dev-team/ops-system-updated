@@ -666,7 +666,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                 return (
                   <article
                     key={r.id}
-                    className="flex min-w-0 flex-col justify-between gap-3.5 rounded-[20px] bg-surface px-6 py-5 transition-shadow hover:shadow-card"
+                    className="flex min-w-0 flex-col justify-between gap-3.5 rounded-[20px] border border-card-line bg-surface px-6 py-5 shadow-[0_2px_10px_rgb(15_23_42/0.05)] transition-shadow hover:shadow-[0_6px_18px_rgb(15_23_42/0.09)]"
                   >
                     {/* Band 1: Title + Client on left, Priority + Local/Int + Status pills on right (Figma 14:5678) */}
                     <div className="flex items-start justify-between gap-3">
