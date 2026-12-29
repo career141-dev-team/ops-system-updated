@@ -94,7 +94,7 @@ test("search matches title, client and position; cards carry client / position a
     assert.deepEqual(Object.values(v.board).flat().map((c) => c.key), ["b1"], q);
   }
   const c = teamBoard(dbOf(TASKS), LEAD, [], NOW, { q: "lanka" }).board.today[0];
-  assert.equal(c.team.where, "Lanka Tea · Finance Manager");
+  assert.equal(c.team.where, "Finance Manager · Lanka Tea");
   assert.equal(c.team.assignedBy, "Sample Ops lead");
   assert.equal(c.team.owner, "BS");
 });

@@ -81,7 +81,7 @@ export function CategoryListDrawer({
 }) {
   if (!category) return null;
   return (
-    <Panel kicker="Ops Drawer · ?panel=category" title={`${category.label} (${category.items.length} due)`} sub="Filtered list opened directly from Reminders & Pending Actions" closeHref={closeHref} boxed>
+    <Panel kicker="Ops Drawer · ?panel=category" kickerTone="warn" title={`${category.label} (${category.items.length} due)`} sub="Filtered list opened directly from Reminders & Follow-ups card" closeHref={closeHref} boxed>
       <PanelSection title="Matching work">
         <div className="flex flex-col divide-y divide-rule">
           {category.items.map((item) => (

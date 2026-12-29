@@ -899,7 +899,7 @@ export function PillTabs({
   active: string;
 }) {
   return (
-    <nav className="relative flex items-center gap-[24px] border-b border-card-line max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 md:flex-wrap">
+    <nav className="relative flex items-center gap-[28px] border-b border-card-line max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 md:flex-wrap">
       {items.map((item) => {
         const on = item.key === active;
         const accent = TAB_ACCENT[item.key] ?? { bar: "bg-brand", badge: "bg-bg-brand text-brand" };
@@ -910,7 +910,7 @@ export function PillTabs({
             scroll={false}
             aria-current={on ? "page" : undefined}
             className={
-              "relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap pb-3 pt-0.5 text-[13.5px] leading-[19px] transition-colors " +
+              "relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap pb-3 pt-1 text-[13.5px] leading-[19px] transition-colors " +
               (on ? "font-medium text-ink" : "font-normal text-ink-2 hover:text-ink")
             }
           >
@@ -918,8 +918,8 @@ export function PillTabs({
             {typeof item.count === "number" && (
               <span
                 className={
-                  "rounded-full px-2 py-0.5 text-[11px] font-normal leading-4 tabular-nums " +
-                  (on ? accent.badge : "bg-sunk text-ink-2")
+                  "inline-flex min-w-[22px] items-center justify-center rounded-full px-2 py-0.5 text-[11px] leading-4 tabular-nums transition-colors " +
+                  (on ? "font-medium " + accent.badge : "bg-sunk font-normal text-ink-3")
                 }
               >
                 {item.count}

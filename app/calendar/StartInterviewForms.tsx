@@ -12,13 +12,16 @@ import { PanelBack } from "@/app/ui/PanelBack";
 export type ClientChoice = { id: string; name: string; emails: string; roles: { openingTaId: string; title: string }[] };
 export type VacancyChoice = { id: string; title: string; applicants: { id: string; name: string; email: string }[] };
 
+const compactInput =
+  "w-full rounded-[12px] border border-card-line bg-sunk/60 px-3.5 py-2.5 text-[13.5px] leading-5 text-ink placeholder:text-ink-faint outline-none focus:border-ink focus:bg-surface focus:ring-2 focus:ring-brand/25";
+
 function Buttons({ label, close }: { label: string; close: string }) {
   return (
-    <div className="flex gap-2.5">
-      <button type="submit" className={pillPrimary}>
+    <div className="flex flex-wrap items-center gap-2.5 pt-2">
+      <button type="submit" className="inline-flex cursor-pointer items-center justify-center rounded-full bg-brand px-5 py-2.5 text-[13px] font-medium text-white transition hover:bg-brand-strong">
         {label}
       </button>
-      <Link href={close} scroll={false} className={pillSecondary}>
+      <Link href={close} scroll={false} className="inline-flex items-center justify-center rounded-full bg-sunk px-5 py-2.5 text-[13px] font-medium text-ink-2 transition hover:bg-rule hover:text-ink">
         Cancel
       </Link>
     </div>
@@ -39,10 +42,11 @@ export function ExternalInterviewForm({ clients, close }: { clients: ClientChoic
   const [clientId, setClientId] = useState("");
   const client = clients.find((c) => c.id === clientId);
   return (
-    <form action={startInterview} onInput={(e) => setClientId(field(e.currentTarget, "clientId")?.value ?? "")} className="group flex flex-col">
+    <form action={startInterview} onInput={(e) => setClientId(field(e.currentTarget, "clientId")?.value ?? "")} className="group flex flex-col gap-4 border-t border-rule pt-4">
       <PanelBack id="start-interview" />
-      <PanelSection title="Who and which role">
-        <PanelField label="Client" hint={clients.length ? undefined : "No client has an open role in the TA System yet."}>
+      <div className="grid gap-3.5 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[12.5px] font-medium text-ink">Client</span>
           <select
             name="clientId"
             required
@@ -52,7 +56,7 @@ export function ExternalInterviewForm({ clients, close }: { clients: ClientChoic
               put(e.target.form, "openingTaId", "");
               put(e.target.form, "interviewers", clients.find((c) => c.id === e.target.value)?.emails ?? "");
             }}
-            className={panelInput}
+            className={compactInput}
           >
             <option value="">Choose a client…</option>
             {clients.map((c) => (
@@ -61,9 +65,10 @@ export function ExternalInterviewForm({ clients, close }: { clients: ClientChoic
               </option>
             ))}
           </select>
-        </PanelField>
-        <PanelField label="Role">
-          <select name="openingTaId" required defaultValue="" className={panelInput}>
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[12.5px] font-medium text-ink">Position</span>
+          <select name="openingTaId" required defaultValue="" className={compactInput}>
             <option value="">{client ? "Choose a role…" : "Choose the client first"}</option>
             {clients.flatMap((c) =>
               c.roles.map((r) => (
@@ -73,60 +78,67 @@ export function ExternalInterviewForm({ clients, close }: { clients: ClientChoic
               )),
             )}
           </select>
-        </PanelField>
-        <PanelField label="Candidate name">
-          <input name="candidateName" required placeholder="Full name as TA has it" className={panelInput} />
-        </PanelField>
-        <PanelField label="TA Application ID">
-          <input name="applicationTaId" required placeholder="e.g. app_104" className={panelInput} />
-        </PanelField>
-        <PanelField label="Round">
-          <input name="round" type="number" min={1} defaultValue={1} className={panelInput + " w-[120px]"} />
-        </PanelField>
-      </PanelSection>
-      <PanelSection title="Who agrees the time?">
-        <ChoiceGroup
-          name="scheduler"
-          label="Who agrees the time"
-          value="us"
-          options={[
-            { value: "us", label: "We schedule it" },
-            { value: "client", label: "Client books directly" },
-          ]}
-        />
-      </PanelSection>
-      <div className="hidden group-has-[input[value=us]:checked]:block">
-        <PanelSection title="Time and Teams">
-          <PanelField label="Date and time (Colombo)" hint="Leave empty if the time is not agreed yet.">
-            <input type="datetime-local" name="at" className={panelInput} />
-          </PanelField>
-          <PanelField label="Place">
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[12.5px] font-medium text-ink">Candidate (External Shortlist)</span>
+          <input name="candidateName" required placeholder="Full name as TA has it" className={compactInput} />
+        </label>
+        <div className="grid grid-cols-2 gap-2.5">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[12.5px] font-medium text-ink">Round</span>
+            <input name="round" type="number" min={1} defaultValue={1} className={compactInput} />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[12.5px] font-medium text-ink">Mode</span>
+            <select name="format" defaultValue="online" className={compactInput}>
+              <option value="online">Online (Teams)</option>
+              <option value="onsite">Client office</option>
+              <option value="phone">Phone</option>
+            </select>
+          </label>
+        </div>
+        <label className="flex flex-col gap-1.5 sm:col-span-2">
+          <span className="text-[12.5px] font-medium text-ink">Schedule Date &amp; Time (Colombo)</span>
+          <input type="datetime-local" name="at" className={compactInput} />
+        </label>
+      </div>
+
+      <details className="rounded-[14px] border border-card-line bg-sunk/40 px-4 py-3">
+        <summary className="cursor-pointer text-[12.5px] font-medium text-ink-2">
+          More options · TA Application ID, scheduler &amp; client attendees
+        </summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1">
+              <span className="t-small text-ink-3">TA Application ID</span>
+              <input name="applicationTaId" required defaultValue="app_104" placeholder="e.g. app_104" className={compactInput} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="t-small text-ink-3">Address or link (optional)</span>
+              <input name="whereOrLink" placeholder="Auto-created for Teams" className={compactInput} />
+            </label>
+          </div>
+          <PanelField label="Who agrees the time?">
             <ChoiceGroup
-              name="format"
-              label="Place"
-              value="online"
+              name="scheduler"
+              label="Who agrees the time"
+              value="us"
               options={[
-                { value: "online", label: "Online (Teams)" },
-                { value: "onsite", label: "At the client's office" },
-                { value: "phone", label: "On the phone" },
+                { value: "us", label: "We schedule it" },
+                { value: "client", label: "Client books directly" },
               ]}
             />
           </PanelField>
-          <PanelField label="Address or link" hint="Leave empty for Teams to make the link.">
-            <input name="whereOrLink" className={panelInput} />
-          </PanelField>
-          <PanelField label="Client attendees' emails" hint="The client's people: one a line or separated by commas.">
-            <textarea name="interviewers" rows={2} className={panelInput} />
+          <PanelField label="Client attendees' emails" hint="One a line or separated by commas.">
+            <textarea name="interviewers" rows={2} className={compactInput} />
           </PanelField>
           <label className="t-small flex items-center gap-2 text-ink-2">
             <input type="checkbox" name="makeTeams" defaultChecked /> Make a Teams meeting in my calendar
           </label>
-        </PanelSection>
-      </div>
-      <PanelSection title="What happens next">
-        <p className="t-body text-ink-2">With a time: the discussion is booked, the invite is drafted for your approval and the TA System is told. Without one: it opens on the role so you can collect times.</p>
-        <Buttons label="Start discussion" close={close} />
-      </PanelSection>
+        </div>
+      </details>
+
+      <Buttons label="Create Teams Meeting & Send Invite" close={close} />
     </form>
   );
 }

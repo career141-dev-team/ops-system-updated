@@ -305,6 +305,8 @@ export default async function HiringPage({
           step
           kicker="Internal Hiring"
           title="Add a vacancy"
+          tag="New Vacancy"
+          tagTone="warn"
           sub="Open a new Career141 internal vacancy"
           closeHref={closeHref("/hiring", sp)}
           boxed
