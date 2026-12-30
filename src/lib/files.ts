@@ -17,6 +17,7 @@ export const FILE_KINDS = [
   "esa_signed",
   "esa_countersigned",
   "director_signature",
+  "client_logo",
   "meeting_transcript",
   "cv",
   "invoice",
@@ -39,6 +40,7 @@ export const KIND_MEANINGS: Record<FileKind, string> = {
   esa_countersigned: "Agreement, countersigned by the Director",
   meeting_transcript: "A Teams meeting transcript, kept as the source of a requirement",
   director_signature: "The Director's signature picture (PNG or JPG), stamped on signed agreements",
+  client_logo: "Client company logo image (PNG, JPG or WebP)",
   cv: "A CV, as it went to the client",
   invoice: "Invoice",
   invoice_template: "Invoice template (Word, with {{holes}})",
@@ -179,6 +181,44 @@ export function viewHref(file: { id: string; name: string; mime: string }): stri
   if (previewable(file.mime)) return "/api/files/" + file.id + "?inline=1";
   if (extensionOf(file.name) === ".docx") return "/api/files/" + file.id + "/view";
   return "/api/files/" + file.id;
+}
+
+/** 2 MB cap for client company logos so cards load fast. */
+export const MAX_CLIENT_LOGO_BYTES = 2 * 1024 * 1024;
+
+const LOGO_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp"];
+
+/**
+ * Pure check for a client logo upload: must be PNG, JPG/JPEG, or WebP by both
+ * extension and file magic bytes, and no larger than 2 MB.
+ */
+export function problemWithClientLogo(name: string, bytes: Uint8Array): string | null {
+  if (!name.trim()) return "Choose an image file for the logo.";
+  if (bytes.length === 0) return "That image file is empty.";
+  if (bytes.length > MAX_CLIENT_LOGO_BYTES) return "Logo image must be 2 MB or smaller.";
+  const ext = extensionOf(name);
+  if (!LOGO_EXTENSIONS.includes(ext)) return "Logo must be a PNG, JPG, or WebP image.";
+  const isPng =
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47;
+  const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const isWebp =
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50;
+  if (!isPng && !isJpeg && !isWebp) {
+    return "That file does not look like a real PNG, JPG, or WebP image.";
+  }
+  return null;
 }
 
 /** What a browser should call it. Guessed from the name; we never trust the sender's. */

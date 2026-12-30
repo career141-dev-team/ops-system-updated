@@ -23,7 +23,8 @@ import { currentMember } from "@/lib/session";
 import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
 import { contactFace } from "@/lib/contacts";
-import { ClientsHead, Msg, TILE_TONE } from "../parts";
+import { ClientLogo, ClientsHead, Msg } from "../parts";
+import EditClientDetailsModal from "../EditClientDetailsModal";
 import { deleteClientAction } from "@/app/actions";
 import PopupBox from "@/app/ui/PopupBox";
 import CircleStack from "@/app/ui/CircleStack";
@@ -63,6 +64,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const positionsCard = panel === "positions" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const checkInCard = panel === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const contactsCard = panel === "contacts" && on ? (cards.find((c) => c.id === on) ?? null) : null;
+  const editDetailsCard = panel === "edit-details" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const deleteCard = panel === "delete" && on ? (cards.find((c) => c.id === on) ?? null) : null;
   const sendCheckInCard = send === "check-in" && on ? (cards.find((c) => c.id === on) ?? null) : null;
 
@@ -83,11 +85,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                 return (
                 // Exact 1:1 Figma 12 · Clients — All Clients (14:4402): borderless white equal-height cards.
                 <article key={c.id} className="relative flex flex-col gap-3.5 rounded-[20px] border border-card-line bg-surface p-5 shadow-[0_2px_10px_rgb(15_23_42/0.06)] transition-shadow hover:z-10 hover:shadow-[0_6px_18px_rgb(15_23_42/0.10)] focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20">
-                  {/* Header: 38x38 tile + Company/Sub + inline Status Pill + subtle menu */}
+                  {/* Header: 38x38 logo or monogram tile + Company/Sub + inline Status Pill + subtle menu */}
                   <div className="flex items-start gap-3">
-                    <span aria-hidden="true" className={"flex size-[38px] shrink-0 items-center justify-center rounded-[11px] text-[13px] font-medium " + TILE_TONE[c.stageTone]}>
-                      {c.tile}
-                    </span>
+                    <ClientLogo name={c.name} tile={c.tile} tone={c.stageTone} logoFileId={c.logoFileId} />
                     <div className="min-w-0 flex-1">
                       <Link href={c.href} className="block truncate text-[15px] font-medium leading-[22px] text-ink after:absolute after:inset-0 after:rounded-[20px] hover:text-brand">
                         {c.name}
@@ -116,9 +116,15 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                               Check in
                             </Link>
                           )}
+                          {can(me, "client.manage") && (
+                            <Link href={panelHref("/clients", sp, "edit-details", c.id)} scroll={false} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
+                              <Icon name="pen" size={16} />
+                              Change client details
+                            </Link>
+                          )}
                           <Link href={c.href + "?view=contacts"} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-sunk">
-                            <Icon name="pen" size={16} />
-                            Edit
+                            <Icon name="user" size={16} />
+                            Edit contacts &amp; billing
                           </Link>
                           {can(me, "client.manage") && (
                             <Link href={panelHref("/clients", sp, "delete", c.id)} scroll={false} className="t-small flex items-center gap-2 rounded-lg px-3 py-1.5 text-danger hover:bg-danger-soft">
@@ -269,6 +275,16 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       )}
       {sendCheckInCard && (
         <CheckInSendModal card={sendCheckInCard} me={me} closeHref={closeSendHref("/clients", sp)} db={db} now={now} />
+      )}
+      {editDetailsCard && can(me, "client.manage") && (
+        <EditClientDetailsModal
+          client={editDetailsCard}
+          tile={editDetailsCard.tile}
+          tone={editDetailsCard.stageTone}
+          closeHref={closeHref("/clients", sp)}
+          back={closeHref("/clients", sp)}
+          msg={msg}
+        />
       )}
       {deleteCard && (
         <PopupBox title="Are you sure?" sub={deleteCard.name} closeHref={closeHref("/clients", sp)}>

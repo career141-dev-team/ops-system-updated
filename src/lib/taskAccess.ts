@@ -123,6 +123,8 @@ export function canViewDraft(member: Viewer, draft: OpsMessage, db: OpsDatabase)
  */
 export function canAccessFile(member: Viewer, file: OpsFile, db: OpsDatabase): boolean {
   if (!member.active) return false;
+  // Client logos are non-sensitive brand thumbnails shown on client cards across all active roles.
+  if (file.kind === "client_logo") return true;
   // Before the lead's pass: a file on a private note stays private.
   if (file.subjectType === "task" && file.subjectId) {
     const task = db.tasks.find((t) => t.id === file.subjectId);

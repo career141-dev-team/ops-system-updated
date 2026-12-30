@@ -2,7 +2,7 @@ import { setOpeningPeople, setPositionBackup, setPositionOwner, setPositionTeam 
 import { Avatar, figmaField, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import type { OpsMember, OpsPosition } from "@/data/types";
 import { backupsOf } from "@/lib/positionPeople";
-import { can, refusal } from "@/lib/roles";
+import { can, isOperationalOps, refusal } from "@/lib/roles";
 
 /**
  * Who is on a position, changed from its card's circles (owner, 1 Dec): one Main Ops, which only the ops lead
@@ -12,7 +12,7 @@ import { can, refusal } from "@/lib/roles";
 type Common = { position: OpsPosition; me: OpsMember; members: OpsMember[]; back: string };
 
 const box = "flex flex-col gap-3 rounded-[20px] bg-surface p-5 shadow-[0_0_10px_rgb(15_23_31/0.1),0_2px_8px_rgb(15_23_31/0.07)]";
-const ops = (members: OpsMember[]) => members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead" || m.role === "admin"));
+const ops = (members: OpsMember[]) => members.filter(isOperationalOps);
 
 const Hidden = ({ position, back }: { position: OpsPosition; back: string }) => (
   <>

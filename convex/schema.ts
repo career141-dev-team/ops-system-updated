@@ -237,6 +237,7 @@ export default defineSchema({
     industry: v.optional(v.string()),
     countries: v.optional(v.array(v.string())),
     shortCodes: v.optional(v.array(v.string())),
+    logoFileId: v.optional(v.union(v.string(), v.null())),
     contacts: v.optional(v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string(), designation: v.optional(v.string()), linkedinUrl: v.optional(v.string()) }))),
     notes: v.string(),
     reason: v.union(v.string(), v.null()),

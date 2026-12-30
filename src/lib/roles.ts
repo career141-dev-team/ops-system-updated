@@ -115,6 +115,15 @@ export function isLeadRole(member: Pick<OpsMember, "role" | "active">): boolean 
   return member.active && (member.role === "ops_lead" || member.role === "admin");
 }
 
+/**
+ * Active Ops team members who work operational queues (tasks, positions, clients, day plans).
+ * Excludes `admin` (external developers/system admins) so they keep full Ops Lead access
+ * without showing up in operational pickers or workloads.
+ */
+export function isOperationalOps(member: Pick<OpsMember, "role" | "active">): boolean {
+  return member.active && (member.role === "ops_owner" || member.role === "ops_lead");
+}
+
 /** Default workspace per role (14 Dec, P1B/T6). */
 export function defaultWorkspaceFor(role: OpsRole): DefaultWorkspace {
   switch (role) {

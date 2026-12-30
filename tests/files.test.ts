@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  MAX_CLIENT_LOGO_BYTES,
   MAX_FILE_BYTES,
   canBecomePdf,
   currentTemplate,
@@ -16,6 +17,7 @@ import {
   mimeFor,
   pdfNameFor,
   previewable,
+  problemWithClientLogo,
   problemWithUpload,
   safeName,
   sha256,
@@ -116,4 +118,22 @@ test("Open: a PDF shows as it is, a Word file is read as a page, the rest downlo
 test("a saved email is kept only where the caller allows it", () => {
   assert.notEqual(problemWithUpload({ name: "client.eml", size: 10 }), null);
   assert.equal(problemWithUpload({ name: "client.eml", size: 10 }, [".eml", ".msg"]), null);
+});
+
+test("client_logo accepts valid PNG, JPG, and WebP images under 2 MB and rejects bad files", () => {
+  assert.equal(isFileKind("client_logo"), true);
+
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
+
+  assert.equal(problemWithClientLogo("expect.png", png), null);
+  assert.equal(problemWithClientLogo("expect.JPG", jpg), null);
+  assert.equal(problemWithClientLogo("expect.webp", webp), null);
+
+  assert.match(problemWithClientLogo("expect.png", new Uint8Array()) ?? "", /empty/i);
+  assert.match(problemWithClientLogo("expect.pdf", png) ?? "", /PNG, JPG, or WebP/i);
+  assert.match(problemWithClientLogo("expect.svg", png) ?? "", /PNG, JPG, or WebP/i);
+  assert.match(problemWithClientLogo("fake.png", new TextEncoder().encode("not a png")) ?? "", /does not look like a real/i);
+  assert.match(problemWithClientLogo("huge.png", new Uint8Array(MAX_CLIENT_LOGO_BYTES + 1)) ?? "", /2 MB/i);
 });

@@ -45,8 +45,8 @@ const KIND_STYLE: Record<CalendarKind, { box: string; clock: string; dot: string
   outlook: { box: "bg-warn-soft", clock: "text-warn", dot: "bg-warn", border: "border-warn/25", selectedBorder: "border-warn", legend: "Teams / Outlook" },
 };
 
-// Whose Teams / Outlook calendar the Team view reads (30 Nov): the people who run the desk.
-const OPS_CALENDAR_ROLES = new Set(["ops_owner", "ops_lead", "admin"]);
+// Whose Teams / Outlook calendar the Team view reads (30 Nov): operational Ops people (excludes Admins).
+const OPS_CALENDAR_ROLES = new Set(["ops_owner", "ops_lead"]);
 
 type CalendarEvent = CalendarEventItem;
 

@@ -21,7 +21,7 @@ import { depthInWords } from "@/lib/depth";
 import { panelHref } from "@/lib/panel";
 import { PRIORITIES } from "@/lib/priority";
 import { requirementLocked } from "@/lib/requirements";
-import { can, refusal } from "@/lib/roles";
+import { can, isOperationalOps, refusal } from "@/lib/roles";
 
 import type { RoleCtx } from "./tabs/ctx";
 
@@ -261,7 +261,7 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
                     Main Ops
                     <select name="handlerId" defaultValue={position.ownerId} className={figmaField}>
                       {db.members
-                        .filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead" || m.role === "admin"))
+                        .filter(isOperationalOps)
                         .map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name}

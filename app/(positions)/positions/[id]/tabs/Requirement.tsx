@@ -8,6 +8,7 @@ import { issuesNewestFirst, meetingIn } from "@/data/desk";
 import { weekOf } from "@/lib/adverts";
 import { REQUIREMENT_FIELDS, briefText, requirementLocked } from "@/lib/requirements";
 import { TA_STRATEGIES, resolveStrategyOwner, taOwnerId } from "@/lib/strategies";
+import { isOperationalOps } from "@/lib/roles";
 
 import type { TabProps } from "./ctx";
 import HoldPanel from "./overview/HoldPanel";
@@ -341,7 +342,7 @@ export default function Requirement({ c, sp }: TabProps) {
                       )}
                       <optgroup label="Ops team">
                         {db.members
-                          .filter((m) => m.active)
+                          .filter(isOperationalOps)
                           .map((m) => (
                             <option key={m.id} value={m.id}>
                               {m.name} (Ops)

@@ -165,7 +165,7 @@ import {
 import { CHAT_COOKIE, CHAT_COOKIE_LIFE, addChatThread, chatLines, chatName, chatOpen, chatsOf, deleteChatThread, renameChatThread } from "@/data/chats";
 import { DAY, HOUR, colomboDate, colomboDateInWords, nextNineAm } from "@/lib/calendar";
 import { moveTarget, problemWithMove, problemWithMover } from "@/lib/taskMove";
-import { can, isLeadRole, refusal, type Capability } from "@/lib/roles";
+import { ASSIGNABLE_ROLES, can, isLeadRole, isOperationalOps, refusal, type Capability } from "@/lib/roles";
 import { claimDispatch, dispatchEventKey, getDispatchByMessage, updateDispatch } from "@/data/domains/dispatches";
 import { createManagedTask } from "@/data/domains/tasks";
 import { canViewTask, problemCompletingTask } from "@/lib/taskAccess";
@@ -276,6 +276,7 @@ import {
   keyFor,
   mimeFor,
   pdfNameFor,
+  problemWithClientLogo,
   problemWithUpload,
   safeName,
   setCvKey,
@@ -3770,6 +3771,85 @@ export async function saveClientDetails(formData: FormData): Promise<void> {
 }
 
 /**
+ * Update a client's logo image and basic details from the Clients card "..." menu or client detail header.
+ */
+export async function updateClientDetailsAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const clientId = String(formData.get("clientId") ?? "").trim();
+  const dest = backTo(formData, "/clients");
+  const back = (msg: string): never => redirect(withMsg(dest, msg));
+  if (!can(member, "client.manage")) back(refusal("client.manage"));
+
+  const db = await desk();
+  const existing = clientIn(db, clientId);
+  if (!existing) back("That client is gone.");
+  const was = existing as NonNullable<typeof existing>;
+
+  const newName = String(formData.get("name") ?? "").trim();
+  const renamed = Boolean(newName && newName !== was.name);
+  if (renamed) {
+    const bad = problemWithClientRename(newName, db.clients.some((c) => c.id !== clientId && c.nameKey === nameKey(newName)));
+    if (bad) back(bad);
+  }
+
+  const patch: Record<string, unknown> = {
+    ...(renamed ? { name: newName, nameKey: nameKey(newName) } : {}),
+    industry: String(formData.get("industry") ?? "").trim(),
+    countries: countriesFrom(String(formData.get("countries") ?? "")),
+  };
+
+  const clientTypeRaw = String(formData.get("clientType") ?? "").trim();
+  if (clientTypeRaw === "local" || clientTypeRaw === "international") {
+    patch.clientType = clientTypeRaw;
+  }
+
+  const removeLogo = String(formData.get("removeLogo") ?? "") === "1";
+  const upload = formData.get("logo");
+  let logoChanged = false;
+
+  if (upload instanceof File && upload.size > 0) {
+    const bytes = new Uint8Array(await upload.arrayBuffer());
+    const badLogo = problemWithClientLogo(upload.name, bytes);
+    if (badLogo) back(badLogo);
+
+    const key = keyFor("client_logo", "client", clientId, upload.name);
+    const mime = mimeFor(upload.name);
+    await putBytes(key, bytes, mime);
+    const savedFile = await addFile({
+      kind: "client_logo",
+      key,
+      name: safeName(upload.name),
+      size: bytes.length,
+      mime,
+      sha256: sha256(bytes),
+      subjectType: "client",
+      subjectId: clientId,
+      madeFrom: null,
+      uploadedBy: member.id,
+    });
+    patch.logoFileId = savedFile.id;
+    logoChanged = true;
+  } else if (removeLogo) {
+    patch.logoFileId = null;
+    logoChanged = true;
+  }
+
+  await patchClient(
+    clientId,
+    patch,
+    member.id,
+    logoChanged ? "client.logoUpdated" : renamed ? "client.renamed" : "client.detailsSaved",
+    logoChanged ? (removeLogo && !(upload instanceof File && upload.size > 0) ? "Removed client logo." : "Updated client logo.") : null,
+  );
+
+  revalidatePath("/clients");
+  revalidatePath("/clients/" + clientId);
+  revalidatePath("/positions");
+  redirect(dest + confirmed("Client details updated.", dest));
+}
+
+/**
  * Change which Ops person handles a position (23 Nov, the client and position table). A position's handler
  * could not be changed from anywhere before, so when somebody went on leave their roles stayed on them.
  * The reassign right is the Ops lead's, like moving a client between people, and the reason is kept.
@@ -3955,8 +4035,8 @@ export async function moveClientOwner(formData: FormData): Promise<void> {
   const row = client as NonNullable<typeof client>;
 
   const toId = String(formData.get("ownerId") ?? "");
-  const to = db.members.find((m) => m.id === toId && m.active);
-  if (!to) back("Pick somebody who is here.");
+  const to = db.members.find((m) => m.id === toId && isOperationalOps(m));
+  if (!to) back("Pick an active Ops person.");
   if (toId === row.ownerId) back("They already own this client.");
   const reason = String(formData.get("reason") ?? "").trim();
   if (reason.length < 4) back("Write why it is moving. The last owner will want to know.");
@@ -3999,8 +4079,8 @@ export async function assignLeadOwner(formData: FormData): Promise<void> {
   const row = lead as NonNullable<typeof lead>;
 
   const toId = String(formData.get("ownerId") ?? "");
-  const to = db.members.find((m) => m.id === toId && m.active);
-  if (!to) back("Pick somebody who is here.");
+  const to = db.members.find((m) => m.id === toId && isOperationalOps(m));
+  if (!to) back("Pick an active Ops person.");
   const target = to as NonNullable<typeof to>;
 
   await patchLead(leadId, { ownerId: toId }, member.id, "lead.ownerAssigned", "Assigned to " + target.name);
@@ -5179,11 +5259,10 @@ export async function createPosition(formData: FormData): Promise<void> {
 
   const ownerPick = f("ownerId");
   const backupPick = f("backupOwnerId");
-  const teamRoles = new Set(["ops_owner", "ops_lead", "admin"]);
-  const validOwner = ownerPick ? db.members.find((m) => m.id === ownerPick && m.active && teamRoles.has(m.role)) : null;
+  const validOwner = ownerPick ? db.members.find((m) => m.id === ownerPick && isOperationalOps(m)) : null;
   if (ownerPick && !validOwner) back("Pick an active Ops person for Main Ops.");
   const ownerId = validOwner ? validOwner.id : row.ownerId;
-  const validBackup = backupPick ? db.members.find((m) => m.id === backupPick && m.active && teamRoles.has(m.role)) : null;
+  const validBackup = backupPick ? db.members.find((m) => m.id === backupPick && isOperationalOps(m)) : null;
   if (backupPick && !validBackup) back("Pick an active Ops person for Backup Ops.");
   if (validBackup && validBackup.id === ownerId) back("Main Ops and Backup Ops cannot be the same person.");
 
@@ -9404,7 +9483,7 @@ export async function quickAdd(formData: FormData): Promise<void> {
     if (problem) said("Not saved: " + problem);
     const base = noteToTask(text, member.id, Date.now(), about);
     const picked = formData.getAll("for").map(String);
-    const people = noteRecipients(picked, db.members.filter((m) => m.active).map((m) => m.id), member.id);
+    const people = noteRecipients(picked, db.members.filter(isOperationalOps).map((m) => m.id), member.id);
     if (people.some((id) => id !== member.id) && !can(member, "task.assign")) said("Not saved: " + refusal("task.assign"));
     // One task each, so each person finishes their own and nothing closes for everyone at once.
     for (const assigneeId of people) {
@@ -10866,20 +10945,21 @@ export async function addOpsMember(formData: FormData): Promise<void> {
   const role = String(formData.get("role") ?? "").trim();
   if (name.length < 2) redirect(withMsg(dest, "Write the person's full name."));
   if (!email.includes("@")) redirect(withMsg(dest, "Write a valid email address."));
-  if (role !== "ops_owner" && role !== "ops_lead" && role !== "admin") {
-    redirect(withMsg(dest, "Pick Ops person, Ops lead, or Admin."));
-  }
-  if (role === "admin" && member.role !== "admin") {
-    redirect(withMsg(dest, "Only an Admin can grant Admin access."));
+  if (!ASSIGNABLE_ROLES.includes(role as (typeof ASSIGNABLE_ROLES)[number])) {
+    redirect(withMsg(dest, "Pick a valid access level."));
   }
 
   const db = await desk();
   if (db.members.some((m) => m.email.trim().toLowerCase() === email)) {
     redirect(withMsg(dest, `${email} is already on the team.`));
   }
-  await addMember({ name, email, role, active: true, taUserId: null }, member.id);
+  await addMember({ name, email, role: role as (typeof ASSIGNABLE_ROLES)[number], active: true, taUserId: null }, member.id);
   revalidatePath("/settings");
   revalidatePath("/account");
+  revalidatePath("/");
+  revalidatePath("/positions");
+  revalidatePath("/clients");
+  revalidatePath("/calendar");
   redirect(dest + confirmed(`${name} added.`, dest));
 }
 
@@ -10895,22 +10975,17 @@ export async function inviteOpsMember(formData: FormData): Promise<void> {
   const role = String(formData.get("role") ?? "").trim();
   if (name.length < 2) redirect(withMsg(dest, "Write the person's full name."));
   if (!email.includes("@")) redirect(withMsg(dest, "Write a valid email address."));
-  if (role !== "ops_owner" && role !== "ops_lead" && role !== "admin") {
-    redirect(withMsg(dest, "Pick Ops person, Ops lead, or Admin."));
+  if (!ASSIGNABLE_ROLES.includes(role as (typeof ASSIGNABLE_ROLES)[number])) {
+    redirect(withMsg(dest, "Pick a valid access level."));
   }
-  if (role === "admin" && member.role !== "admin") {
-    redirect(withMsg(dest, "Only an Admin can invite an Admin."));
-  }
+  const typedRole = role as (typeof ASSIGNABLE_ROLES)[number];
 
   const db = await desk();
   const existing = db.members.find((m) => m.email.trim().toLowerCase() === email);
   if (existing) {
-    if (existing.role === "admin" && member.role !== "admin") {
-      redirect(withMsg(dest, "Only an Admin can change an Admin account."));
-    }
-    await patchMember(existing.id, { name, role, active: true }, member.id, "member.updated", "Re-invited via Account & help.");
+    await patchMember(existing.id, { name, role: typedRole, active: true }, member.id, "member.updated", "Re-invited via Account & help.");
   } else {
-    await addMember({ name, email, role, active: true, taUserId: null }, member.id);
+    await addMember({ name, email, role: typedRole, active: true, taUserId: null }, member.id);
   }
 
   let inviteNote = `${name} added to Ops.`;
@@ -10955,9 +11030,6 @@ export async function updateOpsMember(formData: FormData): Promise<void> {
   const db = await desk();
   const target = db.members.find((m) => m.id === targetId);
   if (!target) redirect(withMsg(dest, "That person is not on the list."));
-  if (target.role === "admin" && member.role !== "admin") {
-    redirect(withMsg(dest, "Only an Admin can modify an Admin account."));
-  }
 
   if (intent === "toggle") {
     if (target.id === member.id) {
@@ -10975,19 +11047,20 @@ export async function updateOpsMember(formData: FormData): Promise<void> {
       { active: nextActive },
       member.id,
       nextActive ? "member.reactivated" : "member.deactivated",
-      nextActive ? "Reactivated from Account & help." : "Deactivated from Account & help.",
+      nextActive ? "Reactivated from access settings." : "Deactivated from access settings.",
     );
     revalidatePath("/account");
     revalidatePath("/settings");
+    revalidatePath("/");
+    revalidatePath("/positions");
+    revalidatePath("/clients");
+    revalidatePath("/calendar");
     redirect(dest + confirmed(`${target.name} ${nextActive ? "reactivated" : "deactivated"}.`, dest));
   }
 
   const nextRole = String(formData.get("role") ?? "").trim();
-  if (nextRole !== "ops_owner" && nextRole !== "ops_lead" && nextRole !== "admin") {
-    redirect(withMsg(dest, "Pick Ops person, Ops lead, or Admin."));
-  }
-  if (nextRole === "admin" && member.role !== "admin") {
-    redirect(withMsg(dest, "Only an Admin can grant Admin access."));
+  if (!ASSIGNABLE_ROLES.includes(nextRole as (typeof ASSIGNABLE_ROLES)[number])) {
+    redirect(withMsg(dest, "Pick a valid access level."));
   }
   if (target.role === "admin" && nextRole !== "admin") {
     const otherAdmins = db.members.filter((m) => m.active && m.role === "admin" && m.id !== target.id);
@@ -10995,9 +11068,13 @@ export async function updateOpsMember(formData: FormData): Promise<void> {
       redirect(withMsg(dest, "Cannot demote the last active Admin."));
     }
   }
-  await patchMember(target.id, { role: nextRole }, member.id, "member.roleChanged", `Changed role to ${nextRole}.`);
+  await patchMember(target.id, { role: nextRole as (typeof ASSIGNABLE_ROLES)[number] }, member.id, "member.roleChanged", `Changed role to ${nextRole}.`);
   revalidatePath("/account");
   revalidatePath("/settings");
+  revalidatePath("/");
+  revalidatePath("/positions");
+  revalidatePath("/clients");
+  revalidatePath("/calendar");
   redirect(dest + confirmed(`${target.name}'s access updated.`, dest));
 }
 

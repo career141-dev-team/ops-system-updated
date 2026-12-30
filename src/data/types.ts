@@ -737,6 +737,8 @@ export interface OpsClient {
   countries?: string[];
   /** Short codes used in email subjects, e.g. BLKT, NWD (16 Dec). */
   shortCodes?: string[];
+  /** Uploaded company logo file id (`opsFiles`), rendered on client cards & detail header. */
+  logoFileId?: Id | null;
   notes: string;
   /** Why they are quiet or closed. */
   reason: string | null;

@@ -38,6 +38,43 @@ export const TILE_TONE: Record<string, string> = {
   neutral: "bg-sunk text-ink-2",
 };
 
+/**
+ * Client company logo when uploaded, falling back to the 2-letter monogram tile.
+ * Uses `object-contain` on a crisp white rounded tile so wide/transparent logos never clip.
+ */
+export function ClientLogo({
+  name,
+  tile,
+  tone = "neutral",
+  logoFileId,
+  size = "md",
+}: {
+  name: string;
+  tile: string;
+  tone?: string;
+  logoFileId?: string | null;
+  size?: "md" | "lg";
+}) {
+  const dim = size === "lg" ? "size-[46px] rounded-[13px] text-[15px]" : "size-[38px] rounded-[11px] text-[13px]";
+  if (logoFileId) {
+    return (
+      <span className={`flex shrink-0 items-center justify-center overflow-hidden border border-card-line bg-surface p-1 ${dim}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`/api/files/${logoFileId}?inline=1`}
+          alt={`${name} logo`}
+          className="size-full object-contain"
+        />
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden="true" className={`flex shrink-0 items-center justify-center font-medium ${dim} ${TILE_TONE[tone] ?? TILE_TONE.neutral}`}>
+      {tile}
+    </span>
+  );
+}
+
 /** The client tiles take these in turn down the list (v6 C1: green, amber, blue, violet, red, grey). */
 export const TILE_CYCLE = ["brand", "warn", "info", "violet", "danger", "neutral"] as const;
 

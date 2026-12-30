@@ -17,7 +17,7 @@ import { COLOMBO_OFFSET_MS, nextNineAm } from "@/lib/calendar";
 import { mergePlanItems, nextPlanDateKey, planDateKey } from "@/lib/dailyPlans";
 import { noteRecipients } from "@/lib/quickAdd";
 import { keyFor, mimeFor, problemWithUpload, safeName, sha256 } from "@/lib/files";
-import { can, isLeadRole, refusal } from "@/lib/roles";
+import { can, isLeadRole, isOperationalOps, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { canEditTask, canViewTask, problemDeletingTask } from "@/lib/taskAccess";
 
@@ -103,14 +103,14 @@ export async function createTaskAction(formData: FormData): Promise<void> {
   // The + Task panel ticks several people (OPS-02): one task each, so each finishes their own.
   const picked = formData.getAll("for").map(String);
   const people = picked.length
-    ? noteRecipients(picked, db.members.filter((m) => m.active).map((m) => m.id), member.id)
+    ? noteRecipients(picked, db.members.filter(isOperationalOps).map((m) => m.id), member.id)
     : [requestedAssignee || member.id];
   const others = people.filter((id) => id !== member.id).length;
   if (others && !can(member, "task.assign")) {
     redirect(withMsg(back, refusal("task.assign")));
   }
-  if (!picked.length && requestedAssignee && !db.members.some((m) => m.id === requestedAssignee && m.active)) {
-    redirect(withMsg(back, "Pick an active team member."));
+  if (!picked.length && requestedAssignee && requestedAssignee !== member.id && !db.members.some((m) => m.id === requestedAssignee && isOperationalOps(m))) {
+    redirect(withMsg(back, "Pick an active Ops team member."));
   }
 
   let intoPlan = false;
@@ -590,9 +590,9 @@ export async function reassignTaskAction(formData: FormData): Promise<void> {
 
   const db = await desk();
   const task = db.tasks.find((t) => t.id === taskId);
-  const target = db.members.find((m) => m.id === newAssigneeId && m.active);
+  const target = db.members.find((m) => m.id === newAssigneeId && isOperationalOps(m));
   if (!task || task.scope === "personal") redirect(withMsg(back, "That task cannot be reassigned."));
-  if (!target) redirect(withMsg(back, "Pick an active team member."));
+  if (!target) redirect(withMsg(back, "Pick an active Ops team member."));
 
   const prevAssignee = task.assigneeId;
   // Who it left, so the Team tasks Transferred group can show it under them (OPS-01).

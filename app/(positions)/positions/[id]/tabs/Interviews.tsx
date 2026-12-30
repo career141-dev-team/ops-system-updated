@@ -20,7 +20,7 @@ import {
 import { interviewRounds, nextRoundFor, waitingForRound } from "@/lib/interviewRounds";
 import { FLAG_FILL, FLAG_ROW, FLAG_TONE, SHEET_COLUMNS, flagOfStatus, interviewTa, sheetCells, summaryRows } from "@/lib/interviewSummary";
 import { closeHref, panelHref } from "@/lib/panel";
-import { isLeadRole } from "@/lib/roles";
+import { isLeadRole, isOperationalOps } from "@/lib/roles";
 import { slotWords } from "@/lib/roleInterviews";
 import { movedByOthers } from "@/lib/scheduleSummary";
 import { isCandidateExternallyShortlisted } from "@/lib/setSubmissions";
@@ -119,7 +119,7 @@ export default async function Interviews({ c, sp }: TabProps) {
     .filter((ct) => ct.email)
     .map((ct) => ({ name: ct.name, email: ct.email, role: ct.role }));
   const organisers = c.db.members
-    .filter((m) => m.active)
+    .filter(isOperationalOps)
     .map((m) => ({ id: m.id, name: m.name, email: m.email }));
   const defaultAtLocal = new Date(Date.now() + 86_400_000 + 5.5 * 3_600_000)
     .toISOString()
