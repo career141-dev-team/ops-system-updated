@@ -191,3 +191,60 @@ export function planImport(
   }
   return plan;
 }
+
+export interface ClientSyncItem {
+  name: string;
+  nameKey: string;
+  stage: "active" | "dormant";
+  notes: string;
+}
+
+export interface ClientSyncPlan {
+  add: ClientSyncItem[];
+  update: ClientSyncItem[];
+  unchanged: number;
+  duplicatesSkipped: number;
+}
+
+/**
+ * Clients-only reconciliation plan from MongoDB export into Ops (30 Dec 2026).
+ * Uses positions.json solely to classify each client as active vs dormant — never adds positions.
+ */
+export function planClientSync(
+  mongo: { clients: MongoClientDoc[]; positions: Pick<MongoPositionDoc, "client" | "status">[] },
+  opsClients: { nameKey: string; stage: string; hasNotes?: boolean }[],
+  now: number,
+): ClientSyncPlan {
+  const existingByKey = new Map(opsClients.map((c) => [c.nameKey, c]));
+  const openClientIds = new Set(
+    mongo.positions.filter((p) => STATUS_STAGE[p.status ?? ""] !== "closed").map((p) => p.client.$oid),
+  );
+
+  const plan: ClientSyncPlan = { add: [], update: [], unchanged: 0, duplicatesSkipped: 0 };
+  const seenKeys = new Set<string>();
+  const stamp = new Date(now).toISOString().slice(0, 10);
+
+  for (const c of mongo.clients) {
+    const cleanName = (c.clientName ?? "").trim();
+    if (!cleanName) continue;
+    const key = nameKey(cleanName);
+    if (seenKeys.has(key)) {
+      plan.duplicatesSkipped++;
+      continue;
+    }
+    seenKeys.add(key);
+
+    const stage: "active" | "dormant" = c.isEngaged || openClientIds.has(c._id.$oid) ? "active" : "dormant";
+    const notes = `Carried over from the capacity planner (${c.clientId ?? cleanName}) on ${stamp}. Contacts and billing details were not in it.`;
+    const existing = existingByKey.get(key);
+
+    if (!existing) {
+      plan.add.push({ name: cleanName, nameKey: key, stage, notes });
+    } else if (existing.stage !== stage || existing.hasNotes === false) {
+      plan.update.push({ name: cleanName, nameKey: key, stage, notes });
+    } else {
+      plan.unchanged++;
+    }
+  }
+  return plan;
+}
