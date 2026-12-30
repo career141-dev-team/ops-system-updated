@@ -48,7 +48,7 @@ if (!VALID_MODES.has(mode)) {
   console.error("Invalid --mode. Expected one of: dry-run, clear-only, import-only, clear-and-import");
   process.exit(1);
 }
-if (!zipArg && mode !== "clear-only") {
+if (!zipArg && (mode === "import-only" || mode === "clear-and-import")) {
   console.error("Missing --zip=/path/to/ta-to-ops-export.zip");
   process.exit(1);
 }

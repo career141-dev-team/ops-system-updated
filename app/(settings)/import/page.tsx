@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { runImport } from "@/app/actions";
+import { importTaZipAction } from "@/app/actions/taZipAction";
 import { desk } from "@/data/desk";
 import { IMPORT_KINDS, type ImportKind } from "@/lib/importer";
 import { can } from "@/lib/roles";
@@ -52,6 +53,44 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
           counts from.
         </p>
       )}
+
+      <section className={card}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="t-h2">TA System ZIP import</h2>
+          <span className="text-[12.5px] text-ink-soft">
+            {db.clients.length} clients · {db.positions.length} positions here now
+          </span>
+        </div>
+        <p className="mt-1 max-w-[72ch] text-[13px] text-ink-soft">
+          Upload the scoped <span className="font-mono">ta-to-ops-export-*.zip</span> exported from TA System. Every
+          client is linked by <span className="font-mono">taClientId</span> and every position is pre-connected by{" "}
+          <span className="font-mono">openingTaId</span> so Director-shortlisted candidates pull straight from TA.
+        </p>
+
+        {mayImport && (
+          <form action={importTaZipAction} className="mt-3 flex flex-col gap-3">
+            <input
+              type="file"
+              name="zip"
+              accept=".zip"
+              required
+              className="w-full rounded-[10px] border border-rule bg-surface px-3.5 py-2.5 text-[14px]"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="submit" className={plain}>
+                Dry run — check ZIP &amp; preview counts
+              </button>
+              <button type="submit" name="forReal" value="yes" className={button}>
+                Import clients, positions &amp; TA roster
+              </button>
+            </div>
+            <p className="text-[12px] text-ink-faint">
+              Verifies SHA-256 checksums before writing. Existing clients and positions with the same TA ID are skipped
+              so running the same ZIP twice adds nothing.
+            </p>
+          </form>
+        )}
+      </section>
 
       {(Object.keys(IMPORT_KINDS) as ImportKind[]).map((kind) => (
         <section key={kind} className={card}>
