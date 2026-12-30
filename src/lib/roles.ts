@@ -124,6 +124,11 @@ export function isOperationalOps(member: Pick<OpsMember, "role" | "active">): bo
   return member.active && (member.role === "ops_owner" || member.role === "ops_lead");
 }
 
+/** Member IDs whose role is `admin` (external devs): excluded from all operational tasks and day plans. */
+export function adminMemberIds(members: readonly Pick<OpsMember, "id" | "role">[] = []): Set<string> {
+  return new Set(members.filter((m) => m.role === "admin").map((m) => m.id));
+}
+
 /** Default workspace per role (14 Dec, P1B/T6). */
 export function defaultWorkspaceFor(role: OpsRole): DefaultWorkspace {
   switch (role) {

@@ -5,9 +5,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { can, isLeadRole, isOperationalOps, refusal, ROLE_LABEL } from "@/lib/roles";
+import { adminMemberIds, can, isLeadRole, isOperationalOps, refusal, ROLE_LABEL } from "@/lib/roles";
 import { problemWithNewBackup, problemWithNewHandler } from "@/lib/clientPositionTable";
-import type { OpsRole } from "@/data/types";
+import { openTeamTasks } from "@/lib/leadOverview";
+import { buildLeadView } from "@/lib/myWorkView";
+import { teamBoard } from "@/lib/teamTasks";
+import type { OpsDatabase, OpsDayPlan, OpsMember, OpsRole, OpsTask } from "@/data/types";
 
 const member = (role: OpsRole, active = true) => ({ role, active });
 
@@ -86,4 +89,66 @@ test("admin has full ops lead access but is excluded from operational Ops queues
   assert.equal(problemWithNewHandler("m_lead", "m_ops", roster, "Reassigning workload"), null);
   assert.match(problemWithNewBackup("m_admin", "m_ops", roster) ?? "", /active Ops person/i);
   assert.equal(problemWithNewBackup("m_lead", "m_ops", roster), null);
+});
+
+test("Lead and Team task views never show tasks or day plans assigned to an admin", () => {
+  const now = Date.UTC(2026, 11, 30, 6, 0, 0);
+  const mkMember = (id: string, name: string, role: OpsRole): OpsMember => ({
+    id,
+    name,
+    email: `${id}@career141.com`,
+    role,
+    active: true,
+    taUserId: null,
+  });
+  const lead = mkMember("m_lead", "Lead One", "ops_lead");
+  const ops = mkMember("m_ops", "Ops One", "ops_owner");
+  const admin = mkMember("m_admin", "Dev Admin", "admin");
+  const members = [lead, ops, admin];
+
+  assert.deepEqual([...adminMemberIds(members)], ["m_admin"]);
+
+  const mkTask = (id: string, assigneeId: string): OpsTask => ({
+    id,
+    kind: "remind",
+    title: `Task for ${assigneeId}`,
+    body: "Body",
+    assigneeId,
+    dueAt: now + 3_600_000,
+    state: "open",
+    subjectType: null,
+    subjectId: null,
+    link: null,
+    outcome: null,
+    doneBy: null,
+    doneAt: null,
+    createdAt: now - 3_600_000,
+    createdBy: lead.id,
+    scope: "team",
+  });
+
+  const db = {
+    members,
+    tasks: [mkTask("t_ops", ops.id), mkTask("t_admin", admin.id)],
+    clients: [],
+    positions: [],
+    leads: [],
+    interviews: [],
+    messages: [],
+    audit: [],
+  } as unknown as OpsDatabase;
+
+  const plans: OpsDayPlan[] = [
+    { id: "p_admin", memberId: admin.id, date: "2026-12-30", state: "submitted", revision: 1, items: [], createdAt: now, updatedAt: now, submittedAt: now, reviewedBy: null, reviewedAt: null, reviewComment: null, approvedAt: null, eod: null },
+  ];
+
+  assert.deepEqual(openTeamTasks(db, lead).map((t) => t.id), ["t_ops"]);
+
+  const leadView = buildLeadView(db, lead, plans, [], now);
+  assert.deepEqual(leadView.teamTasks.map((t) => t.id), ["t_ops"]);
+  assert.equal(leadView.counts.plansAwaitingApproval, 0);
+
+  const board = teamBoard(db, lead, plans, now, {});
+  assert.equal(board.allOpen, 1);
+  assert.deepEqual(board.board.today.map((c) => c.taskId), ["t_ops"]);
 });

@@ -7,6 +7,7 @@ import type { OpsDatabase, OpsDayPlan, OpsMember, OpsTask } from "../data/types"
 import { activityOfTask } from "./activityKinds";
 import { initialsOf } from "./myWork";
 import { boardColumn, contextOf, dayBounds, dayShort, dueLabel, isSystemTask, type BoardCard } from "./myWorkView";
+import { adminMemberIds } from "./roles";
 import { canViewTask } from "./taskAccess";
 import { statusOf } from "./taskPlacement";
 
@@ -83,8 +84,9 @@ export function groupOf(
 /** Every task the Lead may see, each (task, group) pair once; shared by the board and the plan cards so they agree. */
 function placeTasks(db: OpsDatabase, lead: OpsMember, todayPlans: OpsDayPlan[], now: number) {
   const { start, end } = dayBounds(now);
-  // Never another person's private notes (same base set as the Lead view).
-  const tasks = db.tasks.filter((t) => t.scope !== "personal" && canViewTask(lead, t));
+  const admins = adminMemberIds(db.members ?? []);
+  // Never another person's private notes, and never tasks assigned to Admins (same base set as the Lead view).
+  const tasks = db.tasks.filter((t) => t.scope !== "personal" && !admins.has(t.assigneeId) && canViewTask(lead, t));
   const planned = new Set(todayPlans.filter((p) => p.state === "approved" || p.approvedAt).flatMap((p) => p.items.map((i) => i.taskId)));
   const deletedToday = new Set(
     (db.audit ?? []).filter((a) => a.action === "task.deleted" && a.subjectType === "task" && a.at >= start && a.at < end).map((a) => a.subjectId),
