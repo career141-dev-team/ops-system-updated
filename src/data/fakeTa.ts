@@ -181,12 +181,17 @@ export function fakeTaForget(): void {
   writeState(EMPTY_STATE);
 }
 
-/** An opening's pipeline: the sample's, the dev panel's, or else the recorded one. */
+const EMPTY_PIPELINE = { applications: [], counts: {} };
+
+/** An opening's pipeline: the sample's, the dev panel's, or else empty (only ta_j1 falls back to PIPELINE). */
 export function fakeTaPipeline(openingId: string) {
   const state = readState();
-  // The sample's people and any the dev panel sent since, or else the recorded pipeline every test relies on.
+  // The sample's people and any the dev panel sent since. Only the stand-in's own `ta_j1`
+  // falls back to the recorded PIPELINE — real imported openings with no candidates must return
+  // empty rather than inventing 4 external + 1 internal sample candidates (30 Dec).
   const base = [...(SAMPLE_TA.pipelines[openingId] ?? []), ...(state.apps[openingId] ?? [])];
-  return base.length ? pipelineNow(base, state) : PIPELINE;
+  if (base.length) return pipelineNow(base, state);
+  return openingId === "ta_j1" ? PIPELINE : EMPTY_PIPELINE;
 }
 
 /**

@@ -39,6 +39,9 @@ test("one opening's pipeline is its own, and a client's decision moves it", () =
   // The recorded sample every other test uses is untouched.
   const recorded = fakeAnswer<{ applications: unknown[] }>("/integrations/v1/openings/ta_j1/pipeline");
   assert.ok(recorded.ok && recorded.data.applications.length === 6);
+  // Any real/unknown opening id must return empty rather than leaking ta_j1's sample candidates (30 Dec).
+  const realOpening = fakeAnswer<{ applications: unknown[]; counts: Record<string, number> }>("/integrations/v1/openings/jd79real_opening_id/pipeline");
+  assert.ok(realOpening.ok && realOpening.data.applications.length === 0);
 });
 
 test("loading and removing the sample leaves everything else alone", () => {
