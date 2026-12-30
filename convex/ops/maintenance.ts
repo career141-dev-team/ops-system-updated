@@ -63,23 +63,31 @@ export const WIPEABLE_TABLES = [
 ] as const satisfies readonly TableNames[];
 
 type WipeableTable = (typeof WIPEABLE_TABLES)[number];
+type AnyMaintTable = (typeof PROTECTED_TABLES)[number] | WipeableTable;
 const WIPEABLE_SET = new Set<string>(WIPEABLE_TABLES);
+const ALL_TABLES_SET = new Set<string>([...PROTECTED_TABLES, ...WIPEABLE_TABLES]);
 
-/** Counts-only inventory of every table in Ops (zero PII, safe for public workflow logs). */
-export const tableCounts = internalQuery({
+/** Paginated per-table count so large tables (opsInbound, opsAudit, opsMessages) never hit Convex's 16 MB read cap. */
+export const countTablePage = internalQuery({
+  args: {
+    table: v.string(),
+    cursor: v.union(v.string(), v.null()),
+    pageSize: v.optional(v.number()),
+  },
+  handler: async (ctx, { table, cursor, pageSize }) => {
+    if (!ALL_TABLES_SET.has(table)) {
+      throw new Error(`Unknown table: ${table}`);
+    }
+    const numItems = Math.max(1, Math.min(200, Math.floor(pageSize ?? 50)));
+    const res = await ctx.db.query(table as AnyMaintTable).paginate({ numItems, cursor });
+    return { count: res.page.length, isDone: res.isDone, continueCursor: res.continueCursor };
+  },
+});
+
+/** Role breakdown of opsMembers (counts only, zero PII). */
+export const membersSummary = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const protectedCounts: Record<string, number> = {};
-    for (const table of PROTECTED_TABLES) {
-      protectedCounts[table] = (await ctx.db.query(table).collect()).length;
-    }
-    const wipeableCounts: Record<string, number> = {};
-    let totalWipeable = 0;
-    for (const table of WIPEABLE_TABLES) {
-      const n = (await ctx.db.query(table).collect()).length;
-      wipeableCounts[table] = n;
-      totalWipeable += n;
-    }
     const members = await ctx.db.query("opsMembers").collect();
     const byRole: Record<string, number> = {};
     let activeMembers = 0;
@@ -89,12 +97,7 @@ export const tableCounts = internalQuery({
         byRole[m.role] = (byRole[m.role] ?? 0) + 1;
       }
     }
-    return {
-      protected: protectedCounts,
-      wipeable: wipeableCounts,
-      totalWipeable,
-      members: { total: members.length, active: activeMembers, inactive: members.length - activeMembers, byRole },
-    };
+    return { total: members.length, active: activeMembers, inactive: members.length - activeMembers, byRole };
   },
 });
 
@@ -109,7 +112,7 @@ export const clearTableBatch = internalMutation({
     if (!WIPEABLE_SET.has(table)) {
       throw new Error(`Refusing to clear protected or unknown table: ${table}`);
     }
-    const limit = Math.max(1, Math.min(400, Math.floor(batchSize ?? 200)));
+    const limit = Math.max(1, Math.min(200, Math.floor(batchSize ?? 50)));
     const rows = await ctx.db.query(table as WipeableTable).take(limit + 1);
     const hasMore = rows.length > limit;
     const slice = rows.slice(0, limit);

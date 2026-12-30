@@ -60,8 +60,47 @@ async function call(kind, path, fnArgs = {}) {
   return b.value;
 }
 
+const PROTECTED_TABLES = ["opsMembers", "opsSettings", "opsTemplates", "opsHolidays"];
+const WIPEABLE_TABLES = [
+  "opsClients", "opsLeads", "opsMeetings", "opsEsa", "opsRequirements", "opsPositions",
+  "opsClientSets", "opsInterviews", "opsReferences", "opsHolds", "opsPlacements",
+  "opsGuarantees", "opsInvoices", "opsCloseChecklists", "opsSubmissionRevisions",
+  "opsTasks", "opsDayPlans", "opsApprovals", "opsTimers", "opsNotifications",
+  "opsDispatches", "opsJobs", "opsMessages", "opsInbound", "opsCalls", "opsTeamNotes",
+  "opsWhatsappImports", "opsVacancies", "opsApplicants", "opsAds", "opsTalentPulse",
+  "opsReports", "opsChat", "opsChatThreads", "opsAiRuns", "opsFiles", "opsOutbox",
+  "opsEvents", "opsTaCalls", "opsAudit", "opsBaseline",
+];
+
+async function countTable(table) {
+  let total = 0;
+  let cursor = null;
+  let isDone = false;
+  while (!isDone) {
+    const res = await call("query", "ops/maintenance:countTablePage", { table, cursor, pageSize: 50 });
+    total += res.count;
+    isDone = res.isDone;
+    cursor = res.continueCursor;
+  }
+  return total;
+}
+
+async function gatherCounts() {
+  const protectedCounts = {};
+  for (const t of PROTECTED_TABLES) protectedCounts[t] = await countTable(t);
+  const wipeableCounts = {};
+  let totalWipeable = 0;
+  for (const t of WIPEABLE_TABLES) {
+    const n = await countTable(t);
+    wipeableCounts[t] = n;
+    totalWipeable += n;
+  }
+  const members = await call("query", "ops/maintenance:membersSummary");
+  return { protected: protectedCounts, wipeable: wipeableCounts, totalWipeable, members };
+}
+
 const dryRun = mode !== "apply";
-const before = await call("query", "ops/maintenance:tableCounts");
+const before = await gatherCounts();
 console.log(`=== Ops Production Cleanup (${dryRun ? "DRY RUN" : "APPLY"}) ===`);
 console.log("Protected tables (PRESERVED):", JSON.stringify(before.protected));
 console.log("Members summary:", JSON.stringify(before.members));
@@ -87,7 +126,7 @@ for (const [table] of nonEmpty) {
   while (hasMore) {
     const res = await call("mutation", "ops/maintenance:clearTableBatch", {
       table,
-      batchSize: 200,
+      batchSize: 50,
       dryRun: false,
     });
     deleted += res.deleted;
@@ -108,7 +147,7 @@ await call("mutation", "ops/maintenance:recordMaintenanceAudit", {
   actorId,
 });
 
-const after = await call("query", "ops/maintenance:tableCounts");
+const after = await gatherCounts();
 console.log("Post-clean protected tables:", JSON.stringify(after.protected));
 console.log("Post-clean wipeable total (should be 1 audit row):", after.totalWipeable);
 console.log(`Done. Removed ${grandTotal} operational rows across ${Object.keys(totals).length} tables.`);
