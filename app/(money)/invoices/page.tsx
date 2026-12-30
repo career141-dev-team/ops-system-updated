@@ -94,12 +94,12 @@ export default async function InvoicesPage({
   const invoiceCount = all.filter((i) => i.kind !== "credit_note").length;
 
 
-  const numbers = [
-    { label: "To be sent", value: sum.toSend, tone: "text-warn", caption: "drafted, need you" },
-    { label: "Sent", value: sum.sent, tone: "text-info", caption: "waiting for payment" },
-    { label: "Due this week", value: sum.dueThisWeek, tone: "text-warn", caption: `by ${longDay(now + 7 * 86_400_000)}` },
-    { label: "Late payment", value: sum.late, tone: "text-danger", caption: sum.late ? `oldest ${sum.oldestLateDays} day${sum.oldestLateDays === 1 ? "" : "s"}` : "none late" },
-    { label: "Paid this month", value: sum.paidCount, tone: "text-brand", caption: moneyWhole(sum.paidSum, "LKR") },
+  const numbers: { label: string; value: number; tone: string; tint: string; icon: Parameters<typeof Icon>[0]["name"]; caption: string }[] = [
+    { label: "To be sent", value: sum.toSend, tone: "text-warn", tint: "bg-warn-soft", icon: "file", caption: "drafted, need you" },
+    { label: "Sent", value: sum.sent, tone: "text-info", tint: "bg-info-soft", icon: "send", caption: "waiting for payment" },
+    { label: "Due this week", value: sum.dueThisWeek, tone: "text-warn", tint: "bg-warn-soft", icon: "calendar", caption: `by ${longDay(now + 7 * 86_400_000)}` },
+    { label: "Late payment", value: sum.late, tone: "text-danger", tint: "bg-danger-soft", icon: "alert", caption: sum.late ? `oldest ${sum.oldestLateDays} day${sum.oldestLateDays === 1 ? "" : "s"}` : "none late" },
+    { label: "Paid this month", value: sum.paidCount, tone: "text-brand", tint: "bg-bg-brand", icon: "check", caption: moneyWhole(sum.paidSum, "LKR") },
   ];
 
   const leaver = view === "tracker" && sp.panel === "record-leaver" ? db.guarantees.find((g) => g.id === sp.on) : undefined;
@@ -226,12 +226,20 @@ export default async function InvoicesPage({
       ) : (
       <>
 
-      <section className="grid grid-cols-2 gap-6 rounded-[22px] bg-surface px-7 py-[22px] md:grid-cols-5 md:gap-0">
-        {numbers.map((n, i) => (
-          <div key={n.label} className={"flex flex-col gap-1 md:px-7 " + (i > 0 ? "md:border-l md:border-rule" : "md:pl-0")}>
-            <p className="t-micro text-ink-3">{n.label}</p>
-            <p className={"text-[32px] font-light leading-[36px] tabular-nums " + n.tone}>{String(n.value).padStart(2, "0")}</p>
-            <p className="t-small text-ink-3">{n.caption}</p>
+      {/* Matches the My Work overview metric dock. */}
+      <section className="grid grid-cols-2 divide-y divide-card-line rounded-[20px] border border-card-line bg-surface shadow-card sm:grid-cols-3 sm:divide-x pg-xl:grid-cols-5 pg-xl:divide-y-0">
+        {numbers.map((n) => (
+          <div key={n.label} className="flex flex-col gap-[6px] px-[18px] py-[18px] first:rounded-tl-[20px] last:rounded-br-[20px]">
+            <span className="flex items-center gap-3">
+              <span className={"flex size-[34px] shrink-0 items-center justify-center rounded-[10px] " + n.tint}>
+                <Icon name={n.icon} size={16} className={n.tone} />
+              </span>
+              <span className={"text-[30px] font-light leading-[34px] tabular-nums " + n.tone}>{String(n.value).padStart(2, "0")}</span>
+            </span>
+            <span className="flex flex-col gap-0.5">
+              <span className="text-[13px] font-medium leading-[18px] text-ink">{n.label}</span>
+              <span className="text-[11px] font-normal leading-[15px] text-ink-2">{n.caption}</span>
+            </span>
           </div>
         ))}
       </section>
