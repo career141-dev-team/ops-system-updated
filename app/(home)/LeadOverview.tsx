@@ -31,6 +31,30 @@ const PLAN_BADGE: Record<string, string> = {
   approved: "bg-bg-brand text-brand",
   revision_required: "bg-danger-soft text-danger",
 };
+const PLAN_DOT: Record<string, string> = {
+  draft: "bg-ink-3",
+  submitted: "bg-warn",
+  approved: "bg-success",
+  revision_required: "bg-danger",
+};
+const AVATAR_TONES = [
+  "bg-info-soft text-info",
+  "bg-bg-brand text-brand",
+  "bg-violet-soft text-violet",
+  "bg-warn-soft text-warn",
+  "bg-followup-soft text-followup",
+] as const;
+const initials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("") || "?";
+const compactBtn = "inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-medium leading-4 transition-colors";
+const compactView = compactBtn + " bg-sunk text-ink hover:bg-rule";
+const compactOk = compactBtn + " bg-bg-brand text-brand hover:brightness-95";
+const compactNo = compactBtn + " bg-danger-soft text-danger hover:brightness-95";
 export const MAIL_TONE: Record<MailTone, string> = { red: "bg-danger-soft text-danger", amber: "bg-warn-soft text-warn", green: "bg-bg-brand text-brand" };
 export const MAIL_WORD: Record<MailTone, string> = { red: "Red alert", amber: "Amber", green: "Green" };
 const ACT_ICON: Record<ApprovalAct, IconName> = { plan: "calendar", rejection: "mail", removal: "user", task: "file", extension: "clock" };
@@ -75,7 +99,15 @@ export function LeadOverview({
   const followTotal = follow.filter((r) => r.key !== "internal" && r.key !== "deadlines").reduce((n, r) => n + r.tasks.length, 0);
   const alerts = mail.filter((m) => m.tone !== "green");
   const shownMail = mail.filter((m) => (m.source === "Outlook" ? sources.outlook : sources.whatsapp));
-  const firstSubmitted = view.teamPlans.find((r) => r.plan?.state === "submitted") ?? view.teamPlans[0];
+  const pendingPlanCount = view.teamPlans.filter((r) => r.plan?.state === "submitted").length;
+  const revisionPlanCount = view.teamPlans.filter((r) => r.plan?.state === "revision_required").length;
+  const planRecency = (row: (typeof view.teamPlans)[number]) =>
+    row.plan ? Math.max(row.plan.submittedAt ?? 0, row.plan.updatedAt ?? 0, row.plan.createdAt ?? 0) : -1;
+  const sortedTeamPlans = [...view.teamPlans].sort(
+    (a, b) => planRecency(b) - planRecency(a) || a.member.name.localeCompare(b.member.name),
+  );
+  const visibleTeamPlans = sortedTeamPlans.slice(0, 3);
+  const hiddenTeamPlans = Math.max(0, sortedTeamPlans.length - visibleTeamPlans.length);
   const pad = (n: number) => String(n).padStart(2, "0");
 
   const cards: { label: string; line: string; n: number; icon: IconName; tint: string; ink: string; href: string }[] = [
@@ -112,66 +144,179 @@ export function LeadOverview({
         ))}
       </div>
 
-        <Box id="plans" icon="clients" tone="teal" title="Team Day Plans" sub={`Colombo date ${date}. Pick a team member, then act.`} href="/?view=plans" linkLabel="View Team plans ›">
-          {/* View, Add tasks and Request revisions open that person's plan, Edit opens the edit screen; Approve saves at once. */}
-          <form method="get" action="/" className="flex flex-col gap-4">
-            <input type="hidden" name="date" value={date} />
-            <input type="hidden" name="back" value={BACK} />
-            {/* A button that posts to a server action cannot carry its own name/value (React takes the name), so the
-                decision rides here; the buttons that only open the plan ignore it. */}
-            <input type="hidden" name="decision" value="approved" />
-            <div className="overflow-x-auto rounded-[16px] ring-1 ring-rule">
-              <table className="w-full text-left">
-                <thead className="bg-sunk">
-                  <tr className="t-micro text-ink-3">
-                    <th className="py-3 pl-4 pr-3 font-medium">Team Member</th>
-                    <th className="px-3 py-3 text-center font-medium">Planned Tasks</th>
-                    <th className="px-3 py-3 text-center font-medium">Additional Tasks</th>
-                    <th className="py-3 pl-3 pr-4 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="t-body text-ink">
-                  {view.teamPlans.map((row) => {
-                    const st = row.plan?.state ?? "draft";
-                    return (
-                      <tr key={row.member.id} className="border-t border-rule hover:bg-sunk/60">
-                        <td className="py-3 pl-4 pr-3">
-                          <label className="flex cursor-pointer items-center gap-3">
-                            <input type="radio" name="on" value={row.member.id} defaultChecked={row === firstSubmitted} className="size-4 accent-ink" />
-                            {row.member.name}
-                          </label>
-                        </td>
-                        <td className="px-3 py-3 text-center">{row.plan ? row.plannedCount : "–"}</td>
-                        <td className="px-3 py-3 text-center">{row.plan ? row.addedCount : "–"}</td>
-                        <td className="py-3 pl-3 pr-4">
-                          <span className={badge + " " + PLAN_BADGE[st]}>{row.plan ? PLAN_STATE_LABEL[st] : "No plan yet"}</span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex flex-wrap gap-2.5">
-              <button type="submit" name="panel" value="review-plan" className={pillSecondary}><Icon name="eye" />View</button>
-              <button type="submit" name="panel" value="edit-plan" className={pillSecondary}><Icon name="pen" />Edit</button>
-              <button type="submit" name="panel" value="review-plan" className={pillSecondary}><Icon name="plus" />Add tasks or instructions</button>
-              <button type="submit" formAction={reviewDayPlanAction} className={pillBrand}>
-                <Icon name="check" />Approve
-              </button>
-              <button type="submit" name="panel" value="review-plan" className={pillSecondary}><Icon name="refresh" />Request revisions</button>
-            </div>
-          </form>
-        </Box>
-      <div className="grid items-start gap-[20px] pg-xl:grid-cols-[minmax(0,620fr)_minmax(0,798fr)]">
+      {/* Team Day Plans — 3-column member cards matching Figma LEAD 01 (14:1551) */}
+      <section id="plans" className="flex scroll-mt-24 flex-col gap-3.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-[18px] font-medium leading-[26px] text-ink">Team Day Plans</h2>
+          <span className="t-small text-ink-3">Colombo date {date} · Individual member plans</span>
+          {pendingPlanCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-3 py-1 text-[11.5px] font-medium text-warn">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-warn" />
+              {pendingPlanCount} Pending Approval
+            </span>
+          )}
+          {revisionPlanCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-danger-soft px-3 py-1 text-[11.5px] font-medium text-danger">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />
+              {revisionPlanCount} Revision Required
+            </span>
+          )}
+          <Link href="/?view=plans" className="ml-auto text-[12.5px] font-medium text-followup hover:underline">
+            {hiddenTeamPlans > 0 ? `View all ${sortedTeamPlans.length} Team plans ›` : "View Team plans ›"}
+          </Link>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2 pg-xl:grid-cols-3">
+          {visibleTeamPlans.map((row, idx) => {
+            const st = row.plan?.state ?? "draft";
+            const statusLabel = row.plan ? PLAN_STATE_LABEL[st] : "No plan yet";
+            const memberTasks = view.teamTasks.filter((t) => t.assigneeId === row.member.id);
+            const todays = row.plannedCount + row.addedCount;
+            const pendings = memberTasks.filter((t) => t.state === "open").length;
+            const overdues = row.overdueCount;
+            const completed = row.completedCount;
+            const transferred = memberTasks.filter((t) => Boolean(t.carriedFromDate)).length;
+            const cancelled = memberTasks.filter((t) => t.state === "dismissed").length;
+            const reviewUrl = `/?panel=review-plan&on=${encodeURIComponent(row.member.id)}&date=${encodeURIComponent(date)}`;
+            const editUrl = `/?panel=edit-plan&on=${encodeURIComponent(row.member.id)}&date=${encodeURIComponent(date)}`;
+
+            return (
+              <article
+                key={row.member.id}
+                className="flex flex-col justify-between gap-3.5 rounded-[20px] border border-card-line bg-surface p-5 shadow-card"
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className={"flex size-[34px] shrink-0 items-center justify-center rounded-full text-[12px] font-medium " + AVATAR_TONES[idx % AVATAR_TONES.length]}
+                  >
+                    {initials(row.member.name)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">{row.member.name}</span>
+                  <span className={"inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium " + PLAN_BADGE[st]}>
+                    <span aria-hidden="true" className={"size-1.5 rounded-full " + PLAN_DOT[st]} />
+                    {statusLabel}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-6 gap-1 rounded-[12px] bg-sunk px-2 py-2.5 text-center">
+                  {(
+                    [
+                      ["Today's", todays, "text-ink"],
+                      ["Pendings", pendings, pendings > 0 ? "text-warn" : "text-ink-3"],
+                      ["Overdues", overdues, overdues > 0 ? "text-danger" : "text-ink-3"],
+                      ["Completed", completed, completed > 0 ? "text-success" : "text-ink-3"],
+                      ["Transferred", transferred, transferred > 0 ? "text-violet" : "text-ink-3"],
+                      ["Cancelled", cancelled, "text-ink-3"],
+                    ] as const
+                  ).map(([lbl, val, cls]) => (
+                    <div key={lbl} className="flex flex-col items-center">
+                      <span className={"text-[15px] font-medium leading-[21px] tabular-nums " + cls}>{pad(val)}</span>
+                      <span className="truncate text-[10px] leading-[14px] text-ink-3">{lbl}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink-2">
+                    <Link href={reviewUrl} scroll={false} className="hover:text-brand hover:underline">View</Link>
+                    <span className="text-ink-3">·</span>
+                    <Link href={editUrl} scroll={false} className="hover:text-brand hover:underline">Edit</Link>
+                    <span className="text-ink-3">·</span>
+                    <Link href={reviewUrl} scroll={false} className="text-followup hover:underline">+ Add tasks</Link>
+                  </div>
+                  <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                    {st === "submitted" && (
+                      <>
+                        <Link
+                          href={reviewUrl}
+                          scroll={false}
+                          className="inline-flex items-center rounded-full bg-warn-soft px-2.5 py-1 text-[11.5px] font-medium text-warn hover:brightness-95"
+                        >
+                          Revision
+                        </Link>
+                        <form action={reviewDayPlanAction}>
+                          <input type="hidden" name="on" value={row.member.id} />
+                          <input type="hidden" name="memberId" value={row.member.id} />
+                          <input type="hidden" name="date" value={date} />
+                          <input type="hidden" name="decision" value="approved" />
+                          <input type="hidden" name="back" value={BACK} />
+                          <button
+                            type="submit"
+                            className="inline-flex cursor-pointer items-center rounded-full bg-brand px-3 py-1 text-[11.5px] font-medium text-white hover:bg-brand-strong"
+                          >
+                            Approve
+                          </button>
+                        </form>
+                      </>
+                    )}
+                    {st === "approved" && (
+                      <span className="inline-flex items-center rounded-full bg-bg-brand px-2.5 py-1 text-[11.5px] font-medium text-success">
+                        Approved
+                      </span>
+                    )}
+                    {st === "revision_required" && (
+                      <Link
+                        href={reviewUrl}
+                        scroll={false}
+                        className="inline-flex items-center rounded-full bg-danger-soft px-2.5 py-1 text-[11.5px] font-medium text-danger hover:brightness-95"
+                      >
+                        Request revisions
+                      </Link>
+                    )}
+                    {st === "draft" && (
+                      <Link
+                        href={editUrl}
+                        scroll={false}
+                        className="inline-flex items-center rounded-full bg-info-soft px-2.5 py-1 text-[11.5px] font-medium text-info hover:brightness-95"
+                      >
+                        Add plan
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        {hiddenTeamPlans > 0 && (
+          <div className="flex justify-end">
+            <Link
+              href="/?view=plans"
+              className="inline-flex items-center gap-1.5 rounded-full bg-sunk px-4 py-1.5 text-[12px] font-medium text-ink-2 transition-colors hover:bg-rule hover:text-ink"
+            >
+              +{hiddenTeamPlans} more team {hiddenTeamPlans === 1 ? "member" : "members"} · View Team plans ›
+            </Link>
+          </div>
+        )}
+      </section>
+
+      <div className="grid items-stretch gap-[20px] pg-xl:grid-cols-[minmax(0,620fr)_minmax(0,798fr)]">
         <Box id="approvals" icon="shield" tone="violet" title="Pending Approvals" sub="Decide short items here; View opens full details." count={approvals.length} href="/?view=approvals" linkLabel="View ›">
           {approvals.length === 0 ? (
             <p className="t-small text-ink-3">Nothing waiting for your decision.</p>
           ) : (
             <More rows={approvals} render={(r) => <ApprovalLine key={r.key} r={r} planHref={planHref} />} />
           )}
+          <p className="mt-auto border-t border-rule pt-3 text-right text-[11.5px] text-ink-3">
+            Outbound emails stay separate from internal sign-offs
+          </p>
         </Box>
-        <Box id="assign" icon="plus" tone="indigo" title="Task Assignment & Management" sub="Assign work to the team without leaving the page." href="/?view=team" linkLabel="View Team tasks ›">
+        <Box id="assign" icon="plus" tone="indigo" title="Task Assignment & Management" sub="Filter by team member or assign work without leaving the page." href="/?view=team" linkLabel="View Team tasks ›">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link href="/?view=team" className="rounded-full bg-brand px-3 py-1 text-[11.5px] font-medium text-white">
+              All ({view.counts.teamOpenTasks})
+            </Link>
+            {opsMembers.map((m) => (
+              <Link
+                key={m.id}
+                href={`/?view=team&member=${encodeURIComponent(m.id)}`}
+                className="rounded-full bg-sunk px-3 py-1 text-[11.5px] font-medium text-ink-2 transition-colors hover:bg-rule hover:text-ink"
+              >
+                {m.name.split(" ")[0]}
+              </Link>
+            ))}
+          </div>
           <form action={createTaskAction} className="flex flex-col gap-4">
             <input type="hidden" name="back" value="/?tasks=recent#assign" />
             <div className="grid gap-x-4 gap-y-3.5 md:grid-cols-3">
@@ -221,10 +366,10 @@ export function LeadOverview({
             <Field label="Instructions / remarks">
               <textarea name="instructions" rows={2} placeholder="Add instructions or remarks…" className={panelInput + " resize-none"} />
             </Field>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button type="submit" className={pillBrand}><Icon name="plus" />Assign new task</button>
               {TASK_TABS.filter((t) => t.key !== "recent").map((t) => (
-                <Link key={t.key} href={"/?tasks=" + t.key + "#assign"} scroll={false} className={tasks.tab === t.key ? pillPrimary : pillSecondary}>
+                <Link key={t.key} href={tasks.tab === t.key ? "/#assign" : "/?tasks=" + t.key + "#assign"} scroll={false} className={tasks.tab === t.key ? pillPrimary : pillSecondary}>
                   <Icon name={TAB_ICON[t.key]} />
                   {t.label}
                   {t.key === "overdue" && ` (${tasks.counts.overdue})`}
@@ -232,7 +377,15 @@ export function LeadOverview({
               ))}
             </div>
           </form>
-          <TaskList tab={tasks.tab} rows={tasks.rows} counts={tasks.counts} note={tasks.note} nameOf={nameOf} members={opsMembers} />
+          {tasks.tab === "recent" && tasks.note && (
+            <p role="status" className="t-small flex items-center gap-2 rounded-[14px] bg-bg-brand px-4 py-2.5 font-medium text-brand">
+              <Icon name="check" size={16} />
+              {tasks.note}
+            </p>
+          )}
+          {tasks.tab !== "recent" && (
+            <TaskList tab={tasks.tab} rows={tasks.rows} counts={tasks.counts} note={tasks.note} nameOf={nameOf} members={opsMembers} />
+          )}
         </Box>
       </div>
         <Box
@@ -467,43 +620,43 @@ export function More<T>({ rows, render, first = FIRST }: { rows: T[]; render: (r
 function ApprovalLine({ r, planHref }: { r: ApprovalRow; planHref: (id: string) => string }) {
   const st = TONE_STYLE[ACT_TONE[r.act]];
   return (
-    <div className="flex flex-col gap-3 py-3.5 first:pt-0 last:pb-0">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className={"flex size-8 shrink-0 items-center justify-center rounded-[10px] " + st.tile}>
-          <Icon name={ACT_ICON[r.act]} size={15} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className={"text-[11px] font-medium " + st.text}>{r.kind}</p>
-          <p className="t-body-m text-ink">{r.title}</p>
-          <p className="t-small text-ink-3">{r.sub}</p>
-        </div>
+    <div className="flex flex-wrap items-center gap-3 py-3.5 first:pt-0 last:pb-0">
+      <span className={"flex size-[34px] shrink-0 items-center justify-center rounded-[10px] " + st.tile}>
+        <Icon name={ACT_ICON[r.act]} size={15} />
+      </span>
+      <div className="min-w-0 flex-1 basis-[200px]">
+        <p className={"text-[11px] font-medium " + st.text}>{r.kind}</p>
+        <p className="truncate text-[13.5px] font-medium leading-[19px] text-ink">{r.title}</p>
+        <p className="truncate text-[12px] leading-[17px] text-ink-3">{r.sub}</p>
       </div>
-      <div className="flex flex-wrap gap-2 pl-8">
-        <Link href={r.href} scroll={false} className={rowView}><Icon name="eye" size={14} />View</Link>
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <Link href={r.href} scroll={false} className={compactView}>
+          {r.act === "rejection" ? "View draft" : "View"}
+        </Link>
         {r.act === "plan" && r.memberId && (
           <>
-            <Post action={reviewDayPlanAction} fields={{ memberId: r.memberId, decision: "approved" }} cls={rowOk} icon="check" label="Approve" />
+            <Post action={reviewDayPlanAction} fields={{ memberId: r.memberId, decision: "approved" }} cls={compactOk} label="Approve" />
             {/* Sending a plan back needs the reason: its drawer asks for it. */}
-            <Link href={planHref(r.memberId)} scroll={false} className={rowNo}><Icon name="x" size={14} />Reject</Link>
+            <Link href={planHref(r.memberId)} scroll={false} className={compactNo}>Reject</Link>
           </>
         )}
         {r.act === "task" && r.taskId && (
           <>
-            <Post action={decideTaskApprovalAction} fields={{ taskId: r.taskId, decision: "approved" }} cls={rowOk} icon="check" label="Approve" />
+            <Post action={decideTaskApprovalAction} fields={{ taskId: r.taskId, decision: "approved" }} cls={compactOk} label="Approve" />
             {/* Returning a task needs a comment: the Approvals tab has the box. */}
-            <Link href="/?view=approvals" className={rowNo}><Icon name="x" size={14} />Reject</Link>
+            <Link href="/?view=approvals" className={compactNo}>Reject</Link>
           </>
         )}
         {r.act === "extension" && r.taskId && (
           <>
-            <Post action={decideDeadlineExtensionAction} fields={{ taskId: r.taskId, decision: "approved" }} cls={rowOk} icon="check" label="Approve" />
-            <Post action={decideDeadlineExtensionAction} fields={{ taskId: r.taskId, decision: "rejected" }} cls={rowNo} icon="x" label="Reject" />
+            <Post action={decideDeadlineExtensionAction} fields={{ taskId: r.taskId, decision: "approved" }} cls={compactOk} label="Approve" />
+            <Post action={decideDeadlineExtensionAction} fields={{ taskId: r.taskId, decision: "rejected" }} cls={compactNo} label="Reject" />
           </>
         )}
         {r.act === "removal" && r.approvalId && r.interviewId && (
           <>
-            <Post action={decideWithdrawalApprovalAction} fields={{ approvalId: r.approvalId, interviewId: r.interviewId, decision: "approved" }} cls={rowOk} icon="check" label="Approve" />
-            <Post action={decideWithdrawalApprovalAction} fields={{ approvalId: r.approvalId, interviewId: r.interviewId, decision: "rejected" }} cls={rowNo} icon="x" label="Reject" />
+            <Post action={decideWithdrawalApprovalAction} fields={{ approvalId: r.approvalId, interviewId: r.interviewId, decision: "approved" }} cls={compactOk} label="Approve" />
+            <Post action={decideWithdrawalApprovalAction} fields={{ approvalId: r.approvalId, interviewId: r.interviewId, decision: "rejected" }} cls={compactNo} label="Reject" />
           </>
         )}
       </div>
@@ -511,14 +664,14 @@ function ApprovalLine({ r, planHref }: { r: ApprovalRow; planHref: (id: string) 
   );
 }
 
-function Post({ action, fields, cls, icon, label }: { action: (f: FormData) => Promise<void>; fields: Record<string, string>; cls: string; icon: IconName; label: string }) {
+function Post({ action, fields, cls, icon, label }: { action: (f: FormData) => Promise<void>; fields: Record<string, string>; cls: string; icon?: IconName; label: string }) {
   return (
     <form action={action}>
       {Object.entries(fields).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
       <input type="hidden" name="back" value={BACK} />
-      <button type="submit" className={cls}><Icon name={icon} size={14} />{label}</button>
+      <button type="submit" className={cls}>{icon && <Icon name={icon} size={14} />}{label}</button>
     </form>
   );
 }
@@ -604,11 +757,9 @@ function TaskList({ tab, rows, counts, note, nameOf, members }: { tab: TaskTab; 
       )}
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="t-h3 text-ink">{TASK_TABS.find((t) => t.key === tab)?.label} · {counts[tab]}</h3>
-        {tab !== "recent" && (
-          <Link href="/?tasks=recent#assign" scroll={false} className="t-small font-medium text-brand hover:underline">
-            Back to just assigned ({counts.recent})
-          </Link>
-        )}
+        <Link href="/#assign" scroll={false} className="t-small font-medium text-brand hover:underline">
+          Hide list
+        </Link>
       </div>
       <p className="t-small text-ink-3">{TAB_LINE[tab]}</p>
       {rows.length === 0 ? (
