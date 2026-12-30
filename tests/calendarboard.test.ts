@@ -17,6 +17,7 @@ import {
   whoFrom,
 } from "@/lib/calendarBoard";
 import { DAY } from "@/lib/calendar";
+import { sampleCalendarItems } from "@/data/sampleCalendar";
 import { seed } from "@/data/seed";
 
 const mon = Date.UTC(2026, 10, 15, 18, 30); // Mon 16 Nov 00:00 in Colombo
@@ -52,8 +53,8 @@ test("PR 8: Client meetings label, combined Mine/Team + category filters, organi
   assert.equal(CALENDAR_FILTERS.find((f) => f.key === "meetings")?.label, "Client meetings");
   assert.equal(CALENDAR_CATEGORY_FILTERS.find((f) => f.key === "meetings")?.label, "Client meetings");
   assert.equal(CALENDAR_FILTERS.some((f) => f.label === "Joining days"), false);
-  assert.equal(CALENDAR_CATEGORY_FILTERS.some((f) => f.label === "Joining days"), false);
-  assert.equal(kindFrom("joining"), "all");
+  assert.equal(CALENDAR_CATEGORY_FILTERS.find((f) => f.key === "joining")?.label, "Joining day");
+  assert.equal(kindFrom("joining"), "joining");
 
   assert.equal(whoFrom("mine"), "mine");
   assert.equal(whoFrom(undefined, "mine"), "mine");
@@ -66,10 +67,12 @@ test("PR 8: Client meetings label, combined Mine/Team + category filters, organi
     { kind: "meeting" as const, ownerId: "m_org" },
     { kind: "meeting" as const, ownerId: "m_other" },
     { kind: "client" as const, ownerId: "m_org" },
+    { kind: "joining" as const, ownerId: "m_org" },
   ];
   assert.equal(filterCalendarCards(cards, { who: "mine", kind: "meetings" }, "m_org").length, 1);
   assert.equal(filterCalendarCards(cards, { who: "team", kind: "meetings" }, "m_org").length, 2);
-  assert.equal(filterCalendarCards(cards, { who: "mine", kind: "all" }, "m_org").length, 2);
+  assert.equal(filterCalendarCards(cards, { who: "mine", kind: "all" }, "m_org").length, 3);
+  assert.equal(filterCalendarCards(cards, { who: "team", kind: "joining" }, "m_org").length, 1);
 
   // "Mine" for a meeting uses its organiserId rather than lead.ownerId.
   const db = seed(mon);
@@ -129,6 +132,16 @@ test("PR 8: Client meetings label, combined Mine/Team + category filters, organi
   assert.equal(calendarItems(db).find((i) => i.id === "mtg_mtg1")?.joinUrl, db.meetings[0].joinUrl);
   db.meetings[0].joinUrl = "Our office, room 2";
   assert.equal(calendarItems(db).find((i) => i.id === "mtg_mtg1")?.joinUrl, undefined);
+});
+
+test("local calendar sample data covers event categories and includes a joining today", () => {
+  const items = sampleCalendarItems(mon + 2 * DAY + 12 * 60 * 60_000, "m_owner");
+  const joining = items.find((item) => item.kind === "joining");
+  assert(joining);
+  assert.equal(joining.when, mon + 2 * DAY);
+  assert.deepEqual([...new Set(items.map((item) => item.kind))], ["client", "meeting", "internal", "joining"]);
+  assert(items.length > 3);
+  assert(items.every((item) => item.ownerId === "m_owner"));
 });
 
 test("Outlook events: Ops bookings drop out, a shared Teams meeting shows once with both names", () => {
