@@ -380,9 +380,9 @@ export const CALL_NOT_FIT = "Talked - not a fit";
 
 export const NOT_INTERESTED_REASONS = ["Too expensive", "Got another offer", "Other"] as const;
 
-/** Leadership never makes the first call; only active ops team members can claim/call applicants (26 Nov). */
+/** Leadership and admins never make the first call; only active ops team members can claim/call applicants (26 Nov). */
 export function isHiringCaller(member: { role: string; active: boolean }): boolean {
-  return member.active && (member.role === "ops_owner" || member.role === "ops_lead" || member.role === "admin");
+  return member.active && (member.role === "ops_owner" || member.role === "ops_lead");
 }
 
 /** Human-readable vacancy source badge ("Scoop 1", "Job post · TopJobs", "Referral · Asma"). */

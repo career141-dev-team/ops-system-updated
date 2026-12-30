@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { addOpsMember, changeSetting, saveBankDetails, saveCover, saveTemplateWording } from "@/app/actions";
+import { addOpsMember, changeSetting, saveBankDetails, saveCover, saveTemplateWording, updateOpsMember } from "@/app/actions";
 import Icon, { type IconName } from "@/app/Icon";
 import { Avatar, PageTitle, PillTabs, figmaField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { desk, member as memberIn, numberOf, switchedOn, textOf } from "@/data/desk";
 import { hiringInterviewersFrom } from "@/lib/hiring";
-import { ASSIGNABLE_ROLES, ROLE_LABEL, can } from "@/lib/roles";
+import { ASSIGNABLE_ROLES, ROLE_LABEL, can, isOperationalOps } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 import { LOCKED_SETTINGS } from "@/lib/settingsRules";
 import { isInternal, settingRank, settingWords } from "@/lib/settingWords";
@@ -380,13 +380,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                       <input type="hidden" name="back" value="/settings?view=templates" />
                       <select name="awayId" required className={panelInput}>
                         <option value="">Who is on leave?</option>
-                        {db.members.filter((m) => m.active).map((m) => (
+                        {db.members.filter(isOperationalOps).map((m) => (
                           <option key={m.id} value={m.id}>{m.name}</option>
                         ))}
                       </select>
                       <select name="coverId" className={panelInput}>
                         <option value="">Clear cover (back at desk)</option>
-                        {db.members.filter((m) => m.active).map((m) => (
+                        {db.members.filter(isOperationalOps).map((m) => (
                           <option key={m.id} value={m.id}>{m.name} covers</option>
                         ))}
                       </select>
@@ -428,9 +428,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
               <div className="flex flex-col gap-3 border-t border-rule pt-4">
                 <div className="flex items-center justify-between gap-3">
-                  <h3 className="t-micro text-ink-3">Ops team &amp; access</h3>
+                  <div>
+                    <h3 className="t-micro text-ink-3">Ops team &amp; access</h3>
+                    <p className="t-small mt-0.5 text-ink-3">
+                      Admin gives full Ops Lead access for developers without appearing in Ops tasks, day plans, or assignments.
+                    </p>
+                  </div>
                   {mayChange && (
-                    <details className="group">
+                    <details className="group shrink-0">
                       <summary className="t-label cursor-pointer list-none rounded-full border border-rule bg-surface px-4 py-1.5 text-ink hover:bg-sunk [&::-webkit-details-marker]:hidden">
                         Add person
                       </summary>
@@ -439,7 +444,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                         <input name="name" required placeholder="Full name" className={panelInput} />
                         <input name="email" type="email" required placeholder="Email address (must match Clerk login)" className={panelInput} />
                         <select name="role" defaultValue="ops_owner" className={panelInput}>
-                          {ASSIGNABLE_ROLES.filter((r) => r !== "admin" || me.role === "admin").map((r) => (
+                          {ASSIGNABLE_ROLES.map((r) => (
                             <option key={r} value={r}>{ROLE_LABEL[r]}</option>
                           ))}
                         </select>
@@ -451,17 +456,68 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   )}
                 </div>
                 <div className="flex flex-col divide-y divide-rule">
-                  {db.members.filter((m) => m.active).map((m) => (
-                    <div key={m.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <div className="min-w-0">
-                        <p className="t-body-m truncate text-ink">{m.name}</p>
-                        <p className="t-small truncate text-ink-3">{m.email}</p>
-                      </div>
-                      <span className="t-label shrink-0 rounded-full bg-sunk px-3 py-1 text-ink-2">
-                        {ROLE_LABEL[m.role]}
-                      </span>
-                    </div>
-                  ))}
+                  {db.members
+                    .filter((m) => m.active || !m.email.endsWith("@example.test"))
+                    .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
+                    .map((m) => {
+                      const isSelf = m.id === me.id;
+                      return (
+                        <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                          <div className="min-w-0">
+                            <p className="t-body-m flex items-center gap-2 truncate text-ink">
+                              <span className="truncate">{m.name}</span>
+                              {isSelf && <span className="t-small rounded-full bg-sunk px-2 py-0.5 text-ink-3">You</span>}
+                              {!m.active && <span className="t-small rounded-full bg-warn-soft px-2 py-0.5 text-warn">Inactive</span>}
+                            </p>
+                            <p className="t-small truncate text-ink-3">{m.email}</p>
+                          </div>
+                          {mayChange ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <form action={updateOpsMember} className="flex items-center gap-1.5">
+                                <input type="hidden" name="memberId" value={m.id} />
+                                <input type="hidden" name="intent" value="role" />
+                                <input type="hidden" name="back" value="/settings?view=templates" />
+                                <select
+                                  name="role"
+                                  defaultValue={ASSIGNABLE_ROLES.includes(m.role) ? m.role : "ops_owner"}
+                                  aria-label={`Role for ${m.name}`}
+                                  className="rounded-full border border-rule bg-surface px-3 py-1 text-[12px] text-ink outline-none focus:border-ink"
+                                >
+                                  {ASSIGNABLE_ROLES.map((r) => (
+                                    <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                                  ))}
+                                </select>
+                                <button type="submit" className={pillSecondary + " !px-3 !py-1 !text-[12px]"}>
+                                  Save
+                                </button>
+                              </form>
+                              {!isSelf && (
+                                <form action={updateOpsMember}>
+                                  <input type="hidden" name="memberId" value={m.id} />
+                                  <input type="hidden" name="intent" value="toggle" />
+                                  <input type="hidden" name="back" value="/settings?view=templates" />
+                                  <button
+                                    type="submit"
+                                    className={
+                                      "rounded-full border px-3 py-1 text-[12px] font-medium transition-colors " +
+                                      (m.active
+                                        ? "border-rule bg-surface text-ink-2 hover:border-danger hover:text-danger"
+                                        : "border-brand/30 bg-brand-tint text-brand hover:bg-brand hover:text-ink-inverse")
+                                    }
+                                  >
+                                    {m.active ? "Deactivate" : "Reactivate"}
+                                  </button>
+                                </form>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="t-label shrink-0 rounded-full bg-sunk px-3 py-1 text-ink-2">
+                              {ROLE_LABEL[m.role]}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                 </div>
               </div>
             </section>

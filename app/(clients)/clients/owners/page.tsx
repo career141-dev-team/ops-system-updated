@@ -13,7 +13,7 @@ import {
 } from "@/data/desk";
 import { SOURCE_MEANINGS } from "@/lib/leads";
 import { day } from "@/lib/listing";
-import { ASSIGNABLE_ROLES, can } from "@/lib/roles";
+import { can, isOperationalOps } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 
 /**
@@ -32,8 +32,7 @@ export default async function ClientOwnersPage({
   const db = await desk();
   const now = Date.now();
   const members = activeMembers(db);
-  // 26 Nov: "ops" is not a role, so this list was always empty and fell back to everyone. Same people as the positions picker.
-  const opsMembers = members.filter((m) => ASSIGNABLE_ROLES.includes(m.role));
+  const opsMembers = members.filter(isOperationalOps);
   const team = opsMembers.length > 0 ? opsMembers : members;
 
   const ownerStats = team.map((m) => {

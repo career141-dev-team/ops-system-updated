@@ -53,7 +53,7 @@ type MeetingFieldsProps = {
   taPeople: { id: string; fullName: string }[];
   /** A requirement call: the position's TA, picked to start with. */
   taLeadId?: string;
-  members: { id: string; name: string; active?: boolean }[];
+  members: { id: string; name: string; active?: boolean; role?: string }[];
   organiserId: string;
   teamsOn: boolean;
   /** Intro call only: tick it when the same meeting settles the requirement too. */
@@ -154,7 +154,9 @@ export function MeetingFields({
         <label className="flex flex-col gap-1">
           <span className={figmaLabel}>In whose calendar</span>
           <select name="organiserId" defaultValue={organiserId} className={field}>
-            {members.filter((m) => m.active !== false || m.id === organiserId).map((m) => (
+            {members
+              .filter((m) => (m.active !== false && (!m.role || m.role === "ops_owner" || m.role === "ops_lead")) || m.id === organiserId)
+              .map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>

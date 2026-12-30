@@ -101,6 +101,10 @@ export interface ClientCard {
   href: string;
   name: string;
   tile: string;
+  logoFileId: string | null;
+  industry: string;
+  countries: string[];
+  clientType?: "local" | "international";
   tileTone: "brand" | "warn" | "neutral";
   owner: string;
   ownerId: string;
@@ -189,6 +193,10 @@ export function clientCards(db: OpsDatabase, now: number): ClientCard[] {
         href: "/clients/" + client.id,
         name: client.name,
         tile: tileLetters(client.name),
+        logoFileId: client.logoFileId ?? null,
+        industry: client.industry ?? lead?.industry ?? "",
+        countries: client.countries ?? [],
+        clientType: client.clientType,
         tileTone,
         owner: firstName(owner),
         ownerId: client.ownerId,

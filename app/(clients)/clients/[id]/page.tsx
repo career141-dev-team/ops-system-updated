@@ -31,12 +31,13 @@ import PopupBox from "@/app/ui/PopupBox";
 import { closeHref, panelHref } from "@/lib/panel";
 import { closeSendHref, sendHref } from "@/lib/sendModal";
 import { CheckInSendModal, ChaseAgreementSendModal, SendAgreementModal } from "../../ClientSendModals";
-import { can } from "@/lib/roles";
+import { can, isOperationalOps } from "@/lib/roles";
 import { senderMailbox } from "@/lib/senders";
 import { currentMember, devSignInAllowed } from "@/lib/session";
 import { byDay, subjectsOfClient, timeline } from "@/lib/timeline";
 import { everyoneOnce } from "@/lib/teams";
-import { Msg, RailCard, ReachIcons } from "../../parts";
+import { ClientLogo, Msg, RailCard, ReachIcons } from "../../parts";
+import EditClientDetailsModal from "../../EditClientDetailsModal";
 
 type SP = { msg?: string; tab?: string; view?: string; q?: string; summary?: string; panel?: string; on?: string; send?: string; position?: string; email?: string; locked?: string };
 type View = "overview" | "agreement" | "contacts" | "history";
@@ -177,6 +178,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <Link href="/clients" aria-label="Back to Clients" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface shadow-card hover:bg-sunk">
           <Icon name="chevron-left" size={18} />
         </Link>
+        <ClientLogo name={client.name} tile={card.tile} tone={card.stageTone} logoFileId={client.logoFileId} size="lg" />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="t-display">{client.name}</h1>
@@ -219,6 +221,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <Icon name="more" size={18} />
           </summary>
           <div className="absolute right-0 top-12 z-20 flex w-56 flex-col gap-1 rounded-[18px] bg-surface p-2 shadow-float">
+            {mayManage && (
+              <Link href={panelHref(path, sp, "edit-details")} scroll={false} className="t-small rounded-lg px-3 py-1.5 hover:bg-sunk">
+                Change client details
+              </Link>
+            )}
             <Link href={href("contacts")} className="t-small rounded-lg px-3 py-1.5 hover:bg-sunk">
               Details, stage and owner
             </Link>
@@ -547,8 +554,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                         <span className="t-small text-ink-3">Move owner</span>
                         <select name="ownerId" defaultValue="" className={panelInput}>
                           <option value="">Pick the new owner</option>
-                          {activeMembers(db)
-                            .filter((m) => m.id !== client.ownerId)
+                          {db.members
+                            .filter((m) => isOperationalOps(m) && m.id !== client.ownerId)
                             .map((m) => (
                               <option key={m.id} value={m.id}>
                                 {m.name}
@@ -822,6 +829,23 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             </details>
           )}
         </PopupBox>
+      )}
+      {sp.panel === "edit-details" && mayManage && (
+        <EditClientDetailsModal
+          client={{
+            id: client.id,
+            name: client.name,
+            logoFileId: client.logoFileId ?? null,
+            industry: client.industry ?? lead?.industry ?? "",
+            countries: client.countries ?? [],
+            clientType: client.clientType,
+          }}
+          tile={card.tile}
+          tone={card.stageTone}
+          closeHref={closeHref(path, sp)}
+          back={closeHref(path, sp)}
+          msg={msg}
+        />
       )}
     </div>
   );

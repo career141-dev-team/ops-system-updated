@@ -22,7 +22,7 @@ import { COUNT_TITLES, countItems, isCountKind, onPosition, type CountItem } fro
 import { PRIORITIES, isPriority } from "@/lib/priority";
 import { STAGE_PILL } from "@/lib/stageColours";
 import { backupsOf } from "@/lib/positionPeople";
-import { can } from "@/lib/roles";
+import { can, isOperationalOps } from "@/lib/roles";
 import { colomboIsoWeek } from "@/lib/weekNumber";
 import { closeHref, panelHref } from "@/lib/panel";
 import { closeSendHref } from "@/lib/sendModal";
@@ -199,7 +199,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const shown = tile ? base.filter((r) => primaryTileOf(tileInputById.get(r.id)!) === tile) : base.filter((r) => !r.closed);
   const openRows = view.rows.filter((r) => !r.closed);
   const reasonsList = reasonCounts(openRows);
-  const opsMembers = db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead" || m.role === "admin"));
+  const opsMembers = db.members.filter(isOperationalOps);
   const clientOptions = [...new Set(view.rows.map((r) => r.clientName))].sort();
   const locationOptions = [...new Set(positions.map((p) => locationOf(p.requirementId)).filter(Boolean))].sort();
   const anyExtraFilter = Boolean(ops || type || min || max || currency || priority || reason || client || ta || loc);
@@ -302,7 +302,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
         clients={db.clients.filter((c) => c.stage !== "closed").map((c) => ({ id: c.id, name: c.name, clientType: c.clientType }))}
         pickedId={picked?.id ?? ""}
         tas={taList.map((t) => ({ id: t.id, name: t.fullName }))}
-        opsMembers={db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead" || m.role === "admin")).map((m) => ({ id: m.id, name: m.name }))}
+        opsMembers={db.members.filter(isOperationalOps).map((m) => ({ id: m.id, name: m.name }))}
         defaultOwnerId={picked?.ownerId ?? me.id}
         call={held ? { id: held.id, when: new Date(held.heldAt! + 5.5 * 3_600_000).toISOString().slice(0, 10), role: held.role, packageSaid: held.packageSaid, brief: held.brief } : null}
       />

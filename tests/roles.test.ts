@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { can, refusal, ROLE_LABEL } from "@/lib/roles";
+import { can, isLeadRole, isOperationalOps, refusal, ROLE_LABEL } from "@/lib/roles";
+import { problemWithNewBackup, problemWithNewHandler } from "@/lib/clientPositionTable";
 import type { OpsRole } from "@/data/types";
 
 const member = (role: OpsRole, active = true) => ({ role, active });
@@ -57,4 +58,32 @@ test("the ops lead and the Director open on the whole desk; an ops owner on thei
   assert.equal(seesWholeDesk({ role: "director_ops" }), true);
   assert.equal(seesWholeDesk({ role: "ops_owner" }), false);
   assert.equal(seesWholeDesk({ role: "accounts" }), false);
+});
+
+test("admin has full ops lead access but is excluded from operational Ops queues and pickers", () => {
+  assert.equal(isLeadRole(member("admin")), true);
+  assert.equal(isLeadRole(member("ops_lead")), true);
+  assert.equal(can(member("admin"), "settings.manage"), true);
+  assert.equal(can(member("admin"), "task.assign"), true);
+  assert.equal(can(member("admin"), "task.reassign"), true);
+  assert.equal(can(member("admin"), "plan.review"), true);
+
+  // Operational Ops queues only include active ops_owner and ops_lead — never admin.
+  assert.equal(isOperationalOps(member("ops_owner")), true);
+  assert.equal(isOperationalOps(member("ops_lead")), true);
+  assert.equal(isOperationalOps(member("admin")), false);
+  assert.equal(isOperationalOps(member("accounts")), false);
+  assert.equal(isOperationalOps(member("director_ops")), false);
+  assert.equal(isOperationalOps(member("ops_owner", false)), false);
+  assert.equal(isOperationalOps(member("ops_lead", false)), false);
+
+  const roster = [
+    { id: "m_ops", active: true, role: "ops_owner" },
+    { id: "m_lead", active: true, role: "ops_lead" },
+    { id: "m_admin", active: true, role: "admin" },
+  ];
+  assert.match(problemWithNewHandler("m_admin", "m_ops", roster, "Reassigning workload") ?? "", /active Ops team/i);
+  assert.equal(problemWithNewHandler("m_lead", "m_ops", roster, "Reassigning workload"), null);
+  assert.match(problemWithNewBackup("m_admin", "m_ops", roster) ?? "", /active Ops person/i);
+  assert.equal(problemWithNewBackup("m_lead", "m_ops", roster), null);
 });
