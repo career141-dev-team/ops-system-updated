@@ -23,13 +23,13 @@ export default function OverviewTab({
   const activeRows = activeVacancyRows(view, members);
   const focus = todaysFocus(view, now);
 
-  const kpiCards: { label: string; value: number; icon: Parameters<typeof Icon>[0]["name"]; box: string; tone: string; href: string }[] = [
-    { label: "Open Vacancies", value: kpis.openVacancies, icon: "briefcase", box: "bg-brand-tint border-brand-soft", tone: "text-brand", href: "/hiring?tab=vacancies&status=open" },
-    { label: "Total Candidates", value: kpis.totalCandidates, icon: "user", box: "bg-sunk border-rule", tone: "text-ink", href: "/hiring?tab=candidates" },
-    { label: "Follow-ups Due", value: kpis.followUpsDue, icon: "calendar", box: "bg-warn-soft border-warn-soft", tone: "text-warn", href: "/hiring?tab=candidates&focus=followup" },
-    { label: "Reach-outs Scheduled", value: kpis.reachOutsScheduled, icon: "phone", box: "bg-info-soft border-info-soft", tone: "text-info", href: "/hiring?tab=candidates&focus=reachout" },
-    { label: "Overdue", value: kpis.overdue, icon: "alert", box: "bg-danger-soft border-danger-soft", tone: "text-danger", href: "/hiring?tab=candidates&focus=overdue" },
-    { label: "Hires (This Year)", value: kpis.hiresThisYear, icon: "check", box: "bg-brand-soft border-brand-soft", tone: "text-brand", href: "/hiring?tab=offers&bucket=hires" },
+  const kpiCards: { label: string; line: string; value: number; icon: Parameters<typeof Icon>[0]["name"]; tint: string; ink: string; href: string }[] = [
+    { label: "Open Vacancies", line: "Roles open now", value: kpis.openVacancies, icon: "briefcase", tint: "bg-followup-soft", ink: "text-followup", href: "/hiring?tab=vacancies&status=open" },
+    { label: "Total Candidates", line: "In the hiring pipeline", value: kpis.totalCandidates, icon: "user", tint: "bg-sunk", ink: "text-ink", href: "/hiring?tab=candidates" },
+    { label: "Follow-ups Due", line: "Candidate follow-ups due", value: kpis.followUpsDue, icon: "calendar", tint: "bg-warn-soft", ink: "text-warn", href: "/hiring?tab=candidates&focus=followup" },
+    { label: "Reach-outs Scheduled", line: "Candidate contacts planned", value: kpis.reachOutsScheduled, icon: "phone", tint: "bg-info-soft", ink: "text-info", href: "/hiring?tab=candidates&focus=reachout" },
+    { label: "Overdue", line: "Past their due date", value: kpis.overdue, icon: "alert", tint: "bg-danger-soft", ink: "text-danger", href: "/hiring?tab=candidates&focus=overdue" },
+    { label: "Hires (This Year)", line: "Candidates hired this year", value: kpis.hiresThisYear, icon: "check", tint: "bg-bg-brand", ink: "text-success", href: "/hiring?tab=offers&bucket=hires" },
   ];
 
   const funnelHref = (key: string): string => {
@@ -50,21 +50,24 @@ export default function OverviewTab({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* 6 KPI summary strip — each tile drills into its exact filtered list */}
-      <section className="grid grid-cols-2 gap-3 pg-lg:grid-cols-3 pg-xl:grid-cols-6">
+      {/* 6-color metric dock, matching My Work */}
+      <section className="grid grid-cols-2 divide-y divide-card-line rounded-[20px] border border-card-line bg-surface shadow-card sm:grid-cols-3 sm:divide-x pg-xl:grid-cols-6 pg-xl:divide-y-0">
         {kpiCards.map((k) => (
           <Link
             key={k.label}
             href={k.href}
-            className={"flex items-center gap-3 rounded-[18px] border px-4 py-3.5 transition-all hover:border-brand/40 hover:shadow-bar " + k.box}
+            className="flex flex-col gap-[6px] px-[18px] py-[18px] transition-colors first:rounded-tl-[20px] last:rounded-br-[20px] hover:bg-sunk/60"
           >
-            <span className={"flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-surface/80 " + k.tone}>
-              <Icon name={k.icon} size={18} />
+            <span className="flex items-center gap-3">
+              <span className={"flex size-[34px] shrink-0 items-center justify-center rounded-[10px] " + k.tint}>
+                <Icon name={k.icon} size={16} className={k.ink} />
+              </span>
+              <span className={"text-[30px] font-light leading-[34px] tabular-nums " + k.ink}>{String(k.value).padStart(2, "0")}</span>
             </span>
-            <div className="min-w-0">
-              <p className={"text-[22px] font-semibold leading-7 tabular-nums " + k.tone}>{String(k.value).padStart(2, "0")}</p>
-              <p className="t-micro truncate text-ink-2">{k.label}</p>
-            </div>
+            <span className="flex flex-col gap-0.5">
+              <span className="text-[13px] font-medium leading-[18px] text-ink">{k.label}</span>
+              <span className="text-[11px] font-normal leading-[15px] text-ink-2">{k.line}</span>
+            </span>
           </Link>
         ))}
       </section>
