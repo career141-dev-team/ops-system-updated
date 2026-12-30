@@ -1,0 +1,241 @@
+import { v } from "convex/values";
+
+import { internalMutation, internalQuery } from "../_generated/server";
+import type { TableNames } from "../_generated/dataModel";
+
+/**
+ * Guarded production maintenance queries and mutations (30 Dec 2026).
+ *
+ * Used strictly by dry-run-first GitHub Actions pipelines (clean-production-data.yml,
+ * import-mongo-clients.yml) over the ops-prod SSH tunnel. Never exposed as public
+ * queries/mutations; never touches protected configuration or staff tables.
+ */
+
+export const PROTECTED_TABLES = [
+  "opsMembers",
+  "opsSettings",
+  "opsTemplates",
+  "opsHolidays",
+] as const satisfies readonly TableNames[];
+
+export const WIPEABLE_TABLES = [
+  "opsClients",
+  "opsLeads",
+  "opsMeetings",
+  "opsEsa",
+  "opsRequirements",
+  "opsPositions",
+  "opsClientSets",
+  "opsInterviews",
+  "opsReferences",
+  "opsHolds",
+  "opsPlacements",
+  "opsGuarantees",
+  "opsInvoices",
+  "opsCloseChecklists",
+  "opsSubmissionRevisions",
+  "opsTasks",
+  "opsDayPlans",
+  "opsApprovals",
+  "opsTimers",
+  "opsNotifications",
+  "opsDispatches",
+  "opsJobs",
+  "opsMessages",
+  "opsInbound",
+  "opsCalls",
+  "opsTeamNotes",
+  "opsWhatsappImports",
+  "opsVacancies",
+  "opsApplicants",
+  "opsAds",
+  "opsTalentPulse",
+  "opsReports",
+  "opsChat",
+  "opsChatThreads",
+  "opsAiRuns",
+  "opsFiles",
+  "opsOutbox",
+  "opsEvents",
+  "opsTaCalls",
+  "opsAudit",
+  "opsBaseline",
+] as const satisfies readonly TableNames[];
+
+type WipeableTable = (typeof WIPEABLE_TABLES)[number];
+const WIPEABLE_SET = new Set<string>(WIPEABLE_TABLES);
+
+/** Counts-only inventory of every table in Ops (zero PII, safe for public workflow logs). */
+export const tableCounts = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const protectedCounts: Record<string, number> = {};
+    for (const table of PROTECTED_TABLES) {
+      protectedCounts[table] = (await ctx.db.query(table).collect()).length;
+    }
+    const wipeableCounts: Record<string, number> = {};
+    let totalWipeable = 0;
+    for (const table of WIPEABLE_TABLES) {
+      const n = (await ctx.db.query(table).collect()).length;
+      wipeableCounts[table] = n;
+      totalWipeable += n;
+    }
+    const members = await ctx.db.query("opsMembers").collect();
+    const byRole: Record<string, number> = {};
+    let activeMembers = 0;
+    for (const m of members) {
+      if (m.active) {
+        activeMembers += 1;
+        byRole[m.role] = (byRole[m.role] ?? 0) + 1;
+      }
+    }
+    return {
+      protected: protectedCounts,
+      wipeable: wipeableCounts,
+      totalWipeable,
+      members: { total: members.length, active: activeMembers, inactive: members.length - activeMembers, byRole },
+    };
+  },
+});
+
+/** Deletes one batch from an allowlisted operational table. Refuses protected tables. */
+export const clearTableBatch = internalMutation({
+  args: {
+    table: v.string(),
+    batchSize: v.optional(v.number()),
+    dryRun: v.boolean(),
+  },
+  handler: async (ctx, { table, batchSize, dryRun }) => {
+    if (!WIPEABLE_SET.has(table)) {
+      throw new Error(`Refusing to clear protected or unknown table: ${table}`);
+    }
+    const limit = Math.max(1, Math.min(400, Math.floor(batchSize ?? 200)));
+    const rows = await ctx.db.query(table as WipeableTable).take(limit + 1);
+    const hasMore = rows.length > limit;
+    const slice = rows.slice(0, limit);
+    if (!dryRun) {
+      for (const doc of slice) {
+        await ctx.db.delete(doc._id);
+      }
+    }
+    return { table, dryRun, deleted: slice.length, hasMore };
+  },
+});
+
+/** Clears stale mail/event sync cursors in opsSettings while preserving all rules, switches & bank details. */
+export const resetSyncCursors = internalMutation({
+  args: { dryRun: v.boolean() },
+  handler: async (ctx, { dryRun }) => {
+    const settings = await ctx.db.query("opsSettings").collect();
+    const cursors = settings.filter(
+      (s) => s.key.startsWith("cursor.") || s.key.startsWith("mail.cursor.") || s.key === "ta.events.cursor" || s.key === "clock.lastRun",
+    );
+    if (!dryRun) {
+      for (const s of cursors) {
+        await ctx.db.delete(s._id);
+      }
+    }
+    return { dryRun, cleared: cursors.length, keys: cursors.map((c) => c.key) };
+  },
+});
+
+/** Resolves the default active ops_lead (or ops_owner) id without exposing member PII. */
+export const defaultOwnerId = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const members = await ctx.db.query("opsMembers").collect();
+    const owner =
+      members.find((m) => m.active && m.role === "ops_lead") ??
+      members.find((m) => m.active && m.role === "ops_owner") ??
+      members.find((m) => m.active);
+    return owner ? String(owner._id) : null;
+  },
+});
+
+/** Minimal client index for pure idempotent client sync (nameKey, stage, notes only — zero PII). */
+export const clientSyncIndex = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const clients = await ctx.db.query("opsClients").collect();
+    return clients.map((c) => ({
+      id: String(c._id),
+      nameKey: c.nameKey,
+      stage: c.stage,
+      hasNotes: Boolean(c.notes?.trim()),
+    }));
+  },
+});
+
+/** Adds or updates a single client from MongoDB export, never duplicating by nameKey. */
+export const upsertClientFromMongo = internalMutation({
+  args: {
+    dryRun: v.boolean(),
+    name: v.string(),
+    nameKey: v.string(),
+    stage: v.string(),
+    notes: v.string(),
+    ownerId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("opsClients")
+      .withIndex("by_nameKey", (q) => q.eq("nameKey", args.nameKey))
+      .first();
+    const now = Date.now();
+    if (existing) {
+      const patch: { stage?: string; notes?: string; updatedAt: number } = { updatedAt: now };
+      let changed = false;
+      if (existing.stage !== args.stage) {
+        patch.stage = args.stage;
+        changed = true;
+      }
+      if (!existing.notes?.trim() && args.notes.trim()) {
+        patch.notes = args.notes;
+        changed = true;
+      }
+      if (!changed) return { outcome: "unchanged" as const, id: String(existing._id) };
+      if (!args.dryRun) await ctx.db.patch(existing._id, patch);
+      return { outcome: "updated" as const, id: String(existing._id) };
+    }
+    if (args.dryRun) return { outcome: "added" as const, id: null };
+    const id = await ctx.db.insert("opsClients", {
+      leadId: null,
+      taClientId: null,
+      name: args.name,
+      nameKey: args.nameKey,
+      stage: args.stage,
+      billingName: "",
+      billingEmail: "",
+      billingAddress: "",
+      groupName: "",
+      contacts: [],
+      notes: args.notes,
+      reason: null,
+      ownerId: args.ownerId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { outcome: "added" as const, id: String(id) };
+  },
+});
+
+/** Writes one summary audit record after a maintenance run. */
+export const recordMaintenanceAudit = internalMutation({
+  args: {
+    action: v.string(),
+    summary: v.string(),
+    actorId: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, { action, summary, actorId }) => {
+    await ctx.db.insert("opsAudit", {
+      actorId,
+      action,
+      subjectType: "system",
+      subjectId: "ops-prod",
+      before: null,
+      after: summary,
+      reason: "Scheduled production maintenance via GitHub Actions pipeline",
+      at: Date.now(),
+    });
+  },
+});
