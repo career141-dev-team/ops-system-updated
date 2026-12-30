@@ -416,6 +416,148 @@ export const upsertPositionFromTaExport = internalMutation({
   },
 });
 
+/**
+ * Purges tasks, day plans, and related approvals/notifications assigned to any `admin` member,
+ * and optionally reassigns clients/leads/positions owned by an `admin` to the default active Ops Lead
+ * (30 Dec 2026). Prints counts only — zero PII.
+ */
+export const purgeAdminWork = internalMutation({
+  args: {
+    dryRun: v.boolean(),
+    reassignOwnedRecords: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { dryRun, reassignOwnedRecords = true }) => {
+    const members = await ctx.db.query("opsMembers").collect();
+    const adminIds = new Set(members.filter((m) => m.role === "admin").map((m) => String(m._id)));
+
+    const fallbackOwner =
+      members.find((m) => m.active && m.role === "ops_lead") ??
+      members.find((m) => m.active && m.role === "ops_owner") ??
+      null;
+    const fallbackOwnerId = fallbackOwner ? String(fallbackOwner._id) : null;
+
+    const deletedTaskIds = new Set<string>();
+    const deletedPlanIds = new Set<string>();
+    let tasksDeleted = 0;
+    let dayPlansDeleted = 0;
+    let approvalsDeleted = 0;
+    let notificationsDeleted = 0;
+    let clientsReassigned = 0;
+    let leadsReassigned = 0;
+    let positionsReassigned = 0;
+    let backupsStripped = 0;
+
+    if (adminIds.size === 0) {
+      return {
+        dryRun,
+        adminMemberCount: 0,
+        fallbackOwnerFound: Boolean(fallbackOwnerId),
+        tasksDeleted,
+        dayPlansDeleted,
+        approvalsDeleted,
+        notificationsDeleted,
+        clientsReassigned,
+        leadsReassigned,
+        positionsReassigned,
+        backupsStripped,
+      };
+    }
+
+    const tasks = await ctx.db.query("opsTasks").collect();
+    for (const t of tasks) {
+      if (adminIds.has(t.assigneeId)) {
+        deletedTaskIds.add(String(t._id));
+        tasksDeleted++;
+        if (!dryRun) await ctx.db.delete(t._id);
+      }
+    }
+
+    const plans = await ctx.db.query("opsDayPlans").collect();
+    for (const p of plans) {
+      if (adminIds.has(p.memberId)) {
+        deletedPlanIds.add(String(p._id));
+        dayPlansDeleted++;
+        if (!dryRun) await ctx.db.delete(p._id);
+      }
+    }
+
+    const approvals = await ctx.db.query("opsApprovals").collect();
+    for (const a of approvals) {
+      const targetsDeleted =
+        (a.subjectType === "task" && deletedTaskIds.has(a.subjectId)) ||
+        (a.subjectType === "day_plan" && deletedPlanIds.has(a.subjectId));
+      if (targetsDeleted) {
+        approvalsDeleted++;
+        if (!dryRun) await ctx.db.delete(a._id);
+      }
+    }
+
+    const notifications = await ctx.db.query("opsNotifications").collect();
+    for (const n of notifications) {
+      const linkedToDeleted =
+        (n.subjectType === "task" && n.subjectId && deletedTaskIds.has(n.subjectId)) ||
+        (n.subjectType === "day_plan" && n.subjectId && deletedPlanIds.has(n.subjectId)) ||
+        (adminIds.has(n.recipientId) && (n.subjectType === "task" || n.subjectType === "day_plan"));
+      if (linkedToDeleted) {
+        notificationsDeleted++;
+        if (!dryRun) await ctx.db.delete(n._id);
+      }
+    }
+
+    const now = Date.now();
+    if (reassignOwnedRecords && fallbackOwnerId) {
+      const clients = await ctx.db.query("opsClients").collect();
+      for (const c of clients) {
+        if (adminIds.has(c.ownerId)) {
+          clientsReassigned++;
+          if (!dryRun) await ctx.db.patch(c._id, { ownerId: fallbackOwnerId, updatedAt: now });
+        }
+      }
+
+      const leads = await ctx.db.query("opsLeads").collect();
+      for (const l of leads) {
+        if (adminIds.has(l.ownerId)) {
+          leadsReassigned++;
+          if (!dryRun) await ctx.db.patch(l._id, { ownerId: fallbackOwnerId, updatedAt: now });
+        }
+      }
+
+      const positions = await ctx.db.query("opsPositions").collect();
+      for (const p of positions) {
+        const ownerIsAdmin = adminIds.has(p.ownerId);
+        const oldBackups = p.backupOwnerIds ?? (p.backupOwnerId ? [p.backupOwnerId] : []);
+        const cleanBackups = oldBackups.filter((id) => !adminIds.has(id));
+        const hadAdminBackup = cleanBackups.length !== oldBackups.length || (p.backupOwnerId ? adminIds.has(p.backupOwnerId) : false);
+        if (ownerIsAdmin || hadAdminBackup) {
+          if (ownerIsAdmin) positionsReassigned++;
+          if (hadAdminBackup) backupsStripped++;
+          if (!dryRun) {
+            await ctx.db.patch(p._id, {
+              ...(ownerIsAdmin ? { ownerId: fallbackOwnerId } : {}),
+              ...(hadAdminBackup ? { backupOwnerIds: cleanBackups, backupOwnerId: cleanBackups[0] ?? "" } : {}),
+              updatedAt: now,
+            });
+          }
+        }
+      }
+    }
+
+    return {
+      dryRun,
+      adminMemberCount: adminIds.size,
+      fallbackOwnerFound: Boolean(fallbackOwnerId),
+      tasksDeleted,
+      dayPlansDeleted,
+      approvalsDeleted,
+      notificationsDeleted,
+      clientsReassigned,
+      leadsReassigned,
+      positionsReassigned,
+      backupsStripped,
+    };
+  },
+});
+
 /** Writes one summary audit record after a maintenance run. */
 export const recordMaintenanceAudit = internalMutation({
   args: {

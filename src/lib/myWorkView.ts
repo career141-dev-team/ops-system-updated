@@ -12,7 +12,7 @@ import { telLink, tidyPhone } from "./calls";
 import { computePlanPerformance } from "./dailyPlans";
 import { DRAFT_KINDS, draftKind, isRoutine, messageInWords, messageTitle } from "./messages";
 import { positionValue } from "./clients";
-import { isLeadRole } from "./roles";
+import { adminMemberIds, isLeadRole } from "./roles";
 import { unanswered } from "./setsBoard";
 import { addedByLead, canViewDraft, canViewTask } from "./taskAccess";
 import { lateInWords } from "./myWork";
@@ -551,11 +551,12 @@ export function buildLeadView(
 ): LeadView {
   const { start, end } = dayBounds(now);
   const opsTeam = db.members.filter((m) => m.active && (m.role === "ops_owner" || m.role === "ops_lead"));
+  const admins = adminMemberIds(db.members ?? []);
   const planByMember = new Map(todayPlans.map((p) => [p.memberId, p]));
 
-  // Never include another user's private personal notes in lead supervision views.
+  // Never include another user's private personal notes or tasks assigned to Admins in lead supervision views.
   const teamTasks = db.tasks
-    .filter((t) => t.scope !== "personal" && canViewTask(lead, t))
+    .filter((t) => t.scope !== "personal" && !admins.has(t.assigneeId) && canViewTask(lead, t))
     .sort((a, b) => a.dueAt - b.dueAt);
   const openTeam = teamTasks.filter((t) => t.state === "open");
   const overdueTeam = openTeam.filter((t) => t.dueAt < now);
@@ -595,7 +596,7 @@ export function buildLeadView(
 
   return {
     counts: {
-      plansAwaitingApproval: todayPlans.filter((p) => p.state === "submitted").length,
+      plansAwaitingApproval: todayPlans.filter((p) => p.state === "submitted" && !admins.has(p.memberId)).length,
       taskApprovalsPending: pendingTaskApprovals.length,
       extensionRequestsPending: pendingExtensions.length,
       draftsPending,

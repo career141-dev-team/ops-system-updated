@@ -6,6 +6,7 @@
  * already holds; this file only sorts and counts, so every number on the page can be tested.
  */
 import type { OpsDatabase, OpsInbound, OpsMember, OpsTask } from "@/data/types";
+import { adminMemberIds } from "@/lib/roles";
 import { canViewTask } from "@/lib/taskAccess";
 import { dayBounds, type LeadView } from "@/lib/myWorkView";
 import { threadKeyOf } from "@/lib/mailbox";
@@ -249,9 +250,12 @@ export function performanceOf(
   };
 }
 
-/** The open team tasks a Lead may see (never anybody's private note), the base for sections 2, 3 and 6. */
-export function openTeamTasks(db: Pick<OpsDatabase, "tasks">, lead: OpsMember): OpsTask[] {
-  return db.tasks.filter((t) => t.state === "open" && t.scope !== "personal" && canViewTask(lead, t)).sort((a, b) => a.dueAt - b.dueAt);
+/** The open team tasks a Lead may see (never anybody's private note, never assigned to Admins), the base for sections 2, 3 and 6. */
+export function openTeamTasks(db: Pick<OpsDatabase, "tasks"> & { members?: OpsMember[] }, lead: OpsMember): OpsTask[] {
+  const admins = adminMemberIds(db.members ?? []);
+  return db.tasks
+    .filter((t) => t.state === "open" && t.scope !== "personal" && !admins.has(t.assigneeId) && canViewTask(lead, t))
+    .sort((a, b) => a.dueAt - b.dueAt);
 }
 
 /* ── 2b · The task list under Task Assignment (21 Dec) ─────────────────────────────────────────────── */
