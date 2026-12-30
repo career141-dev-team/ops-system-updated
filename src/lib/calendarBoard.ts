@@ -12,7 +12,7 @@ import type { OutlookEvent } from "@/lib/outlook";
 export type CalendarKind = "client" | "internal" | "meeting" | "joining" | "outlook";
 export type CalendarFilter = "mine" | "team" | "client" | "internal" | "meetings";
 export type CalendarWho = "mine" | "team";
-export type CalendarKindFilter = "all" | "client" | "internal" | "meetings" | "outlook";
+export type CalendarKindFilter = "all" | "client" | "internal" | "meetings" | "joining" | "outlook";
 
 export const CALENDAR_FILTERS: { key: CalendarFilter; label: string }[] = [
   { key: "mine", label: "Mine" },
@@ -32,6 +32,7 @@ export const CALENDAR_CATEGORY_FILTERS: { key: CalendarKindFilter; label: string
   { key: "client", label: "Client interviews" },
   { key: "internal", label: "Internal interviews" },
   { key: "meetings", label: "Client meetings" },
+  { key: "joining", label: "Joining day" },
   { key: "outlook", label: "Teams / Outlook" },
 ];
 
@@ -39,6 +40,7 @@ const KIND_OF: Partial<Record<CalendarKindFilter, CalendarKind>> = {
   client: "client",
   internal: "internal",
   meetings: "meeting",
+  joining: "joining",
   outlook: "outlook",
 };
 

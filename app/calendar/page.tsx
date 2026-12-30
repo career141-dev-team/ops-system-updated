@@ -8,7 +8,9 @@ import { PanelMsg } from "@/app/ui/PanelBack";
 import CopyButton from "@/app/(clients)/CopyButton";
 import { ExternalInterviewForm, InternalInterviewForm } from "./StartInterviewForms";
 import { desk, switchedOn, textOf } from "@/data/desk";
+import { sampleCalendarItems } from "@/data/sampleCalendar";
 import { listEvents, teamsFake } from "@/lib/graphCalendar";
+import { wantsSampleDesk } from "@/lib/firstRun";
 import {
   CALENDAR_CATEGORY_FILTERS,
   CALENDAR_WHO_FILTERS,
@@ -112,6 +114,9 @@ export default async function CalendarPage({
     ...ev,
     href: ev.kind === "client" ? here({ on: ev.id }) : ev.href,
   }));
+  if (wantsSampleDesk(process.env)) {
+    all.push(...sampleCalendarItems(now, me.id));
+  }
   const cards = filterCalendarCards(all, { who, kind, person }, me.id);
   const booked = cards.filter((c) => c.when !== null).sort((a, b) => (a.when as number) - (b.when as number));
   const notBooked = cards.filter((c) => c.iv && c.status?.needsTime && c.when === null);
