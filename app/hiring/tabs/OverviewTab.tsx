@@ -90,8 +90,8 @@ export default function OverviewTab({
                 href={funnelHref(step.key)}
                 className={"flex min-w-[116px] flex-1 flex-col items-center justify-center rounded-[14px] border px-3 py-3 text-center transition-all hover:border-brand/40 hover:shadow-bar " + funnelTone(step.tone)}
               >
-                <span className="text-[20px] font-semibold leading-6 tabular-nums">{step.count}</span>
-                <span className="t-micro mt-0.5 text-ink-2">{step.label}</span>
+                <span className="text-[20px] font-normal leading-6 tabular-nums">{step.count}</span>
+                <span className="t-micro mt-0.5 text-ink-2" style={{ fontWeight: 400 }}>{step.label}</span>
               </Link>
               {i < funnel.length - 1 && (
                 <span aria-hidden="true" className="text-ink-3">
