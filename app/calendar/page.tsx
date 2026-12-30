@@ -35,12 +35,12 @@ import { can, isLeadRole } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
 
 /** The card colours of the frame, one per kind. */
-const KIND_STYLE: Record<CalendarKind, { box: string; clock: string; dot: string; legend: string }> = {
-  client: { box: "bg-info-soft", clock: "text-info", dot: "bg-info", legend: "Client interview" },
-  internal: { box: "bg-violet-soft", clock: "text-violet", dot: "bg-violet", legend: "Internal interview" },
-  joining: { box: "bg-brand-soft", clock: "text-brand", dot: "bg-brand", legend: "Joining day" },
-  meeting: { box: "bg-sunk", clock: "text-ink-2", dot: "bg-ink-2", legend: "Client meeting" },
-  outlook: { box: "bg-warn-soft", clock: "text-warn", dot: "bg-warn", legend: "Teams / Outlook" },
+const KIND_STYLE: Record<CalendarKind, { box: string; clock: string; dot: string; border: string; selectedBorder: string; legend: string }> = {
+  client: { box: "bg-info-soft", clock: "text-info", dot: "bg-info", border: "border-info/25", selectedBorder: "border-info", legend: "Client interview" },
+  internal: { box: "bg-violet-soft", clock: "text-violet", dot: "bg-violet", border: "border-violet/25", selectedBorder: "border-violet", legend: "Internal interview" },
+  joining: { box: "bg-bg-ok", clock: "text-success", dot: "bg-success", border: "border-success/25", selectedBorder: "border-success", legend: "Joining day" },
+  meeting: { box: "bg-followup-soft", clock: "text-followup", dot: "bg-followup", border: "border-followup/25", selectedBorder: "border-followup", legend: "Client meeting" },
+  outlook: { box: "bg-warn-soft", clock: "text-warn", dot: "bg-warn", border: "border-warn/25", selectedBorder: "border-warn", legend: "Teams / Outlook" },
 };
 
 // Whose Teams / Outlook calendar the Team view reads (30 Nov): the people who run the desk.
@@ -221,7 +221,9 @@ export default async function CalendarPage({
         <div className="flex flex-wrap items-center gap-1.5">
           {CALENDAR_CATEGORY_FILTERS.map((f) => {
             const on = f.key === kind;
-            const st = f.key !== "all" ? KIND_STYLE[f.key as CalendarKind] : null;
+            const styleKind: CalendarKind | null =
+              f.key === "all" ? null : f.key === "meetings" ? "meeting" : f.key;
+            const st = styleKind ? KIND_STYLE[styleKind] : null;
             return (
               <Link
                 key={f.key}
@@ -272,7 +274,7 @@ export default async function CalendarPage({
                           key={c.id}
                           href={here({ on: c.id })}
                           scroll={false}
-                          className={`flex flex-col gap-0.5 rounded-[14px] px-3 py-2.5 ${st.box} ${isSel ? "border-2 border-info" : "border-2 border-transparent"}`}
+                          className={`flex flex-col gap-0.5 rounded-[14px] border-2 px-3 py-2.5 ${st.box} ${isSel ? st.selectedBorder : st.border}`}
                         >
                           <span className={"t-small " + st.clock}>
                             {c.kind === "joining" && clockOf(c.when!) === "00:00" ? "All day" : clockOf(c.when!)}
