@@ -133,6 +133,10 @@ export default async function CalendarPage({
   const roleLink = (c: CalendarEvent, p: string) => (c.positionId && c.iv ? `/positions/${c.positionId}?view=interviews&panel=${p}&on=${c.iv.id}` : null);
   const roundWord = (c: CalendarEvent) => (c.iv && c.iv.round > 1 ? "Round " + c.iv.round : "First round");
 
+  // Team view for a Lead/Admin/Director: each task box shows the assigned person (30 Dec).
+  const showOwnerTag = lead && who === "team" && !person;
+  const memberById = new Map(db.members.map((m) => [m.id, m]));
+
   const openPositions = db.positions.filter((p) => p.stage !== "closed" && Boolean(p.openingTaId));
   const clientChoices = db.clients
     .map((c) => ({
@@ -208,20 +212,6 @@ export default async function CalendarPage({
             </Link>
           ))}
         </div>
-        {lead && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {db.members.filter((m) => m.active && m.id !== me.id && OPS_CALENDAR_ROLES.has(m.role)).map((m) => (
-              <Link
-                key={m.id}
-                href={here({ person: m.id })}
-                aria-current={m.id === person ? "page" : undefined}
-                className={"whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors " + (m.id === person ? "bg-info text-white" : "bg-sunk text-ink-2 hover:bg-shell hover:text-ink")}
-              >
-                {m.name.split(" ")[0]}
-              </Link>
-            ))}
-          </div>
-        )}
         <span className="h-4 w-px bg-rule" aria-hidden="true" />
         <div className="flex flex-wrap items-center gap-1.5">
           {CALENDAR_CATEGORY_FILTERS.map((f) => {
@@ -274,6 +264,7 @@ export default async function CalendarPage({
                     {there.map((c) => {
                       const st = KIND_STYLE[c.kind];
                       const isSel = selected?.id === c.id;
+                      const owner = showOwnerTag && c.ownerId ? memberById.get(c.ownerId) : undefined;
                       return (
                         <Link
                           key={c.id}
@@ -281,8 +272,15 @@ export default async function CalendarPage({
                           scroll={false}
                           className={`flex flex-col gap-0.5 rounded-[14px] border-2 px-3 py-2.5 ${st.box} ${isSel ? st.selectedBorder : st.border}`}
                         >
-                          <span className={"t-small " + st.clock}>
-                            {c.kind === "joining" && clockOf(c.when!) === "00:00" ? "All day" : clockOf(c.when!)}
+                          <span className="flex items-center justify-between gap-1.5">
+                            <span className={"t-small " + st.clock}>
+                              {c.kind === "joining" && clockOf(c.when!) === "00:00" ? "All day" : clockOf(c.when!)}
+                            </span>
+                            {owner && (
+                              <span className="shrink-0 rounded-full bg-surface/80 px-1.5 py-0.5 text-[10px] font-medium leading-none text-ink-2">
+                                {owner.name.split(" ")[0]}
+                              </span>
+                            )}
                           </span>
                           <span className="t-body-m">{c.title}</span>
                           <span className="t-small text-ink-3">{c.sub}</span>
