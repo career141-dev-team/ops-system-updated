@@ -179,7 +179,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   .map((k) => db.settings.find((s) => s.key === k) ?? (k === "hiring.interviewers" ? { key: k, value: "" } : undefined))
                   .filter((s): s is NonNullable<typeof s> => Boolean(s));
                 return (
-                  <section key={g.title} className="flex flex-col gap-[14px] rounded-[22px] bg-surface p-[22px]">
+                  <section key={g.title} className="flex flex-col gap-[14px] rounded-[20px] border border-card-line bg-surface p-[22px] shadow-card">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-2.5">
                         <span className={"flex size-8 shrink-0 items-center justify-center rounded-[10px] " + g.tint}>
@@ -240,7 +240,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
 
           {/* Quiet System & Admin strip so zero operational settings are lost */}
-          <section className="flex flex-col gap-6 rounded-[24px] bg-surface p-7">
+          <section className="flex flex-col gap-6 rounded-[20px] border border-card-line bg-surface p-7 shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="t-micro text-ink-3">System &amp; admin</p>
@@ -340,7 +340,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <article
                   key={t.key}
                   className={
-                    "flex flex-col gap-3 rounded-[22px] bg-surface p-6 transition " +
+                    "flex flex-col gap-3 rounded-[20px] border border-card-line bg-surface p-6 shadow-card transition " +
                     (isOpen ? "ring-2 ring-brand" : "")
                   }
                 >
@@ -368,7 +368,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             })}
 
             {/* People and cover card */}
-            <section className="flex flex-col gap-[14px] rounded-[22px] bg-surface p-[22px]">
+            <section className="flex flex-col gap-[14px] rounded-[20px] border border-card-line bg-surface p-[22px] shadow-card">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="t-h2 text-ink">People and cover</h2>
                 {mayChange && (
@@ -524,7 +524,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
 
           {/* Right rail: OPEN TEMPLATE live editor */}
-          <aside className="flex flex-col gap-[14px] rounded-[22px] bg-surface p-[22px]">
+          <aside className="flex flex-col gap-[14px] rounded-[20px] border border-card-line bg-surface p-[22px] shadow-card">
             {selectedTemplate ? (
               <>
                 <div className="flex items-start justify-between gap-3">
