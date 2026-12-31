@@ -418,25 +418,27 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
       {sp.msg && !sp.panel && <p className="t-small rounded-[14px] bg-sunk px-4 py-3 text-ink">{sp.msg}</p>}
 
       <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-2 divide-x divide-rule rounded-[22px] bg-surface px-[6px] py-[18px] md:grid-cols-3 pg-xl:grid-cols-6">
+        <div className="grid grid-cols-2 divide-y divide-card-line rounded-[20px] border border-card-line bg-surface shadow-card sm:grid-cols-3 sm:divide-x pg-xl:grid-cols-6 pg-xl:divide-y-0">
           {TILES.map((t) => {
             const value = tiles[t.key];
             const activeTile = tile === t.key;
             const body = (
               <>
-                <div className="flex items-center gap-2.5">
+                <span className="flex items-center gap-3">
                   <span className={"flex size-[34px] shrink-0 items-center justify-center rounded-[10px] " + t.tint}>
-                    <Icon name={t.icon} size={17} />
+                    <Icon name={t.icon} size={16} className={t.cls} />
                   </span>
                   <span className={"text-[30px] font-light leading-[34px] tabular-nums " + t.cls}>
                     {String(value).padStart(2, "0")}
                   </span>
-                </div>
-                <span className="text-[14px] font-medium text-ink">{t.label}</span>
-                <span className="t-small text-ink-3">{t.sub}</span>
+                </span>
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-[13px] font-medium leading-[18px] text-ink">{t.label}</span>
+                  <span className="text-[11px] font-normal leading-[15px] text-ink-2">{t.sub}</span>
+                </span>
               </>
             );
-            const box = "flex min-w-0 flex-col gap-[6px] rounded-[14px] px-[18px] py-1 transition-colors " + (activeTile ? t.bg : "hover:bg-sunk/60");
+            const box = "flex min-w-0 flex-col gap-[6px] px-[18px] py-[18px] transition-colors first:rounded-tl-[20px] last:rounded-br-[20px] " + (activeTile ? t.bg : "hover:bg-sunk/60");
             return value > 0 || activeTile ? (
               <Link key={t.key} href={href({ tile: activeTile ? "" : t.key, all: "1" })} scroll={false} className={box}>
                 {body}
