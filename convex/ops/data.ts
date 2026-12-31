@@ -849,6 +849,7 @@ export const addMember = internalMutation({
     ),
     active: v.boolean(),
     taUserId: v.union(v.string(), v.null()),
+    color: v.optional(v.union(v.string(), v.null())),
     by: v.string(),
   },
   handler: async (ctx, args) => {

@@ -43,6 +43,15 @@ export default function NewClientPanel({ closeHref, msg, mayAdd, refusal, call, 
               <input name="countries" placeholder="Sri Lanka, Maldives" className={panelInput} />
             </PanelField>
           </PanelSection>
+          <PanelSection title="Company logo (optional)">
+            <p className="t-small text-ink-3">PNG, JPG or WebP (max 2 MB). Shown on the Clients tab in place of the 2-letter icon.</p>
+            <input
+              type="file"
+              name="logo"
+              accept="image/png,image/jpeg,image/webp"
+              className="t-small block w-full cursor-pointer rounded-[12px] border border-rule bg-surface px-3 py-2 text-ink file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-sunk file:px-3 file:py-1 file:text-[12px] file:font-medium file:text-ink hover:file:bg-rule"
+            />
+          </PanelSection>
           <PanelSection title="Who we write to">
             <p className="t-small text-ink-3">An email or a number.</p>
             <PanelField label="Contact">

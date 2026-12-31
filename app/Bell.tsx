@@ -54,11 +54,16 @@ export default function Bell({ initial, round = false }: { initial: BellCount; r
     const onShow = () => {
       if (document.visibilityState === "visible") void ask();
     };
+    const onLiveBump = () => {
+      void ask();
+    };
     document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("ops:bell-bump", onLiveBump);
     return () => {
       stopped = true;
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("ops:bell-bump", onLiveBump);
     };
   }, [initial.waiting]);
 

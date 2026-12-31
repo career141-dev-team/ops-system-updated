@@ -7,6 +7,7 @@ import { Avatar, PageTitle, PillTabs, figmaField, panelInput, pillPrimary, pillS
 import { desk, member as memberIn, numberOf, switchedOn, textOf } from "@/data/desk";
 import { hiringInterviewersFrom } from "@/lib/hiring";
 import { ASSIGNABLE_ROLES, ROLE_LABEL, can, isOperationalOps } from "@/lib/roles";
+import { PERSON_COLOR_PALETTE, personColorFor } from "@/lib/personColors";
 import { currentMember } from "@/lib/session";
 import { LOCKED_SETTINGS } from "@/lib/settingsRules";
 import { isInternal, settingRank, settingWords } from "@/lib/settingWords";
@@ -430,9 +431,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <h3 className="t-micro text-ink-3">Ops team &amp; access</h3>
-                    <p className="t-small mt-0.5 text-ink-3">
-                      Admin gives full Ops Lead access for developers without appearing in Ops tasks, day plans, or assignments.
-                    </p>
+                    {me.role === "admin" && (
+                      <p className="t-small mt-0.5 text-ink-3">
+                        Admin gives full Ops Lead access for developers without appearing in Ops tasks, day plans, or assignments.
+                      </p>
+                    )}
                   </div>
                   {mayChange && (
                     <details className="group shrink-0">
@@ -444,8 +447,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                         <input name="name" required placeholder="Full name" className={panelInput} />
                         <input name="email" type="email" required placeholder="Email address (must match Clerk login)" className={panelInput} />
                         <select name="role" defaultValue="ops_owner" className={panelInput}>
-                          {ASSIGNABLE_ROLES.map((r) => (
+                          {ASSIGNABLE_ROLES.filter((r) => r !== "admin" || me.role === "admin").map((r) => (
                             <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                          ))}
+                        </select>
+                        <select name="color" defaultValue="" aria-label="Color" className={panelInput}>
+                          <option value="">Color: Auto</option>
+                          {PERSON_COLOR_PALETTE.map((c) => (
+                            <option key={c.key} value={c.key}>{c.label}</option>
                           ))}
                         </select>
                         <button type="submit" className={pillPrimary + " self-start"}>
@@ -457,14 +466,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 </div>
                 <div className="flex flex-col divide-y divide-rule">
                   {db.members
-                    .filter((m) => m.active || !m.email.endsWith("@example.test"))
+                    .filter((m) => (m.role !== "admin" || me.role === "admin") && (m.active || !m.email.endsWith("@example.test")))
                     .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
                     .map((m) => {
                       const isSelf = m.id === me.id;
+                      const visibleRoles = ASSIGNABLE_ROLES.filter((r) => r !== "admin" || me.role === "admin");
+                      const memberColor = personColorFor(m.name, m.color);
                       return (
                         <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                           <div className="min-w-0">
                             <p className="t-body-m flex items-center gap-2 truncate text-ink">
+                              <span aria-hidden="true" title={memberColor.label} className={"size-2.5 shrink-0 rounded-full " + memberColor.dot} />
                               <span className="truncate">{m.name}</span>
                               {isSelf && <span className="t-small rounded-full bg-sunk px-2 py-0.5 text-ink-3">You</span>}
                               {!m.active && <span className="t-small rounded-full bg-warn-soft px-2 py-0.5 text-warn">Inactive</span>}
@@ -473,18 +485,29 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                           </div>
                           {mayChange ? (
                             <div className="flex flex-wrap items-center gap-2">
-                              <form action={updateOpsMember} className="flex items-center gap-1.5">
+                              <form action={updateOpsMember} className="flex flex-wrap items-center gap-1.5">
                                 <input type="hidden" name="memberId" value={m.id} />
                                 <input type="hidden" name="intent" value="role" />
                                 <input type="hidden" name="back" value="/settings?view=templates" />
                                 <select
                                   name="role"
-                                  defaultValue={ASSIGNABLE_ROLES.includes(m.role) ? m.role : "ops_owner"}
+                                  defaultValue={visibleRoles.includes(m.role) ? m.role : "ops_owner"}
                                   aria-label={`Role for ${m.name}`}
                                   className="rounded-full border border-rule bg-surface px-3 py-1 text-[12px] text-ink outline-none focus:border-ink"
                                 >
-                                  {ASSIGNABLE_ROLES.map((r) => (
+                                  {visibleRoles.map((r) => (
                                     <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                                  ))}
+                                </select>
+                                <select
+                                  name="color"
+                                  defaultValue={m.color ?? ""}
+                                  aria-label={`Color for ${m.name}`}
+                                  className="rounded-full border border-rule bg-surface px-3 py-1 text-[12px] text-ink outline-none focus:border-ink"
+                                >
+                                  <option value="">Auto ({memberColor.label})</option>
+                                  {PERSON_COLOR_PALETTE.map((c) => (
+                                    <option key={c.key} value={c.key}>{c.label}</option>
                                   ))}
                                 </select>
                                 <button type="submit" className={pillSecondary + " !px-3 !py-1 !text-[12px]"}>

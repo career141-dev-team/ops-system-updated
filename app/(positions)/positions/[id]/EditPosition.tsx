@@ -179,13 +179,13 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
             <div className={box}>
               <ul className="flex flex-col divide-y divide-rule">
                 <li className="flex items-center gap-2 py-2">
-                  <Avatar name={c.opsOwnerName} size="28" tone="brand" />
+                  <Avatar name={c.opsOwnerName} color={c.opsOwner?.color} size="28" />
                   <span className="t-body">{c.opsOwnerName}</span>
                   <span className="t-small text-ink-3">Main Ops</span>
                 </li>
                 {c.backupName && (
                   <li className="flex items-center gap-2 py-2">
-                    <Avatar name={c.backupName} size="28" tone="brand" />
+                    <Avatar name={c.backupName} color={db.members.find((m) => m.name === c.backupName)?.color} size="28" />
                     <span className="t-body">{c.backupName}</span>
                     <span className="t-small text-ink-3">Parallel Ops</span>
                   </li>

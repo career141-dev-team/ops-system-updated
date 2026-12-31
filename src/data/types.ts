@@ -30,6 +30,8 @@ export interface OpsMember {
   taUserId: Id | null;
   /** Extra shared or external mailboxes this Ops person tracks in Inbox (14 Dec, Phase 3). */
   trackedMailboxes?: string[];
+  /** Optional assigned color key (e.g. "purple", "pink", "blue", "magenta", "turquoise"). */
+  color?: string | null;
 }
 
 /** Every number and switch lives here, never in the code. */

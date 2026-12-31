@@ -80,12 +80,18 @@ test("status can be set, and a task waiting on the Lead cannot", () => {
   assert.ok("problem" in setStatus({ approvalState: "pending" }, "open", "", NOW));
 });
 
-test("only a task you added for yourself can be deleted", () => {
+test("ops persons can delete their own tasks, leads can delete any task, and read-only roles cannot", () => {
   const me = { id: "m", role: "ops_owner" as const, active: true };
+  const lead = { id: "lead", role: "ops_lead" as const, active: true };
+  const ro = { id: "ro", role: "director_ro" as const, active: true };
   const mine = { createdBy: "m", assigneeId: "m", state: "open" as const, subjectType: null };
   assert.equal(problemDeletingTask(me, mine), null);
-  assert.ok(problemDeletingTask(me, { ...mine, createdBy: "lead" }));
-  assert.ok(problemDeletingTask(me, { ...mine, subjectType: "esa" }));
+  assert.equal(problemDeletingTask(me, { ...mine, createdBy: "lead" }), null);
+  assert.equal(problemDeletingTask(me, { ...mine, subjectType: "esa" }), null);
+  assert.ok(problemDeletingTask(me, { ...mine, createdBy: "other", assigneeId: "other" }));
+  assert.equal(problemDeletingTask(lead, { ...mine, createdBy: "other", assigneeId: "other" }), null);
+  assert.ok(problemDeletingTask(lead, { ...mine, state: "dismissed" as const }));
+  assert.ok(problemDeletingTask(ro, mine));
 });
 
 test("tasks stay in Today while changes to an approved plan wait for the Lead", () => {

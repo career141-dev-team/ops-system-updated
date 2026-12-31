@@ -11,6 +11,7 @@ import type { OpsClient, OpsMember, OpsPosition, OpsTask } from "@/data/types";
 import { PLAN_STATE_LABEL } from "@/lib/dailyPlans";
 import { TASK_TABS, type ApprovalAct, type ApprovalRow, type FollowRow, type MailRow, type MailTone, type Performance, type TaskTab } from "@/lib/leadOverview";
 import { clockOf, dayShort, dueLabel, type LeadView } from "@/lib/myWorkView";
+import { personColorFor } from "@/lib/personColors";
 import type { ScheduleItem, ScheduleSummary } from "@/lib/scheduleSummary";
 import { PLACEMENTS } from "@/lib/taskPlacement";
 
@@ -188,7 +189,7 @@ export function LeadOverview({
                 <div className="flex items-center gap-3">
                   <span
                     aria-hidden="true"
-                    className={"flex size-[34px] shrink-0 items-center justify-center rounded-full text-[12px] font-medium " + AVATAR_TONES[idx % AVATAR_TONES.length]}
+                    className={"flex size-[34px] shrink-0 items-center justify-center rounded-full text-[12px] font-medium " + personColorFor(row.member.name, row.member.color).badge}
                   >
                     {initials(row.member.name)}
                   </span>

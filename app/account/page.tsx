@@ -9,6 +9,7 @@ import PopupBox from "@/app/ui/PopupBox";
 import { Avatar, PageTitle, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { activeMembers, desk, settingValue, taRosterPeople } from "@/data/desk";
 import { ASSIGNABLE_ROLES, ROLE_LABEL, can, isOperationalOps } from "@/lib/roles";
+import { PERSON_COLOR_PALETTE, personColorFor } from "@/lib/personColors";
 import { clerkSignInConfigured, currentMember, devSignInAllowed } from "@/lib/session";
 import { mailboxes } from "@/lib/graphMail";
 import { availableMailboxesFor, extraMailboxesOf } from "@/lib/outlookIntake";
@@ -45,15 +46,15 @@ export default async function AccountPage({
   const clientNameOf = (clientId: string | null, fallback: string) =>
     (clientId ? db.clients.find((c) => c.id === clientId)?.name : null) ?? (fallback || "Client");
 
-  // Hide legacy dummy @example.test rows from the real management list unless active.
+  // Hide legacy dummy @example.test rows, and hide Admin accounts from non-Admins (including Ops Lead).
   const teamMembers = db.members
-    .filter((m) => m.active || !m.email.endsWith("@example.test"))
+    .filter((m) => (m.role !== "admin" || me.role === "admin") && (m.active || !m.email.endsWith("@example.test")))
     .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
 
   const cardShell = "flex min-w-0 flex-col gap-[18px] rounded-[22px] border border-card-line bg-surface px-[24px] py-[20px] shadow-card-plain";
   const helpRow = "flex items-center justify-between gap-4 rounded-[16px] border border-rule bg-surface px-4 py-3 transition-colors hover:bg-sunk";
   const caption = "text-[12px] font-medium uppercase leading-4 tracking-[0.4px] text-ink-faint";
-  const assignable = ASSIGNABLE_ROLES;
+  const assignable = ASSIGNABLE_ROLES.filter((r) => r !== "admin" || me.role === "admin");
   const ownBox = senderMailbox(me.email, devSignInAllowed());
   const record = db.members.find(m => m.id === me.id);
   const boxes = availableMailboxesFor(ownBox, record ? extraMailboxesOf(record) : [], mailboxes());
@@ -210,6 +211,12 @@ export default async function AccountPage({
                       <option key={r} value={r}>{ROLE_LABEL[r]}</option>
                     ))}
                   </select>
+                  <select name="color" defaultValue="" aria-label="Color" className={panelInput}>
+                    <option value="">Color: Auto</option>
+                    {PERSON_COLOR_PALETTE.map((c) => (
+                      <option key={c.key} value={c.key}>{c.label}</option>
+                    ))}
+                  </select>
                   <button type="submit" className={pillPrimary + " self-start"}>
                     Send invite
                   </button>
@@ -237,6 +244,12 @@ export default async function AccountPage({
                       <option key={r} value={r}>{ROLE_LABEL[r]}</option>
                     ))}
                   </select>
+                  <select name="color" defaultValue="" aria-label="Color" className={panelInput}>
+                    <option value="">Color: Auto</option>
+                    {PERSON_COLOR_PALETTE.map((c) => (
+                      <option key={c.key} value={c.key}>{c.label}</option>
+                    ))}
+                  </select>
                   <button type="submit" className={pillPrimary + " self-start"}>
                     Add person
                   </button>
@@ -248,10 +261,11 @@ export default async function AccountPage({
           <div className="flex flex-col divide-y divide-rule border-t border-rule">
             {teamMembers.map((person) => {
               const isSelf = person.id === me.id;
+              const pColor = personColorFor(person.name, person.color);
               return (
                 <div key={person.id} className="flex flex-wrap items-center justify-between gap-4 py-3.5">
                   <div className="flex min-w-0 items-center gap-3">
-                    <Avatar name={person.name} size="40" tone={person.active ? "brand" : "neutral"} />
+                    <Avatar name={person.name} color={person.color} size="40" tone={person.active ? undefined : "neutral"} />
                     <div className="min-w-0">
                       <p className="t-body-m flex items-center gap-2 truncate text-ink">
                         <span className="truncate">{person.name}</span>
@@ -263,7 +277,7 @@ export default async function AccountPage({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <form action={updateOpsMember} className="flex items-center gap-2">
+                    <form action={updateOpsMember} className="flex flex-wrap items-center gap-2">
                       <input type="hidden" name="memberId" value={person.id} />
                       <input type="hidden" name="intent" value="role" />
                       <input type="hidden" name="back" value="/account" />
@@ -275,6 +289,17 @@ export default async function AccountPage({
                       >
                         {assignable.map((r) => (
                           <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                        ))}
+                      </select>
+                      <select
+                        name="color"
+                        defaultValue={person.color ?? ""}
+                        aria-label={`Color for ${person.name}`}
+                        className="rounded-full border border-rule bg-surface px-3 py-1.5 text-[13px] text-ink outline-none focus:border-ink"
+                      >
+                        <option value="">Auto ({pColor.label})</option>
+                        {PERSON_COLOR_PALETTE.map((c) => (
+                          <option key={c.key} value={c.key}>{c.label}</option>
                         ))}
                       </select>
                       <button type="submit" className={pillSecondary + " !px-3.5 !py-1.5 !text-[12px]"}>

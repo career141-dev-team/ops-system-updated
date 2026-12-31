@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { snoozeTaskAction } from "@/app/actions";
-import { DeleteTaskFields, DeleteTaskForm } from "@/app/(home)/DeleteTask";
+import { TaskMoreMenu } from "@/app/(home)/DeleteTask";
 import { ByLeadBadge } from "@/app/(home)/parts";
 import { StatusSelect } from "@/app/(home)/StatusSelect";
 import TaskDrag from "@/app/(home)/TaskDrag";
@@ -9,6 +9,7 @@ import { Card } from "@/app/ui/figma";
 import type { OpsMember, OpsTask } from "@/data/types";
 import { ACTIVITY } from "@/lib/activityKinds";
 import type { BoardCard } from "@/lib/myWorkView";
+import { personColorFor } from "@/lib/personColors";
 import { problemDeletingTask } from "@/lib/taskAccess";
 import { stepProgress } from "@/lib/taskSteps";
 import type { TeamCard } from "@/lib/teamTasks";
@@ -114,7 +115,7 @@ export function TaskBoard({
                           {ACTIVITY[t.activity].label}{t.team ? " · " + (full?.priority ?? "P3") : ""}
                         </span>
                         {t.team && (
-                          <span title={t.team.ownerName} className="grid size-6 shrink-0 place-items-center rounded-full bg-info-soft text-[10px] font-medium text-info">
+                          <span title={t.team.ownerName} className={"grid size-6 shrink-0 place-items-center rounded-full text-[10px] font-medium " + personColorFor(t.team.ownerName, t.team.ownerColor).badge}>
                             {t.team.owner}
                           </span>
                         )}
@@ -141,6 +142,7 @@ export function TaskBoard({
                         <Link href={"/tasks/" + t.key} className={ghost}>
                           Open &amp; update
                         </Link>
+                        {full && !problemDeletingTask(member, full) && <TaskMoreMenu taskId={t.key} back={back} />}
                       </div>
                     </article>
                   );
@@ -169,7 +171,7 @@ export function TaskBoard({
                           {!t.team && t.byLead && <ByLeadBadge />}
                         </div>
                         {t.team && (
-                          <span title={t.team.ownerName} className="grid size-6 shrink-0 place-items-center rounded-full bg-info-soft text-[10px] font-medium text-info">
+                          <span title={t.team.ownerName} className={"grid size-6 shrink-0 place-items-center rounded-full text-[10px] font-medium " + personColorFor(t.team.ownerName, t.team.ownerColor).badge}>
                             {t.team.owner}
                           </span>
                         )}
@@ -240,12 +242,7 @@ export function TaskBoard({
                             </button>
                           </form>
                         </details>
-                        {full && !problemDeletingTask(member, full) && (
-                          <>
-                            <DeleteTaskForm taskId={t.key} back={back} />
-                            <DeleteTaskFields taskId={t.key} />
-                          </>
-                        )}
+                        {full && !problemDeletingTask(member, full) && <TaskMoreMenu taskId={t.key} back={back} />}
                       </div>
                     </article>
                   );

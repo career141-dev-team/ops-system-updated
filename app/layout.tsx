@@ -24,6 +24,7 @@ import Welcome from "@/app/Welcome";
 import { ChatClose } from "@/app/ChatFrame";
 import PageNotch from "@/app/PageNotch";
 import AuraLauncher from "@/app/AuraLauncher";
+import LiveNotifications from "@/app/LiveNotifications";
 import "./globals.css";
 
 // Next serves these from this app, so nothing is fetched from Google by the person's browser.
@@ -95,6 +96,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <Welcome />
       {member ? (
         <>
+          <LiveNotifications />
           <Suspense fallback={<div className="hidden h-(--topbar) md:block" aria-hidden="true" />}>
             <TopBar
               may={may}
