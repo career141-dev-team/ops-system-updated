@@ -108,7 +108,17 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const thanks = thanksToSend(db, member.id, now);
   const openCategory = sp.panel === "category" && sp.on ? categories.find((c) => c.key === sp.on) ?? null : null;
   const myTasksAll = db.tasks.filter((t) => t.assigneeId === member.id);
-  const eodSummary = myPlan?.eod ?? computeEodSummary(member.id, myPlan, db.tasks, db.calls, todayDate, "", "", now);
+  // Always compute live EOD metrics from today's tasks & calls so completing tasks updates counts immediately.
+  const eodSummary = computeEodSummary(
+    member.id,
+    myPlan,
+    db.tasks,
+    db.calls,
+    todayDate,
+    myPlan?.eod?.blockers ?? "",
+    myPlan?.eod?.remarks ?? "",
+    now,
+  );
 
   // Removal (withdrawal) requests the Ops person already sent - shown on the Lead's work day (18 Dec).
   const removals = !leadView ? [] : leadView.pendingApprovals.filter((a) => a.kind === "withdrawal" && a.subjectType === "interview").flatMap((a) => {
@@ -794,14 +804,20 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             date={todayDate}
             plan={myPlan}
             availableTasks={myTasksAll}
-          member={member}
-          members={db.members}
+            member={member}
+            members={db.members}
             nextDate={nextDate}
             nextPlan={myNextPlan}
             ownDay={leadMode}
             followUpsCount={eodSummary.followUpsCompleted}
-          addHref={panel("plan-task")}
-          adding={sp.panel === "plan-task"}
+            eodCounts={{
+              completed: eodSummary.completedIds.length,
+              pending: eodSummary.pendingIds.length,
+              carried: eodSummary.carriedForwardIds.length,
+              followUps: eodSummary.followUpsCompleted,
+            }}
+            addHref={panel("plan-task")}
+            adding={sp.panel === "plan-task"}
           />
         ) : view === "today" ? (
           today

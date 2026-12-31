@@ -1192,6 +1192,8 @@ export async function finishTask(formData: FormData): Promise<void> {
   }
   await finishTaskWrite(taskId, member.id, outcome);
   revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
+  revalidatePath("/notifications");
   redirect(backTo(formData, "/"));
 }
 

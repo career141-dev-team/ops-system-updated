@@ -22,6 +22,7 @@ const PLAN_NOTIFICATION_TYPES = new Set([
   "dayPlan.revision_required",
   "dayPlan.lead_added_task",
   "dayPlan.lead_edited",
+  "dayPlan.eod",
   "dayPlan.eod_submitted",
 ]);
 

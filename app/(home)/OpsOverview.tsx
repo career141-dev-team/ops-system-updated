@@ -154,8 +154,18 @@ export function OpsOverview({
                     return (
                       <tr key={it.taskId} className="border-t border-rule align-middle">
                         <td className="py-3.5 pl-4 pr-3">
-                          {t ? <Link href={"/tasks/" + t.id} className="font-medium hover:underline">{t.title}</Link> : "A task that is gone"}
-                          {t?.state === "done" && <span className="ml-2 text-brand">✓ done</span>}
+                          {t ? (
+                            <Link href={"/tasks/" + t.id} className={"font-medium hover:underline " + (t.state === "done" ? "line-through text-ink-3" : "")}>
+                              {t.title}
+                            </Link>
+                          ) : (
+                            "A task that is gone"
+                          )}
+                          {t?.state === "done" && (
+                            <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-bg-brand px-2 py-0.5 text-[11px] font-medium text-success">
+                              ✓ Completed
+                            </span>
+                          )}
                         </td>
                         <td className="px-3 py-3.5 text-ink-2">{t ? relatedOf(t) : "–"}</td>
                         <td className="px-3 py-3.5"><span className={badge + " " + PRIORITY_TONE[word]}>{word}</span></td>
@@ -260,21 +270,25 @@ export function OpsOverview({
               </div>
             ))}
           </Rows>
-          {eod.sent ? (
-            <p className="t-small rounded-[14px] bg-bg-brand px-4 py-3 font-medium text-brand">Today&apos;s summary went to the Lead.</p>
-          ) : (
-            <form action={submitEodSummaryAction} className="flex flex-col gap-3">
-              <input type="hidden" name="date" value={date} />
-              <input type="hidden" name="back" value="/#eod" />
-              <Field label="Issues / blockers">
-                <textarea name="blockers" rows={2} placeholder="Anything that stopped you today" className={panelInput + " resize-none"} />
-              </Field>
-              <Field label="Remarks for the Lead">
-                <textarea name="remarks" rows={2} placeholder="A note for the Lead" className={panelInput + " resize-none"} />
-              </Field>
-              <button type="submit" className={pillPrimary + " w-fit"}><Icon name="check" />Send summary to Lead</button>
-            </form>
+          {eod.sent && (
+            <p className="t-small rounded-[14px] bg-bg-brand px-4 py-2.5 font-medium text-brand">
+              Today&apos;s summary was sent to the Lead. You can update blockers or remarks and send again if more tasks finish.
+            </p>
           )}
+          <form action={submitEodSummaryAction} className="flex flex-col gap-3">
+            <input type="hidden" name="date" value={date} />
+            <input type="hidden" name="back" value="/#eod" />
+            <Field label="Issues / blockers">
+              <textarea name="blockers" rows={2} defaultValue={plan?.eod?.blockers ?? ""} placeholder="Anything that stopped you today" className={panelInput + " resize-none"} />
+            </Field>
+            <Field label="Remarks for the Lead">
+              <textarea name="remarks" rows={2} defaultValue={plan?.eod?.remarks ?? ""} placeholder="A note for the Lead" className={panelInput + " resize-none"} />
+            </Field>
+            <button type="submit" className={pillPrimary + " w-fit"}>
+              <Icon name="check" />
+              {eod.sent ? "Update & send summary again" : "Send summary to Lead"}
+            </button>
+          </form>
         </Box>
       </div>
     </div>
