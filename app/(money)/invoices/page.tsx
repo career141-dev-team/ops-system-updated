@@ -229,7 +229,7 @@ export default async function InvoicesPage({
       {/* Matches the My Work overview metric dock. */}
       <section className="grid grid-cols-2 divide-y divide-card-line rounded-[20px] border border-card-line bg-surface shadow-card sm:grid-cols-3 sm:divide-x pg-xl:grid-cols-5 pg-xl:divide-y-0">
         {numbers.map((n) => (
-          <div key={n.label} className="flex flex-col gap-[6px] px-[18px] py-[18px] first:rounded-tl-[20px] last:rounded-br-[20px]">
+          <div key={n.label} className="flex flex-col gap-[6px] px-[18px] py-[18px] transition-colors first:rounded-tl-[20px] last:rounded-br-[20px] hover:bg-sunk/60">
             <span className="flex items-center gap-3">
               <span className={"flex size-[34px] shrink-0 items-center justify-center rounded-[10px] " + n.tint}>
                 <Icon name={n.icon} size={16} className={n.tone} />
