@@ -99,13 +99,22 @@ export default function TopBar({
       <div
         ref={bar}
         className={
-          "fixed inset-x-0 top-0 z-20 px-[40px] pt-[22px] transition-transform duration-200 ease-out motion-reduce:transition-none " +
+          "fixed inset-x-0 top-0 z-30 bg-paper px-[40px] pt-[22px] transition-transform duration-200 ease-out motion-reduce:transition-none " +
           (shown ? "translate-y-0" : "-translate-y-[120%]")
         }
       >
+        {/* The strip above the bar shows the page's white dotted canvas, so scrolling content does not show through it. */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage: "radial-gradient(circle, var(--color-dot) 1px, transparent 1.2px)",
+            backgroundSize: "22px 22px",
+          }}
+        />
         {/* Drawn at 1920px. Below 1536px (a laptop) the search narrows and the name goes, so the
             workspaces fit beside it. The tabs never scroll (owner, 24 Nov). */}
-        <header data-welcome="bar" className="flex h-[68px] items-center gap-[12px] rounded-full border border-rule bg-surface pl-[24px] pr-[20px] shadow-card">
+        <header data-welcome="bar" className="relative flex h-[68px] items-center gap-[12px] rounded-full border border-rule bg-surface pl-[24px] pr-[20px] shadow-card">
           <Link href="/" aria-label="My work" className="relative -top-0.5 shrink-0">
             <Image unoptimized src={brandAsset("career141-lockup.png")} alt="career141 · 20 years" width={151} height={48} priority className="h-auto w-[148px] max-lg:w-[110px]" />
           </Link>
