@@ -541,7 +541,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const calls = (
     <Card id="to-call">
       {w.calls.length === 0 ? (
-        <EmptyState icon="phone" title="Nobody is waiting on a call.">
+        <EmptyState icon="phone" title="No calls pending">
           A call task appears here when the desk sets one.
         </EmptyState>
       ) : (
