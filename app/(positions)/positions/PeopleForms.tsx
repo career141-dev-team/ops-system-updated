@@ -21,10 +21,10 @@ const Hidden = ({ position, back }: { position: OpsPosition; back: string }) => 
   </>
 );
 
-function Person({ name, note, children }: { name: string; note?: string; children?: React.ReactNode }) {
+function Person({ name, color, note, children }: { name: string; color?: string | null; note?: string; children?: React.ReactNode }) {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
-      <Avatar name={name} size="32" />
+      <Avatar name={name} color={color} size="32" />
       <span className="t-body-m">{name}</span>
       {note && <span className="t-small text-ink-3">{note}</span>}
       {children && <span className="ml-auto flex flex-wrap items-center gap-2">{children}</span>}
@@ -58,7 +58,7 @@ export function MainOpsForms({ position, me, members, back }: Common) {
   const main = members.find((m) => m.id === position.ownerId);
   return (
     <div className={box}>
-      <ul>{main ? <Person name={main.name} note="Main Ops" /> : <li className="t-body text-ink-3">Nobody yet.</li>}</ul>
+      <ul>{main ? <Person name={main.name} color={main.color} note="Main Ops" /> : <li className="t-body text-ink-3">Nobody yet.</li>}</ul>
       {can(me, "task.reassign") ? (
         <form key={position.ownerId} action={setPositionOwner} className="flex flex-wrap items-center gap-2.5 border-t border-rule pt-4">
           <Hidden position={position} back={back} />
@@ -81,8 +81,10 @@ export function BackupOpsForms({ position, me, members, back }: Common) {
         <p className="t-body text-ink-3">No backup yet.</p>
       ) : (
         <ul className="flex flex-col divide-y divide-rule">
-          {list.map((id) => (
-            <Person key={id} name={members.find((m) => m.id === id)?.name ?? id}>
+          {list.map((id) => {
+            const bm = members.find((m) => m.id === id);
+            return (
+            <Person key={id} name={bm?.name ?? id} color={bm?.color}>
               {may && (
                 <form action={setPositionBackup} className="flex flex-wrap items-center gap-2">
                   <Hidden position={position} back={back} />
@@ -95,7 +97,8 @@ export function BackupOpsForms({ position, me, members, back }: Common) {
                 </form>
               )}
             </Person>
-          ))}
+            );
+          })}
         </ul>
       )}
       {may && free.length === 0 ? (

@@ -6,6 +6,7 @@ import { PillTabs, StatusChip, pillPrimary, pillSecondary } from "@/app/ui/figma
 import PhoneRoleCard from "@/app/ui/phone/PhoneRoleCard";
 import { positionAgreementNotSigned } from "@/lib/clients";
 import { panelHref } from "@/lib/panel";
+import { personColorFor } from "@/lib/personColors";
 import { closeSendHref } from "@/lib/sendModal";
 import { resolveRoleTab } from "@/lib/roleTabs";
 import { shortlistCounts } from "@/lib/shortlistCounts";
@@ -78,14 +79,29 @@ export default async function PositionPage({
     [...new Set([position.primaryTaId, ...(position.team ?? []).map((t) => t.taId)].filter((x): x is string => !!x))]
       .map((taId) => (c.taSide.ok ? c.taSide.data : []).find((p) => p.id === taId)?.fullName ?? taId)
       .join(", ") || taName;
+  const mainOpsColor = c.opsOwner ? personColorFor(c.opsOwner.name, c.opsOwner.color) : null;
+  const backupMember = c.backupName ? c.db.members.find((m) => m.name === c.backupName) : null;
+  const backupOpsColor = c.backupName ? personColorFor(c.backupName, backupMember?.color) : null;
   // The details under the title, one tag each (30 Nov, owner). The client's opens the client.
-  const tags: { icon: IconName; label: string; value: string; href?: string }[] = [
+  const tags: { icon: IconName; label: string; value: string; href?: string; chipCls?: string; dotCls?: string }[] = [
     { icon: "building" as const, label: "Client", value: clientName, href: client ? `/clients/${client.id}` : undefined },
     { icon: "pin" as const, label: "Location", value: requirement?.fields.locations ?? "" },
     { icon: "money" as const, label: "Package", value: requirement?.fields.salary ?? "" },
     { icon: "search" as const, label: "TA", value: posTas },
-    { icon: "briefcase" as const, label: "Ops (Main)", value: c.opsOwnerName },
-    { icon: "shield" as const, label: "Parallel Ops", value: c.backupName ?? "Unassigned" },
+    {
+      icon: "briefcase" as const,
+      label: "Ops (Main)",
+      value: c.opsOwnerName,
+      chipCls: mainOpsColor?.badge,
+      dotCls: mainOpsColor?.dot,
+    },
+    {
+      icon: "shield" as const,
+      label: "Parallel Ops",
+      value: c.backupName ?? "Unassigned",
+      chipCls: backupOpsColor?.badge,
+      dotCls: backupOpsColor?.dot,
+    },
   ].map((t) => ({ ...t, value: t.value || "—" }));
 
   // The header's own buttons per tab, as the v6 frames draw them (R1, R2, R4). Sets and Offer have no "Book an interview".
@@ -144,8 +160,22 @@ export default async function PositionPage({
           <Icon name="chevron-left" size={18} />
         </Link>
         <div className="flex min-w-0 flex-1 basis-[220px] flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-3.5">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="t-display max-md:!text-[17px] max-md:!font-medium max-md:!leading-6">{position.title}</h1>
+            {client ? (
+              <Link
+                href={`/clients/${client.id}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-card-line bg-surface px-3 py-1 text-[15px] font-semibold leading-5 text-ink hover:border-brand hover:text-brand"
+              >
+                <Icon name="building" size={14} className="text-ink-2" />
+                {clientName}
+              </Link>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold leading-5 text-ink">
+                <Icon name="building" size={14} className="text-ink-2" />
+                {clientName}
+              </span>
+            )}
             <span className={"inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium leading-4 max-md:hidden " + word.wrap}>
               <span aria-hidden className={"size-1.5 rounded-full " + word.dot} />
               {word.label}
@@ -200,13 +230,13 @@ export default async function PositionPage({
         </div>
         <ul aria-label="Position details" className="flex basis-full flex-wrap gap-2">
           {tags.map((t) => {
-            // Blue on light blue (owner, 1 Dec): the icon, the label and the value alike.
-            const chip = "t-small inline-flex items-center gap-1.5 rounded-full bg-info-soft px-3 py-1.5 text-info";
+            // Ops chips carry each Ops person's signature color; other tags use the standard info chip.
+            const chip = "t-small inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 " + (t.chipCls ?? "bg-info-soft text-info");
             const body = (
               <>
-                <Icon name={t.icon} size={14} />
+                {t.dotCls ? <span aria-hidden className={"size-2 shrink-0 rounded-full " + t.dotCls} /> : <Icon name={t.icon} size={14} />}
                 <span className="opacity-80">{t.label}</span>
-                {t.value}
+                <span className="font-medium">{t.value}</span>
               </>
             );
             return (

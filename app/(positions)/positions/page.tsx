@@ -23,6 +23,7 @@ import { PRIORITIES, isPriority } from "@/lib/priority";
 import { STAGE_PILL } from "@/lib/stageColours";
 import { backupsOf } from "@/lib/positionPeople";
 import { can, isOperationalOps } from "@/lib/roles";
+import { personColorFor } from "@/lib/personColors";
 import { colomboIsoWeek } from "@/lib/weekNumber";
 import { closeHref, panelHref } from "@/lib/panel";
 import { closeSendHref } from "@/lib/sendModal";
@@ -195,8 +196,14 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
     return true;
   });
   const tiles = positionTileCounts(base.map((r) => tileInputById.get(r.id)!));
-  // With no tile pressed the closed roles stay out of the way.
-  const shown = tile ? base.filter((r) => primaryTileOf(tileInputById.get(r.id)!) === tile) : base.filter((r) => !r.closed);
+  // With no tile pressed the closed roles stay out of the way. Align position cards alphabetically A -> Z.
+  const shown = (tile ? base.filter((r) => primaryTileOf(tileInputById.get(r.id)!) === tile) : base.filter((r) => !r.closed))
+    .slice()
+    .sort(
+      (a, b) =>
+        a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) ||
+        a.clientName.localeCompare(b.clientName, undefined, { sensitivity: "base" }),
+    );
   const openRows = view.rows.filter((r) => !r.closed);
   const reasonsList = reasonCounts(openRows);
   const opsMembers = db.members.filter(isOperationalOps);
@@ -635,10 +642,11 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                 const pos = byId.get(r.id)!;
                 const req = db.requirements.find((q) => q.id === pos.requirementId);
                 const clientRec = pos.clientId ? clientIn(db, pos.clientId) : null;
-                const mainOps = memberIn(db, pos.ownerId)?.name?.trim() || "";
-                const backupNames = backupsOf(pos)
-                  .map((id) => memberIn(db, id)?.name?.trim())
-                  .filter((n): n is string => Boolean(n));
+                const mainOpsMember = memberIn(db, pos.ownerId);
+                const mainOps = mainOpsMember?.name?.trim() || "";
+                const backupMembers = backupsOf(pos)
+                  .map((id) => memberIn(db, id))
+                  .filter((m): m is NonNullable<typeof m> => Boolean(m?.name?.trim()));
                 const rawTaIds = [...new Set([pos.primaryTaId, ...(pos.team ?? []).map((t) => t.taId)].filter((x): x is string => Boolean(x?.trim())))];
                 const posTas = rawTaIds
                   .map((id) => taName(id)?.trim() || db.members.find((m) => m.taUserId === id || m.id === id)?.name?.trim() || "")
@@ -670,16 +678,29 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                     key={r.id}
                     className="flex min-w-0 flex-col justify-between gap-3.5 rounded-[20px] border border-card-line bg-surface px-6 py-5 shadow-[0_2px_10px_rgb(15_23_42/0.05)] transition-shadow hover:shadow-[0_6px_18px_rgb(15_23_42/0.09)]"
                   >
-                    {/* Band 1: Title + Client on left, Priority + Local/Int + Status pills on right (Figma 14:5678) */}
+                    {/* Band 1: Position Name & Client Name equally highlighted on left, Priority + Stage + Local/Int pills on right */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <Link
                           href={`/positions/${r.id}?view=overview`}
-                          className="block truncate text-[17px] font-medium leading-[24px] text-ink hover:text-brand"
+                          className="block truncate text-[16px] font-semibold leading-[22px] text-ink hover:text-brand"
                         >
                           {r.title}
                         </Link>
-                        <p className="mt-0.5 truncate text-[13px] leading-[18px] text-ink-3">{r.clientName}</p>
+                        {clientRec ? (
+                          <Link
+                            href={`/clients/${clientRec.id}`}
+                            className="mt-0.5 flex items-center gap-1.5 truncate text-[15px] font-semibold leading-[21px] text-ink hover:text-brand"
+                          >
+                            <Icon name="building" size={14} className="shrink-0 text-ink-2" />
+                            <span className="truncate">{r.clientName}</span>
+                          </Link>
+                        ) : (
+                          <p className="mt-0.5 flex items-center gap-1.5 truncate text-[15px] font-semibold leading-[21px] text-ink">
+                            <Icon name="building" size={14} className="shrink-0 text-ink-2" />
+                            <span className="truncate">{r.clientName}</span>
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 pt-0.5">
@@ -735,11 +756,34 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                       <span>
                         <span className="text-ink-3">Salary:</span> <span className="text-ink">{salary}</span>
                       </span>
-                      <Link href={panelHref("/positions", sp, "people-main", r.id)} scroll={false} className="hover:text-brand">
-                        <span className="text-ink-3">Main Ops:</span> <span className="text-ink">{mainOps ? first(mainOps) : "—"}</span>
+                      <Link href={panelHref("/positions", sp, "people-main", r.id)} scroll={false} className="inline-flex items-center gap-1.5 hover:opacity-90">
+                        <span className="text-ink-3">Main Ops:</span>{" "}
+                        {mainOps ? (
+                          <span className={"inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium " + personColorFor(mainOps, mainOpsMember?.color).badge}>
+                            <span aria-hidden className={"size-1.5 rounded-full " + personColorFor(mainOps, mainOpsMember?.color).dot} />
+                            {first(mainOps)}
+                          </span>
+                        ) : (
+                          <span className="text-ink">—</span>
+                        )}
                       </Link>
-                      <Link href={panelHref("/positions", sp, "people-backup", r.id)} scroll={false} className="hover:text-brand">
-                        <span className="text-ink-3">Secondary Ops:</span> <span className="text-ink">{backupNames.length ? backupNames.map(first).join(", ") : "—"}</span>
+                      <Link href={panelHref("/positions", sp, "people-backup", r.id)} scroll={false} className="inline-flex items-center gap-1.5 hover:opacity-90">
+                        <span className="text-ink-3">Secondary Ops:</span>{" "}
+                        {backupMembers.length ? (
+                          <span className="inline-flex flex-wrap items-center gap-1">
+                            {backupMembers.map((bm) => {
+                              const c = personColorFor(bm.name, bm.color);
+                              return (
+                                <span key={bm.id} className={"inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium " + c.badge}>
+                                  <span aria-hidden className={"size-1.5 rounded-full " + c.dot} />
+                                  {first(bm.name)}
+                                </span>
+                              );
+                            })}
+                          </span>
+                        ) : (
+                          <span className="text-ink">—</span>
+                        )}
                       </Link>
                       <Link href={panelHref("/positions", sp, "people-ta", r.id)} scroll={false} className="hover:text-brand">
                         <span className="text-ink-3">TA:</span>{" "}

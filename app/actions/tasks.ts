@@ -719,12 +719,16 @@ export async function deleteTaskAction(formData: FormData): Promise<void> {
   // doneAt says when: the Team tasks Cancelled group counts today's (OPS-01); every doneAt reader checks state "done" first.
   await updateManagedTask(taskId, { state: "dismissed", outcome: "Deleted: " + reason, doneBy: member.id, doneAt: Date.now() }, member.id, "task.deleted", reason);
   const today = planDateKey();
-  for (const date of [today, nextPlanDateKey(today, db.holidays.map((h) => h.date))]) {
-    const plan = await getDayPlan(member.id, date);
-    if (plan?.items.some((i) => i.taskId === taskId)) {
-      await saveDayPlan(member.id, date, { items: plan.items.filter((i) => i.taskId !== taskId) }, member.id, "dayPlan.saved", "Task deleted");
+  const planOwners = [...new Set([member.id, task.assigneeId].filter(Boolean))];
+  for (const ownerId of planOwners) {
+    for (const date of [today, nextPlanDateKey(today, db.holidays.map((h) => h.date))]) {
+      const plan = await getDayPlan(ownerId, date);
+      if (plan?.items.some((i) => i.taskId === taskId)) {
+        await saveDayPlan(ownerId, date, { items: plan.items.filter((i) => i.taskId !== taskId) }, member.id, "dayPlan.saved", "Task deleted");
+      }
     }
   }
   revalidatePath("/");
+  revalidatePath("/tasks/" + taskId);
   redirect(withMsg(back, "Task deleted."));
 }

@@ -132,7 +132,7 @@ export default async function ClientOwnersPage({
               className="flex flex-col gap-2.5 rounded-[24px] bg-sunk px-5 py-[18px]"
             >
               <div className="flex items-center gap-3">
-                <Avatar name={owner.name} size="40" tone="brand" />
+                <Avatar name={owner.name} size="40" />
                 <div className="flex flex-col gap-0.5">
                   <span className="text-[16px] font-medium leading-[26px] text-ink">
                     {owner.name}

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import TabSlide from "@/app/ui/TabSlide";
 import Icon, { type IconName } from "@/app/Icon";
+import { personColorFor } from "@/lib/personColors";
 
 /**
  * Shared Figma components from "Ops System" (ACJZ96veiBLHJhUTfOt9tu).
@@ -38,35 +39,21 @@ export function initialsFor(name: string | null | undefined): string {
   return clean.slice(0, 2).toUpperCase();
 }
 
-export function toneForName(
-  name: string | null | undefined,
-): (typeof AVATAR_TONES)[number] {
-  const clean = (name ?? "").trim().toLowerCase();
-  if (!clean) return AVATAR_TONES[0];
-  if (clean.startsWith("rushda")) return AVATAR_TONES[0];
-  if (
-    clean.startsWith("zainab") ||
-    clean.startsWith("chathura") ||
-    clean.startsWith("nadeesha")
-  )
-    return AVATAR_TONES[1];
-  if (clean.startsWith("rakshana")) return AVATAR_TONES[2];
-  if (clean.startsWith("jesmeen")) return AVATAR_TONES[3];
-  let hash = 0;
-  for (let i = 0; i < clean.length; i++)
-    hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
-  return AVATAR_TONES[hash % AVATAR_TONES.length];
+export function toneForName(name: string | null | undefined): string {
+  return personColorFor(name).badge;
 }
 
 export function Avatar({
   name,
   size = "28",
   tone,
+  color,
   className = "",
 }: {
   name: string | null | undefined;
   size?: "24" | "28" | "32" | "36" | "40" | "48";
   tone?: "green" | "ok" | "brand" | "info" | "warn" | "violet" | "neutral" | "danger";
+  color?: string | null;
   className?: string;
 }) {
   const toneCls =
@@ -82,7 +69,7 @@ export function Avatar({
               ? "bg-bg-danger text-danger"
               : tone === "neutral"
                 ? "bg-sunk text-ink-soft"
-                : toneForName(name);
+                : personColorFor(name, color).badge;
   const sizeCls =
     size === "24"
       ? "size-[24px] text-[11px] leading-[14px]"

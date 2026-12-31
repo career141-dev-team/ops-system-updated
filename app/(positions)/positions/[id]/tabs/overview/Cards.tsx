@@ -3,6 +3,7 @@ import Link from "next/link";
 import Icon from "@/app/Icon";
 import CloseOnOutside from "@/app/ui/CloseOnOutside";
 import { Avatar, Card, StatusChip } from "@/app/ui/figma";
+import { personColorFor } from "@/lib/personColors";
 import { contactsFor } from "@/lib/contacts";
 import { guaranteeColumn } from "@/lib/offerBoard";
 import { panelHref } from "@/lib/panel";
@@ -151,8 +152,40 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
           <Card title="Hand-over and team" right={menu("people")}>
             <div className="grid gap-x-8 md:grid-cols-2">
               <Fact label="Primary TA" value={c.primaryTaPerson?.fullName ?? c.taName} />
-              <Fact label="Main Ops" value={c.opsOwner?.name} />
-              <Fact label="Parallel Ops" value={c.backupName} />
+              <div className="flex flex-col gap-1 border-b border-rule py-3">
+                <span className="t-micro text-ink-3">MAIN OPS</span>
+                {c.opsOwner ? (
+                  <span className="inline-flex w-fit items-center gap-2">
+                    <Avatar name={c.opsOwner.name} color={c.opsOwner.color} size="24" />
+                    <span className={"inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium " + personColorFor(c.opsOwner.name, c.opsOwner.color).badge}>
+                      <span aria-hidden className={"size-1.5 rounded-full " + personColorFor(c.opsOwner.name, c.opsOwner.color).dot} />
+                      {c.opsOwner.name}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="t-body text-ink-3">—</span>
+                )}
+              </div>
+              <div className="flex flex-col gap-1 border-b border-rule py-3">
+                <span className="t-micro text-ink-3">PARALLEL OPS</span>
+                {c.backupName ? (
+                  (() => {
+                    const bm = c.db.members.find((m) => m.name === c.backupName);
+                    const bc = personColorFor(c.backupName, bm?.color);
+                    return (
+                      <span className="inline-flex w-fit items-center gap-2">
+                        <Avatar name={c.backupName} color={bm?.color} size="24" />
+                        <span className={"inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium " + bc.badge}>
+                          <span aria-hidden className={"size-1.5 rounded-full " + bc.dot} />
+                          {c.backupName}
+                        </span>
+                      </span>
+                    );
+                  })()
+                ) : (
+                  <span className="t-body text-ink-3">—</span>
+                )}
+              </div>
               <Fact label="Date handed over" value={position.sourceRef ? null : longDay(position.handedOverAt ?? position.createdAt)} />
             </div>
           </Card>

@@ -53,12 +53,18 @@ export function addedByLead(members: Viewer[], task: Pick<OpsTask, "assigneeId" 
   return Boolean(by && by.id !== task.assigneeId && isLeadRole(by));
 }
 
-/** A person deletes only what they added for themselves; a Lead's or the system's task stays (16 Dec). */
+/**
+ * Who may delete a task (31 Dec 2026):
+ * - Ops Lead / Admin may delete any task (removes it from both Lead and Ops person views).
+ * - An Ops person with `task.do` may delete any task assigned to them (or created by them).
+ * - Already-deleted (`dismissed`) tasks cannot be deleted twice.
+ */
 export function problemDeletingTask(member: Viewer, task: Pick<OpsTask, "assigneeId" | "createdBy" | "state" | "subjectType">): string | null {
   if (!can(member, "task.do")) return "You cannot delete tasks.";
-  if (task.state !== "open") return "Only an open task can be deleted.";
-  if (task.createdBy !== member.id || task.assigneeId !== member.id || task.subjectType !== null) return "You can only delete a task you added yourself.";
-  return null;
+  if (task.state === "dismissed") return "That task is already deleted.";
+  if (isLeadRole(member)) return null;
+  if (task.assigneeId === member.id || task.createdBy === member.id) return null;
+  return "You can only delete your own tasks.";
 }
 
 /**

@@ -67,6 +67,8 @@ export default defineSchema({
     taUserId: v.union(v.string(), v.null()),
     /** Extra shared or external mailboxes this Ops person tracks in Inbox (14 Dec, Phase 3). */
     trackedMailboxes: v.optional(v.array(v.string())),
+    /** Signature color key assigned to this Ops person (31 Dec 2026). */
+    color: v.optional(v.union(v.string(), v.null())),
   })
     .index("by_email", ["email"])
     .index("by_role", ["role"]),

@@ -27,11 +27,11 @@ export type PriorityChip = "High" | "Medium" | "Low";
 export type StatusChip = "In Progress" | "Not Started" | "Pending" | "Overdue" | "Completed" | "Transferred" | "Cancelled";
 
 export interface TeamCard extends BoardCard {
-  team: { priority: PriorityChip; owner: string; ownerName: string; chip: StatusChip; assignedBy: string | null; where: string };
+  team: { priority: PriorityChip; owner: string; ownerName: string; ownerColor?: string | null; chip: StatusChip; assignedBy: string | null; where: string };
 }
 
 export interface TeamBoard {
-  members: { id: string; name: string; initials: string; open: number }[];
+  members: { id: string; name: string; color?: string | null; initials: string; open: number }[];
   /** Open tasks across the whole team: the All pill. */
   allOpen: number;
   groups: { key: TeamGroup; label: string; count: number }[];
@@ -143,7 +143,9 @@ export function teamBoard(
   const card = (t: OpsTask, chip: StatusChip): TeamCard => {
     const c = ctx.get(t.id);
     const where = [c?.role, c?.client].filter(Boolean).join(" · ");
-    const owner = nameOf(t.assigneeId) ?? "Unknown";
+    const ownerMember = db.members.find((m) => m.id === t.assigneeId);
+    const owner = ownerMember?.name ?? "Unknown";
+    const ownerColor = ownerMember?.color ?? null;
     const due = t.state === "done" ? "Done " + dayShort(t.doneAt ?? now) : (t.state === "open" && t.dueAt < now ? "Overdue · " : "") + "Due " + dueLabel(t.dueAt);
     return {
       key: t.id,
@@ -159,7 +161,7 @@ export function teamBoard(
       due,
       sub: where || "Free task",
       system: isSystemTask(t),
-      team: { priority: priorityChip(t.priority), owner: initialsOf(owner), ownerName: owner, chip, assignedBy: nameOf(t.createdBy), where },
+      team: { priority: priorityChip(t.priority), owner: initialsOf(owner), ownerName: owner, ownerColor, chip, assignedBy: nameOf(t.createdBy), where },
     };
   };
 
@@ -182,7 +184,7 @@ export function teamBoard(
 
   const open = (id: string) => tasks.filter((t) => t.state === "open" && t.assigneeId === id).length;
   return {
-    members: team.map((m) => ({ id: m.id, name: m.name, initials: initialsOf(m.name), open: open(m.id) })),
+    members: team.map((m) => ({ id: m.id, name: m.name, color: m.color ?? null, initials: initialsOf(m.name), open: open(m.id) })),
     allOpen: tasks.filter((t) => t.state === "open").length,
     groups,
     board,

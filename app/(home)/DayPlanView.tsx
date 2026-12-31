@@ -37,6 +37,7 @@ export function DayPlanView({
   backHref = "/?view=plan",
   ownDay = false,
   followUpsCount,
+  eodCounts,
   addHref,
   adding = false,
   member,
@@ -51,6 +52,7 @@ export function DayPlanView({
   /** A Lead planning their own day: no approval and no review (owner, 15 Dec). */
   ownDay?: boolean;
   followUpsCount: number;
+  eodCounts?: { completed: number; pending: number; carried: number; followUps: number };
   /** Opens the add-a-task popup (`?panel=plan-task`). */
   addHref: string;
   adding?: boolean;
@@ -97,9 +99,14 @@ export function DayPlanView({
           {t.state === "done" && <input type="hidden" name="taskIds" value={t.id} />}
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
-              <Link href={"/tasks/" + t.id} className="t-body-m text-ink hover:underline">
+              <Link href={"/tasks/" + t.id} className={"t-body-m hover:underline " + (t.state === "done" ? "line-through text-ink-3" : "text-ink")}>
                 {t.title}
               </Link>
+              {t.state === "done" && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-bg-brand px-2.5 py-0.5 text-[11px] font-medium text-success">
+                  ✓ Completed
+                </span>
+              )}
               <span className="rounded-full bg-sunk px-2 py-0.5 text-[11px] font-medium text-ink-2">
                 {t.priority ?? "P3"}
               </span>
@@ -172,7 +179,21 @@ export function DayPlanView({
         </div>
         <div className="flex w-full flex-col gap-2 pl-7">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusSelect taskId={t.id} status={statusOf(t)} />
+            {t.state === "done" ? (
+              <span className="t-small inline-flex items-center gap-1.5 rounded-full bg-bg-brand px-3 py-1 font-medium text-success">
+                ✓ Completed{t.outcome ? ` · ${t.outcome}` : ""}
+              </span>
+            ) : (
+              <>
+                <StatusSelect taskId={t.id} status={statusOf(t)} />
+                <Link
+                  href={"/tasks/" + t.id}
+                  className="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-success/25 bg-bg-brand px-2.5 py-1 text-[11.5px] font-medium leading-4 text-success transition-colors hover:brightness-95"
+                >
+                  Done
+                </Link>
+              </>
+            )}
             {!problemDeletingTask(member, t) && <DeleteTaskFields taskId={t.id} />}
           </div>
           {t.instructions && <p className="t-small whitespace-pre-wrap text-ink-2">{t.instructions}</p>}
@@ -181,19 +202,16 @@ export function DayPlanView({
       </div>
     );
   };
-  const eodMetrics = ownDay
-    ? [
-      { label: "Done", count: doneCount, tone: "bg-bg-brand text-brand" },
-      { label: "Pending", count: openCount, tone: "bg-warn-soft text-warn" },
-      { label: "Carried", count: carriedCount, tone: "bg-violet-soft text-violet" },
-      { label: "Follow-ups", count: followUpsCount, tone: "bg-info-soft text-info" },
-      ]
-    : [
-        { label: "Done", count: doneCount, tone: "bg-bg-brand text-brand" },
-        { label: "Pending", count: openCount, tone: "bg-warn-soft text-warn" },
-        { label: "Overdue", count: overdueCount, tone: "bg-danger-soft text-danger" },
-        { label: "Carried", count: carriedCount, tone: "bg-violet-soft text-violet" },
-      ];
+  const eodCompleted = eodCounts ? eodCounts.completed : doneCount;
+  const eodPending = eodCounts ? eodCounts.pending : openCount;
+  const eodCarried = eodCounts ? eodCounts.carried : carriedCount;
+  const eodFollowUps = eodCounts ? eodCounts.followUps : followUpsCount;
+  const eodMetrics = [
+    { label: "Completed", count: eodCompleted, tone: "bg-bg-brand text-brand" },
+    { label: "Pending", count: eodPending, tone: "bg-warn-soft text-warn" },
+    { label: "Carried", count: eodCarried, tone: "bg-violet-soft text-violet" },
+    { label: "Follow-ups", count: eodFollowUps, tone: "bg-info-soft text-info" },
+  ];
   return (
     <div className="flex flex-col gap-5">
       {state === "submitted" && !ownDay && (

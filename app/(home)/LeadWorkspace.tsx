@@ -14,6 +14,7 @@ import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import type { OpsClient, OpsDayPlan, OpsMember, OpsPosition, OpsTask } from "@/data/types";
 import type { LeadView } from "@/lib/myWorkView";
 import { clockOf, dayShort, dueLabel } from "@/lib/myWorkView";
+import { personColorFor } from "@/lib/personColors";
 import { STATUS_LABEL, statusOf } from "@/lib/taskPlacement";
 import { teamHref, type TeamBoard, type TeamGroup } from "@/lib/teamTasks";
 
@@ -161,7 +162,7 @@ export function LeadWorkspace({
               <article key={row.member.id} className="flex flex-col gap-3.5 rounded-[20px] border border-rule bg-surface p-5 shadow-card">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <Avatar name={row.member.name} size="36" />
+                    <Avatar name={row.member.name} color={row.member.color} size="36" />
                     <div className="min-w-0">
                       <p className="t-body-m truncate text-ink">{row.member.name}</p>
                       <p className="t-small truncate text-ink-3">
@@ -237,15 +238,22 @@ export function LeadWorkspace({
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-3">
                 <nav className="flex flex-wrap gap-2" aria-label="Team member">
-                  {[{ id: null as string | null, name: "All", open: team.allOpen }, ...team.members].map((m) => {
+                  {[{ id: null as string | null, name: "All", color: null as string | null, open: team.allOpen }, ...team.members].map((m) => {
                     const on = team.member === m.id;
+                    const color = m.id ? personColorFor(m.name, m.color) : null;
                     return (
                       <Link
                         key={m.id ?? "all"}
                         href={teamHref({ ...team, member: m.id })}
                         aria-current={on ? "page" : undefined}
-                        className={"inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12px] font-medium transition-colors " + (on ? "bg-info text-white" : "bg-sunk text-ink-2 hover:bg-info-soft")}
+                        className={
+                          "inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12px] font-medium transition-colors " +
+                          (on
+                            ? (color ? color.solid : "bg-info text-white")
+                            : "bg-sunk text-ink-2 hover:bg-info-soft")
+                        }
                       >
+                        {color && !on && <span aria-hidden="true" className={"size-2 rounded-full " + color.dot} />}
                         {m.name}
                         <span className={on ? "text-white/80" : "text-ink-3"}>{m.open}</span>
                       </Link>

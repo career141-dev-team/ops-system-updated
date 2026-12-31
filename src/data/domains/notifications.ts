@@ -1,6 +1,7 @@
 import "server-only";
 
 import { convexMutation, convexQuery, usingConvex } from "@/data/convexClient";
+import { publishNotification } from "@/data/liveBus";
 import { repo } from "@/data/store";
 import type { Id, NotificationPriority, OpsNotification } from "@/data/types";
 
@@ -40,12 +41,13 @@ export async function notifyMember(input: {
     link: input.link ?? null,
     priority: input.priority ?? ("normal" as NotificationPriority),
   };
-  if (usingConvex()) {
-    return convexMutation<OpsNotification>("ops/data:addNotification", {
-      notification: { ...doc, createdAt: Date.now(), readAt: null, dismissedAt: null },
-    });
-  }
-  return repo.addNotification(doc);
+  const saved = usingConvex()
+    ? await convexMutation<OpsNotification>("ops/data:addNotification", {
+        notification: { ...doc, createdAt: Date.now(), readAt: null, dismissedAt: null },
+      })
+    : repo.addNotification(doc);
+  publishNotification(saved);
+  return saved;
 }
 
 export async function markNotificationRead(notificationId: Id, recipientId: Id): Promise<boolean> {

@@ -71,7 +71,9 @@ const MAY_BE_OPTIONAL = ["inReplyToProviderId", "cc", "createdBy", "removedAt", 
   // Internal Hiring Interviews tracking (28 Dec): shared across top-level and per-vacancy Interviews tabs.
   "interviewStatus", "interviewAttended", "interviewNote",
   // Client company logo (30 Dec): older client rows have none and fall back to the 2-letter monogram tile.
-  "logoFileId"];
+  "logoFileId",
+  // Ops member signature color (31 Dec): older member rows fall back to named/hash defaults.
+  "color"];
 
 test("only the fields we have thought about are optional in the schema", () => {
   const optional = [...schema.matchAll(/^\s+([a-zA-Z][a-zA-Z0-9]*): v\.optional\(/gm)].map((m) => m[1]);
