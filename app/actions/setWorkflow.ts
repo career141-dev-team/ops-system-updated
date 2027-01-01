@@ -11,7 +11,9 @@ import {
   clientSetIn,
   desk,
   ensureScheduleInterviewsTask,
+  interviewForApplication,
   patchClientSet,
+  patchInterview,
   patchPosition,
   positionIn,
   readTheMailboxes,
@@ -146,6 +148,7 @@ export async function toggleExternalShortlistAction(formData: FormData): Promise
 /**
  * Record candidate calling confirmation status (Confirmed / No answer / Declined) on Sets or Interviews tab (16 Dec).
  * Automatically ticks the candidate's call subtask on the position's "Schedule interviews" task.
+ * If Declined, also updates the interview state to "withdrew" (the candidate pulled out).
  */
 export async function updateCandidateCallStatusAction(formData: FormData): Promise<void> {
   const member = await currentMember();
@@ -173,6 +176,15 @@ export async function updateCandidateCallStatusAction(formData: FormData): Promi
   );
   await patchClientSet(set.id, { candidates: updated }, member.id, "clientSet.callStatus." + callStatus, cand.name);
 
+  // If the candidate declined when called, also move the interview to "withdrew" so it stops
+  // showing as Booked/Confirmed in the Interviews tab (the candidate pulled out, not the client).
+  if (callStatus === "declined") {
+    const interview = interviewForApplication(db, applicationTaId);
+    if (interview && interview.state !== "withdrew" && interview.state !== "attended") {
+      await patchInterview(interview.id, { state: "withdrew", reason: "Candidate declined when called" }, member.id, "interview.candidateOut", "Call status set to Declined");
+    }
+  }
+
   if ((callStatus === "confirmed" || callStatus === "declined") && positionId) {
     await autoTickPositionTaskStep(positionId, `call:${applicationTaId}`, member.id, now);
   }
@@ -186,6 +198,7 @@ export async function updateCandidateCallStatusAction(formData: FormData): Promi
 /**
  * Record day-of double confirmation status (Attending / Not reachable / Withdrew) (16 Dec).
  * Automatically ticks the candidate's day-of step on the "Interview day" task.
+ * If Withdrew, also updates the interview state to "withdrew" (the candidate pulled out).
  */
 export async function updateCandidateDayOfStatusAction(formData: FormData): Promise<void> {
   const member = await currentMember();
@@ -210,6 +223,15 @@ export async function updateCandidateDayOfStatusAction(formData: FormData): Prom
     c.applicationTaId === applicationTaId ? { ...c, dayOfStatus, dayOfUpdatedAt: now } : c,
   );
   await patchClientSet(set.id, { candidates: updated }, member.id, "clientSet.dayOfStatus." + dayOfStatus, cand.name);
+
+  // If the candidate withdrew on the day, also move the interview to "withdrew" so it stops
+  // showing as Booked/Confirmed in the Interviews tab (the candidate pulled out, not the client).
+  if (dayOfStatus === "withdrew") {
+    const interview = interviewForApplication(db, applicationTaId);
+    if (interview && interview.state !== "withdrew" && interview.state !== "attended") {
+      await patchInterview(interview.id, { state: "withdrew", reason: "Candidate withdrew on the day" }, member.id, "interview.candidateOut", "Day-of status set to Withdrew");
+    }
+  }
 
   if (dayOfStatus === "attending" && positionId) {
     await autoTickPositionTaskStep(positionId, `dayof:${applicationTaId}`, member.id, now);
