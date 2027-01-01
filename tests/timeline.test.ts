@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { OpsDatabase } from "@/data/types";
+import { historyStatus, historyType } from "@/lib/historyType";
 import { byDay, entryInWords, gather, isRawAction, subjectsOfClient, subjectsOfPosition, timeline } from "@/lib/timeline";
 
 const DAY = 86_400_000;
@@ -141,4 +142,33 @@ test("a long history reads as days, newest day first", () => {
   const days = byDay(timeline(db, subjectsOfClient(db, client), () => null));
   assert.deepEqual(days.map((d) => d.entries.length), [2, 1, 1], "two things on the newest day, then one, then one");
   assert.ok(days[0].day > days[1].day, "newest day first");
+});
+
+test("position edits and interview email dispatches read in plain English as one clean line (1 Jan 2027)", () => {
+  assert.equal(
+    entryInWords({ action: "position.edited", subjectType: "position", before: null, after: "searching", reason: null }),
+    "Position edited.",
+  );
+  assert.equal(
+    entryInWords({ action: "position.requirementLinked", subjectType: "position", before: null, after: "searching", reason: null }),
+    "Requirement linked to position.",
+  );
+  assert.equal(
+    entryInWords({ action: "interview.updated", subjectType: "interview", before: null, after: "booked", reason: null }),
+    "Interview details updated.",
+  );
+  assert.equal(historyType("dispatch.sent"), "Message");
+  assert.equal(historyStatus("dispatch.sent"), "Sent");
+
+  // Full interview email send sequence collapses dispatch.claimed + dispatch.dispatching + dispatch.sent into 1 line
+  const db = desk();
+  db.audit.push(
+    { id: "d1", actorId: "m_1", action: "dispatch.claimed", subjectType: "interview", subjectId: "int_1", before: null, after: "pending_review", reason: null, at: NOW + 1000 },
+    { id: "d2", actorId: "m_1", action: "dispatch.dispatching", subjectType: "interview", subjectId: "int_1", before: "pending_review", after: "dispatching", reason: null, at: NOW + 2000 },
+    { id: "d3", actorId: "m_1", action: "dispatch.sent", subjectType: "interview", subjectId: "int_1", before: "dispatching", after: "sent", reason: null, at: NOW + 3000 },
+  );
+  const posTimeline = timeline(db, subjectsOfPosition(db, position), (who) => (who ? "Person " + who : null));
+  const dispatchRows = posTimeline.filter((e) => e.action.startsWith("dispatch."));
+  assert.equal(dispatchRows.length, 1);
+  assert.equal(dispatchRows[0].said, "Interview email sent.");
 });

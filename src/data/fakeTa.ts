@@ -212,6 +212,7 @@ export function fakeTaShortlist(openingId: string, title: string) {
       candidateName: a.candidateName,
       candidateEmail: "sample" + (i + 1) + "@example.test",
       candidatePhone: null,
+      candidateLinkedin: i % 2 === 0 ? "https://www.linkedin.com/in/" + a.candidateName.toLowerCase().replace(/[^a-z0-9]+/g, "-") : null,
       candidateTitle: "Sample title",
       candidateExperience: 5,
       currentSalary: 150000,

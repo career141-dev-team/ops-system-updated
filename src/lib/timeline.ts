@@ -234,7 +234,7 @@ const WHAT: Record<string, string> = {
 };
 
 /** The sentence for each action the desk writes. A function when the tail or the row matters. */
-type Words = string | ((e: Pick<OpsAuditEntry, "after" | "reason">, tail: string) => string);
+type Words = string | ((e: Pick<OpsAuditEntry, "subjectType" | "after" | "reason">, tail: string) => string);
 const SAID: Record<string, Words> = {
   // the enquiry
   "lead.created": (e) => "The enquiry came in" + (e.after ? ` from ${e.after}` : "") + ".",
@@ -292,6 +292,35 @@ const SAID: Record<string, Words> = {
   "position.depth.resume": "Below five again: the search resumed.",
   "position.closed": "The position was closed.",
   "position.boardStage": "The position's stage was changed.",
+  "position.edited": "Position edited.",
+  "position.requirementLinked": "Requirement linked to position.",
+  "position.openingLinked": "Connected to the TA System.",
+  "position.handlerChanged": "Ops owner changed.",
+  "position.backupOwner": "Secondary Ops updated.",
+  "position.priority": (e) => "Position priority changed" + (e.reason ? `: ${e.reason}` : "") + ".",
+  "position.salary": "Position salary updated.",
+  "position.impractical": "Position marked as not practical.",
+  "position.received_date": "Job order received date updated.",
+  "position.strategyAdded": "Search strategy added.",
+  "position.strategyRemoved": "Search strategy removed.",
+  "position.contactAdded": "Position contact added.",
+  "position.contactEdited": "Position contact updated.",
+  "position.contactRemoved": "Position contact removed.",
+  "position.candidateAddedByHand": "Candidate added manually.",
+  "position.candidateRemovedByHand": "Manual candidate removed.",
+  "position.candidateRenamed": "Candidate renamed.",
+  "position.candidateEmailSaved": "Candidate email saved.",
+  "position.candidateContactUpdated": "Candidate contact details updated.",
+  "position.candidateContactExtracted": "Candidate contact details extracted from CV.",
+  "position.candidateDetailsUpdated": "Candidate details updated.",
+  "position.candidatesFromSetMail": "Candidates added from set email.",
+  "position.candidatesMovedOut": "Candidates moved to another position.",
+  "position.candidatesRemoved": "Candidates removed from position.",
+  "position.testimonialAsked": "Candidate testimonial requested.",
+  "position.testimonialReceived": "Candidate testimonial received.",
+  "position.hrFollowUp": "Client HR follow-up recorded.",
+  "position.taChased": "TA team chased.",
+  "requirement.fromCall": "Requirement updated from intro call.",
   // adverts
   "ad.requested": "An advert was requested.",
   "ad.flyerReady": "The flyer is ready.",
@@ -306,6 +335,27 @@ const SAID: Record<string, Words> = {
   "clientSet.ready": "A CV set is ready from the TA System.",
   "clientSet.reviewed": "The CV set was reviewed.",
   "clientSet.remarks": "Remarks on a CV in the set were updated.",
+  "clientSet.drafted": "CV set created.",
+  "clientSet.candidateAdded": "Candidate added to CV set.",
+  "clientSet.candidateRenamed": "Candidate renamed in CV set.",
+  "clientSet.cvAttached": "CV attached to set.",
+  "clientSet.cvsFromTa": "CVs synced from the TA System.",
+  "clientSet.detailsFromTa": "Candidate details synced from the TA System.",
+  "clientSet.filledFromTa": "CV set synced from the TA System.",
+  "clientSet.updatedFromMail": "CV set updated from email.",
+  "clientSet.nationality": "Candidate nationality updated.",
+  "clientSet.manualChase": "Client follow-up recorded for CV set.",
+  "clientSet.roundOver": "CV set round closed.",
+  "clientSet.bulkAssigned": "Candidates added to CV set.",
+  "clientSet.bulkMovedIn": "Candidates moved into CV set.",
+  "clientSet.bulkMovedOut": "Candidates moved out of CV set.",
+  "clientSet.bulkRemoved": "Candidates removed from CV set.",
+  "clientSet.shortlist.external": "Moved to external shortlist.",
+  "clientSet.shortlist.internal": "Moved to internal shortlist.",
+  "clientSet.candidate.detailsUpdated": "Candidate details updated.",
+  "clientSet.candidate.cvExtracted": "Candidate details extracted from CV.",
+  "clientSet.callStatus": (_e, tail) => `Candidate call status updated: ${tail.replace(/_/g, " ")}.`,
+  "clientSet.dayOfStatus": (_e, tail) => `Interview day confirmation updated: ${tail.replace(/_/g, " ")}.`,
   "clientSet.demo_cvs": "Sample CV files were attached to the set.",
   "placement.acceptanceDate": "The offer acceptance date was recorded.",
   "placement.checklist": "A joining checklist item was updated.",
@@ -336,6 +386,21 @@ const SAID: Record<string, Words> = {
   "interview.candidateOut": "The candidate dropped out.",
   "interview.cancelled": "The interview was cancelled.",
   "interview.rebooking": "The interview is being rebooked.",
+  "interview.rescheduled": "Interview rescheduled.",
+  "interview.updated": "Interview details updated.",
+  "interview.inviteDrafted": "Interview email drafted.",
+  "interview.inviteRedrafted": "Interview email updated.",
+  "interview.candidateReconfirmed": "Candidate reconfirmed interview.",
+  "interview.calendarCleared": "Interview calendar event cleared.",
+  "dispatch.sent": (e) =>
+    e.subjectType === "interview"
+      ? "Interview email sent."
+      : e.subjectType === "clientSet" || e.subjectType === "clientset"
+        ? "CV set email sent."
+        : "Email sent.",
+  "dispatch.failed": (e) => (e.subjectType === "interview" ? "Interview email failed to send." : "Email failed to send."),
+  "dispatch.blocked": (e) => (e.subjectType === "interview" ? "Interview email blocked." : "Email blocked."),
+  "dispatch.redrafted": (e) => (e.subjectType === "interview" ? "Interview email updated." : "Email updated."),
   "interview.candidateFeedback": "The candidate's feedback came in.",
   "interview.decision": (_e, tail) => `The client's decision after the interview: ${tail.replace(/_/g, " ")}.`,
   "reference.requested": "A reference was asked for.",
@@ -427,23 +492,36 @@ export function isRawAction(action: string): boolean {
   return entryInWords({ action, subjectType: "x", before: null, after: null, reason: null }).startsWith(action + " on ");
 }
 
+/**
+ * Internal state-machine transitions that should not clutter the human-facing Activity History
+ * (1 Jan 2027): one sent email logs `dispatch.claimed`, `dispatch.dispatching`, and `dispatch.sent`;
+ * only the final outcome line ("Interview email sent.") is shown.
+ */
+const INTERNAL_NOISE_ACTIONS = new Set(["dispatch.claimed", "dispatch.dispatching"]);
+
+export function isInternalNoiseAction(action: string): boolean {
+  return INTERNAL_NOISE_ACTIONS.has(action);
+}
+
 export function timeline(
   db: OpsDatabase,
   subjects: Set<string>,
   nameOf: (actorId: string | null) => string | null,
 ): TimelineEntry[] {
-  return gather(db, subjects).map((entry) => ({
-    id: entry.id,
-    at: entry.at,
-    said: entryInWords(entry),
-    by: nameOf(entry.actorId),
-    because: entry.reason,
-    about: WHAT[entry.subjectType] ?? entry.subjectType,
-    action: entry.action,
-    before: entry.before,
-    after: entry.after,
-    actorId: entry.actorId,
-  }));
+  return gather(db, subjects)
+    .filter((entry) => !isInternalNoiseAction(entry.action))
+    .map((entry) => ({
+      id: entry.id,
+      at: entry.at,
+      said: entryInWords(entry),
+      by: nameOf(entry.actorId),
+      because: entry.reason,
+      about: WHAT[entry.subjectType] ?? entry.subjectType,
+      action: entry.action,
+      before: entry.before,
+      after: entry.after,
+      actorId: entry.actorId,
+    }));
 }
 
 /** A day, Colombo time, the way the rest of the app writes one. */

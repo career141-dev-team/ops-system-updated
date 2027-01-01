@@ -101,8 +101,8 @@ export default async function Interviews({ c, sp }: TabProps) {
             taName: interviewTa({}, x.taName || s.sentByTa, position.primaryTaId, taNameOf),
             candidate: x,
             isExternal: isExt,
-            email: manualRec?.email ?? "",
-            phone: manualRec?.phone ?? "",
+            email: x.email || manualRec?.email || "",
+            phone: x.phone || manualRec?.phone || "",
             hasInterview: itsInterviews.some((iv) => iv.applicationTaId === x.applicationTaId),
           };
         }),
@@ -115,6 +115,13 @@ export default async function Interviews({ c, sp }: TabProps) {
     sp.panel === "assign-interview" && sp.on
       ? allSetCandidates.find((x) => x.candidate.applicationTaId === sp.on) ?? null
       : null;
+  const editInterview =
+    sp.panel === "edit-interview" && c.mayManage && sp.on
+      ? interviewMap.get(sp.on) ?? null
+      : null;
+  const editCandidateRow = editInterview
+    ? allSetCandidates.find((x) => x.candidate.applicationTaId === editInterview.applicationTaId) ?? null
+    : null;
   const clientContacts = contactsFor({ position: position.contacts, client: c.client?.contacts })
     .filter((ct) => ct.email)
     .map((ct) => ({ name: ct.name, email: ct.email, role: ct.role }));
@@ -497,6 +504,54 @@ export default async function Interviews({ c, sp }: TabProps) {
           defaultAtLocal={defaultAtLocal}
           closeHref={shut}
           backHref={`${path}?view=interviews${shortlistTab === "internal" ? "&sl=internal" : ""}`}
+        />
+      )}
+
+      {editInterview && (
+        <AssignInterviewModal
+          mode="edit"
+          editInitial={{
+            interviewId: editInterview.id,
+            round: editInterview.round,
+            atLocal: editInterview.at
+              ? new Date(editInterview.at + 5.5 * 3_600_000).toISOString().slice(0, 16)
+              : defaultAtLocal,
+            durationMin: editInterview.calendarLengthMin ?? 60,
+            format: (editInterview.format === "onsite" || editInterview.format === "phone" ? editInterview.format : "online"),
+            whereOrLink: editInterview.whereOrLink ?? "",
+            interviewers: editInterview.interviewers ?? [],
+            organiserId:
+              organisers.find((o) => o.email.toLowerCase() === (editInterview.calendarOrganiser ?? "").toLowerCase())?.id ??
+              me.id,
+          }}
+          positionId={position.id}
+          positionTitle={position.title}
+          clientName={c.clientName}
+          candidate={{
+            applicationTaId: editInterview.applicationTaId,
+            setId: editCandidateRow?.setId ?? "",
+            setNumber: editCandidateRow?.setNumber ?? 0,
+            name: editInterview.candidateName,
+            email: editCandidateRow?.email ?? "",
+            phone: editCandidateRow?.phone ?? "",
+            currentDesignation: editCandidateRow?.candidate.currentDesignation ?? "",
+            currentCompany: editCandidateRow?.candidate.currentCompany ?? "",
+            age: editCandidateRow?.candidate.age ?? "",
+            notice: editCandidateRow?.candidate.notice ?? "",
+            fileId: editCandidateRow?.candidate.fileId ?? null,
+            shortlistStage: "external",
+          }}
+          clientContacts={clientContacts}
+          organisers={organisers}
+          defaultOrganiserId={me.id}
+          opsPersonName={me.name}
+          teamsAvailable={teamsFake() || switchedOn(c.db, "switch.teamsEnabled")}
+          defaultRound={editInterview.round}
+          templateWords={inviteWords}
+          defaultWebsite={c.client?.leadId ? (c.db.leads.find((l) => l.id === c.client?.leadId)?.website ?? "") : ""}
+          defaultAtLocal={defaultAtLocal}
+          closeHref={shut}
+          backHref={`${path}?view=interviews`}
         />
       )}
 

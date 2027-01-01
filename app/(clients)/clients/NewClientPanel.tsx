@@ -5,6 +5,7 @@ import { MeetingFields } from "@/app/(clients)/leads/[id]/MeetingBookingForm";
 import { KeepFields } from "@/app/ui/KeepFields";
 import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelField, panelInput, pillPrimary } from "@/app/ui/figma";
+import { CLIENT_CARD_COLORS } from "@/lib/clientColors";
 
 type CallSetup = {
   taPeople: { id: string; fullName: string }[];
@@ -41,6 +42,14 @@ export default function NewClientPanel({ closeHref, msg, mayAdd, refusal, call, 
             </PanelField>
             <PanelField label="Countries">
               <input name="countries" placeholder="Sri Lanka, Maldives" className={panelInput} />
+            </PanelField>
+            <PanelField label="Card color (light pastel)">
+              <select name="cardColor" defaultValue="" className={panelInput}>
+                <option value="">Auto (light pastel)</option>
+                {CLIENT_CARD_COLORS.map((c) => (
+                  <option key={c.key} value={c.key}>{c.label}</option>
+                ))}
+              </select>
             </PanelField>
           </PanelSection>
           <PanelSection title="Company logo (optional)">

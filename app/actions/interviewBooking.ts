@@ -9,6 +9,7 @@ import {
   autoTickPositionTaskStep,
   clientIn,
   desk,
+  interviewIn,
   templateFor,
   draftMessage,
   liveInterviewFor,
@@ -27,7 +28,7 @@ import { putBytes, readBytes } from "@/data/fileStore";
 import type { Id, OpsDatabase, OpsMember, OpsMessage } from "@/data/types";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
 import { keyFor, safeName, sha256 } from "@/lib/files";
-import { createTeamsEvent, teamsFake } from "@/lib/graphCalendar";
+import { createTeamsEvent, moveTeamsEvent, teamsFake } from "@/lib/graphCalendar";
 import { buildInvite } from "@/lib/ics";
 import {
   applyTeamsLink,
@@ -481,4 +482,279 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
       `${teamsStatus} (${candidateName}, ${colomboIso} IST). ${sendSummary}${calendarNote}`,
     ),
   );
+}
+
+/**
+ * Edit a booked interview's time, duration, format, link/venue, or attendees after the invite
+ * has already been sent (1 Jan 2027). Updates the Outlook event when time moves, increments
+ * the .ics SEQUENCE so calendars update in place, and optionally drafts/sends updated invites.
+ */
+export async function updateBookedInterviewAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+
+  const interviewId = String(formData.get("interviewId") ?? "").trim();
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const fallback = `/positions/${positionId}?view=interviews`;
+  const back = safeBack(formData.get("back"), fallback);
+  const sendUpdatedInvite = String(formData.get("sendUpdatedInvite") ?? "1") === "1";
+  const sendNow = String(formData.get("sendNow") ?? "0") === "1";
+
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+  if (sendUpdatedInvite && sendNow && !can(member, "message.approve")) {
+    redirect(withMsg(back, refusal("message.approve")));
+  }
+
+  const db = await desk();
+  const existing = interviewIn(db, interviewId);
+  if (!existing) redirect(withMsg(back, "That interview could not be found."));
+  const position = positionIn(db, positionId || existing.positionId || "");
+  if (!position) redirect(withMsg("/positions", "That position could not be found."));
+
+  const round = Math.max(1, Number(formData.get("round") ?? existing.round) || existing.round);
+  const durationMin = Number(formData.get("durationMin") ?? existing.calendarLengthMin ?? 60) || 60;
+  const format = (String(formData.get("format") ?? existing.format).trim() || existing.format) as InterviewFormat;
+  const makeTeams = formData.get("makeTeams") === "on" || formData.get("makeTeams") === "1";
+  const manualWhere = String(formData.get("whereOrLink") ?? "").trim();
+  const at = parseColomboLocal(String(formData.get("at") ?? ""));
+  const updateReason = String(formData.get("updateReason") ?? "").trim();
+
+  const selectedClientEmails = formData.getAll("clientEmail").map((v) => String(v));
+  const extraClientEmails = String(formData.get("extraClientEmails") ?? "");
+  const clientEmails = parseEmailList([...selectedClientEmails, ...parseEmailList(extraClientEmails)]);
+
+  const sendCandidateEmail = formData.get("sendCandidateEmail") !== "0";
+  const candidateEmail = String(formData.get("candidateEmail") ?? "").trim().toLowerCase();
+  const internalAttendees = parseEmailList(formData.getAll("internalAttendee").map((v) => String(v)));
+
+  const teamsAvailable = teamsFake() || switchedOn(db, "switch.teamsEnabled");
+  const now = Date.now();
+
+  if (!Number.isFinite(at)) redirect(withMsg(back, "Pick a valid interview date and time."));
+  if (clientEmails.length === 0) redirect(withMsg(back, "Select or enter at least one client email."));
+  if (format === "onsite" && !manualWhere) redirect(withMsg(back, "Enter the office address for an in-person interview."));
+  if (sendUpdatedInvite && sendCandidateEmail && !candidateEmail) {
+    redirect(withMsg(back, "Enter the candidate's email address (or uncheck Send candidate invite)."));
+  }
+
+  const client = position.clientId ? clientIn(db, position.clientId) : null;
+  const clientName = client?.name ?? "Client";
+  const organiserId = String(formData.get("organiserId") ?? "").trim();
+  const organiser = (organiserId ? memberIn(db, organiserId) : null) ?? member;
+  const organiserEmail = senderMailbox(organiser.email, devSignInAllowed());
+
+  let whereOrLink = manualWhere || existing.whereOrLink || "";
+  let calendarEventId = existing.calendarEventId ?? null;
+  let calendarOrganiser = existing.calendarOrganiser ?? null;
+  let calendarNote = "";
+
+  const timeChanged = existing.at !== null && existing.at !== at;
+  if (calendarEventId && (timeChanged || durationMin !== (existing.calendarLengthMin ?? 60))) {
+    const moved = await moveTeamsEvent(
+      calendarOrganiser || organiserEmail,
+      calendarEventId,
+      new Date(at).toISOString(),
+      durationMin,
+      teamsAvailable,
+    );
+    if (moved && !moved.ok) {
+      calendarNote = ` (Outlook update note: ${moved.reason})`;
+    }
+  } else if (!calendarEventId && makeTeams && format === "online" && !manualWhere) {
+    const made = await createTeamsEvent(organiserEmail, {
+      company: clientName,
+      kind: "interview",
+      subject: `${round <= 1 ? "Stage 1" : round === 2 ? "Stage 2" : "Final"} Interview: ${existing.candidateName} — ${position.title}`,
+      at,
+      lengthMin: durationMin,
+      online: true,
+      internalAttendees: internalAttendees.map((email) => ({ name: email, email })),
+    });
+    if (made.ok) {
+      calendarEventId = made.eventId;
+      calendarOrganiser = organiserEmail;
+      whereOrLink = made.joinUrl;
+    } else {
+      calendarNote = ` (Teams note: ${made.reason})`;
+    }
+  }
+
+  const nextReschedules = timeChanged
+    ? [
+        ...(existing.reschedules ?? []),
+        { from: existing.at as number, to: at, reason: updateReason || "Interview updated by Ops", by: member.id, at: now },
+      ]
+    : existing.reschedules;
+
+  await patchInterview(
+    existing.id,
+    {
+      at,
+      round,
+      format,
+      whereOrLink,
+      interviewers: clientEmails,
+      calendarEventId,
+      calendarOrganiser,
+      calendarLengthMin: durationMin,
+      ...(nextReschedules ? { reschedules: nextReschedules } : {}),
+    },
+    member.id,
+    timeChanged ? "interview.rescheduled" : "interview.updated",
+    updateReason || null,
+  );
+
+  let sendSummary = "Saved without sending new emails.";
+  if (sendUpdatedInvite) {
+    const sequence = (nextReschedules?.length ?? 0) + 1;
+    const icsText = buildInvite({
+      uid: `interview-${existing.id}`,
+      sequence,
+      summary: `${round <= 1 ? "Stage 1" : round === 2 ? "Stage 2" : "Final"} Interview — ${existing.candidateName} (${position.title})`,
+      startsAt: at,
+      endsAt: at + durationMin * 60_000,
+      location: whereOrLink || "Online",
+      ...(format === "online" && whereOrLink ? { url: whereOrLink } : {}),
+      description: `Updated interview for ${position.title} at ${clientName}.\nCandidate: ${existing.candidateName}\nLink / Location: ${whereOrLink}`,
+      organizer: { name: organiser.name, email: organiserEmail },
+      attendees: [...clientEmails, ...(sendCandidateEmail && candidateEmail ? [candidateEmail] : [])],
+      now,
+    });
+    const icsBytes = new TextEncoder().encode(icsText);
+    const icsName = safeName(`interview-${existing.candidateName}-round-${round}-v${sequence}.ics`);
+    const icsKey = keyFor("invite", "interview", existing.id, icsName, now);
+    await putBytes(icsKey, icsBytes, "text/calendar; charset=utf-8");
+    const icsFile = await addFile({
+      kind: "invite",
+      key: icsKey,
+      name: icsName,
+      size: icsBytes.byteLength,
+      mime: "text/calendar; charset=utf-8",
+      sha256: sha256(icsBytes),
+      subjectType: "interview",
+      subjectId: existing.id,
+      madeFrom: null,
+      uploadedBy: member.id,
+    });
+
+    const defaults = buildInterviewEmails(
+      {
+        candidateName: existing.candidateName,
+        clientName,
+        positionTitle: position.title,
+        round,
+        at,
+        durationMin,
+        format,
+        whereOrLink,
+        opsPersonName: member.name,
+        panel: String(formData.get("panel") ?? "").trim(),
+        contactPoint: String(formData.get("contactPoint") ?? "").trim(),
+        website: String(formData.get("website") ?? "").trim(),
+        preparation: String(formData.get("preparation") ?? "").trim(),
+      },
+      { [candidateTemplateKeyForRound(round)]: templateFor(db, candidateTemplateKeyForRound(round)) ?? undefined },
+    );
+
+    const clientSubject = String(formData.get("clientSubject") ?? "").trim() || `Updated: ${defaults.clientSubject}`;
+    const clientBody = applyTeamsLink(
+      String(formData.get("clientBody") ?? "").trim() || defaults.clientBody,
+      format === "online" ? whereOrLink : null,
+    );
+    const candidateSubject = String(formData.get("candidateSubject") ?? "").trim() || `Updated: ${defaults.candidateSubject}`;
+    const candidateBody = applyTeamsLink(
+      String(formData.get("candidateBody") ?? "").trim() || defaults.candidateBody,
+      format === "online" ? whereOrLink : null,
+    );
+
+    const clientMsg = await draftMessage({
+      channel: "email",
+      to: clientEmails,
+      subject: clientSubject,
+      body: clientBody,
+      templateKey: "interview.invite",
+      subjectType: "interview",
+      subjectId: existing.id,
+      attachmentFileIds: [icsFile.id],
+      createdBy: member.id,
+    });
+    await patchInterview(existing.id, { inviteMessageId: clientMsg.id }, member.id, "interview.inviteRedrafted", null);
+    const clientDispatch = await claimDispatch(
+      {
+        eventKey: dispatchEventKey("interview.invite", existing.id, sequence + 100, "client"),
+        subjectType: "interview",
+        subjectId: existing.id,
+        version: sequence + 100,
+        audience: "client",
+        messageId: clientMsg.id,
+        state: "pending_review",
+        providerMessageId: null,
+        sentAt: null,
+        receivedAt: null,
+        actorId: member.id,
+        error: null,
+      },
+      member.id,
+    );
+
+    let candMsg: OpsMessage | null = null;
+    let candDispatchId: Id | null = null;
+    if (sendCandidateEmail && candidateEmail) {
+      candMsg = await draftMessage({
+        channel: "email",
+        to: [candidateEmail],
+        subject: candidateSubject,
+        body: candidateBody,
+        templateKey: defaults.candidateTemplateKey,
+        subjectType: "interview",
+        subjectId: existing.id,
+        attachmentFileIds: [icsFile.id],
+        createdBy: member.id,
+      });
+      const candDispatch = await claimDispatch(
+        {
+          eventKey: dispatchEventKey(defaults.candidateTemplateKey, existing.id, sequence + 100, "candidate"),
+          subjectType: "interview",
+          subjectId: existing.id,
+          version: sequence + 100,
+          audience: "candidate",
+          messageId: candMsg.id,
+          state: "pending_review",
+          providerMessageId: null,
+          sentAt: null,
+          receivedAt: null,
+          actorId: member.id,
+          error: null,
+        },
+        member.id,
+      );
+      candDispatchId = candDispatch.dispatch.id;
+    }
+
+    const icsAttachment = [{ name: icsName, mime: "text/calendar; charset=utf-8", bytes: (await readBytes(icsKey)) ?? icsBytes }];
+    if (sendNow) {
+      const clientRes = await sendDraftedThroughGate(member, db, clientMsg, organiserEmail, icsAttachment, clientDispatch.dispatch.id);
+      if (candMsg) {
+        const candRes = await sendDraftedThroughGate(member, db, candMsg, organiserEmail, icsAttachment, candDispatchId);
+        sendSummary = `Updated invite — Client: ${clientRes.note}. Candidate: ${candRes.note}.`;
+      } else {
+        sendSummary = `Updated invite — Client: ${clientRes.note}.`;
+      }
+    } else {
+      sendSummary = "Updated invite emails saved as drafts for review.";
+    }
+  }
+
+  const latestDb = await desk();
+  const updatedRow = latestDb.interviews.find((iv) => iv.id === existing.id);
+  if (updatedRow && timeChanged) {
+    await startInterviewClocks(updatedRow, now);
+  }
+
+  revalidatePath(`/positions/${position.id}`);
+  revalidatePath("/calendar");
+  revalidatePath("/");
+
+  const colomboIso = new Date(at + COLOMBO_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
+  redirect(withMsg(back, `Interview updated (${existing.candidateName}, ${colomboIso} IST). ${sendSummary}${calendarNote}`));
 }

@@ -26,8 +26,9 @@ import {
 } from "@/data/desk";
 import { getFileById } from "@/data/domains/files";
 import { viewHref } from "@/lib/files";
+import { mergeCandidateDetails } from "@/lib/candidateDetails";
 import { INTERNAL_MEANINGS, INTERNAL_OUTCOMES } from "@/lib/clientSets";
-import { LEVEL_LABELS, candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidates";
+import { LEVEL_LABELS, candidatesForPosition, taApplicationsFor, taShortlistFor } from "@/lib/positionCandidates";
 import { can } from "@/lib/roles";
 import { feedbackLog } from "@/lib/timeline";
 import { currentMember } from "@/lib/session";
@@ -62,11 +63,14 @@ export default async function PositionCandidatePage({
     .filter((row) => row.openingTaId === openingKey(position))
     .sort((a, b) => a.setNumber - b.setNumber);
 
-  const candidates = candidatesForPosition(db, position, itsSets, await taApplicationsFor(position.openingTaId));
+  const [taApps, taSl] = await Promise.all([taApplicationsFor(position.openingTaId), taShortlistFor(position.openingTaId)]);
+  const candidates = candidatesForPosition(db, position, itsSets, taApps, taSl.people);
   const decodedId = decodeURIComponent(candidateId);
   // An id nobody has is a missing page, not the first candidate (18 Nov).
   const candidate = candidates.find((c) => c.id === decodedId || c.applicationTaId === decodedId);
   if (!candidate) notFound();
+  const taPerson = taSl.people.find((p) => p.id === candidate.applicationTaId) ?? null;
+  const candidateOverride = (position.candidateOverrides ?? []).find((o) => o.applicationTaId === candidate.applicationTaId) ?? null;
 
   const candInterviews = db.interviews.filter(
     (iv) =>
@@ -86,6 +90,7 @@ export default async function PositionCandidatePage({
   const inSet = inSetRow?.candidates.find((c) => c.applicationTaId === candidate.applicationTaId) ?? null;
   const manualId = candidate.applicationTaId.startsWith("manual:") ? candidate.applicationTaId.slice("manual:".length) : candidate.applicationTaId;
   const manualRec = (position.manualCandidates ?? []).find((m) => m.id === manualId) ?? null;
+  const mergedDetails = mergeCandidateDetails({ inSet, override: candidateOverride, manual: manualRec, ta: taPerson });
   // By id, not from the capped snapshot: a CV outside it hid both buttons.
   const cvFile = candidate.fileId ? await getFileById(candidate.fileId) : null;
   const firstName = candidate.name.split(" ")[0] || candidate.name;
@@ -184,20 +189,22 @@ export default async function PositionCandidatePage({
             </FoldRow>
           )}
 
-          {/* Candidate details from set email / CV extraction / manual editing (16 Dec) */}
-          {inSet && inSetRow && (
+          {/* Candidate details from set email / CV extraction / TA connection / manual editing (16 Dec; updated 1 Jan 2027) */}
+          {(inSet || taPerson || manualRec || candidateOverride) && (
             <section className="flex flex-col gap-4 rounded-[24px] bg-sunk p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className={figmaLabel}>CANDIDATE DETAILS</p>
                   <p className="text-[13px] text-ink-faint">
-                    {inSetRow.sourceMailId
-                      ? `Mapped from Set ${inSetRow.setNumber} email${inSetRow.sentByTa ? ` (TA: ${inSetRow.sentByTa})` : ""}`
-                      : `Set ${inSetRow.setNumber} · Ops record`}
+                    {inSetRow
+                      ? inSetRow.sourceMailId
+                        ? `Mapped from Set ${inSetRow.setNumber} email${inSetRow.sentByTa ? ` (TA: ${inSetRow.sentByTa})` : ""}`
+                        : `Set ${inSetRow.setNumber} · Ops record`
+                      : "Director shortlist · Not in a set yet"}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {cvFile && (
+                  {cvFile ? (
                     <>
                       <a
                         href={viewHref(cvFile)}
@@ -214,8 +221,17 @@ export default async function PositionCandidatePage({
                         Download CV
                       </a>
                     </>
-                  )}
-                  {mayManage && cvFile && (
+                  ) : candidate.cvHref ? (
+                    <a
+                      href={candidate.cvHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={pillSecondary + " !px-3.5 !py-1.5 !text-[12px]"}
+                    >
+                      View CV
+                    </a>
+                  ) : null}
+                  {mayManage && cvFile && inSet && inSetRow && (
                     <form action={extractSetCandidateCvAction}>
                       <input type="hidden" name="positionId" value={position.id} />
                       <input type="hidden" name="setId" value={inSetRow.id} />
@@ -231,29 +247,49 @@ export default async function PositionCandidatePage({
 
               <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {[
-                  ["Age", inSet.age],
-                  ["Notice Period", inSet.notice],
-                  ["Current Company", inSet.currentCompany],
-                  ["Current Designation", inSet.currentDesignation],
-                  ["Current Remuneration", inSet.currentRemuneration],
-                  ["Expected Remuneration", inSet.expectedRemuneration],
-                  ["Nationality", inSet.nationality],
-                  ["Phone", manualRec?.phone],
-                  ["Email", manualRec?.email],
+                  ["Age", mergedDetails.age],
+                  ["Notice Period", mergedDetails.notice],
+                  ["Current Company", mergedDetails.currentCompany],
+                  ["Current Designation", mergedDetails.currentDesignation],
+                  ["Current Remuneration", mergedDetails.currentRemuneration],
+                  ["Expected Remuneration", mergedDetails.expectedRemuneration],
+                  ["Nationality", mergedDetails.nationality],
+                  ["Phone", mergedDetails.phone],
+                  ["Email", mergedDetails.email],
                 ].map(([label, val]) => (
                   <div key={label} className="rounded-[16px] bg-surface px-4 py-3">
                     <dt className="text-[11px] font-medium uppercase tracking-[0.5px] text-ink-faint">{label}</dt>
                     <dd className="mt-1 text-[14px] text-ink">{val?.trim() || "—"}</dd>
                   </div>
                 ))}
+                <div className="rounded-[16px] bg-surface px-4 py-3 sm:col-span-2 lg:col-span-3">
+                  <dt className="text-[11px] font-medium uppercase tracking-[0.5px] text-ink-faint">LinkedIn Profile</dt>
+                  <dd className="mt-1 text-[14px] text-ink">
+                    {mergedDetails.linkedinUrl ? (
+                      <a href={mergedDetails.linkedinUrl} target="_blank" rel="noreferrer" className="break-all font-medium text-brand hover:underline">
+                        {mergedDetails.linkedinUrl}
+                      </a>
+                    ) : (
+                      <span className="text-ink-faint">Not provided — add manually below</span>
+                    )}
+                  </dd>
+                </div>
               </dl>
 
               <div className="rounded-[16px] bg-surface px-4 py-3.5">
                 <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-ink-faint">Notes &amp; Highlights</p>
-                {inSet.notes?.trim() ? (
-                  <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-relaxed text-ink">{inSet.notes}</p>
+                {mergedDetails.notes ? (
+                  <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-relaxed text-ink">{mergedDetails.notes}</p>
                 ) : (
                   <p className="mt-1 text-[13px] text-ink-faint">No notes recorded yet.</p>
+                )}
+                {mergedDetails.linkedinUrl && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-rule pt-2.5 text-[13px]">
+                    <span className="font-medium text-ink-soft">LinkedIn:</span>
+                    <a href={mergedDetails.linkedinUrl} target="_blank" rel="noreferrer" className="break-all font-medium text-brand hover:underline">
+                      {mergedDetails.linkedinUrl}
+                    </a>
+                  </div>
                 )}
               </div>
 
@@ -264,52 +300,53 @@ export default async function PositionCandidatePage({
                   </summary>
                   <form action={updateSetCandidateDetailsAction} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <input type="hidden" name="positionId" value={position.id} />
-                    <input type="hidden" name="setId" value={inSetRow.id} />
-                    <input type="hidden" name="applicationTaId" value={inSet.applicationTaId} />
+                    <input type="hidden" name="setId" value={inSetRow?.id ?? ""} />
+                    <input type="hidden" name="applicationTaId" value={candidate.applicationTaId} />
+                    <input type="hidden" name="candidateName" value={candidate.name} />
                     <input type="hidden" name="back" value={`${baseHref}?tab=summary`} />
                     <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
+                      Email
+                      <input name="email" type="email" defaultValue={mergedDetails.email} placeholder="candidate@example.com" className={figmaField} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
+                      Phone
+                      <input name="phone" defaultValue={mergedDetails.phone} placeholder="e.g. 077 123 4567" className={figmaField} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft sm:col-span-2">
+                      LinkedIn Profile URL
+                      <input name="linkedinUrl" defaultValue={mergedDetails.linkedinUrl} placeholder="https://www.linkedin.com/in/candidate-name" className={figmaField} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
                       Age
-                      <input name="age" defaultValue={inSet.age ?? ""} placeholder="e.g. 42" className={figmaField} />
+                      <input name="age" defaultValue={mergedDetails.age} placeholder="e.g. 42" className={figmaField} />
                     </label>
                     <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
                       Notice Period
-                      <input name="notice" defaultValue={inSet.notice ?? ""} placeholder="e.g. 1 Month / Immediate" className={figmaField} />
+                      <input name="notice" defaultValue={mergedDetails.notice} placeholder="e.g. 1 Month / Immediate" className={figmaField} />
                     </label>
                     <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
                       Current Company
-                      <input name="currentCompany" defaultValue={inSet.currentCompany ?? ""} placeholder="Company name" className={figmaField} />
+                      <input name="currentCompany" defaultValue={mergedDetails.currentCompany} placeholder="Company name" className={figmaField} />
                     </label>
                     <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
                       Current Designation
-                      <input name="currentDesignation" defaultValue={inSet.currentDesignation ?? ""} placeholder="Current role title" className={figmaField} />
+                      <input name="currentDesignation" defaultValue={mergedDetails.currentDesignation} placeholder="Current role title" className={figmaField} />
                     </label>
                     <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
                       Current Remuneration
-                      <input name="currentRemuneration" defaultValue={inSet.currentRemuneration ?? ""} placeholder="e.g. Roughly 150K Gross" className={figmaField} />
+                      <input name="currentRemuneration" defaultValue={mergedDetails.currentRemuneration} placeholder="e.g. Roughly 150K Gross" className={figmaField} />
                     </label>
                     <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
                       Expected Remuneration
-                      <input name="expectedRemuneration" defaultValue={inSet.expectedRemuneration ?? ""} placeholder="e.g. Above 150K gross" className={figmaField} />
+                      <input name="expectedRemuneration" defaultValue={mergedDetails.expectedRemuneration} placeholder="e.g. Above 150K gross" className={figmaField} />
                     </label>
                     <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
                       Nationality
-                      <input name="nationality" defaultValue={inSet.nationality ?? ""} placeholder="e.g. Sri Lankan" className={figmaField} />
+                      <input name="nationality" defaultValue={mergedDetails.nationality} placeholder="e.g. Sri Lankan" className={figmaField} />
                     </label>
-                    {manualRec && (
-                      <>
-                        <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft">
-                          Phone
-                          <input name="phone" defaultValue={manualRec.phone ?? ""} placeholder="e.g. 077 123 4567" className={figmaField} />
-                        </label>
-                        <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft sm:col-span-2">
-                          Email
-                          <input name="email" type="email" defaultValue={manualRec.email ?? ""} placeholder="candidate@example.com" className={figmaField} />
-                        </label>
-                      </>
-                    )}
                     <label className="flex flex-col gap-1 text-[12px] font-medium text-ink-soft sm:col-span-2">
                       Notes &amp; Highlights
-                      <textarea name="notes" rows={5} defaultValue={inSet.notes ?? ""} placeholder="Experience summary, industries, location…" className={figmaField} />
+                      <textarea name="notes" rows={5} defaultValue={mergedDetails.notes} placeholder="Experience summary, industries, location…" className={figmaField} />
                     </label>
                     <div className="sm:col-span-2">
                       <button type="submit" className={pillPrimary}>

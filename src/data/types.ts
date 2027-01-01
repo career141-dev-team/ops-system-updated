@@ -741,6 +741,8 @@ export interface OpsClient {
   shortCodes?: string[];
   /** Uploaded company logo file id (`opsFiles`), rendered on client cards & detail header. */
   logoFileId?: Id | null;
+  /** Designated soft pastel card color key (e.g. "sky", "lavender", "mint"). */
+  cardColor?: string | null;
   notes: string;
   /** Why they are quiet or closed. */
   reason: string | null;
@@ -803,9 +805,10 @@ export interface OpsClientSet {
     currentRemuneration?: string;
     expectedRemuneration?: string;
     taName?: string;
-    /** Read from the TA System's shortlist when the position was connected (17 Dec). */
+    /** Read from the TA System's shortlist when the position was connected (17 Dec), or edited manually by Ops. */
     email?: string;
     phone?: string;
+    linkedinUrl?: string;
     experience?: string;
     sourceAttachmentName?: string;
     /** Calling & day-of confirmation statuses (16 Dec). */
@@ -964,6 +967,10 @@ export interface OpsPosition {
    * Candidates added by hand when the TA link is down or the person is not in TA (17 Nov).
    * Kept in Ops only and always shown as "added by hand, not in TA".
    */
+  /** TA Director-shortlist application IDs hidden/removed from this position in Ops (1 Jan 2027). Never mutates TA. */
+  hiddenTaCandidateIds?: string[];
+  /** Ops-entered contact & profile overrides for candidates on this position (including ungrouped TA shortlist rows, 1 Jan 2027). */
+  candidateOverrides?: OpsCandidateOverride[];
   manualCandidates?: { id: string; name: string; email: string; phone: string; note: string; cvFileId: string | null; addedBy: Id; at: number }[];
   /**
    * Testimonials asked of this position's candidates by hand, and where each one was added (30 Nov, owner).
@@ -978,6 +985,24 @@ export interface OpsPosition {
   ownerId: Id;
   createdAt: number;
   updatedAt: number;
+}
+
+/** Ops-managed candidate contact & profile details saved per application on a position (1 Jan 2027). */
+export interface OpsCandidateOverride {
+  applicationTaId: string;
+  email?: string;
+  phone?: string;
+  linkedinUrl?: string;
+  age?: string;
+  notice?: string;
+  currentCompany?: string;
+  currentDesignation?: string;
+  currentRemuneration?: string;
+  expectedRemuneration?: string;
+  nationality?: string;
+  notes?: string;
+  updatedAt: number;
+  updatedBy: Id;
 }
 
 /**
@@ -1526,6 +1551,13 @@ export interface OpsApplicant {
   /** Internal interview attendance & reschedule/withdrawal tracking (28 Dec). */
   interviewStatus?: "scheduled" | "completed" | "rescheduled" | "not_attended" | "withdrawn" | "cancelled" | null;
   interviewAttended?: "yes" | "no" | "pending" | null;
+  /** Per-round interview attendance & status history (1 Jan 2027) so Round 2/3 never inherits previous round's Attended flag. */
+  roundHistory?: {
+    round: number;
+    status: string;
+    attended: "yes" | "no" | "pending";
+    interviewAt?: number | null;
+  }[];
   interviewNote?: string | null;
   createdAt: number;
   updatedAt: number;

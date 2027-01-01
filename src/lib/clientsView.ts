@@ -102,6 +102,7 @@ export interface ClientCard {
   name: string;
   tile: string;
   logoFileId: string | null;
+  cardColor: string | null;
   industry: string;
   countries: string[];
   clientType?: "local" | "international";
@@ -194,6 +195,7 @@ export function clientCards(db: OpsDatabase, now: number): ClientCard[] {
         name: client.name,
         tile: tileLetters(client.name),
         logoFileId: client.logoFileId ?? null,
+        cardColor: client.cardColor ?? null,
         industry: client.industry ?? lead?.industry ?? "",
         countries: client.countries ?? [],
         clientType: client.clientType,
