@@ -38,7 +38,9 @@ import {
   problemWithAssignInterview,
 } from "@/lib/interviewBooking";
 import type { InterviewFormat } from "@/lib/interviews";
+import { problemWithRoundOrder, roundAvailabilityMap, roundKey, stageLabel } from "@/lib/interviewRounds";
 import { can, refusal } from "@/lib/roles";
+import { slotWords } from "@/lib/roleInterviews";
 import { senderMailbox } from "@/lib/senders";
 import { currentMember, devSignInAllowed } from "@/lib/session";
 
@@ -188,6 +190,15 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
     now,
   });
   if (problem) redirect(withMsg(back, problem));
+
+  const roundOrderProblem = problemWithRoundOrder({
+    interviews: db.interviews,
+    applicationTaId,
+    targetRound: round,
+    at,
+    formatWhen: slotWords,
+  });
+  if (roundOrderProblem) redirect(withMsg(back, roundOrderProblem));
 
   const client = position.clientId ? clientIn(db, position.clientId) : null;
   const clientName = client?.name ?? "Client";
@@ -444,6 +455,26 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
   const now = Date.now();
 
   if (!Number.isFinite(at)) redirect(withMsg(back, "Pick a valid interview date and time."));
+  if (!Number.isInteger(round) || round < 1 || round > 3) {
+    redirect(withMsg(back, "Choose Stage 1, Stage 2 or the Final: a position has at most three interview rounds."));
+  }
+  if (round !== existing.round) {
+    const roundOrderProblem = problemWithRoundOrder({
+      interviews: db.interviews,
+      applicationTaId: existing.applicationTaId,
+      targetRound: round,
+      at,
+      ignoreInterviewId: existing.id,
+      formatWhen: slotWords,
+    });
+    if (roundOrderProblem) redirect(withMsg(back, roundOrderProblem));
+  } else if (roundKey(round) >= 2) {
+    const prevAfterAt = roundAvailabilityMap(db.interviews, existing.applicationTaId, existing.id)[roundKey(round)].afterAt;
+    if (prevAfterAt !== null && at <= prevAfterAt) {
+      const prevRound = (roundKey(round) - 1) as 1 | 2;
+      redirect(withMsg(back, `${stageLabel(round)} must be scheduled after ${stageLabel(prevRound)} (${slotWords(prevAfterAt)}).`));
+    }
+  }
   if (clientEmails.length === 0) redirect(withMsg(back, "Select or enter at least one client email."));
   if (format === "onsite" && !manualWhere) redirect(withMsg(back, "Enter the office address for an in-person interview."));
   if (saveDraft && sendCandidateEmail && !candidateEmail) {

@@ -18,11 +18,11 @@ import {
   buildInterviewGroupPostText,
   roundWord,
 } from "@/lib/interviewComms";
-import { interviewRounds, nextRoundFor, waitingForRound } from "@/lib/interviewRounds";
+import { interviewRounds, nextRoundFor, roundAvailabilityMap, roundKey, waitingForRound } from "@/lib/interviewRounds";
 import { FLAG_FILL, FLAG_ROW, FLAG_TONE, SHEET_COLUMNS, flagOfStatus, interviewTa, sheetCells, summaryRows } from "@/lib/interviewSummary";
 import { closeHref, panelHref } from "@/lib/panel";
 import { isLeadRole, isOperationalOps } from "@/lib/roles";
-import { slotWords } from "@/lib/roleInterviews";
+import { slotWords, localInput } from "@/lib/roleInterviews";
 import { movedByOthers } from "@/lib/scheduleSummary";
 import { isCandidateExternallyShortlisted } from "@/lib/setSubmissions";
 import { shortlistCounts } from "@/lib/shortlistCounts";
@@ -521,7 +521,16 @@ export default async function Interviews({ c, sp }: TabProps) {
         </section>
         </>
 
-      {assignTarget && (
+      {assignTarget && (() => {
+        const assignRound = nextRoundFor(itsInterviews, assignTarget.candidate.applicationTaId);
+        const assignAvailability = roundAvailabilityMap(itsInterviews, assignTarget.candidate.applicationTaId);
+        const assignAfterAt = assignAvailability[roundKey(assignRound)].afterAt;
+        const baseAtMs = Date.parse(defaultAtLocal + ":00+05:30");
+        const initialAtLocal =
+          assignAfterAt !== null && (!Number.isFinite(baseAtMs) || baseAtMs <= assignAfterAt)
+            ? localInput(assignAfterAt + 86_400_000)
+            : defaultAtLocal;
+        return (
         <AssignInterviewModal
           isRebooking={assignTarget.hasInterview}
           positionId={position.id}
@@ -546,14 +555,16 @@ export default async function Interviews({ c, sp }: TabProps) {
           defaultOrganiserId={me.id}
           opsPersonName={me.name}
           teamsAvailable={teamsFake() || switchedOn(c.db, "switch.teamsEnabled")}
-          defaultRound={nextRoundFor(itsInterviews, assignTarget.candidate.applicationTaId)}
+          defaultRound={assignRound}
+          roundAvailability={assignAvailability}
           templateWords={inviteWords}
           defaultWebsite={c.client?.leadId ? (c.db.leads.find((l) => l.id === c.client?.leadId)?.website ?? "") : ""}
-          defaultAtLocal={defaultAtLocal}
+          defaultAtLocal={initialAtLocal}
           closeHref={shut}
           backHref={`${path}?view=interviews${shortlistTab === "internal" ? "&sl=internal" : ""}`}
         />
-      )}
+        );
+      })()}
 
       {editInterview && (
         <AssignInterviewModal
@@ -598,6 +609,7 @@ export default async function Interviews({ c, sp }: TabProps) {
           opsPersonName={me.name}
           teamsAvailable={teamsFake() || switchedOn(c.db, "switch.teamsEnabled")}
           defaultRound={editInterview.round}
+          roundAvailability={roundAvailabilityMap(itsInterviews, editInterview.applicationTaId, editInterview.id)}
           templateWords={inviteWords}
           defaultWebsite={c.client?.leadId ? (c.db.leads.find((l) => l.id === c.client?.leadId)?.website ?? "") : ""}
           defaultAtLocal={defaultAtLocal}

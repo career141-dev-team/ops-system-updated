@@ -375,7 +375,8 @@ import { candidatesForPosition, taApplicationsFor } from "@/lib/positionCandidat
 import { duplicateOf } from "@/lib/cvParse";
 import { onPosition } from "@/lib/positionCounts";
 import { canChangeSet, candidateNationality, isOpsPerson, isOpsSet, nationalityWords, openingKey, roundForTa } from "@/lib/setMembers";
-import { candidateMeetingStep } from "@/lib/roleInterviews";
+import { problemWithRoundOrder, roundAvailabilityMap, roundKey, stageLabel } from "@/lib/interviewRounds";
+import { candidateMeetingStep, slotWords } from "@/lib/roleInterviews";
 import { parseHolidayLines } from "@/lib/holidays";
 import {
   IMPORT_KINDS,
@@ -5858,7 +5859,11 @@ export async function setPositionTeam(formData: FormData): Promise<void> {
   if (row.openingTaId) {
     await queueTaWrite(
       "/integrations/v1/openings/" + row.openingTaId + "/team",
-      { primaryRecruiterId: primaryTaId ?? row.primaryTaId, memberIds: team.map((t) => t.taId), hundredPercentDay },
+      {
+        primaryRecruiterId: primaryTaId ?? row.primaryTaId,
+        memberIds: team.map((t) => t.taId),
+        hundredPercentDay: hundredPercentDay ?? row.hundredPercentDay,
+      },
       { type: "position", id: positionId },
     );
   }
@@ -6327,6 +6332,14 @@ export async function startInterview(formData: FormData): Promise<void> {
   // With a time given (and us scheduling), it is booked in the same press (3 Dec).
   const when = scheduler === "us" ? String(formData.get("at") ?? "").trim() : "";
   const at = when ? colomboLocalToMs(when) : null;
+  const roundOrderProblem = problemWithRoundOrder({
+    interviews: db.interviews,
+    applicationTaId,
+    targetRound: round,
+    at,
+    formatWhen: slotWords,
+  });
+  if (roundOrderProblem) back(roundOrderProblem);
   const format = String(formData.get("format") ?? "online");
   const interviewers = String(formData.get("interviewers") ?? "");
   const whereOrLink = String(formData.get("whereOrLink") ?? "").trim();
@@ -7011,6 +7024,13 @@ export async function rescheduleInterview(formData: FormData): Promise<void> {
   const reason = String(formData.get("reason") ?? "").trim();
   const problem = problemWithReschedule({ state: row.state, from: row.at, to, reason });
   if (problem) back(problem);
+  if (roundKey(row.round) >= 2) {
+    const prevAfterAt = roundAvailabilityMap(db.interviews, row.applicationTaId, row.id)[roundKey(row.round)].afterAt;
+    if (prevAfterAt !== null && to <= prevAfterAt) {
+      const prevRound = (roundKey(row.round) - 1) as 1 | 2;
+      back(`${stageLabel(row.round)} must be scheduled after ${stageLabel(prevRound)} (${slotWords(prevAfterAt)}).`);
+    }
+  }
   const whereOrLink = String(formData.get("whereOrLink") ?? "").trim() || row.whereOrLink;
 
   const now = Date.now();

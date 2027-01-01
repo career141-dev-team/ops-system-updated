@@ -62,6 +62,7 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
   const on = sp.on ?? "position";
   const here = (sec: string) => panelHref(path, { view: tab }, "edit-position", sec);
   const back = here(on);
+  const peopleBack = here("people");
   const team = position.team ?? [];
   const hidden = (
     <>
@@ -203,6 +204,7 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
                       <span className="t-body">{person?.fullName ?? t.taId}</span>
                       <form action={setOpeningPeople} className="ml-auto">
                         <input type="hidden" name="positionId" value={position.id} />
+                        <input type="hidden" name="back" value={peopleBack} />
                         <input type="hidden" name="op" value="remove" />
                         <input type="hidden" name="taId" value={t.taId} />
                         <button type="submit" className="t-small text-ink-3 hover:text-danger">
@@ -215,6 +217,7 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
               </ul>
               <form action={setOpeningPeople} className="flex flex-col gap-2">
                 <input type="hidden" name="positionId" value={position.id} />
+                <input type="hidden" name="back" value={peopleBack} />
                 <input type="hidden" name="op" value="add" />
                 <span className="t-small text-ink-3">Add TAs, as many as you like:</span>
                 <div className="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -232,7 +235,8 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
                 </button>
               </form>
               <form action={setPositionTeam} className="flex flex-wrap items-end gap-3 border-t border-rule pt-4">
-                {hidden}
+                <input type="hidden" name="positionId" value={position.id} />
+                <input type="hidden" name="back" value={peopleBack} />
                 <label className="t-small flex min-w-[200px] flex-1 flex-col gap-1 text-ink-3">
                   Primary TA
                   <select name="primaryTaId" className={figmaField} defaultValue={position.primaryTaId ?? ""}>
@@ -243,10 +247,6 @@ export default function EditPosition({ c, sp, tab, closeHref }: { c: RoleCtx; sp
                       </option>
                     ))}
                   </select>
-                </label>
-                <label className="t-small flex flex-col gap-1 text-ink-3">
-                  The 100% day
-                  <input type="date" name="hundredPercentDay" defaultValue={position.hundredPercentDay ?? ""} className={figmaField} />
                 </label>
                 <button type="submit" className={pillSecondary}>
                   Record it

@@ -8,7 +8,9 @@ import Icon from "@/app/Icon";
 import { figmaField, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import type { CandidateTemplateKey, TemplateWords } from "@/lib/candidateTemplates";
 import { buildInterviewEmails, parseEmailList, TEAMS_LINK_PLACEHOLDER, whenInWords } from "@/lib/interviewBooking";
+import { roundKey, stageLabel, type RoundAvailability } from "@/lib/interviewRounds";
 import type { InterviewFormat } from "@/lib/interviews";
+import { localInput, slotWords } from "@/lib/roleInterviews";
 
 export interface AssignInterviewCandidate {
   applicationTaId: string;
@@ -82,6 +84,8 @@ export default function AssignInterviewModal({
   opsPersonName,
   teamsAvailable,
   defaultRound,
+  roundAvailability,
+  candidateRounds,
   defaultWebsite,
   templateWords,
   defaultAtLocal,
@@ -104,6 +108,10 @@ export default function AssignInterviewModal({
   opsPersonName: string;
   teamsAvailable: boolean;
   defaultRound: number;
+  /** Per-round lock state & previous-round timestamp for the initial candidate. */
+  roundAvailability?: Record<1 | 2 | 3, RoundAvailability>;
+  /** Optional per-candidate round availability & default round when `candidates` switcher is shown. */
+  candidateRounds?: Record<string, { defaultRound: number; availability: Record<1 | 2 | 3, RoundAvailability> }>;
   /** The client's website, from their enquiry, for the Stage 1 email. */
   defaultWebsite?: string;
   /** The candidate invites as the Templates screen has them. */
@@ -121,6 +129,24 @@ export default function AssignInterviewModal({
 
   const [round, setRound] = useState(editInitial?.round ?? defaultRound);
   const [atLocal, setAtLocal] = useState(editInitial?.atLocal ?? defaultAtLocal);
+
+  const activeAvailability = candidateRounds?.[selectedCandidateId]?.availability ?? roundAvailability;
+  const activeRoundKey = roundKey(round);
+  const currentRoundInfo = activeAvailability?.[activeRoundKey] ?? { allowed: true, reason: null, afterAt: null };
+  // In edit mode, keep the interview's own round enabled so legacy out-of-order rows can still be opened and corrected.
+  const canUseRound = (r: 1 | 2 | 3) => {
+    if (isEdit && editInitial && roundKey(editInitial.round) === r) return true;
+    return activeAvailability?.[r]?.allowed ?? true;
+  };
+  const currentRoundLocked = !canUseRound(activeRoundKey);
+  const prevRoundAfterAt = activeRoundKey > 1 ? (currentRoundInfo.afterAt ?? null) : null;
+  const parsedAtMs = atLocal ? Date.parse(atLocal + ":00+05:30") : NaN;
+  const dateTooEarly = prevRoundAfterAt !== null && Number.isFinite(parsedAtMs) && parsedAtMs <= prevRoundAfterAt;
+  const prevStageName = activeRoundKey > 1 ? stageLabel((activeRoundKey - 1) as 1 | 2) : "";
+  const dateOrderError = dateTooEarly
+    ? `${stageLabel(activeRoundKey)} must be scheduled after ${prevStageName} (${slotWords(prevRoundAfterAt)}).`
+    : null;
+  const submitBlocked = currentRoundLocked || dateTooEarly;
   const [durationMin, setDurationMin] = useState(editInitial?.durationMin ?? 60);
   const [format, setFormat] = useState<InterviewFormat>(editInitial?.format ?? "online");
   const [makeTeams, setMakeTeams] = useState(teamsAvailable);
@@ -235,8 +261,22 @@ export default function AssignInterviewModal({
     const nextCand = candidates?.find((x) => x.applicationTaId === nextId);
     if (!nextCand) return;
     setCandidateEmail(nextCand.email);
+    const nextRoundMeta = candidateRounds?.[nextId];
+    const nextRound = nextRoundMeta ? nextRoundMeta.defaultRound : round;
+    if (nextRoundMeta) setRound(nextRound);
+    const nextAfterAt = nextRoundMeta?.availability[roundKey(nextRound)]?.afterAt ?? null;
+    if (nextAfterAt !== null) {
+      const curMs = atLocal ? Date.parse(atLocal + ":00+05:30") : NaN;
+      if (!Number.isFinite(curMs) || curMs <= nextAfterAt) {
+        const bumped = localInput(nextAfterAt + 86_400_000);
+        setAtLocal(bumped);
+        const nextSummary = [nextCand.currentDesignation, nextCand.currentCompany].filter(Boolean).join(" at ");
+        refreshTemplate({ candName: nextCand.name, candSummary: nextSummary, r: nextRound, at: bumped });
+        return;
+      }
+    }
     const nextSummary = [nextCand.currentDesignation, nextCand.currentCompany].filter(Boolean).join(" at ");
-    refreshTemplate({ candName: nextCand.name, candSummary: nextSummary });
+    refreshTemplate({ candName: nextCand.name, candSummary: nextSummary, r: nextRound });
   };
 
   const allRecipients = useMemo(
@@ -262,22 +302,43 @@ export default function AssignInterviewModal({
     setter(list.includes(key) ? list.filter((x) => x !== key) : [...list, key]);
   };
 
-  const stageBtn = (val: number, label: string) => (
-    <button
-      key={val}
-      type="button"
-      onClick={() => {
-        setRound(val);
-        refreshTemplate({ r: val });
-      }}
-      className={
-        "rounded-full px-3.5 py-1.5 text-[12px] font-medium transition " +
-        (round === val ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:text-ink")
-      }
-    >
-      {label}
-    </button>
-  );
+  const stageBtn = (val: 1 | 2 | 3, label: string) => {
+    const allowed = canUseRound(val);
+    const lockReason = !allowed ? (activeAvailability?.[val]?.reason ?? "Complete the previous round first.") : undefined;
+    return (
+      <button
+        key={val}
+        type="button"
+        disabled={!allowed}
+        title={lockReason}
+        onClick={() => {
+          if (!allowed) return;
+          setRound(val);
+          const nextAfterAt = activeAvailability?.[val]?.afterAt ?? null;
+          if (val > 1 && nextAfterAt !== null) {
+            const curMs = atLocal ? Date.parse(atLocal + ":00+05:30") : NaN;
+            if (!Number.isFinite(curMs) || curMs <= nextAfterAt) {
+              const bumped = localInput(nextAfterAt + 86_400_000);
+              setAtLocal(bumped);
+              refreshTemplate({ r: val, at: bumped });
+              return;
+            }
+          }
+          refreshTemplate({ r: val });
+        }}
+        className={
+          "rounded-full px-3.5 py-1.5 text-[12px] font-medium transition " +
+          (!allowed
+            ? "cursor-not-allowed bg-sunk/60 text-ink-3 opacity-55"
+            : round === val
+              ? "bg-ink text-ink-inverse"
+              : "bg-sunk text-ink-2 hover:text-ink")
+        }
+      >
+        {label}
+      </button>
+    );
+  };
 
   const formatBtn = (val: InterviewFormat, label: string) => (
     <button
@@ -356,6 +417,13 @@ export default function AssignInterviewModal({
 
           {/* Outlook-style Calendar Invite Rows */}
           <div className="flex flex-col divide-y divide-rule px-6">
+            {currentRoundLocked && currentRoundInfo.reason && (
+              <div className="py-3">
+                <p className="rounded-[12px] bg-warn-soft px-3.5 py-2.5 t-small font-medium text-ink">
+                  {currentRoundInfo.reason}
+                </p>
+              </div>
+            )}
             {/* Row 1: Candidate */}
             <div className="grid grid-cols-1 items-center gap-2 py-3.5 sm:grid-cols-[140px_1fr]">
               <span className="t-small font-medium text-ink-2">Candidate</span>
@@ -408,37 +476,47 @@ export default function AssignInterviewModal({
             {/* Row 2: Date, Time & Duration */}
             <div className="grid grid-cols-1 items-start gap-2 py-3.5 sm:grid-cols-[140px_1fr]">
               <span className="t-small pt-2 font-medium text-ink-2">Date &amp; Time *</span>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <input
-                  type="datetime-local"
-                  name="at"
-                  required
-                  value={atLocal}
-                  onChange={(e) => {
-                    setAtLocal(e.target.value);
-                    refreshTemplate({ at: e.target.value });
-                  }}
-                  className={figmaField + " max-w-[260px]"}
-                />
-                <select
-                  name="durationMin"
-                  value={durationMin}
-                  onChange={(e) => {
-                    const dur = Number(e.target.value);
-                    setDurationMin(dur);
-                    refreshTemplate({ dur });
-                  }}
-                  aria-label="Duration"
-                  className={figmaField + " w-auto"}
-                >
-                  <option value={30}>30 min</option>
-                  <option value={45}>45 min</option>
-                  <option value={60}>1 hour</option>
-                  <option value={90}>1 hr 30 min</option>
-                </select>
-                <span className="rounded-full bg-sunk px-3 py-1.5 text-[12px] font-medium text-ink-2">
-                  {formatTimeRange(atLocal, durationMin)}
-                </span>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    type="datetime-local"
+                    name="at"
+                    required
+                    min={prevRoundAfterAt !== null ? localInput(prevRoundAfterAt + 60_000) : undefined}
+                    value={atLocal}
+                    onChange={(e) => {
+                      setAtLocal(e.target.value);
+                      refreshTemplate({ at: e.target.value });
+                    }}
+                    className={figmaField + " max-w-[260px]"}
+                  />
+                  <select
+                    name="durationMin"
+                    value={durationMin}
+                    onChange={(e) => {
+                      const dur = Number(e.target.value);
+                      setDurationMin(dur);
+                      refreshTemplate({ dur });
+                    }}
+                    aria-label="Duration"
+                    className={figmaField + " w-auto"}
+                  >
+                    <option value={30}>30 min</option>
+                    <option value={45}>45 min</option>
+                    <option value={60}>1 hour</option>
+                    <option value={90}>1 hr 30 min</option>
+                  </select>
+                  <span className="rounded-full bg-sunk px-3 py-1.5 text-[12px] font-medium text-ink-2">
+                    {formatTimeRange(atLocal, durationMin)}
+                  </span>
+                </div>
+                {dateOrderError ? (
+                  <p className="t-small font-medium text-danger">{dateOrderError}</p>
+                ) : prevRoundAfterAt !== null ? (
+                  <p className="t-small text-ink-3">
+                    Must be after {prevStageName} ({slotWords(prevRoundAfterAt)}).
+                  </p>
+                ) : null}
               </div>
             </div>
 
@@ -759,7 +837,11 @@ export default function AssignInterviewModal({
               <Link href={closeHref} scroll={false} className={pillSecondary}>
                 Cancel
               </Link>
-              <button type="submit" className={pillPrimary}>
+              <button
+                type="submit"
+                disabled={submitBlocked}
+                className={pillPrimary + (submitBlocked ? " cursor-not-allowed opacity-50" : "")}
+              >
                 {isEdit
                   ? sendUpdatedInvite
                     ? "Save Updated Invite Draft"

@@ -69,3 +69,140 @@ export function waitingForRound(interviews: RoundIv[], round: 2 | 3): { applicat
   }
   return out;
 }
+
+export type OrderIv = {
+  id: string;
+  applicationTaId: string;
+  round: number;
+  state: string;
+  decision?: string | null;
+  at: number | null;
+};
+
+export type RoundAvailability = {
+  allowed: boolean;
+  reason: string | null;
+  /** The previous round's scheduled time, when the next round must come after it. */
+  afterAt: number | null;
+};
+
+/**
+ * The active interview for one round (ignoring cancelled/withdrawn). If a round was
+ * re-booked after a no-show and later held, prefer the held row (and one with decision "next").
+ */
+function pickInRound(theirs: OrderIv[], r: 1 | 2 | 3): OrderIv | null {
+  const inR = theirs.filter((iv) => roundKey(iv.round) === r);
+  if (!inR.length) return null;
+  const nextAttended = [...inR].reverse().find((iv) => iv.state === "attended" && iv.decision === "next");
+  if (nextAttended) return nextAttended;
+  const attended = [...inR].reverse().find((iv) => iv.state === "attended");
+  if (attended) return attended;
+  return inR[inR.length - 1];
+}
+
+/**
+ * Pure rule (1 Jan 2027): why a candidate cannot be booked for `targetRound` (and optionally at `at`),
+ * or null when allowed.
+ *
+ * - Stage 2 requires Stage 1 to be held ("attended") with client feedback "next" (Another round).
+ * - Final (round 3) requires Stage 2 to be held ("attended") with client feedback "next" (Another round).
+ * - A later round must be scheduled after the previous round's date & time.
+ * - A round that is already held cannot be booked again.
+ */
+export function problemWithRoundOrder(input: {
+  interviews: OrderIv[];
+  applicationTaId: string;
+  targetRound: number;
+  at?: number | null;
+  /** Ignore this interview id when editing or rescheduling an existing row. */
+  ignoreInterviewId?: string | null;
+  /** Format a timestamp for the refusal sentence (e.g. Colombo words). */
+  formatWhen?: (at: number) => string;
+}): string | null {
+  if (!Number.isInteger(input.targetRound) || input.targetRound < 1 || input.targetRound > 3) {
+    return "Choose Stage 1, Stage 2 or the Final: a position has at most three interview rounds.";
+  }
+  const target = roundKey(input.targetRound);
+  const theirs = input.interviews.filter(
+    (iv) => iv.applicationTaId === input.applicationTaId && !OFF.has(iv.state) && iv.id !== input.ignoreInterviewId,
+  );
+
+  const same = pickInRound(theirs, target);
+  if (same && same.state === "attended") {
+    if (!same.decision) {
+      return `${stageLabel(target)} is already completed. Record the client's feedback first.`;
+    }
+    if (same.decision === "next" && target < 3) {
+      return `${stageLabel(target)} is already completed. Book ${stageLabel(target + 1)} instead.`;
+    }
+    if (same.decision === "selected") {
+      return `The client has already selected this candidate in ${stageLabel(target)}.`;
+    }
+    if (same.decision === "rejected") {
+      return `The client has already rejected this candidate after ${stageLabel(target)}.`;
+    }
+    return `${stageLabel(target)} is already completed.`;
+  }
+
+  if (target > 1) {
+    const prevRound = (target - 1) as 1 | 2;
+    const prev = pickInRound(theirs, prevRound);
+    if (!prev) {
+      return `Cannot book ${stageLabel(target)} yet. Complete ${stageLabel(prevRound)} and record the client's feedback first.`;
+    }
+    if (prev.state !== "attended") {
+      if (prev.state === "no_show") {
+        return `Cannot book ${stageLabel(target)} yet. ${stageLabel(prevRound)} was a no-show — re-book and complete ${stageLabel(prevRound)} with client feedback first.`;
+      }
+      return `Cannot book ${stageLabel(target)} yet. ${stageLabel(prevRound)} has not happened yet — complete it and record the client's feedback first.`;
+    }
+    if (!prev.decision) {
+      return `Cannot book ${stageLabel(target)} yet. Record the client's feedback for ${stageLabel(prevRound)} first.`;
+    }
+    if (prev.decision === "rejected") {
+      return `Cannot book ${stageLabel(target)}. The client rejected this candidate after ${stageLabel(prevRound)}.`;
+    }
+    if (prev.decision === "selected") {
+      return `Cannot book ${stageLabel(target)}. The client has already selected this candidate after ${stageLabel(prevRound)}.`;
+    }
+    if (prev.decision !== "next") {
+      return `Cannot book ${stageLabel(target)} yet. Client feedback for ${stageLabel(prevRound)} must move the candidate to the next round.`;
+    }
+    if (input.at != null && Number.isFinite(input.at) && prev.at !== null && input.at <= prev.at) {
+      const when = input.formatWhen ? input.formatWhen(prev.at) : new Date(prev.at).toISOString();
+      return `${stageLabel(target)} must be scheduled after ${stageLabel(prevRound)} (${when}).`;
+    }
+  }
+
+  return null;
+}
+
+/** Per-round lock state and previous-round time for the booking modal. */
+export function roundAvailabilityMap(
+  interviews: OrderIv[],
+  applicationTaId: string,
+  ignoreInterviewId?: string | null,
+): Record<1 | 2 | 3, RoundAvailability> {
+  const theirs = interviews.filter(
+    (iv) => iv.applicationTaId === applicationTaId && !OFF.has(iv.state) && iv.id !== ignoreInterviewId,
+  );
+  const forRound = (r: 1 | 2 | 3): RoundAvailability => {
+    const reason = problemWithRoundOrder({
+      interviews,
+      applicationTaId,
+      targetRound: r,
+      ignoreInterviewId,
+    });
+    const prev = r > 1 ? pickInRound(theirs, (r - 1) as 1 | 2) : null;
+    return {
+      allowed: reason === null,
+      reason,
+      afterAt: prev?.at ?? null,
+    };
+  };
+  return {
+    1: forRound(1),
+    2: forRound(2),
+    3: forRound(3),
+  };
+}

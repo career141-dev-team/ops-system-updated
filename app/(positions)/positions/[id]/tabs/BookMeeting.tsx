@@ -12,7 +12,8 @@ import { teamsFake } from "@/lib/graphCalendar";
 import { requirementOrganiser } from "@/lib/meetings";
 import { closeHref, panelHref } from "@/lib/panel";
 import { can, isOperationalOps } from "@/lib/roles";
-import { nextRoundFor } from "@/lib/interviewRounds";
+import { nextRoundFor, roundAvailabilityMap, roundKey } from "@/lib/interviewRounds";
+import { localInput } from "@/lib/roleInterviews";
 import { isCandidateExternallyShortlisted } from "@/lib/setSubmissions";
 
 import type { TabProps } from "./ctx";
@@ -117,6 +118,22 @@ export default function BookMeeting({ c, sp }: TabProps) {
       }),
     );
     const defaultAtLocal = new Date(Date.now() + 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 10) + "T10:00";
+    const candidateRounds = Object.fromEntries(
+      modalCandidates.map((cand) => [
+        cand.applicationTaId,
+        {
+          defaultRound: nextRoundFor(c.itsInterviews, cand.applicationTaId),
+          availability: roundAvailabilityMap(c.itsInterviews, cand.applicationTaId),
+        },
+      ]),
+    );
+    const pickedRound = candidateRounds[picked.applicationTaId]?.defaultRound ?? 1;
+    const pickedAfterAt = candidateRounds[picked.applicationTaId]?.availability[roundKey(pickedRound)]?.afterAt ?? null;
+    const baseAtMs = Date.parse(defaultAtLocal + ":00+05:30");
+    const initialAtLocal =
+      pickedAfterAt !== null && (!Number.isFinite(baseAtMs) || baseAtMs <= pickedAfterAt)
+        ? localInput(pickedAfterAt + 86_400_000)
+        : defaultAtLocal;
     return (
       <AssignInterviewModal
         positionId={c.position.id}
@@ -129,10 +146,11 @@ export default function BookMeeting({ c, sp }: TabProps) {
         defaultOrganiserId={c.me.id}
         opsPersonName={c.me.name}
         teamsAvailable={teamsFake() || switchedOn(c.db, "switch.teamsEnabled")}
-        defaultRound={nextRoundFor(c.itsInterviews, picked.applicationTaId)}
+        defaultRound={pickedRound}
+        candidateRounds={candidateRounds}
         templateWords={inviteWords}
         defaultWebsite={c.client?.leadId ? (c.db.leads.find((l) => l.id === c.client?.leadId)?.website ?? "") : ""}
-        defaultAtLocal={defaultAtLocal}
+        defaultAtLocal={initialAtLocal}
         closeHref={close}
         backHref={`${path}?view=interviews`}
       />
