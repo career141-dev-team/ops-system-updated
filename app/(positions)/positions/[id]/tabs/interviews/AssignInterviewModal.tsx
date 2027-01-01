@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 
-import { assignInterviewAndSendAction } from "@/app/actions/interviewBooking";
+import { assignInterviewAndSendAction, updateBookedInterviewAction } from "@/app/actions/interviewBooking";
+import Icon from "@/app/Icon";
 import { figmaField, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import type { CandidateTemplateKey, TemplateWords } from "@/lib/candidateTemplates";
-import { buildInterviewEmails, parseEmailList, TEAMS_LINK_PLACEHOLDER } from "@/lib/interviewBooking";
+import { buildInterviewEmails, parseEmailList, TEAMS_LINK_PLACEHOLDER, whenInWords } from "@/lib/interviewBooking";
 import type { InterviewFormat } from "@/lib/interviews";
 
 export interface AssignInterviewCandidate {
@@ -36,11 +37,38 @@ export interface InternalAttendeeOption {
   email: string;
 }
 
+export interface EditInterviewInitial {
+  interviewId: string;
+  round: number;
+  atLocal: string;
+  durationMin: number;
+  format: InterviewFormat;
+  whereOrLink: string;
+  interviewers: string[];
+  organiserId?: string;
+}
+
+function formatTimeRange(atLocal: string, durationMin: number): string {
+  if (!atLocal) return "Pick a date and time";
+  const startMs = Date.parse(atLocal + ":00+05:30");
+  if (!Number.isFinite(startMs)) return "Pick a date and time";
+  const start = whenInWords(startMs);
+  const end = whenInWords(startMs + durationMin * 60_000);
+  return `${start.date} · ${start.time} – ${end.time} (Sri Lanka time)`;
+}
+
+/**
+ * Microsoft Outlook / Teams Calendar Invite-style Interview Booking & Edit Modal (1 Jan 2027).
+ * Supports both booking a new interview (with optional candidate picker) and editing an already-booked interview.
+ */
 export default function AssignInterviewModal({
+  mode = "book",
+  editInitial,
   positionId,
   positionTitle,
   clientName,
-  candidate,
+  candidate: initialCandidate,
+  candidates,
   clientContacts,
   organisers,
   defaultOrganiserId,
@@ -53,10 +81,14 @@ export default function AssignInterviewModal({
   closeHref,
   backHref,
 }: {
+  mode?: "book" | "edit";
+  editInitial?: EditInterviewInitial;
   positionId: string;
   positionTitle: string;
   clientName: string;
   candidate: AssignInterviewCandidate;
+  /** Optional list of candidates so top-level "Book an interview" lets Ops switch candidate in one click. */
+  candidates?: AssignInterviewCandidate[];
   clientContacts: ClientContactOption[];
   organisers: InternalAttendeeOption[];
   defaultOrganiserId: string;
@@ -71,60 +103,117 @@ export default function AssignInterviewModal({
   closeHref: string;
   backHref: string;
 }) {
-  const [round, setRound] = useState(defaultRound);
-  const [atLocal, setAtLocal] = useState(defaultAtLocal);
-  const [durationMin, setDurationMin] = useState(60);
-  const [format, setFormat] = useState<InterviewFormat>("online");
-  const [makeTeams, setMakeTeams] = useState(teamsAvailable);
-  const [whereOrLink, setWhereOrLink] = useState("");
+  const isEdit = mode === "edit" && Boolean(editInitial);
+  const [selectedCandidateId, setSelectedCandidateId] = useState(initialCandidate.applicationTaId);
+  const candidate = useMemo(
+    () => (candidates?.find((x) => x.applicationTaId === selectedCandidateId) ?? initialCandidate),
+    [candidates, selectedCandidateId, initialCandidate],
+  );
+
+  const [round, setRound] = useState(editInitial?.round ?? defaultRound);
+  const [atLocal, setAtLocal] = useState(editInitial?.atLocal ?? defaultAtLocal);
+  const [durationMin, setDurationMin] = useState(editInitial?.durationMin ?? 60);
+  const [format, setFormat] = useState<InterviewFormat>(editInitial?.format ?? "online");
+  const [makeTeams, setMakeTeams] = useState(isEdit ? false : teamsAvailable);
+  const [whereOrLink, setWhereOrLink] = useState(editInitial?.whereOrLink ?? "");
   const [panel, setPanel] = useState("");
   const [contactPoint, setContactPoint] = useState("");
   const [website, setWebsite] = useState(defaultWebsite ?? "");
   const [preparation, setPreparation] = useState("");
-  const [organiserId, setOrganiserId] = useState(defaultOrganiserId);
+  const [organiserId, setOrganiserId] = useState(editInitial?.organiserId ?? defaultOrganiserId);
+  const [updateReason, setUpdateReason] = useState("");
+  const [sendUpdatedInvite, setSendUpdatedInvite] = useState(true);
 
-  const [selectedClientEmails, setSelectedClientEmails] = useState<string[]>(() =>
-    clientContacts.map((c) => c.email.trim().toLowerCase()).filter(Boolean),
+  const knownClientEmailSet = useMemo(
+    () => new Set(clientContacts.map((c) => c.email.trim().toLowerCase()).filter(Boolean)),
+    [clientContacts],
   );
-  const [extraClientEmails, setExtraClientEmails] = useState("");
+
+  const [selectedClientEmails, setSelectedClientEmails] = useState<string[]>(() => {
+    if (editInitial?.interviewers.length) {
+      return editInitial.interviewers.map((e) => e.trim().toLowerCase()).filter((e) => knownClientEmailSet.has(e));
+    }
+    return clientContacts.map((c) => c.email.trim().toLowerCase()).filter(Boolean);
+  });
+  const [extraClientEmails, setExtraClientEmails] = useState<string>(() => {
+    if (!editInitial?.interviewers.length) return "";
+    return editInitial.interviewers
+      .map((e) => e.trim().toLowerCase())
+      .filter((e) => e && !knownClientEmailSet.has(e))
+      .join(", ");
+  });
   const [sendCandidateEmail, setSendCandidateEmail] = useState(true);
   const [candidateEmail, setCandidateEmail] = useState(candidate.email);
   const [internalAttendees, setInternalAttendees] = useState<string[]>([]);
-  const [tab, setTab] = useState<"write" | "preview">("write");
+  const [emailTab, setEmailTab] = useState<"client" | "candidate" | "preview">("client");
 
   const roleSummary = [candidate.currentDesignation, candidate.currentCompany].filter(Boolean).join(" at ");
 
-  type Fields = { r: number; at: string; dur: number; fmt: InterviewFormat; loc: string; panel: string; contact: string; site: string; prep: string };
-  const current: Fields = { r: round, at: atLocal, dur: durationMin, fmt: format, loc: whereOrLink, panel, contact: contactPoint, site: website, prep: preparation };
+  type Fields = {
+    candName: string;
+    candSummary: string;
+    r: number;
+    at: string;
+    dur: number;
+    fmt: InterviewFormat;
+    loc: string;
+    panel: string;
+    contact: string;
+    site: string;
+    prep: string;
+  };
+  const current: Fields = {
+    candName: candidate.name,
+    candSummary: roleSummary,
+    r: round,
+    at: atLocal,
+    dur: durationMin,
+    fmt: format,
+    loc: whereOrLink,
+    panel,
+    contact: contactPoint,
+    site: website,
+    prep: preparation,
+  };
   const buildFreshEmails = (f: Fields) =>
-    buildInterviewEmails({
-      candidateName: candidate.name,
-      clientName,
-      positionTitle,
-      round: f.r,
-      at: f.at ? Date.parse(f.at + ":00+05:30") : null,
-      durationMin: f.dur,
-      format: f.fmt,
-      whereOrLink: f.loc,
-      opsPersonName,
-      candidateRoleSummary: roleSummary || undefined,
-      panel: f.panel,
-      contactPoint: f.contact,
-      website: f.site,
-      preparation: f.prep,
-    }, templateWords);
+    buildInterviewEmails(
+      {
+        candidateName: f.candName,
+        clientName,
+        positionTitle,
+        round: f.r,
+        at: f.at ? Date.parse(f.at + ":00+05:30") : null,
+        durationMin: f.dur,
+        format: f.fmt,
+        whereOrLink: f.loc,
+        opsPersonName,
+        candidateRoleSummary: f.candSummary || undefined,
+        panel: f.panel,
+        contactPoint: f.contact,
+        website: f.site,
+        preparation: f.prep,
+      },
+      templateWords,
+    );
 
   const initialEmails = useMemo(() => buildFreshEmails(current), []);
-  const [clientSubject, setClientSubject] = useState(initialEmails.clientSubject);
+  const [clientSubject, setClientSubject] = useState(isEdit ? `Updated: ${initialEmails.clientSubject}` : initialEmails.clientSubject);
   const [clientBody, setClientBody] = useState(initialEmails.clientBody);
-  const [candidateSubject, setCandidateSubject] = useState(initialEmails.candidateSubject);
+  const [candidateSubject, setCandidateSubject] = useState(isEdit ? `Updated: ${initialEmails.candidateSubject}` : initialEmails.candidateSubject);
   const [candidateBody, setCandidateBody] = useState(initialEmails.candidateBody);
 
-  // What the templates last wrote: an email still equal to it follows the details; one a person changed is left alone.
-  const lastBuilt = useRef(initialEmails);
-  /** Rewrites the emails from the templates with the details as they now stand; `force` also replaces any typing. */
+  const lastBuilt = useRef({
+    clientSubject: isEdit ? `Updated: ${initialEmails.clientSubject}` : initialEmails.clientSubject,
+    clientBody: initialEmails.clientBody,
+    candidateSubject: isEdit ? `Updated: ${initialEmails.candidateSubject}` : initialEmails.candidateSubject,
+    candidateBody: initialEmails.candidateBody,
+  });
+
   const refreshTemplates = (next: Partial<Fields> = {}, force = false) => {
-    const built = buildFreshEmails({ ...current, ...next });
+    const raw = buildFreshEmails({ ...current, ...next });
+    const built = isEdit
+      ? { ...raw, clientSubject: `Updated: ${raw.clientSubject}`, candidateSubject: `Updated: ${raw.candidateSubject}` }
+      : raw;
     const was = lastBuilt.current;
     const keep = (now: string, old: string, fresh: string) => (force || now === old ? fresh : now);
     setClientSubject((v) => keep(v, was.clientSubject, built.clientSubject));
@@ -134,6 +223,15 @@ export default function AssignInterviewModal({
     lastBuilt.current = built;
   };
 
+  const handleCandidateSwitch = (nextId: string) => {
+    setSelectedCandidateId(nextId);
+    const nextCand = candidates?.find((x) => x.applicationTaId === nextId);
+    if (!nextCand) return;
+    setCandidateEmail(nextCand.email);
+    const nextSummary = [nextCand.currentDesignation, nextCand.currentCompany].filter(Boolean).join(" at ");
+    refreshTemplates({ candName: nextCand.name, candSummary: nextSummary });
+  };
+
   const allClientRecipients = useMemo(
     () => parseEmailList([...selectedClientEmails, ...parseEmailList(extraClientEmails)]),
     [selectedClientEmails, extraClientEmails],
@@ -141,8 +239,8 @@ export default function AssignInterviewModal({
 
   const previewLinkLabel =
     format === "online"
-      ? whereOrLink.trim() || (makeTeams ? "[Microsoft Teams link generated via Graph API on submit]" : "(missing link)")
-      : whereOrLink.trim() || (format === "phone" ? "Phone call" : "(missing address)");
+      ? whereOrLink.trim() || (makeTeams ? "[Microsoft Teams link will be generated automatically]" : "(add Teams link)")
+      : whereOrLink.trim() || (format === "phone" ? "Phone call" : "(add office address)");
 
   const renderPreviewBody = (raw: string) =>
     raw.replace(new RegExp(TEAMS_LINK_PLACEHOLDER.replace(/[{}]/g, "\\$&"), "gi"), previewLinkLabel);
@@ -152,84 +250,91 @@ export default function AssignInterviewModal({
     setter(list.includes(key) ? list.filter((x) => x !== key) : [...list, key]);
   };
 
+  const stageBtn = (val: number, label: string) => (
+    <button
+      key={val}
+      type="button"
+      onClick={() => {
+        setRound(val);
+        refreshTemplates({ r: val });
+      }}
+      className={
+        "rounded-full px-3.5 py-1.5 text-[12px] font-medium transition " +
+        (round === val ? "bg-ink text-ink-inverse" : "bg-sunk text-ink-2 hover:text-ink")
+      }
+    >
+      {label}
+    </button>
+  );
+
+  const formatBtn = (val: InterviewFormat, label: string) => (
+    <button
+      key={val}
+      type="button"
+      onClick={() => {
+        setFormat(val);
+        refreshTemplates({ fmt: val });
+      }}
+      className={
+        "rounded-full px-3.5 py-1.5 text-[12px] font-medium transition " +
+        (format === val ? "bg-brand text-ink-inverse" : "bg-sunk text-ink-2 hover:text-ink")
+      }
+    >
+      {label}
+    </button>
+  );
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Assign interview for ${candidate.name}`}
+      aria-label={isEdit ? `Edit interview for ${candidate.name}` : `Schedule interview for ${candidate.name}`}
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/45 p-4 sm:p-6"
     >
-      <div className="my-4 flex w-full max-w-[900px] flex-col gap-5 rounded-[28px] bg-surface p-6 shadow-2xl sm:p-7">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rule pb-4">
-          <div>
-            <p className="t-micro text-brand">ASSIGN INTERVIEW &amp; TEAMS MEETING</p>
-            <h2 className="t-h2 text-ink">
-              {candidate.name} — {positionTitle}
-            </h2>
-            <p className="t-small text-ink-3">
-              {clientName} · Set {candidate.setNumber} ·{" "}
-              {candidate.shortlistStage === "external" ? "External Shortlist" : "Internal Shortlist (will move to External on booking)"}
-            </p>
-          </div>
-          <Link href={closeHref} scroll={false} className="rounded-full bg-sunk px-3.5 py-1.5 t-small text-ink hover:bg-ink hover:text-ink-inverse">
-            Close
-          </Link>
-        </div>
-
-        {/* Candidate Details Summary */}
-        <div className="grid grid-cols-1 gap-3 rounded-[18px] bg-sunk p-4 sm:grid-cols-3">
-          <div>
-            <p className="t-micro text-ink-3">CANDIDATE</p>
-            <p className="t-body-m text-ink">{candidate.name}</p>
-            {roleSummary && <p className="t-small text-ink-2">{roleSummary}</p>}
-            {(candidate.age || candidate.notice) && (
-              <p className="t-small text-ink-3">
-                {[candidate.age ? `Age ${candidate.age}` : "", candidate.notice ? `Notice: ${candidate.notice}` : ""].filter(Boolean).join(" · ")}
+      <div className="my-4 flex w-full max-w-[920px] flex-col overflow-hidden rounded-[24px] bg-surface shadow-2xl">
+        {/* Outlook / Teams Calendar Invite Top Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-sunk/60 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-brand text-ink-inverse">
+              <Icon name="calendar" size={20} />
+            </span>
+            <div>
+              <p className="t-micro uppercase tracking-[0.5px] text-brand">
+                {isEdit ? "Edit Calendar Invite" : "New Interview Calendar Invite"}
               </p>
-            )}
+              <h2 className="t-h3 text-ink">
+                {clientName} · {positionTitle}
+              </h2>
+            </div>
           </div>
-          <div>
-            <p className="t-micro text-ink-3">CONTACT</p>
-            <p className="t-small text-ink">
-              {candidate.phone ? (
-                <a href={`tel:${candidate.phone.replace(/\s+/g, "")}`} className="text-brand hover:underline">
-                  {candidate.phone}
-                </a>
-              ) : (
-                "No phone on file"
-              )}
-            </p>
-            <p className="t-small text-ink-2">{candidateEmail || "Enter candidate email below"}</p>
-          </div>
-          <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
-            {candidate.fileId && (
-              <a
-                href={`/api/files/${candidate.fileId}/view`}
-                target="_blank"
-                rel="noreferrer"
-                className={pillSecondary + " !px-3.5 !py-1.5 !text-[12px]"}
-              >
-                View CV
-              </a>
-            )}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 rounded-full border border-rule bg-surface p-1">
+              {stageBtn(1, "Stage 1")}
+              {stageBtn(2, "Stage 2")}
+              {stageBtn(3, "Final")}
+            </div>
             <Link
-              href={`/positions/${positionId}/candidates/${encodeURIComponent(candidate.applicationTaId)}`}
-              className={pillSecondary + " !px-3.5 !py-1.5 !text-[12px]"}
+              href={closeHref}
+              scroll={false}
+              className="rounded-full border border-rule bg-surface px-3.5 py-1.5 t-small text-ink hover:bg-sunk"
             >
-              Open Profile
+              Close
             </Link>
           </div>
         </div>
 
-        <form action={assignInterviewAndSendAction} className="flex flex-col gap-5">
+        <form action={isEdit ? updateBookedInterviewAction : assignInterviewAndSendAction} className="flex flex-col">
+          {isEdit && editInitial && <input type="hidden" name="interviewId" value={editInitial.interviewId} />}
           <input type="hidden" name="positionId" value={positionId} />
           <input type="hidden" name="setId" value={candidate.setId} />
           <input type="hidden" name="applicationTaId" value={candidate.applicationTaId} />
           <input type="hidden" name="candidateName" value={candidate.name} />
+          <input type="hidden" name="round" value={round} />
+          <input type="hidden" name="format" value={format} />
           <input type="hidden" name="back" value={backHref} />
           <input type="hidden" name="sendCandidateEmail" value={sendCandidateEmail ? "1" : "0"} />
           <input type="hidden" name="makeTeams" value={makeTeams ? "1" : "0"} />
+          {isEdit && <input type="hidden" name="sendUpdatedInvite" value={sendUpdatedInvite ? "1" : "0"} />}
           {selectedClientEmails.map((em) => (
             <input key={em} type="hidden" name="clientEmail" value={em} />
           ))}
@@ -237,280 +342,398 @@ export default function AssignInterviewModal({
             <input key={em} type="hidden" name="internalAttendee" value={em} />
           ))}
 
-          {/* Section 1: Meeting & Microsoft Graph Teams Settings */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <label className="flex flex-col gap-1 t-small text-ink-2">
-              Round
-              <select
-                name="round"
-                value={round}
-                onChange={(e) => {
-                  const r = Number(e.target.value);
-                  setRound(r);
-                  refreshTemplates({ r });
-                }}
-                className={figmaField}
-              >
-                <option value={1}>Stage 1 (1st Interview)</option>
-                <option value={2}>Stage 2 (2nd Interview)</option>
-                <option value={3}>Final Interview</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 t-small text-ink-2 sm:col-span-2">
-              Date &amp; Time (Sri Lanka / IST) *
-              <input
-                type="datetime-local"
-                name="at"
-                required
-                value={atLocal}
-                onChange={(e) => {
-                  setAtLocal(e.target.value);
-                  refreshTemplates({ at: e.target.value });
-                }}
-                className={figmaField}
-              />
-            </label>
-            <label className="flex flex-col gap-1 t-small text-ink-2">
-              Duration
-              <select
-                name="durationMin"
-                value={durationMin}
-                onChange={(e) => {
-                  const dur = Number(e.target.value);
-                  setDurationMin(dur);
-                  refreshTemplates({ dur });
-                }}
-                className={figmaField}
-              >
-                <option value={30}>30 minutes</option>
-                <option value={45}>45 minutes</option>
-                <option value={60}>60 minutes</option>
-                <option value={90}>90 minutes</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 t-small text-ink-2">
-              Format
-              <select
-                name="format"
-                value={format}
-                onChange={(e) => {
-                  const fmt = e.target.value as InterviewFormat;
-                  setFormat(fmt);
-                  refreshTemplates({ fmt });
-                }}
-                className={figmaField}
-              >
-                <option value="online">Online (Teams)</option>
-                <option value="onsite">Onsite (Office)</option>
-                <option value="phone">Phone call</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 t-small text-ink-2 sm:col-span-2">
-              {format === "online" ? "Meeting link (leave blank to auto-create via Teams Graph API)" : format === "onsite" ? "Office address *" : "Phone details"}
-              <input
-                name="whereOrLink"
-                value={whereOrLink}
-                onChange={(e) => {
-                  setWhereOrLink(e.target.value);
-                  refreshTemplates({ loc: e.target.value });
-                }}
-                placeholder={format === "online" ? "Auto-created Microsoft Teams link" : "Enter address or phone note"}
-                className={figmaField}
-              />
-            </label>
-            <label className="flex flex-col gap-1 t-small text-ink-2">
-              Calendar Organiser
-              <select name="organiserId" value={organiserId} onChange={(e) => setOrganiserId(e.target.value)} className={figmaField}>
-                {organisers.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {/* What the owner's templates ask for (16 Dec). A field left empty is left out of the emails. */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 t-small text-ink-2">
-              Panel (who interviews)
-              <input name="panel" value={panel} onChange={(e) => (setPanel(e.target.value), refreshTemplates({ panel: e.target.value }))} placeholder="e.g. Finance Director, HR Manager" className={figmaField} />
-            </label>
-            {format === "onsite" ? (
-              <label className="flex flex-col gap-1 t-small text-ink-2">
-                Contact point at the office
-                <input name="contactPoint" value={contactPoint} onChange={(e) => (setContactPoint(e.target.value), refreshTemplates({ contact: e.target.value }))} placeholder="Name and phone of who meets them" className={figmaField} />
-              </label>
-            ) : (
-              <input type="hidden" name="contactPoint" value="" />
-            )}
-            {round <= 1 && (
-              <label className="flex flex-col gap-1 t-small text-ink-2">
-                Company website
-                <input name="website" value={website} onChange={(e) => (setWebsite(e.target.value), refreshTemplates({ site: e.target.value }))} placeholder="www.example.com" className={figmaField} />
-              </label>
-            )}
-            {round >= 2 && (
-              <label className="flex flex-col gap-1 t-small text-ink-2 sm:col-span-2">
-                Assessment or presentation to prepare
-                <input name="preparation" value={preparation} onChange={(e) => (setPreparation(e.target.value), refreshTemplates({ prep: e.target.value }))} placeholder="Leave empty if there is none" className={figmaField} />
-              </label>
-            )}
-          </div>
-
-          {format !== "phone" && (
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-[14px] bg-brand-tint/60 px-4 py-2.5 t-small text-ink">
-              <input
-                type="checkbox"
-                checked={makeTeams}
-                onChange={(e) => setMakeTeams(e.target.checked)}
-                className="accent-ink"
-              />
-              <span>
-                <strong>Create Microsoft Teams link &amp; Outlook calendar event via Graph API</strong>{" "}
-                {!teamsAvailable && <span className="text-warn">(Note: Teams switch is currently off in Settings)</span>}
-              </span>
-            </label>
-          )}
-
-          {/* Section 2: Recipients (Client + Candidate + Optional Internal TA) */}
-          <div className="grid grid-cols-1 gap-4 rounded-[18px] border border-rule p-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <p className="t-micro text-ink-3">CLIENT ATTENDEES / EMAIL RECIPIENTS *</p>
-              {clientContacts.length > 0 ? (
-                <div className="flex flex-col gap-1.5">
-                  {clientContacts.map((ct) => {
-                    const key = ct.email.trim().toLowerCase();
-                    return (
-                      <label key={key} className="inline-flex cursor-pointer items-center gap-2 t-small text-ink">
-                        <input
-                          type="checkbox"
-                          checked={selectedClientEmails.includes(key)}
-                          onChange={() => toggleIn(selectedClientEmails, key, setSelectedClientEmails)}
-                          className="accent-ink"
-                        />
-                        <span>
-                          <strong>{ct.name || ct.email}</strong>
-                          {ct.role ? ` (${ct.role})` : ""} — <span className="text-ink-3">{ct.email}</span>
-                        </span>
-                      </label>
-                    );
-                  })}
+          {/* Outlook-style Calendar Invite Rows */}
+          <div className="flex flex-col divide-y divide-rule px-6">
+            {/* Row 1: Candidate (selector when multiple, summary badge always) */}
+            <div className="grid grid-cols-1 items-center gap-2 py-3.5 sm:grid-cols-[140px_1fr]">
+              <span className="t-small font-medium text-ink-2">Candidate</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {!isEdit && candidates && candidates.length > 1 ? (
+                  <select
+                    value={selectedCandidateId}
+                    onChange={(e) => handleCandidateSwitch(e.target.value)}
+                    aria-label="Select candidate"
+                    className={figmaField + " max-w-[360px] font-medium"}
+                  >
+                    {candidates.map((cand) => (
+                      <option key={cand.applicationTaId} value={cand.applicationTaId}>
+                        {cand.name} {cand.setNumber ? `(Set ${cand.setNumber})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="t-body-m font-semibold text-ink">{candidate.name}</span>
+                    {roleSummary && <span className="t-small text-ink-3">· {roleSummary}</span>}
+                    {candidate.phone && (
+                      <a href={`tel:${candidate.phone.replace(/\s+/g, "")}`} className="t-small text-brand hover:underline">
+                        · {candidate.phone}
+                      </a>
+                    )}
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  {candidate.fileId && (
+                    <a
+                      href={`/api/files/${candidate.fileId}/view`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={pillSecondary + " !px-3 !py-1 !text-[12px]"}
+                    >
+                      View CV
+                    </a>
+                  )}
+                  <Link
+                    href={`/positions/${positionId}/candidates/${encodeURIComponent(candidate.applicationTaId)}`}
+                    className={pillSecondary + " !px-3 !py-1 !text-[12px]"}
+                  >
+                    Profile
+                  </Link>
                 </div>
-              ) : (
-                <p className="t-small text-ink-3">No saved contacts on this client yet — enter emails below.</p>
-              )}
-              <input
-                name="extraClientEmails"
-                value={extraClientEmails}
-                onChange={(e) => setExtraClientEmails(e.target.value)}
-                placeholder="Additional client emails (comma-separated)"
-                className={figmaField}
-              />
+              </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <p className="t-micro text-ink-3">CANDIDATE EMAIL RECIPIENT</p>
-              <label className="inline-flex cursor-pointer items-center gap-2 t-small text-ink">
-                <input
-                  type="checkbox"
-                  checked={sendCandidateEmail}
-                  onChange={(e) => setSendCandidateEmail(e.target.checked)}
-                  className="accent-ink"
-                />
-                <span>Send interview invitation email (with Teams link &amp; .ics) to candidate</span>
-              </label>
-              <input
-                name="candidateEmail"
-                type="email"
-                value={candidateEmail}
-                onChange={(e) => setCandidateEmail(e.target.value)}
-                placeholder="candidate@example.com"
-                disabled={!sendCandidateEmail}
-                className={figmaField}
-              />
-              {organisers.length > 1 && (
-                <details className="mt-1">
-                  <summary className="cursor-pointer t-small text-ink-3 hover:text-ink">
-                    Optional: add internal Ops/TA attendees to Outlook calendar ({internalAttendees.length} selected)
-                  </summary>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {organisers.map((o) => {
-                      const key = o.email.trim().toLowerCase();
+            {/* Row 2: Date, Time & Duration (Outlook style) */}
+            <div className="grid grid-cols-1 items-start gap-2 py-3.5 sm:grid-cols-[140px_1fr]">
+              <span className="t-small pt-2 font-medium text-ink-2">Date &amp; Time *</span>
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    type="datetime-local"
+                    name="at"
+                    required
+                    value={atLocal}
+                    onChange={(e) => {
+                      setAtLocal(e.target.value);
+                      refreshTemplates({ at: e.target.value });
+                    }}
+                    className={figmaField + " max-w-[260px]"}
+                  />
+                  <select
+                    name="durationMin"
+                    value={durationMin}
+                    onChange={(e) => {
+                      const dur = Number(e.target.value);
+                      setDurationMin(dur);
+                      refreshTemplates({ dur });
+                    }}
+                    aria-label="Duration"
+                    className={figmaField + " w-auto"}
+                  >
+                    <option value={30}>30 min</option>
+                    <option value={45}>45 min</option>
+                    <option value={60}>1 hour</option>
+                    <option value={90}>1 hr 30 min</option>
+                  </select>
+                  <span className="rounded-full bg-sunk px-3 py-1.5 text-[12px] font-medium text-ink-2">
+                    {formatTimeRange(atLocal, durationMin)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Row 3: Invitees — Client (Required) */}
+            <div className="grid grid-cols-1 items-start gap-2 py-3.5 sm:grid-cols-[140px_1fr]">
+              <span className="t-small pt-1.5 font-medium text-ink-2">To (Client) *</span>
+              <div className="flex flex-col gap-2">
+                {clientContacts.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {clientContacts.map((ct) => {
+                      const key = ct.email.trim().toLowerCase();
+                      const picked = selectedClientEmails.includes(key);
                       return (
-                        <label key={o.id} className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-sunk px-2.5 py-1 text-[12px] text-ink">
-                          <input
-                            type="checkbox"
-                            checked={internalAttendees.includes(key)}
-                            onChange={() => toggleIn(internalAttendees, key, setInternalAttendees)}
-                            className="accent-ink"
-                          />
-                          <span>{o.name}</span>
-                        </label>
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => toggleIn(selectedClientEmails, key, setSelectedClientEmails)}
+                          className={
+                            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] transition " +
+                            (picked
+                              ? "border-brand bg-bg-brand font-medium text-brand"
+                              : "border-rule bg-surface text-ink-2 hover:bg-sunk")
+                          }
+                        >
+                          <span>{picked ? "✓" : "+"}</span>
+                          <span>{ct.name || ct.email}</span>
+                          {ct.role && <span className="opacity-70">({ct.role})</span>}
+                        </button>
                       );
                     })}
                   </div>
-                </details>
-              )}
+                )}
+                <input
+                  name="extraClientEmails"
+                  value={extraClientEmails}
+                  onChange={(e) => setExtraClientEmails(e.target.value)}
+                  placeholder="Add client / panel email addresses (comma-separated)"
+                  className={figmaField}
+                />
+              </div>
             </div>
+
+            {/* Row 4: Candidate Invite */}
+            <div className="grid grid-cols-1 items-start gap-2 py-3.5 sm:grid-cols-[140px_1fr]">
+              <span className="t-small pt-1.5 font-medium text-ink-2">Candidate Email</span>
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    name="candidateEmail"
+                    type="email"
+                    value={candidateEmail}
+                    onChange={(e) => setCandidateEmail(e.target.value)}
+                    placeholder="candidate@example.com"
+                    disabled={!sendCandidateEmail}
+                    className={figmaField + " max-w-[340px]"}
+                  />
+                  <label className="inline-flex cursor-pointer items-center gap-2 t-small text-ink">
+                    <input
+                      type="checkbox"
+                      checked={sendCandidateEmail}
+                      onChange={(e) => setSendCandidateEmail(e.target.checked)}
+                      className="accent-ink"
+                    />
+                    <span>Send calendar invite to candidate too</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Row 5: Location / Microsoft Teams Toggle */}
+            <div className="grid grid-cols-1 items-start gap-2 py-3.5 sm:grid-cols-[140px_1fr]">
+              <span className="t-small pt-1.5 font-medium text-ink-2">Location</span>
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  {formatBtn("online", "Microsoft Teams (Online)")}
+                  {formatBtn("onsite", "In person (Office)")}
+                  {formatBtn("phone", "Phone call")}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    name="whereOrLink"
+                    value={whereOrLink}
+                    onChange={(e) => {
+                      setWhereOrLink(e.target.value);
+                      refreshTemplates({ loc: e.target.value });
+                    }}
+                    placeholder={
+                      format === "online"
+                        ? makeTeams
+                          ? "Leave blank to auto-create Microsoft Teams link"
+                          : "Paste Microsoft Teams / Zoom meeting link"
+                        : format === "onsite"
+                          ? "Enter client office address *"
+                          : "Phone number or call note"
+                    }
+                    className={figmaField + " min-w-[260px] flex-1"}
+                  />
+                  {format !== "phone" && (
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-brand-tint/60 px-3.5 py-2 text-[12px] font-medium text-ink">
+                      <input
+                        type="checkbox"
+                        checked={makeTeams}
+                        onChange={(e) => setMakeTeams(e.target.checked)}
+                        className="accent-ink"
+                      />
+                      <span>{isEdit ? "Create new Teams link" : "Auto-create Teams meeting"}</span>
+                      {!teamsAvailable && <span className="text-warn">(Teams off)</span>}
+                    </label>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Row 6: Panel, Organiser & Optional Details */}
+            <div className="grid grid-cols-1 items-start gap-2 py-3.5 sm:grid-cols-[140px_1fr]">
+              <span className="t-small pt-1.5 font-medium text-ink-2">Details</span>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <input
+                  name="panel"
+                  value={panel}
+                  onChange={(e) => (setPanel(e.target.value), refreshTemplates({ panel: e.target.value }))}
+                  placeholder="Panel (e.g. HR Manager, Director)"
+                  className={figmaField}
+                />
+                {format === "onsite" ? (
+                  <input
+                    name="contactPoint"
+                    value={contactPoint}
+                    onChange={(e) => (setContactPoint(e.target.value), refreshTemplates({ contact: e.target.value }))}
+                    placeholder="Contact point at office"
+                    className={figmaField}
+                  />
+                ) : (
+                  <input type="hidden" name="contactPoint" value="" />
+                )}
+                {round <= 1 && (
+                  <input
+                    name="website"
+                    value={website}
+                    onChange={(e) => (setWebsite(e.target.value), refreshTemplates({ site: e.target.value }))}
+                    placeholder="Company website (optional)"
+                    className={figmaField}
+                  />
+                )}
+                {round >= 2 && (
+                  <input
+                    name="preparation"
+                    value={preparation}
+                    onChange={(e) => (setPreparation(e.target.value), refreshTemplates({ prep: e.target.value }))}
+                    placeholder="Preparation / presentation note"
+                    className={figmaField}
+                  />
+                )}
+                <select
+                  name="organiserId"
+                  value={organiserId}
+                  onChange={(e) => setOrganiserId(e.target.value)}
+                  aria-label="Calendar organiser"
+                  className={figmaField}
+                >
+                  {organisers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      Organiser: {m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Optional Internal Attendees (CC) */}
+            {organisers.length > 1 && (
+              <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[140px_1fr]">
+                <span className="t-small font-medium text-ink-3">Optional (CC)</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {organisers.map((o) => {
+                    const key = o.email.trim().toLowerCase();
+                    const picked = internalAttendees.includes(key);
+                    return (
+                      <button
+                        key={o.id}
+                        type="button"
+                        onClick={() => toggleIn(internalAttendees, key, setInternalAttendees)}
+                        className={
+                          "rounded-full border px-2.5 py-1 text-[12px] transition " +
+                          (picked
+                            ? "border-ink bg-ink text-ink-inverse"
+                            : "border-rule bg-surface text-ink-3 hover:text-ink")
+                        }
+                      >
+                        {picked ? "✓ " : "+ "}
+                        {o.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Edit-mode reason & send-update toggle */}
+            {isEdit && (
+              <div className="grid grid-cols-1 items-center gap-2 py-3.5 sm:grid-cols-[140px_1fr]">
+                <span className="t-small font-medium text-ink-2">Update Note</span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    name="updateReason"
+                    value={updateReason}
+                    onChange={(e) => setUpdateReason(e.target.value)}
+                    placeholder="Optional reason for edit / reschedule (e.g. Client requested 30 min later)"
+                    className={figmaField + " min-w-[260px] flex-1"}
+                  />
+                  <label className="inline-flex cursor-pointer items-center gap-2 t-small font-medium text-ink">
+                    <input
+                      type="checkbox"
+                      checked={sendUpdatedInvite}
+                      onChange={(e) => setSendUpdatedInvite(e.target.checked)}
+                      className="accent-ink"
+                    />
+                    <span>Send updated calendar invite</span>
+                  </label>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Section 3: Write & Live Preview Tabs */}
-          <div className="flex flex-col gap-3 rounded-[18px] border border-rule p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1 rounded-full bg-sunk p-1">
-                <button
-                  type="button"
-                  onClick={() => setTab("write")}
-                  className={"rounded-full px-3.5 py-1 t-small font-medium " + (tab === "write" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}
-                >
-                  Write Emails
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab("preview")}
-                  className={"rounded-full px-3.5 py-1 t-small font-medium " + (tab === "preview" ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")}
-                >
-                  Preview Both Emails
-                </button>
+          {/* Standard Career 141 Invite Message Editor & Preview */}
+          {(!isEdit || sendUpdatedInvite) && (
+            <div className="mx-6 my-4 flex flex-col gap-3 rounded-[18px] border border-rule bg-sunk/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1 rounded-full bg-surface p-1 shadow-xs">
+                  {(
+                    [
+                      ["client", "Client Invite"],
+                      ["candidate", "Candidate Invite"],
+                      ["preview", "Preview Both"],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setEmailTab(k)}
+                      className={
+                        "rounded-full px-3.5 py-1 text-[12px] font-medium " +
+                        (emailTab === k ? "bg-ink text-ink-inverse" : "text-ink-2 hover:text-ink")
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-2">
+                    <Icon name="file" size={12} className="text-brand" /> invite.ics attached
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => refreshTemplates({}, true)}
+                    className="t-small text-brand hover:underline"
+                  >
+                    Reset to standard format
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => refreshTemplates({}, true)}
-                className="t-small text-brand hover:underline"
-              >
-                Reset text to template
-              </button>
-            </div>
 
-            {tab === "write" ? (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {/* Keep all 4 fields submitted regardless of which tab is visible */}
+              {emailTab !== "client" && (
+                <>
+                  <input type="hidden" name="clientSubject" value={clientSubject} />
+                  <input type="hidden" name="clientBody" value={clientBody} />
+                </>
+              )}
+              {emailTab !== "candidate" && (
+                <>
+                  <input type="hidden" name="candidateSubject" value={candidateSubject} />
+                  <input type="hidden" name="candidateBody" value={candidateBody} />
+                </>
+              )}
+
+              {emailTab === "client" && (
                 <div className="flex flex-col gap-2">
-                  <p className="t-micro text-ink-3">1. CLIENT INTERVIEW EMAIL</p>
                   <input
                     name="clientSubject"
                     value={clientSubject}
                     onChange={(e) => setClientSubject(e.target.value)}
                     placeholder="Client email subject"
-                    className={figmaField}
+                    className={figmaField + " bg-surface"}
                   />
                   <textarea
                     name="clientBody"
                     rows={9}
                     value={clientBody}
                     onChange={(e) => setClientBody(e.target.value)}
-                    className={figmaField + " font-mono text-[12px]"}
+                    className={figmaField + " bg-surface font-sans text-[13px]"}
                   />
                 </div>
+              )}
+
+              {emailTab === "candidate" && (
                 <div className={"flex flex-col gap-2 " + (!sendCandidateEmail ? "opacity-50" : "")}>
-                  <p className="t-micro text-ink-3">2. CANDIDATE INTERVIEW EMAIL</p>
                   <input
                     name="candidateSubject"
                     value={candidateSubject}
                     onChange={(e) => setCandidateSubject(e.target.value)}
                     placeholder="Candidate email subject"
                     disabled={!sendCandidateEmail}
-                    className={figmaField}
+                    className={figmaField + " bg-surface"}
                   />
                   <textarea
                     name="candidateBody"
@@ -518,66 +741,79 @@ export default function AssignInterviewModal({
                     value={candidateBody}
                     onChange={(e) => setCandidateBody(e.target.value)}
                     disabled={!sendCandidateEmail}
-                    className={figmaField + " font-mono text-[12px]"}
+                    className={figmaField + " bg-surface font-sans text-[13px]"}
                   />
                 </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <input type="hidden" name="clientSubject" value={clientSubject} />
-                <input type="hidden" name="clientBody" value={clientBody} />
-                <input type="hidden" name="candidateSubject" value={candidateSubject} />
-                <input type="hidden" name="candidateBody" value={candidateBody} />
+              )}
 
-                <div className="flex flex-col gap-2 rounded-[14px] bg-sunk p-4">
-                  <p className="t-micro text-brand">CLIENT EMAIL PREVIEW</p>
-                  <p className="t-small text-ink-2">
-                    <strong>To:</strong> {allClientRecipients.join(", ") || "(select a client email above)"}
-                  </p>
-                  <p className="t-small text-ink">
-                    <strong>Subject:</strong> {clientSubject}
-                  </p>
-                  <p className="t-small text-ink-3">Attachment: interview-{candidate.name.toLowerCase().replace(/\s+/g, "-")}-round-{round}.ics</p>
-                  <pre className="mt-1 whitespace-pre-wrap rounded-[10px] bg-surface p-3 font-sans text-[13px] text-ink">
-                    {renderPreviewBody(clientBody)}
-                  </pre>
+              {emailTab === "preview" && (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <div className="flex flex-col gap-1.5 rounded-[14px] bg-surface p-4">
+                    <p className="t-micro text-brand">CLIENT INVITE PREVIEW</p>
+                    <p className="t-small text-ink-2">
+                      <strong>To:</strong> {allClientRecipients.join(", ") || "(add client email above)"}
+                    </p>
+                    <p className="t-small text-ink">
+                      <strong>Subject:</strong> {clientSubject}
+                    </p>
+                    <pre className="mt-1 whitespace-pre-wrap rounded-[10px] bg-sunk/60 p-3 font-sans text-[13px] text-ink">
+                      {renderPreviewBody(clientBody)}
+                    </pre>
+                  </div>
+                  <div className="flex flex-col gap-1.5 rounded-[14px] bg-surface p-4">
+                    <p className="t-micro text-brand">CANDIDATE INVITE PREVIEW</p>
+                    {sendCandidateEmail ? (
+                      <>
+                        <p className="t-small text-ink-2">
+                          <strong>To:</strong> {candidateEmail || "(enter candidate email above)"}
+                        </p>
+                        <p className="t-small text-ink">
+                          <strong>Subject:</strong> {candidateSubject}
+                        </p>
+                        <pre className="mt-1 whitespace-pre-wrap rounded-[10px] bg-sunk/60 p-3 font-sans text-[13px] text-ink">
+                          {renderPreviewBody(candidateBody)}
+                        </pre>
+                      </>
+                    ) : (
+                      <p className="t-small text-ink-3">Candidate invite is unchecked — only the client invite will be sent.</p>
+                    )}
+                  </div>
                 </div>
+              )}
+            </div>
+          )}
 
-                <div className="flex flex-col gap-2 rounded-[14px] bg-sunk p-4">
-                  <p className="t-micro text-brand">CANDIDATE EMAIL PREVIEW</p>
-                  {sendCandidateEmail ? (
-                    <>
-                      <p className="t-small text-ink-2">
-                        <strong>To:</strong> {candidateEmail || "(enter candidate email above)"}
-                      </p>
-                      <p className="t-small text-ink">
-                        <strong>Subject:</strong> {candidateSubject}
-                      </p>
-                      <p className="t-small text-ink-3">Attachment: interview-{candidate.name.toLowerCase().replace(/\s+/g, "-")}-round-{round}.ics</p>
-                      <pre className="mt-1 whitespace-pre-wrap rounded-[10px] bg-surface p-3 font-sans text-[13px] text-ink">
-                        {renderPreviewBody(candidateBody)}
-                      </pre>
-                    </>
-                  ) : (
-                    <p className="t-small text-ink-3">Candidate email is unchecked — only the client email will be sent.</p>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Footer Submit Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
+          {/* Footer Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule bg-sunk/40 px-6 py-4">
             <p className="t-small text-ink-3">
-              All outbound safety locks (test mode, do-not-contact, daily cap) remain enforced automatically.
+              Standard Career 141 format · Outlook calendar &amp; .ics invite synced automatically.
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="submit" name="sendNow" value="0" className={pillSecondary}>
-                Create Teams &amp; Save as Drafts
-              </button>
-              <button type="submit" name="sendNow" value="1" className={pillPrimary}>
-                Create Teams Meeting &amp; Send Emails
-              </button>
+              {isEdit ? (
+                sendUpdatedInvite ? (
+                  <>
+                    <button type="submit" name="sendNow" value="0" className={pillSecondary}>
+                      Update &amp; Save Drafts
+                    </button>
+                    <button type="submit" name="sendNow" value="1" className={pillPrimary}>
+                      Update &amp; Send New Invite
+                    </button>
+                  </>
+                ) : (
+                  <button type="submit" name="sendNow" value="0" className={pillPrimary}>
+                    Save Interview Changes
+                  </button>
+                )
+              ) : (
+                <>
+                  <button type="submit" name="sendNow" value="0" className={pillSecondary}>
+                    Save as Drafts
+                  </button>
+                  <button type="submit" name="sendNow" value="1" className={pillPrimary}>
+                    Send Calendar Invite
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </form>

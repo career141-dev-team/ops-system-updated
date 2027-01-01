@@ -240,6 +240,7 @@ export default defineSchema({
     countries: v.optional(v.array(v.string())),
     shortCodes: v.optional(v.array(v.string())),
     logoFileId: v.optional(v.union(v.string(), v.null())),
+    cardColor: v.optional(v.union(v.string(), v.null())),
     contacts: v.optional(v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string(), designation: v.optional(v.string()), linkedinUrl: v.optional(v.string()) }))),
     notes: v.string(),
     reason: v.union(v.string(), v.null()),
@@ -370,6 +371,27 @@ export default defineSchema({
     contacts: v.optional(v.array(v.object({ name: v.string(), email: v.string(), phone: v.string(), role: v.string(), designation: v.optional(v.string()), linkedinUrl: v.optional(v.string()) }))),
     team: v.optional(v.array(v.object({ taId: v.string(), addedBy: v.string(), addedAt: v.number() }))),
     testimonials: v.optional(v.array(v.object({ applicationTaId: v.string(), name: v.string(), askedAt: v.optional(v.number()), askedHow: v.optional(v.string()), askedBy: v.optional(v.string()), channel: v.optional(v.string()), text: v.optional(v.string()), receivedAt: v.optional(v.number()), receivedBy: v.optional(v.string()) }))),
+    hiddenTaCandidateIds: v.optional(v.array(v.string())),
+    candidateOverrides: v.optional(
+      v.array(
+        v.object({
+          applicationTaId: v.string(),
+          email: v.optional(v.string()),
+          phone: v.optional(v.string()),
+          linkedinUrl: v.optional(v.string()),
+          age: v.optional(v.string()),
+          notice: v.optional(v.string()),
+          currentCompany: v.optional(v.string()),
+          currentDesignation: v.optional(v.string()),
+          currentRemuneration: v.optional(v.string()),
+          expectedRemuneration: v.optional(v.string()),
+          nationality: v.optional(v.string()),
+          notes: v.optional(v.string()),
+          updatedAt: v.number(),
+          updatedBy: v.string(),
+        }),
+      ),
+    ),
     manualCandidates: v.optional(
       v.array(
         v.object({
@@ -971,6 +993,16 @@ export default defineSchema({
       ),
     ),
     interviewAttended: v.optional(v.union(v.literal("yes"), v.literal("no"), v.literal("pending"), v.null())),
+    roundHistory: v.optional(
+      v.array(
+        v.object({
+          round: v.number(),
+          status: v.string(),
+          attended: v.union(v.literal("yes"), v.literal("no"), v.literal("pending")),
+          interviewAt: v.optional(v.union(v.number(), v.null())),
+        }),
+      ),
+    ),
     interviewNote: v.optional(v.union(v.string(), v.null())),
     createdAt: v.number(),
     updatedAt: v.number(),

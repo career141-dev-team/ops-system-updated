@@ -6,6 +6,7 @@
  * missing on our side. Pure: no database, no network, so every case is testable. `desk.ts` does
  * the reading and the writing.
  */
+import { linkedinFromTa } from "@/lib/candidateDetails";
 import { placeTaRound } from "@/lib/setMembers";
 import type { TaClientSet, TaShortlistPerson } from "@/lib/ta";
 
@@ -16,6 +17,7 @@ export interface PullCandidate {
   problem: string | null;
   email?: string;
   phone?: string;
+  linkedinUrl?: string;
   experience?: string;
   notice?: string;
   currentDesignation?: string;
@@ -41,6 +43,7 @@ export function detailsFromShortlist(p: TaShortlistPerson): Omit<PullCandidate, 
   return {
     email: p.candidateEmail ?? "",
     phone: p.candidatePhone ?? "",
+    linkedinUrl: linkedinFromTa(p),
     experience: p.candidateExperience !== null && p.candidateExperience !== undefined ? p.candidateExperience + " yrs" : "",
     notice,
     currentDesignation: p.candidateTitle ?? "",

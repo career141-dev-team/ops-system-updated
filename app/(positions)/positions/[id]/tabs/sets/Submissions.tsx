@@ -1,15 +1,18 @@
-import { consolidatedDefaults } from "@/lib/consolidatedMail";
 import Link from "next/link";
-import { Fragment } from "react";
 
+import { pullTaShortlistAction } from "@/app/actions/positions";
 import { recheckSetMailsAction, saveSetRemarksAction, toggleExternalShortlistAction } from "@/app/actions/setWorkflow";
 import Icon from "@/app/Icon";
 import { Card, PillTabs, StatusChip, pillBrand, pillSecondary, type Tone } from "@/app/ui/figma";
+import { viewHref } from "@/lib/files";
 import { panelHref } from "@/lib/panel";
 import type { OpsSubmissionRevision } from "@/data/types";
-import { fileSizeWords, filterSubmissions, sharedDay, submissionRows, type SubmissionRow, type SubmissionStatus } from "@/lib/setSubmissions";
+import { filterHiddenTaShortlist } from "@/lib/setBulkActions";
+import { canChangeSet } from "@/lib/setMembers";
+import { fileSizeWords, filterSubmissions, hasSubmissionDetails, sharedDay, submissionRows, type SubmissionRow, type SubmissionStatus } from "@/lib/setSubmissions";
 
 import type { TabProps } from "../ctx";
+import SubmissionsBulkBar from "./SubmissionsBulkBar";
 
 const sel = "t-label h-9 rounded-full bg-sunk px-3 text-ink outline-none";
 
@@ -20,16 +23,27 @@ const TONE: Record<SubmissionStatus, Tone> = { Shortlisted: "ok", Rejected: "dan
  * who shared it, when, the file, where it stands, Ops' remarks, and the doors to make a set and share a consolidated mail.
  */
 export default function Submissions({ c, sp, revisions = [] }: TabProps & { revisions?: OpsSubmissionRevision[] }) {
-  const { db, position, itsSets, mayManage, taShortlist, taPeopleList } = c;
+  const { db, position, itsSets, mayManage, taShortlist, taShortlistProblem, taStandIn, taPeopleList } = c;
   // Everyone TA has on this position (17 Dec: two TAs can share one); a row's own TA, when set, wins.
   const positionTas = [...new Set([position.primaryTaId, ...(position.team ?? []).map((t) => t.taId)].filter((x): x is string => !!x))]
     .map((id) => taPeopleList.find((p) => p.id === id)?.fullName ?? id)
     .join(", ");
   const path = `/positions/${position.id}`;
   const live = itsSets.filter((s) => s.state !== "withdrawn");
+  const openSets = live.filter((s) => canChangeSet(s.state)).sort((a, b) => a.setNumber - b.setNumber);
+  const nextSetNumber = Math.max(0, ...itsSets.map((s) => s.setNumber)) + 1;
+  // Exclude TA shortlist candidates explicitly removed on this position in Ops (never mutates TA).
+  const visibleTaShortlist = filterHiddenTaShortlist(taShortlist, position.hiddenTaCandidateIds);
   // TA's Director shortlist who are not in a set yet join the rows as Internal (17 Dec, owner).
   // A row with no TA of its own shows the position's TA, and the TA filter reads what is shown.
-  const all = submissionRows(itsSets, taShortlist, position.id).map((r) => ({ ...r, taName: r.taName || positionTas }));
+  const all = submissionRows(itsSets, visibleTaShortlist, position.id, position.candidateOverrides ?? []).map((r) => ({ ...r, taName: r.taName || positionTas }));
+  const otherPositions = db.positions
+    .filter((p) => p.id !== position.id && p.stage !== "closed")
+    .map((p) => {
+      const cl = db.clients.find((x) => x.id === p.clientId)?.name ?? "Client";
+      return { id: p.id, label: `${cl} – ${p.title}`, sameClient: Boolean(position.clientId && p.clientId === position.clientId) };
+    })
+    .sort((a, b) => Number(b.sameClient) - Number(a.sameClient) || a.label.localeCompare(b.label));
   const taNames = [...new Set(all.map((r) => r.taName).filter(Boolean))].sort();
   // D7: the email each CV went out in, newest first - a consolidated mail, else the set's own sent mail.
   const mailOf = (r: SubmissionRow): string | null => {
@@ -62,14 +76,24 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
 
   const here = `${path}?${new URLSearchParams(Object.entries(keep).filter(([, v]) => v) as [string, string][])}`;
   const consolidatedFormId = "consolidated-mail-form-" + position.id;
+  const tableContainerId = "submissions-table-" + position.id;
 
   return (
     <Card
-      title="Sets & CV Submissions"
-      sub="Track all CVs shared by the TA team, including internal and external shortlists, set-wise."
+      title="Sets & CV Submissions (from Director Shortlist)"
+      sub="All Director-shortlisted CVs and sets in one place. Tick candidates to put them into a set, move to another job, or shortlist externally."
       right={
         mayManage ? (
           <div className="flex flex-wrap items-center gap-2">
+            {position.openingTaId && !taStandIn && !taShortlistProblem && (
+              <form action={pullTaShortlistAction}>
+                <input type="hidden" name="positionId" value={position.id} />
+                <input type="hidden" name="back" value={here} />
+                <button type="submit" className={pillSecondary + " !px-3.5 !py-2 !text-[13px]"}>
+                  Sync from TA
+                </button>
+              </form>
+            )}
             <form action={recheckSetMailsAction}>
               <input type="hidden" name="positionId" value={position.id} />
               <input type="hidden" name="back" value={here} />
@@ -85,6 +109,20 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
         ) : undefined
       }
     >
+      {!position.openingTaId && (
+        <p className="t-small rounded-[14px] bg-sunk px-4 py-2.5 text-ink-2">
+          Not connected to the TA System yet.{" "}
+          <Link href={panelHref(path, { view: "sets" }, "edit-position", "ta")} scroll={false} className="font-medium text-brand hover:underline">
+            Connect to TA System ›
+          </Link>{" "}
+          to pull Director-shortlisted CVs automatically.
+        </p>
+      )}
+      {taShortlistProblem && (
+        <p className="t-small rounded-[14px] bg-warn-soft px-4 py-2.5 text-warn">
+          Could not read Director&apos;s shortlist from the TA System: {taShortlistProblem}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2 rounded-[20px] bg-sunk p-2">
         {stat(all.length, "Total CVs shared", undefined, "bg-bg-brand")}
         {stat(count((r) => !r.external), "Internal shortlist")}
@@ -152,7 +190,18 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
         <input type="hidden" name="view" value="sets" />
         <input type="hidden" name="panel" value="consolidated-mail" />
       </form>
-      <div className="flex flex-col gap-3">
+      <div id={tableContainerId} className="flex flex-col gap-3">
+        {mayManage && shown.length > 0 && (
+          <SubmissionsBulkBar
+            containerId={tableContainerId}
+            positionId={position.id}
+            back={here}
+            openSets={openSets.map((s) => ({ id: s.id, setNumber: s.setNumber, count: s.candidates.length }))}
+            nextSetNumber={nextSetNumber}
+            otherPositions={otherPositions}
+            consolidatedBaseHref={`${path}?view=sets&panel=consolidated-mail`}
+          />
+        )}
         {shown.length === 0 ? (
           <p className="t-body rounded-[18px] bg-sunk px-6 py-5 text-ink-3">
             {all.length === 0 ? "No CV has been shared yet. Approved sets from opsteam@career141.com or TA appear here." : "No CV matches this filter."}
@@ -162,7 +211,16 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
             <table className="t-body w-full min-w-[1100px] text-left">
               <thead className="bg-sunk">
                 <tr className="t-small text-ink-2">
-                  <th className="w-10 px-3 py-2.5" />
+                  <th className="w-10 px-3 py-2.5">
+                    {mayManage && (
+                      <input
+                        type="checkbox"
+                        data-sub-pick-all
+                        aria-label="Select all candidates"
+                        className="size-4 cursor-pointer accent-ink"
+                      />
+                    )}
+                  </th>
                   {["Candidate name", "Shared by", "Date shared", "CV", "CV status", "Shortlist type", "Set number", "Remarks", "Action"].map((h) => (
                     <th key={h} className="px-3 py-2.5 font-medium">
                       {h}
@@ -171,18 +229,20 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
                 </tr>
               </thead>
               <tbody className="divide-y divide-rule">
-                {shown.map((r) => (
-                  <Fragment key={r.key}>
-                  <tr className="align-middle">
+                {shown.map((r) => {
+                  const hasDetails = hasSubmissionDetails(r);
+                  return (
+                  <tr key={r.key} className="align-middle">
                     <td className="px-3 py-2.5">
-                      {mayManage && r.setId && (
+                      {mayManage && (
                         <input
                           type="checkbox"
+                          data-sub-pick
                           form={consolidatedFormId}
                           name="pick"
                           value={r.applicationTaId}
                           aria-label={"Pick " + r.name}
-                          className="accent-ink"
+                          className="size-4 cursor-pointer accent-ink"
                         />
                       )}
                     </td>
@@ -190,11 +250,25 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
                       <Link href={`${path}/candidates/${encodeURIComponent(r.applicationTaId)}`} className="font-medium text-ink hover:text-brand hover:underline">
                         {r.name}
                       </Link>
-                      {sentOf(r, itsSets) && (
-                        <details className="mt-0.5">
-                          <summary className="t-small cursor-pointer list-none text-brand hover:underline">Details sent</summary>
-                        </details>
-                      )}
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                        <Link
+                          scroll={false}
+                          href={panelHref(path, keep, "candidate-details", r.applicationTaId)}
+                          className="t-small text-brand hover:underline"
+                        >
+                          {hasDetails ? "Details sent" : "Add / view details"}
+                        </Link>
+                        {r.linkedinUrl && (
+                          <a
+                            href={r.linkedinUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="t-small text-ink-3 hover:text-brand hover:underline"
+                          >
+                            · LinkedIn
+                          </a>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3 py-2.5 text-ink-2">{r.taName || "—"}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-ink-2">{r.sharedAt ? sharedDay(r.sharedAt) : "—"}</td>
@@ -232,7 +306,9 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
                       )}
                     </td>
                     <td className="px-3 py-2.5">
-                      {r.setId === null && <span className="t-small text-ink-3">Add to a set below</span>}
+                      {r.setId === null && (
+                        <span className="t-small text-ink-3">Tick checkbox to put in a set</span>
+                      )}
                       {mayManage && r.setId && (
                         <form action={toggleExternalShortlistAction}>
                           <input type="hidden" name="positionId" value={position.id} />
@@ -260,17 +336,8 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
                       )}
                     </td>
                   </tr>
-                  {/* Opens under its row when "Details sent" is pressed (the row before has an open details). */}
-                  {sentOf(r, itsSets) && (
-                    <tr className="hidden bg-sunk/60 [tr:has(details[open])+&]:table-row">
-                      <td />
-                      <td colSpan={9} className="px-3 py-3">
-                        <SentDetails lines={sentOf(r, itsSets)!} />
-                      </td>
-                    </tr>
-                  )}
-                  </Fragment>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -289,50 +356,19 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
 }
 
 /** The CV as Pic 04 draws it: the file's name and size, View and Download (21 Dec, D1). */
-/**
- * What the email said about this candidate (21 Dec, Asma's W2 note "CVs and email details": the candidate information and
- * notes shared in the email stay viewable from Sets) - the same fields the consolidated mail fills from.
- */
-function sentOf(r: SubmissionRow, sets: TabProps["c"]["itsSets"]): [string, string][] | null {
-  const c = sets.find((s) => s.id === r.setId)?.candidates.find((x) => x.applicationTaId === r.applicationTaId);
-  if (!c) return null;
-  const d = consolidatedDefaults(c);
-  const lines: [string, string][] = [
-    ["Notice", d.notice],
-    ["Current company", d.company],
-    ["Current designation", d.designation],
-    ["Current remuneration", d.currentRem],
-    ["Expected remuneration", d.expectedRem],
-    ["Notes", d.notes],
-  ];
-  return lines.some(([, v]) => v) ? lines : null;
-}
-
-function SentDetails({ lines }: { lines: [string, string][] }) {
-  return (
-    <dl className="t-small grid grid-cols-[repeat(5,minmax(0,1fr))] gap-x-4 gap-y-2">
-      {lines.map(([k, v]) => (
-        <div key={k} className={k === "Notes" ? "col-span-5" : ""}>
-          <dt className="text-ink-3">{k}</dt>
-          <dd className="whitespace-pre-line text-ink">{v || "—"}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function CvCell({ r, file }: { r: SubmissionRow; file?: { name: string; size: number } }) {
+function CvCell({ r, file }: { r: SubmissionRow; file?: { id: string; name: string; size: number; mime: string } }) {
   if (r.fileId) {
     const size = fileSizeWords(file?.size);
+    const openUrl = file ? viewHref(file) : `/api/files/${r.fileId}?inline=1`;
     return (
       <span className="t-small inline-flex max-w-[280px] items-center gap-2 rounded-full border border-rule px-3 py-1">
         <Icon name="file" size={13} className="shrink-0 text-danger" />
         <span className="truncate text-ink">{file?.name ?? r.name + " CV"}</span>
         {size && <span className="shrink-0 text-ink-3">({size})</span>}
-        <a href={`/api/files/${r.fileId}/view`} target="_blank" rel="noreferrer" aria-label={"View the CV of " + r.name} className="shrink-0 text-ink-2 hover:text-ink">
+        <a href={openUrl} target="_blank" rel="noreferrer" title="View CV" aria-label={"View the CV of " + r.name} className="shrink-0 text-ink-2 hover:text-brand">
           <Icon name="eye" size={15} />
         </a>
-        <a href={`/api/files/${r.fileId}`} aria-label={"Download the CV of " + r.name} className="shrink-0 text-ink-2 hover:text-ink">
+        <a href={`/api/files/${r.fileId}`} title="Download CV" aria-label={"Download the CV of " + r.name} className="shrink-0 text-ink-2 hover:text-ink">
           <Icon name="send" size={15} className="rotate-180" />
         </a>
       </span>
@@ -340,8 +376,8 @@ function CvCell({ r, file }: { r: SubmissionRow; file?: { name: string; size: nu
   }
   if (r.cvHref)
     return (
-      <a href={r.cvHref} target="_blank" rel="noreferrer" aria-label={"View the CV of " + r.name} className="t-small inline-flex items-center gap-1.5 text-ink-2 hover:text-ink">
-        <Icon name="eye" size={15} /> CV in the TA System
+      <a href={r.cvHref} target="_blank" rel="noreferrer" title="View CV" aria-label={"View the CV of " + r.name} className="t-small inline-flex items-center gap-1.5 rounded-full border border-rule px-3 py-1 text-ink-2 hover:border-brand hover:text-brand">
+        <Icon name="eye" size={15} /> View CV
       </a>
     );
   return <span className="t-small text-warn">No CV</span>;

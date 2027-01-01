@@ -10,6 +10,8 @@
  * 17 Dec: a person TA's Director shortlisted who is not in a set yet is an Internal row too (the Director's approval is
  * what makes someone internal), so the card shows who TA has shared before a set is made. They carry no set.
  */
+import type { OpsCandidateOverride } from "@/data/types";
+import { mergeCandidateDetails } from "@/lib/candidateDetails";
 import { noticeInWords, taCvHref } from "@/lib/positionCandidates";
 import type { TaShortlistPerson } from "@/lib/ta";
 
@@ -34,6 +36,9 @@ type SetLike = {
     age?: string;
     notice?: string;
     notes?: string;
+    email?: string;
+    phone?: string;
+    linkedinUrl?: string;
     currentCompany?: string;
     currentDesignation?: string;
     currentRemuneration?: string;
@@ -65,6 +70,9 @@ export type SubmissionRow = {
   /** When TA shared the CV with us: on every row, sent or not (21 Dec, D2). */
   sharedAt: number | null;
   taName: string;
+  email: string;
+  phone: string;
+  linkedinUrl: string;
   age: string;
   notice: string;
   notes: string;
@@ -83,44 +91,63 @@ export function isCandidateExternallyShortlisted(c: {
   return c.decision !== "rejected" && (c.shortlistStage === "external" || c.decision === "shortlisted");
 }
 
-export function submissionRows(sets: SetLike[], directorShortlist: TaShortlistPerson[] = [], positionId = ""): SubmissionRow[] {
+export function submissionRows(
+  sets: SetLike[],
+  directorShortlist: TaShortlistPerson[] = [],
+  positionId = "",
+  overrides: readonly OpsCandidateOverride[] = [],
+): SubmissionRow[] {
   const live = sets.filter((s) => s.state !== "withdrawn");
   const inASet = new Set(live.flatMap((s) => s.candidates.map((x) => x.applicationTaId)));
+  const overrideById = new Map(overrides.map((o) => [o.applicationTaId, o]));
+  const taById = new Map(directorShortlist.map((p) => [p.id, p]));
   // Somebody already in a set keeps that row; only the rest of TA's shortlist is added.
   const fromTa: SubmissionRow[] = directorShortlist
     .filter((p) => !inASet.has(p.id))
-    .map((p) => ({
-      key: "ta:" + p.id,
-      setId: null,
-      applicationTaId: p.id,
-      name: p.candidateName.trim() || "Name not on record",
-      setNumber: null,
-      external: false,
-      fileId: null,
-      cvHref: p.hasCv ? taCvHref(positionId, p.id) : null,
-      fromTa: true,
-      status: "Shared" as SubmissionStatus,
-      remarks: "Director shortlisted in the TA System",
-      at: p.shortlistedAt,
-      sharedAt: p.shortlistedAt,
-      taName: "",
-      age: "",
-      notice: p.noticePeriodDays !== null ? noticeInWords(p.noticePeriodDays) : (p.noticePeriodText ?? ""),
-      notes: "",
-      currentCompany: "",
-      currentDesignation: p.candidateTitle ?? "",
-      currentRemuneration: p.currentSalary !== null ? String(p.currentSalary) : "",
-      expectedRemuneration: p.expectedSalary !== null ? String(p.expectedSalary) : "",
-      callStatus: "pending" as const,
-    }));
-  return [...inSets(live), ...fromTa];
+    .map((p) => {
+      const ov = overrideById.get(p.id);
+      const merged = mergeCandidateDetails({ override: ov, ta: p });
+      return {
+        key: "ta:" + p.id,
+        setId: null,
+        applicationTaId: p.id,
+        name: p.candidateName.trim() || "Name not on record",
+        setNumber: null,
+        external: false,
+        fileId: null,
+        cvHref: p.hasCv ? taCvHref(positionId, p.id) : null,
+        fromTa: true,
+        status: "Shared" as SubmissionStatus,
+        remarks: "Director shortlisted in the TA System",
+        at: p.shortlistedAt,
+        sharedAt: p.shortlistedAt,
+        taName: "",
+        email: merged.email,
+        phone: merged.phone,
+        linkedinUrl: merged.linkedinUrl,
+        age: merged.age,
+        notice: merged.notice || (p.noticePeriodDays !== null ? noticeInWords(p.noticePeriodDays) : (p.noticePeriodText ?? "")),
+        notes: merged.notes,
+        currentCompany: merged.currentCompany,
+        currentDesignation: merged.currentDesignation,
+        currentRemuneration: ov?.currentRemuneration || (p.currentSalary !== null ? String(p.currentSalary) : ""),
+        expectedRemuneration: ov?.expectedRemuneration || (p.expectedSalary !== null ? String(p.expectedSalary) : ""),
+        callStatus: "pending" as const,
+      };
+    });
+  return [...inSets(live, overrideById, taById), ...fromTa];
 }
 
-function inSets(sets: SetLike[]): SubmissionRow[] {
+function inSets(
+  sets: SetLike[],
+  overrideById: Map<string, OpsCandidateOverride>,
+  taById: Map<string, TaShortlistPerson>,
+): SubmissionRow[] {
   return sets
     .flatMap((s) =>
       s.candidates.map((x) => {
         const external = isCandidateExternallyShortlisted(x);
+        const merged = mergeCandidateDetails({ inSet: x, override: overrideById.get(x.applicationTaId), ta: taById.get(x.applicationTaId) });
         return {
           key: s.id + x.applicationTaId,
           setId: s.id,
@@ -134,13 +161,16 @@ function inSets(sets: SetLike[]): SubmissionRow[] {
           at: s.sentAt,
           sharedAt: s.approvedAtMail ?? s.createdAt ?? s.sentAt,
           taName: x.taName ?? s.sentByTa ?? "",
-          age: x.age ?? "",
-          notice: x.notice ?? "",
-          notes: x.notes ?? "",
-          currentCompany: x.currentCompany ?? "",
-          currentDesignation: x.currentDesignation ?? "",
-          currentRemuneration: x.currentRemuneration ?? "",
-          expectedRemuneration: x.expectedRemuneration ?? "",
+          email: merged.email,
+          phone: merged.phone,
+          linkedinUrl: merged.linkedinUrl,
+          age: merged.age,
+          notice: merged.notice,
+          notes: merged.notes,
+          currentCompany: merged.currentCompany,
+          currentDesignation: merged.currentDesignation,
+          currentRemuneration: merged.currentRemuneration,
+          expectedRemuneration: merged.expectedRemuneration,
           callStatus: x.callStatus ?? "pending",
         };
       }),
@@ -157,6 +187,21 @@ export function filterSubmissions(rows: SubmissionRow[], f: { q?: string; ta?: s
       (f.kind !== "internal" && f.kind !== "external" ? true : (f.kind === "external") === r.external) &&
       (!f.status || r.status === f.status) &&
       (!f.fs || String(r.setNumber) === f.fs),
+  );
+}
+
+/** Whether a submission row has any contact, profile, or note details to show in the pop-up. */
+export function hasSubmissionDetails(r: SubmissionRow): boolean {
+  return Boolean(
+    r.email ||
+      r.phone ||
+      r.linkedinUrl ||
+      r.notice ||
+      r.currentCompany ||
+      r.currentDesignation ||
+      r.currentRemuneration ||
+      r.expectedRemuneration ||
+      r.notes,
   );
 }
 

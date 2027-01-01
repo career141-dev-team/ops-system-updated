@@ -19,6 +19,7 @@ import { safeBack } from "@/lib/back";
 import { closeHref, panelHref } from "@/lib/panel";
 import { closeSendHref } from "@/lib/sendModal";
 import { can, refusal } from "@/lib/roles";
+import { clientColorFor } from "@/lib/clientColors";
 import { currentMember } from "@/lib/session";
 import { CheckInSendModal } from "../ClientSendModals";
 import CopyButton from "../CopyButton";
@@ -82,9 +83,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             <div data-stagger className="grid grid-cols-1 gap-[18px] @min-[650px]/page:grid-cols-2 pg-xl:grid-cols-3">
               {visible.map((c) => {
                 const primaryContact = c.contacts[0] ? contactFace(c.contacts[0]) : null;
+                const cardTheme = clientColorFor(c.name, c.cardColor);
                 return (
-                // Exact 1:1 Figma 12 · Clients — All Clients (14:4402): borderless white equal-height cards.
-                <article key={c.id} className="relative flex flex-col gap-3.5 rounded-[20px] border border-card-line bg-surface p-5 shadow-[0_2px_10px_rgb(15_23_42/0.06)] transition-shadow hover:z-10 hover:shadow-[0_6px_18px_rgb(15_23_42/0.10)] focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20">
+                <article key={c.id} className={"relative flex flex-col gap-3.5 rounded-[20px] border p-5 shadow-[0_2px_10px_rgb(15_23_42/0.06)] transition-shadow hover:z-10 hover:shadow-[0_6px_18px_rgb(15_23_42/0.10)] focus-within:z-10 focus-within:ring-2 focus-within:ring-ink/20 " + cardTheme.card}>
                   {/* Header: 38x38 logo or monogram tile + Company/Sub + inline Status Pill + subtle menu */}
                   <div className="flex items-start gap-3">
                     <ClientLogo name={c.name} tile={c.tile} tone={c.stageTone} logoFileId={c.logoFileId} />
@@ -138,7 +139,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                   </div>
 
                   {/* Inline 2-stat horizontal bar with 1x22 vertical divider (Figma 14:4519) */}
-                  <div className="relative z-10 flex items-center rounded-[12px] bg-sunk/70 px-4 py-2.5">
+                  <div className={"relative z-10 flex items-center rounded-[12px] px-4 py-2.5 " + cardTheme.counterBar}>
                     {c.openRoles.length ? (
                       <Link href={panelHref("/clients", sp, "positions", c.id)} scroll={false} className="flex flex-1 items-baseline gap-2 text-info hover:underline">
                         <span className="text-[22px] font-light leading-[30px] tabular-nums">{c.openRoles.length}</span>

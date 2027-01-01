@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 
 import { cvText } from "@/data/cvText";
 import {
+  addClientSet,
   autoTickPositionTaskStep,
+  clientIn,
   clientSetIn,
   desk,
   ensureScheduleInterviewsTask,
@@ -15,13 +17,18 @@ import {
   readTheMailboxes,
   recheckWaitingSetMails,
 } from "@/data/desk";
+import type { OpsClientSet, OpsPosition } from "@/data/types";
 import { readerEnabled } from "@/lib/graphMail";
 import { getFileById } from "@/data/domains/files";
 import { updateManagedTask } from "@/data/domains/tasks";
 import { readBytes } from "@/data/fileStore";
 import { boxToSetFields, nationalityOf, readHandCv } from "@/lib/cvParse";
+import { linkedinFromTa, normalizeLinkedInUrl, problemWithLinkedInUrl, upsertCandidateOverride } from "@/lib/candidateDetails";
+import { taShortlistFor } from "@/lib/positionCandidates";
 import { can, refusal } from "@/lib/roles";
 import { currentMember } from "@/lib/session";
+import { mergeUniqueIds, planBulkSetAssignment, problemWithBulkMove, type SetCandidate } from "@/lib/setBulkActions";
+import { canChangeSet, openingKey } from "@/lib/setMembers";
 import { canEditTask } from "@/lib/taskAccess";
 import { setStepDone } from "@/lib/taskSteps";
 
@@ -252,8 +259,9 @@ export async function toggleTaskStepAction(formData: FormData): Promise<void> {
 }
 
 /**
- * Update candidate details (age, notice, company, designation, current/expected pay, notes, phone, email)
- * from inside the Candidate Profile page (16 Dec).
+ * Update candidate details (email, phone, LinkedIn URL, age, notice, company, designation,
+ * current/expected pay, nationality, notes) from either the Candidate Details pop-up on Sets
+ * or the Candidate Profile page (16 Dec; expanded 1 Jan 2027 to support contact/LinkedIn and ungrouped TA rows).
  */
 export async function updateSetCandidateDetailsAction(formData: FormData): Promise<void> {
   const member = await currentMember();
@@ -261,15 +269,17 @@ export async function updateSetCandidateDetailsAction(formData: FormData): Promi
   const positionId = String(formData.get("positionId") ?? "").trim();
   const setId = String(formData.get("setId") ?? "").trim();
   const applicationTaId = String(formData.get("applicationTaId") ?? "").trim();
+  const candidateName = String(formData.get("candidateName") ?? "").trim() || "candidate";
   const back = safeBack(formData.get("back"), `/positions/${positionId}/candidates/${encodeURIComponent(applicationTaId)}`);
   if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+  if (!applicationTaId) redirect(withMsg(back, "Missing candidate identifier."));
+
+  const rawLinkedin = String(formData.get("linkedinUrl") ?? "").trim();
+  const linkedinErr = problemWithLinkedInUrl(rawLinkedin);
+  if (linkedinErr) redirect(withMsg(back, linkedinErr));
+  const normalizedLinkedin = normalizeLinkedInUrl(rawLinkedin);
 
   const db = await desk();
-  const set = clientSetIn(db, setId);
-  if (!set) redirect(withMsg(back, "That set could not be found."));
-  const existing = set.candidates.find((c) => c.applicationTaId === applicationTaId);
-  if (!existing) redirect(withMsg(back, "That candidate is not in this set."));
-
   const clean = (key: string) => {
     const v = String(formData.get(key) ?? "").trim();
     return v ? v : undefined;
@@ -283,24 +293,54 @@ export async function updateSetCandidateDetailsAction(formData: FormData): Promi
     currentRemuneration: clean("currentRemuneration"),
     expectedRemuneration: clean("expectedRemuneration"),
     notes: clean("notes"),
-    ...(formData.has("nationality") ? { nationality: String(formData.get("nationality") ?? "").trim() } : {}),
+    ...(formData.has("email") ? { email: clean("email") } : {}),
+    ...(formData.has("phone") ? { phone: clean("phone") } : {}),
+    ...(formData.has("linkedinUrl") ? { linkedinUrl: normalizedLinkedin || undefined } : {}),
+    ...(formData.has("nationality") ? { nationality: String(formData.get("nationality") ?? "").trim() || undefined } : {}),
   };
 
-  const updatedCandidates = set.candidates.map((c) =>
-    c.applicationTaId === applicationTaId ? { ...c, ...patch } : c,
-  );
-  await patchClientSet(
-    set.id,
-    { candidates: updatedCandidates },
-    member.id,
-    "clientSet.candidate.detailsUpdated",
-    existing.name,
-  );
+  let savedName = candidateName;
+  const pos = positionId ? positionIn(db, positionId) : null;
 
-  // Also update email / phone on manualCandidates when this is an Ops-managed candidate
+  if (setId) {
+    const set = clientSetIn(db, setId);
+    if (!set) redirect(withMsg(back, "That set could not be found."));
+    const existing = set.candidates.find((c) => c.applicationTaId === applicationTaId);
+    if (!existing) redirect(withMsg(back, "That candidate is not in this set."));
+    savedName = existing.name;
+
+    const updatedCandidates = set.candidates.map((c) =>
+      c.applicationTaId === applicationTaId ? { ...c, ...patch } : c,
+    );
+    await patchClientSet(
+      set.id,
+      { candidates: updatedCandidates },
+      member.id,
+      "clientSet.candidate.detailsUpdated",
+      existing.name,
+    );
+  } else {
+    if (!pos) redirect(withMsg(back, "That position could not be found."));
+    const prev = (pos.candidateOverrides ?? []).find((o) => o.applicationTaId === applicationTaId);
+    const nextOverrides = upsertCandidateOverride(pos.candidateOverrides, {
+      ...(prev ?? { applicationTaId }),
+      ...patch,
+      applicationTaId,
+      updatedAt: Date.now(),
+      updatedBy: member.id,
+    });
+    await patchPosition(
+      pos.id,
+      { candidateOverrides: nextOverrides },
+      member.id,
+      "position.candidateDetailsUpdated",
+      savedName,
+    );
+  }
+
+  // Also keep email / phone synced on manualCandidates when this is an Ops-managed manual candidate.
   const email = String(formData.get("email") ?? "").trim();
   const phone = String(formData.get("phone") ?? "").trim();
-  const pos = positionId ? positionIn(db, positionId) : null;
   if (pos && (formData.has("email") || formData.has("phone"))) {
     const manualId = applicationTaId.startsWith("manual:") ? applicationTaId.slice("manual:".length) : applicationTaId;
     const hasManual = (pos.manualCandidates ?? []).some((m) => m.id === manualId);
@@ -314,14 +354,14 @@ export async function updateSetCandidateDetailsAction(formData: FormData): Promi
         },
         member.id,
         "position.candidateContactUpdated",
-        existing.name,
+        savedName,
       );
     }
   }
 
   revalidatePath(`/positions/${positionId}`);
   revalidatePath(`/positions/${positionId}/candidates/${encodeURIComponent(applicationTaId)}`);
-  redirect(withMsg(back, `Saved candidate details for ${existing.name}.`));
+  redirect(withMsg(back, `Saved candidate details for ${savedName}.`));
 }
 
 /**
@@ -447,4 +487,263 @@ export async function recheckSetMailsAction(formData: FormData): Promise<void> {
         ? `Checked ${res.checked} waiting set email${res.checked === 1 ? "" : "s"} in ${boxLabel} — none matched yet (check that TA has confirmed this opening and the email is approved by joborders@ or shamra@).${pollNote}`
         : `No waiting set emails found in ${boxLabel}.${pollNote}`;
   redirect(withMsg(back, msg));
+}
+
+function setsForPosition(allSets: readonly OpsClientSet[], pos: OpsPosition): OpsClientSet[] {
+  const key = openingKey(pos);
+  return allSets.filter(
+    (s) => s.state !== "withdrawn" && (s.openingTaId === key || (s.clientId === pos.clientId && s.role === pos.title)),
+  );
+}
+
+async function resolveSelectedCandidates(
+  position: OpsPosition,
+  positionSets: readonly OpsClientSet[],
+  selectedIds: readonly string[],
+): Promise<Map<string, SetCandidate>> {
+  const out = new Map<string, SetCandidate>();
+  for (const s of positionSets) {
+    for (const c of s.candidates) {
+      if (!out.has(c.applicationTaId)) out.set(c.applicationTaId, c);
+    }
+  }
+  const missing = selectedIds.filter((id) => !out.has(id));
+  if (missing.length > 0 && position.openingTaId) {
+    const overrideById = new Map((position.candidateOverrides ?? []).map((o) => [o.applicationTaId, o]));
+    const shortlist = (await taShortlistFor(position.openingTaId)).people;
+    for (const p of shortlist) {
+      if (out.has(p.id)) continue;
+      const ov = overrideById.get(p.id);
+      const linkedinUrl = ov?.linkedinUrl || linkedinFromTa(p) || undefined;
+      out.set(p.id, {
+        applicationTaId: p.id,
+        name: p.candidateName.trim() || "Candidate",
+        fileId: null,
+        problem: null,
+        shortlistStage: "internal",
+        email: ov?.email || p.candidateEmail || undefined,
+        phone: ov?.phone || p.candidatePhone || undefined,
+        linkedinUrl,
+        age: ov?.age,
+        nationality: ov?.nationality,
+        currentCompany: ov?.currentCompany,
+        currentDesignation: ov?.currentDesignation || p.candidateTitle || undefined,
+        currentRemuneration: ov?.currentRemuneration || (p.currentSalary !== null ? p.currentSalary.toLocaleString("en-US") : undefined),
+        expectedRemuneration: ov?.expectedRemuneration || (p.expectedSalary !== null ? p.expectedSalary.toLocaleString("en-US") : undefined),
+        notice: ov?.notice || p.noticePeriodText || (p.noticePeriodDays !== null ? `${p.noticePeriodDays} days` : undefined),
+        notes: ov?.notes,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Bulk-assigns selected candidates (including TA Director-shortlist CVs without a set number)
+ * into a new Set or an existing editable Set on this position (1 Jan 2027).
+ */
+export async function bulkAssignToSetAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const targetSet = String(formData.get("targetSet") ?? "new").trim() || "new";
+  const picked = formData.getAll("pick").map((v) => String(v).trim()).filter(Boolean);
+  const back = safeBack(formData.get("back"), `/positions/${positionId}?view=sets`);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) redirect(withMsg(back, "That position is gone."));
+
+  const posSets = setsForPosition(db.clientSets, position);
+  const byId = await resolveSelectedCandidates(position, posSets, picked);
+  const plan = planBulkSetAssignment(picked, (id) => byId.get(id) ?? null, posSets, targetSet);
+  if (!plan.ok) redirect(withMsg(back, plan.problem));
+
+  if (plan.mode === "new") {
+    const client = position.clientId ? clientIn(db, position.clientId) : null;
+    await addClientSet({
+      taRoundId: `ops_bulk_${position.id}_s${plan.nextSetNumber}_${Date.now()}`,
+      openingTaId: openingKey(position),
+      setNumber: plan.nextSetNumber,
+      clientId: position.clientId,
+      clientTaId: position.clientTaId,
+      name: `${client?.name ?? position.title} — Set ${plan.nextSetNumber}`,
+      role: position.title,
+      state: "ready",
+      candidates: plan.toAdd,
+      dueAt: null,
+      sentAt: null,
+      sentMessageId: null,
+      sentTo: [],
+      receivedAt: Date.now(),
+      reason: null,
+      ownerId: position.ownerId,
+    });
+    revalidatePath(`/positions/${positionId}`);
+    revalidatePath("/positions");
+    redirect(withMsg(back, `Created Set ${plan.nextSetNumber} with ${plan.toAdd.length} ${plan.toAdd.length === 1 ? "candidate" : "candidates"}.`));
+  }
+
+  await patchClientSet(
+    plan.targetSet.id,
+    { candidates: [...plan.targetSet.candidates, ...plan.toAdd] },
+    member.id,
+    "clientSet.bulkAssigned",
+    `Added ${plan.toAdd.length} candidate(s) to Set ${plan.targetSet.setNumber}`,
+  );
+  revalidatePath(`/positions/${positionId}`);
+  revalidatePath("/positions");
+  redirect(
+    withMsg(
+      back,
+      `Added ${plan.toAdd.length} ${plan.toAdd.length === 1 ? "candidate" : "candidates"} to Set ${plan.targetSet.setNumber}.` +
+        (plan.skippedCount ? ` (${plan.skippedCount} already in that set.)` : ""),
+    ),
+  );
+}
+
+/**
+ * Bulk-moves selected candidates from this position to another open position's set (1 Jan 2027).
+ */
+export async function bulkMoveCandidatesToPositionAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const targetPositionId = String(formData.get("targetPositionId") ?? "").trim();
+  const picked = [...new Set(formData.getAll("pick").map((v) => String(v).trim()).filter(Boolean))];
+  const back = safeBack(formData.get("back"), `/positions/${positionId}?view=sets`);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const db = await desk();
+  const sourcePos = positionIn(db, positionId);
+  const targetPos = positionIn(db, targetPositionId);
+  if (!sourcePos) redirect(withMsg(back, "That position is gone."));
+  const bad = problemWithBulkMove(positionId, targetPos, picked);
+  if (bad) redirect(withMsg(back, bad));
+  const destPos = targetPos as NonNullable<typeof targetPos>;
+
+  const sourceSets = setsForPosition(db.clientSets, sourcePos);
+  const byId = await resolveSelectedCandidates(sourcePos, sourceSets, picked);
+  const moving = picked.map((id) => byId.get(id)).filter((c): c is SetCandidate => Boolean(c));
+  if (moving.length === 0) redirect(withMsg(back, "None of the selected candidates could be found."));
+
+  // Add to target position's latest editable set, or create a new Set on target position.
+  const destSets = setsForPosition(db.clientSets, destPos);
+  const openDest = destSets.filter((s) => canChangeSet(s.state)).sort((a, b) => b.setNumber - a.setNumber)[0] ?? null;
+  let destSetNumber: number;
+  if (openDest) {
+    const already = new Set(openDest.candidates.map((c) => c.applicationTaId));
+    const toAdd = moving.filter((c) => !already.has(c.applicationTaId));
+    destSetNumber = openDest.setNumber;
+    if (toAdd.length > 0) {
+      await patchClientSet(
+        openDest.id,
+        { candidates: [...openDest.candidates, ...toAdd] },
+        member.id,
+        "clientSet.bulkMovedIn",
+        `Moved ${toAdd.length} candidate(s) from ${sourcePos.title}`,
+      );
+    }
+  } else {
+    destSetNumber = Math.max(0, ...destSets.map((s) => s.setNumber)) + 1;
+    const destClient = destPos.clientId ? clientIn(db, destPos.clientId) : null;
+    await addClientSet({
+      taRoundId: `ops_move_${destPos.id}_s${destSetNumber}_${Date.now()}`,
+      openingTaId: openingKey(destPos),
+      setNumber: destSetNumber,
+      clientId: destPos.clientId,
+      clientTaId: destPos.clientTaId,
+      name: `${destClient?.name ?? destPos.title} — Set ${destSetNumber}`,
+      role: destPos.title,
+      state: "ready",
+      candidates: moving,
+      dueAt: null,
+      sentAt: null,
+      sentMessageId: null,
+      sentTo: [],
+      receivedAt: Date.now(),
+      reason: null,
+      ownerId: destPos.ownerId,
+    });
+  }
+
+  // Remove from source position's editable sets and hide any TA shortlist IDs on source position.
+  const pickedSet = new Set(picked);
+  for (const s of sourceSets) {
+    if (!canChangeSet(s.state)) continue;
+    const kept = s.candidates.filter((c) => !pickedSet.has(c.applicationTaId));
+    if (kept.length !== s.candidates.length) {
+      await patchClientSet(s.id, { candidates: kept }, member.id, "clientSet.bulkMovedOut", `Moved to ${destPos.title}`);
+    }
+  }
+  const taIdsToHide = picked.filter((id) => !id.startsWith("manual:"));
+  if (taIdsToHide.length > 0) {
+    await patchPosition(
+      sourcePos.id,
+      { hiddenTaCandidateIds: mergeUniqueIds(sourcePos.hiddenTaCandidateIds, taIdsToHide) },
+      member.id,
+      "position.candidatesMovedOut",
+      `Moved ${moving.length} candidate(s) to ${destPos.title}`,
+    );
+  }
+
+  revalidatePath(`/positions/${sourcePos.id}`);
+  revalidatePath(`/positions/${destPos.id}`);
+  revalidatePath("/positions");
+  redirect(withMsg(back, `Moved ${moving.length} ${moving.length === 1 ? "candidate" : "candidates"} to ${destPos.title} (Set ${destSetNumber}).`));
+}
+
+/**
+ * Bulk-removes selected candidates from this position's editable sets and hides TA shortlist IDs
+ * from this position in Ops (never mutating the TA System) (1 Jan 2027).
+ */
+export async function bulkRemoveCandidatesAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const reason = String(formData.get("reason") ?? "").trim();
+  const picked = [...new Set(formData.getAll("pick").map((v) => String(v).trim()).filter(Boolean))];
+  const back = safeBack(formData.get("back"), `/positions/${positionId}?view=sets`);
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+  if (picked.length === 0) redirect(withMsg(back, "Tick at least one candidate to remove."));
+  if (reason.length < 3) redirect(withMsg(back, "Write a short reason before removing candidates."));
+
+  const db = await desk();
+  const position = positionIn(db, positionId);
+  if (!position) redirect(withMsg(back, "That position is gone."));
+
+  const posSets = setsForPosition(db.clientSets, position);
+  const pickedSet = new Set(picked);
+  let removedFromSets = 0;
+  for (const s of posSets) {
+    if (!canChangeSet(s.state)) continue;
+    const kept = s.candidates.filter((c) => !pickedSet.has(c.applicationTaId));
+    if (kept.length !== s.candidates.length) {
+      removedFromSets += s.candidates.length - kept.length;
+      await patchClientSet(s.id, { candidates: kept }, member.id, "clientSet.bulkRemoved", reason);
+    }
+  }
+
+  const taIds = picked.filter((id) => !id.startsWith("manual:"));
+  const manualIds = new Set(picked.filter((id) => id.startsWith("manual:")).map((id) => id.slice("manual:".length)));
+  const posPatch: Record<string, unknown> = {};
+  if (taIds.length > 0) {
+    posPatch.hiddenTaCandidateIds = mergeUniqueIds(position.hiddenTaCandidateIds, taIds);
+  }
+  if (manualIds.size > 0 && position.manualCandidates) {
+    posPatch.manualCandidates = position.manualCandidates.filter((m) => !manualIds.has(m.id));
+  }
+  if (Object.keys(posPatch).length > 0) {
+    await patchPosition(position.id, posPatch, member.id, "position.candidatesRemoved", reason);
+  }
+
+  revalidatePath(`/positions/${positionId}`);
+  revalidatePath("/positions");
+  redirect(
+    withMsg(
+      back,
+      `Removed ${picked.length} ${picked.length === 1 ? "candidate" : "candidates"}${removedFromSets ? ` (${removedFromSets} from sets)` : ""}.`,
+    ),
+  );
 }

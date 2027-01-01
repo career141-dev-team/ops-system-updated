@@ -84,7 +84,9 @@ export default function VacancyInterviewsTab({
                     "Email",
                     "Schedule time",
                     "Status",
-                    "Attended",
+                    "Round 1",
+                    "Round 2",
+                    "Round 3",
                     "Reschedule / Withdrawal",
                     "Actions",
                   ].map((h) => (
@@ -120,23 +122,46 @@ export default function VacancyInterviewsTab({
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">
-                      <span className={"t-label inline-flex rounded-full px-2.5 py-0.5 " + statusTone(r.status)}>
-                        {INTERVIEW_STATUS_LABEL[r.status]}
-                      </span>
+                      {r.stage === "interview" && !r.interviewAt ? (
+                        <span className="t-label inline-flex rounded-full bg-warn-soft px-2.5 py-0.5 text-warn">
+                          Book Round {r.round}
+                        </span>
+                      ) : (
+                        <span className={"t-label inline-flex rounded-full px-2.5 py-0.5 " + statusTone(r.status)}>
+                          {INTERVIEW_STATUS_LABEL[r.status]}
+                        </span>
+                      )}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3">
-                      <span className={"t-label inline-flex rounded-full px-2.5 py-0.5 " + attendanceTone(r.attended)}>
-                        {INTERVIEW_ATTENDANCE_LABEL[r.attended]}
-                      </span>
-                    </td>
+                    {([1, 2, 3] as const).map((rd) => {
+                      const val = r.roundAttendance[rd];
+                      return (
+                        <td key={rd} className="whitespace-nowrap px-3 py-3">
+                          {val ? (
+                            <span className={"t-label inline-flex rounded-full px-2.5 py-0.5 " + attendanceTone(val)}>
+                              {INTERVIEW_ATTENDANCE_LABEL[val]}
+                            </span>
+                          ) : (
+                            <span className="t-small text-ink-3">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
                     <td className="t-small max-w-[240px] px-3 py-3 text-ink-2">
                       {r.note ? r.note : <span className="text-ink-3">—</span>}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {mayManage && (
-                          <Link href={panelHref(path, sp, "book-interview", r.id)} scroll={false} className="t-micro rounded-full border border-rule bg-surface px-2.5 py-1 text-ink hover:bg-sunk">
-                            Book / Move
+                          <Link
+                            href={panelHref(path, sp, "book-interview", r.id)}
+                            scroll={false}
+                            className={
+                              r.stage === "interview" && !r.interviewAt
+                                ? "t-micro rounded-full bg-brand px-2.5 py-1 text-white hover:bg-brand-strong"
+                                : "t-micro rounded-full border border-rule bg-surface px-2.5 py-1 text-ink hover:bg-sunk"
+                            }
+                          >
+                            {r.stage === "interview" && !r.interviewAt ? `Book interview ${r.round}` : "Book / Move"}
                           </Link>
                         )}
                         {r.stage === "interview" && mayManage && (

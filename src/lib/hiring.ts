@@ -169,6 +169,7 @@ export interface Applicant {
   interviewStatus?: InterviewStatus | null;
   interviewAttended?: InterviewAttendance | null;
   interviewNote?: string | null;
+  roundHistory?: RoundHistoryEntry[];
   /** What the later panels draw their messages from; absent until it is known. */
   draft?: { interviewAt?: number; interviewer?: string; place?: string; startDate?: string; salary?: string; replyBy?: string; interviewers?: string };
 }
@@ -312,6 +313,7 @@ export function hiringView(db: unknown, sample: HiringView | null): HiringView {
           interviewStatus: a.interviewStatus ?? null,
           interviewAttended: a.interviewAttended ?? null,
           interviewNote: a.interviewNote ?? null,
+          roundHistory: a.roundHistory ?? [],
           draft: {
             interviewAt: a.interviewAt ?? undefined,
             interviewer: a.interviewer ?? undefined,
@@ -780,6 +782,13 @@ export function problemWithApplicantDetails(d: { email: string; nic: string; pho
   return null;
 }
 
+export interface RoundHistoryEntry {
+  round: number;
+  status: string;
+  attended: InterviewAttendance;
+  interviewAt?: number | null;
+}
+
 export interface VacancyInterviewRow {
   id: string;
   name: string;
@@ -791,8 +800,80 @@ export interface VacancyInterviewRow {
   place: string | null;
   status: InterviewStatus;
   attended: InterviewAttendance;
+  /** Per-round attendance (1, 2, 3) so Round 2/3 never falsely shows Attended from an earlier round. */
+  roundAttendance: Record<1 | 2 | 3, InterviewAttendance | null>;
   note: string | null;
   stage: ApplicantStage;
+}
+
+/** Inserts or updates a round entry in `roundHistory`, sorted by round ascending. */
+export function upsertRoundHistory(
+  existing: readonly RoundHistoryEntry[] | undefined,
+  entry: RoundHistoryEntry,
+): RoundHistoryEntry[] {
+  const map = new Map<number, RoundHistoryEntry>();
+  for (const row of existing ?? []) map.set(row.round, row);
+  map.set(entry.round, entry);
+  return [...map.values()].sort((a, b) => a.round - b.round);
+}
+
+/**
+ * Computes per-round attendance (Round 1, Round 2, Round 3) for an applicant:
+ * - Completed earlier rounds (`r < currentRound`): read from `roundHistory`, defaulting to `"yes"`
+ *   for legacy rows that already passed earlier rounds before `roundHistory` was tracked.
+ * - Current round (`r === currentRound`): reads `interviewAttended` (or `"yes"` if already shortlisted/offered/hired, else `"pending"`).
+ * - Future rounds (`r > currentRound`): `null` (not reached yet).
+ */
+export function roundAttendanceFor(
+  a: Pick<Applicant, "stage" | "interviewRound" | "interviewStatus" | "interviewAttended" | "roundHistory">,
+): Record<1 | 2 | 3, InterviewAttendance | null> {
+  const current = roundOf(a);
+  const byRound = new Map((a.roundHistory ?? []).map((r) => [r.round, r]));
+  const postInterview = ["shortlisted", "decision", "offered", "hired"].includes(a.stage);
+  const currentAttended: InterviewAttendance =
+    a.interviewAttended ?? (a.interviewStatus === "completed" || postInterview ? "yes" : "pending");
+
+  const forRound = (r: 1 | 2 | 3): InterviewAttendance | null => {
+    if (r < current) return byRound.get(r)?.attended ?? "yes";
+    if (r === current) return currentAttended;
+    return null;
+  };
+  return { 1: forRound(1), 2: forRound(2), 3: forRound(3) };
+}
+
+/**
+ * Pure patch when advancing an applicant from `shownRound` to `shownRound + 1`:
+ * snapshots the passed round as attended/completed in `roundHistory`, clears the old round's
+ * schedule/place/interviewer/note, and resets `interviewStatus` & `interviewAttended` for the new round.
+ */
+export function nextRoundApplicantPatch(
+  before: { roundHistory?: RoundHistoryEntry[]; interviewAt?: number | null },
+  shownRound: number,
+  score: number | null,
+  notes: string,
+) {
+  const nextRound = shownRound + 1;
+  const roundHistory = upsertRoundHistory(before.roundHistory, {
+    round: shownRound,
+    status: "completed",
+    attended: "yes",
+    interviewAt: before.interviewAt ?? null,
+  });
+  return {
+    interviewRound: nextRound,
+    interviewAt: null,
+    place: null,
+    interviewer: null,
+    joinUrl: null,
+    graphEventId: null,
+    interviewStatus: "scheduled" as const,
+    interviewAttended: "pending" as const,
+    interviewNote: null,
+    roundHistory,
+    score,
+    notes: notes || null,
+    detail: `Passed interview ${shownRound} · book interview ${nextRound}`,
+  };
 }
 
 /** Normalized rows for the per-vacancy Interviews tab (28 Dec). */
@@ -817,6 +898,7 @@ export function vacancyInterviewRows(v: Vacancy): VacancyInterviewRow[] {
         place: a.draft?.place ?? null,
         status: derivedStatus,
         attended: derivedAttendance,
+        roundAttendance: roundAttendanceFor(a),
         note: a.interviewNote ?? null,
         stage: a.stage,
       };

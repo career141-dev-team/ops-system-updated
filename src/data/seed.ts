@@ -631,16 +631,19 @@ Career 141`,
         key: "interview.invite",
         channel: "email",
         name: "The interview invite to the client's people",
-        subject: "Interview: {{candidate}}, {{when}}",
-        body: `Dear all,
+        subject: "INTERVIEW CONFIRMATION - STAGE {{round}} - {{candidate}} ({{when}})",
+        body: `INTERVIEW - STAGE {{round}}
 
-{{candidate}} is confirmed for {{when}}, round {{round}}.
+Dear all,
 
-{{whereOrLink}}
+Please find below the confirmed interview details for {{candidate}}.
 
-The TA has invited the candidate. Anything to change, tell us and we will move it.
+Date & Time: {{when}}
+Venue / Link: {{whereOrLink}}
 
-Kind regards,
+A calendar invitation is attached. Kindly let us know if anything needs to change.
+
+Best regards,
 {{opsPerson}}
 Career 141`,
         approvedForAuto: false,

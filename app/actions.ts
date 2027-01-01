@@ -166,6 +166,7 @@ import { CHAT_COOKIE, CHAT_COOKIE_LIFE, addChatThread, chatLines, chatName, chat
 import { DAY, HOUR, colomboDate, colomboDateInWords, nextNineAm } from "@/lib/calendar";
 import { moveTarget, problemWithMove, problemWithMover } from "@/lib/taskMove";
 import { ASSIGNABLE_ROLES, can, isLeadRole, isOperationalOps, refusal, type Capability } from "@/lib/roles";
+import { normalizeClientCardColor } from "@/lib/clientColors";
 import { normalizePersonColor } from "@/lib/personColors";
 import { claimDispatch, dispatchEventKey, getDispatchByMessage, updateDispatch } from "@/data/domains/dispatches";
 import { createManagedTask } from "@/data/domains/tasks";
@@ -2050,6 +2051,7 @@ export async function createClient(formData: FormData): Promise<void> {
     }
   }
 
+  const cardColor = normalizeClientCardColor(f("cardColor"));
   const client = await addClient({
     leadId: null,
     taClientId: null,
@@ -2062,6 +2064,7 @@ export async function createClient(formData: FormData): Promise<void> {
     groupName: "",
     industry,
     countries: countriesFrom(f("countries")),
+    ...(cardColor ? { cardColor } : {}),
     contacts: [{ name: f("contactName") || company, email: contactEmail, phone: contactPhone, role: "hr" }],
     notes: [industry, f("website")].filter(Boolean).join(" · "),
     reason: null,
@@ -3833,6 +3836,9 @@ export async function updateClientDetailsAction(formData: FormData): Promise<voi
   const clientTypeRaw = String(formData.get("clientType") ?? "").trim();
   if (clientTypeRaw === "local" || clientTypeRaw === "international") {
     patch.clientType = clientTypeRaw;
+  }
+  if (formData.has("cardColor")) {
+    patch.cardColor = normalizeClientCardColor(String(formData.get("cardColor") ?? ""));
   }
 
   const removeLogo = String(formData.get("removeLogo") ?? "") === "1";
@@ -10529,18 +10535,26 @@ export async function saveHiringInterviewStatus(formData: FormData): Promise<voi
   const status = String(formData.get("interviewStatus") ?? "").trim();
   const attended = String(formData.get("interviewAttended") ?? "").trim();
   const note = String(formData.get("interviewNote") ?? "").trim();
-  const { problemWithInterviewAttendance } = await import("@/lib/hiring");
+  const { problemWithInterviewAttendance, roundOf, upsertRoundHistory } = await import("@/lib/hiring");
   const problem = problemWithInterviewAttendance(status, attended, note);
   if (problem) redirect(withMsg(dest, problem));
   const db = await desk();
   const person = db.applicants.find((a) => a.id === applicantId);
   if (!person) redirect(withMsg(dest, "That applicant is gone."));
+  const currentRound = roundOf(person);
+  const nextHistory = upsertRoundHistory(person.roundHistory, {
+    round: currentRound,
+    status,
+    attended: attended as "yes" | "no" | "pending",
+    interviewAt: person.interviewAt ?? null,
+  });
   await patchApplicant(
     applicantId,
     {
       interviewStatus: status as NonNullable<typeof person.interviewStatus>,
       interviewAttended: attended as NonNullable<typeof person.interviewAttended>,
       interviewNote: note || null,
+      roundHistory: nextHistory,
     },
     member.id,
     "applicant.interviewStatusSaved",
@@ -10735,9 +10749,28 @@ export async function bookHiringInterview(formData: FormData): Promise<void> {
       }
     }
   }
+  const { upsertRoundHistory } = await import("@/lib/hiring");
+  const bookedHistory = upsertRoundHistory(applicant.roundHistory, {
+    round,
+    status: "scheduled",
+    attended: "pending",
+    interviewAt,
+  });
   await patchApplicant(
     applicantId,
-    { stage: "interview", interviewRound: round, interviewStatus: "scheduled", interviewAt, place, interviewer, detail: `Interview ${round} · ${place} (${interviewer})`, ...(online ? { name: candidate.name, email: candidate.email } : {}), ...(keepOld ? {} : { joinUrl, graphEventId }) },
+    {
+      stage: "interview",
+      interviewRound: round,
+      interviewStatus: "scheduled",
+      interviewAttended: "pending",
+      interviewAt,
+      place,
+      interviewer,
+      roundHistory: bookedHistory,
+      detail: `Interview ${round} · ${place} (${interviewer})`,
+      ...(online ? { name: candidate.name, email: candidate.email } : {}),
+      ...(keepOld ? {} : { joinUrl, graphEventId }),
+    },
     member.id,
     "applicant.interviewBooked",
     `Booked with ${interviewer} (${place})`,
@@ -10796,10 +10829,11 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
     const shown = Number(formData.get("round") ?? 0);
     const problem = problemWithNextRound(before, shown);
     if (problem) redirect(withMsg(dest, problem));
+    const { nextRoundApplicantPatch } = await import("@/lib/hiring");
     // The finished round's Outlook event stays where it is, so booking the next one must not cancel it.
     await patchApplicant(
       applicantId,
-      { interviewRound: shown + 1, interviewer: null, joinUrl: null, graphEventId: null, score, notes: notes || null, detail: `Passed interview ${shown} · book interview ${shown + 1}` },
+      nextRoundApplicantPatch(before, shown, score, notes),
       member.id,
       "applicant.roundPassed",
       notes || `Passed interview ${shown}`,
@@ -10807,6 +10841,7 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
     await voidInvites(db, applicantId, member.id, "Not sent: that interview round is over.");
     revalidatePath(`/hiring/${vacancyId}`);
     revalidatePath("/hiring");
+    revalidatePath("/calendar");
     redirect(shut + confirmed(`Moved to interview ${shown + 1}. Book it next.`, shut));
   }
   if (!["pass", "hold", "fail"].includes(result)) redirect(withMsg(dest, "Pick Next round, Pass, Hold, or Fail."));
@@ -10817,7 +10852,21 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
   const wrongStage = problemWithResultStage(held, Number(formData.get("round") ?? 0));
   if (wrongStage) redirect(withMsg(dest, wrongStage));
 
+  const { roundOf, upsertRoundHistory } = await import("@/lib/hiring");
   const nextStage = result === "pass" ? "shortlisted" : result === "fail" ? "rejected" : "interview";
+  const roundPatch =
+    result === "pass"
+      ? {
+          interviewStatus: "completed" as const,
+          interviewAttended: "yes" as const,
+          roundHistory: upsertRoundHistory(held.roundHistory, {
+            round: roundOf(held),
+            status: "completed",
+            attended: "yes",
+            interviewAt: held.interviewAt ?? null,
+          }),
+        }
+      : {};
   await patchApplicant(
     applicantId,
     {
@@ -10826,6 +10875,7 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
       notes: notes || null,
       rejectReason: result === "fail" ? reason : null,
       ...(result === "fail" ? { rejectedAtStage: "interview" } : {}),
+      ...roundPatch,
       detail: result === "pass" ? "Shortlisted after interview" : result === "fail" ? `Failed: ${reason}` : "On hold after interview",
     },
     member.id,
@@ -10835,6 +10885,7 @@ export async function recordHiringResult(formData: FormData): Promise<void> {
   if (result === "fail") await voidInvites(await desk(), applicantId, member.id, "Not sent: the applicant failed the interview.");
   revalidatePath(`/hiring/${vacancyId}`);
   revalidatePath("/hiring");
+  revalidatePath("/calendar");
   redirect(shut + confirmed("Interview result saved.", shut));
 }
 
@@ -10856,10 +10907,17 @@ export async function updateHiringInterviewStatus(formData: FormData): Promise<v
   const row = db.applicants.find((a) => a.id === applicantId);
   if (!row) redirect(withMsg(dest, "That applicant is gone."));
 
+  const { roundOf, upsertRoundHistory } = await import("@/lib/hiring");
+  const curRound = roundOf(row);
   if (status === "completed") {
     await patchApplicant(
       applicantId,
-      { interviewStatus: "completed", detail: "Interview attended" },
+      {
+        interviewStatus: "completed",
+        interviewAttended: "yes",
+        roundHistory: upsertRoundHistory(row.roundHistory, { round: curRound, status: "completed", attended: "yes", interviewAt: row.interviewAt ?? null }),
+        detail: "Interview attended",
+      },
       member.id,
       "applicant.interviewAttended",
       reason || "Attended",
@@ -10867,7 +10925,12 @@ export async function updateHiringInterviewStatus(formData: FormData): Promise<v
   } else if (status === "not_attended") {
     await patchApplicant(
       applicantId,
-      { interviewStatus: "not_attended", detail: "Not attended · reschedule or close" },
+      {
+        interviewStatus: "not_attended",
+        interviewAttended: "no",
+        roundHistory: upsertRoundHistory(row.roundHistory, { round: curRound, status: "not_attended", attended: "no", interviewAt: row.interviewAt ?? null }),
+        detail: "Not attended · reschedule or close",
+      },
       member.id,
       "applicant.interviewNotAttended",
       reason || "Not attended",

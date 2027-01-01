@@ -27,11 +27,11 @@ const RULES: [RegExp, HistoryType][] = [
   [/^clientSet\.(ready|reviewed|sent|received)$|^applicant\./i, "CV submission"],
   [/^clientSet\./i, "Shortlist change"],
   [/^(position\.(handedOver|created|openingConfirmed)|requirement\.handedOver|vacancy\.created|lead\.handedOver)$/, "Position creation"],
-  [/^requirement\.|^position\.(edited|jdApproved|linkedIn|received)/, "Requirement change"],
+  [/^requirement\.|^position\.(edited|jdApproved|linkedIn|received|requirementLinked|salary)/, "Requirement change"],
   [/teamSet|peopleChanged|owner|backup|handler|position\.ta/i, "Assignment & transfer"],
   [/^(placement|guarantee|invoice)\./, "Offer & joining update"],
   [/^(hold|close)\.|^position\./, "Status change"],
-  [/^(message|inbound)\./, "Message"],
+  [/^(message|inbound|dispatch)\./, "Message"],
 ];
 
 export const historyType = (action: string): HistoryType => RULES.find(([re]) => re.test(action))?.[1] ?? "Other";
@@ -50,6 +50,8 @@ const STATUS: Record<string, string> = {
   joined: "Joined",
   cancelled: "Cancelled",
   lifted: "Lifted",
+  failed: "Failed",
+  blocked: "Blocked",
 };
 
 /** A short word for the Status column; "Recorded" when the action says nothing more. */

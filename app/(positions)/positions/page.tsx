@@ -23,6 +23,7 @@ import { PRIORITIES, isPriority } from "@/lib/priority";
 import { STAGE_PILL } from "@/lib/stageColours";
 import { backupsOf } from "@/lib/positionPeople";
 import { can, isOperationalOps } from "@/lib/roles";
+import { clientColorFor } from "@/lib/clientColors";
 import { personColorFor } from "@/lib/personColors";
 import { colomboIsoWeek } from "@/lib/weekNumber";
 import { closeHref, panelHref } from "@/lib/panel";
@@ -48,7 +49,7 @@ import { BackupOpsForms, MainOpsForms, TaForms } from "./PeopleForms";
 
 export const dynamic = "force-dynamic";
 
-type Sp = { msg?: string; q?: string; filter?: string; tile?: string; mineOnly?: string; needsOnly?: string; ops?: string; type?: string; min?: string; max?: string; currency?: string; priority?: string; reason?: string; layout?: string; did?: string; panel?: string; send?: string; on?: string; all?: string; k?: string; client?: string; ta?: string; loc?: string };
+type Sp = { msg?: string; q?: string; filter?: string; tile?: string; mineOnly?: string; needsOnly?: string; ops?: string; type?: string; min?: string; max?: string; currency?: string; priority?: string; reason?: string; layout?: string; sort?: string; did?: string; panel?: string; send?: string; on?: string; all?: string; k?: string; client?: string; ta?: string; loc?: string };
 
 const FILTERS: { key: ListFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -89,6 +90,8 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
   const { ops = "", type = "", min = "", max = "", currency = "", priority = "", reason = "", client = "", ta = "", loc = "" } = sp;
   // Cards, or one row to a role (1 Dec). In the address, so filters, Back and a reload keep it.
   const layout = sp.layout === "list" ? "list" : "";
+  // Two alphabetical sort modes: Client A-Z (default, groups matching client colors) or Position A-Z.
+  const sort = sp.sort === "position" ? "position" : "client";
 
   await runClocks();
   const now = Date.now();
@@ -196,13 +199,15 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
     return true;
   });
   const tiles = positionTileCounts(base.map((r) => tileInputById.get(r.id)!));
-  // With no tile pressed the closed roles stay out of the way. Align position cards alphabetically A -> Z.
+  // With no tile pressed the closed roles stay out of the way. Sort by Client A->Z or Position A->Z.
   const shown = (tile ? base.filter((r) => primaryTileOf(tileInputById.get(r.id)!) === tile) : base.filter((r) => !r.closed))
     .slice()
-    .sort(
-      (a, b) =>
-        a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) ||
-        a.clientName.localeCompare(b.clientName, undefined, { sensitivity: "base" }),
+    .sort((a, b) =>
+      sort === "position"
+        ? a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) ||
+          a.clientName.localeCompare(b.clientName, undefined, { sensitivity: "base" })
+        : a.clientName.localeCompare(b.clientName, undefined, { sensitivity: "base" }) ||
+          a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
     );
   const openRows = view.rows.filter((r) => !r.closed);
   const reasonsList = reasonCounts(openRows);
@@ -230,6 +235,7 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
       priority,
       reason,
       layout,
+      sort: sort === "position" ? "position" : "",
       client,
       ta,
       loc,
@@ -499,6 +505,30 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                 </label>
               </form>
 
+              {/* Two-way alphabetical sort toggle: Client A–Z (groups matching colors) or Position A–Z */}
+              <div role="group" aria-label="Sort positions" className="inline-flex h-9 items-center rounded-full border border-card-line bg-surface p-0.5 shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
+                <Link
+                  href={href({ sort: "" })}
+                  scroll={false}
+                  className={
+                    "inline-flex h-8 items-center rounded-full px-3 text-[12px] font-medium transition-colors " +
+                    (sort === "client" ? "bg-brand text-white" : "text-ink-2 hover:text-ink")
+                  }
+                >
+                  Client A–Z
+                </Link>
+                <Link
+                  href={href({ sort: "position" })}
+                  scroll={false}
+                  className={
+                    "inline-flex h-8 items-center rounded-full px-3 text-[12px] font-medium transition-colors " +
+                    (sort === "position" ? "bg-brand text-white" : "text-ink-2 hover:text-ink")
+                  }
+                >
+                  Position A–Z
+                </Link>
+              </div>
+
               <details className="relative">
                 <summary
                   aria-label={filtersOn ? `Filters, ${filtersOn} on` : "Filter positions"}
@@ -673,34 +703,38 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                       ? "bg-warn-soft text-warn"
                       : "bg-sunk text-ink-2";
 
+                const cardTheme = clientColorFor(r.clientName, clientRec?.cardColor);
                 return (
                   <article
                     key={r.id}
-                    className="flex min-w-0 flex-col justify-between gap-3.5 rounded-[20px] border border-card-line bg-surface px-6 py-5 shadow-[0_2px_10px_rgb(15_23_42/0.05)] transition-shadow hover:shadow-[0_6px_18px_rgb(15_23_42/0.09)]"
+                    className={"flex min-w-0 flex-col justify-between gap-3.5 rounded-[20px] border px-6 py-5 shadow-[0_2px_10px_rgb(15_23_42/0.05)] transition-shadow hover:shadow-[0_6px_18px_rgb(15_23_42/0.09)] " + cardTheme.card}
                   >
-                    {/* Band 1: Position Name & Client Name equally highlighted on left, Priority + Stage + Local/Int pills on right */}
+                    {/* Band 1: Client Name – Position Name on one clear prominent line, Priority + Stage + Local/Int pills on right */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <Link
-                          href={`/positions/${r.id}?view=overview`}
-                          className="block truncate text-[16px] font-semibold leading-[22px] text-ink hover:text-brand"
-                        >
-                          {r.title}
-                        </Link>
-                        {clientRec ? (
+                        <div className="flex flex-wrap items-baseline gap-x-1.5 leading-[23px]">
+                          {clientRec ? (
+                            <Link
+                              href={`/clients/${clientRec.id}`}
+                              className="inline-flex items-center gap-1.5 text-[16px] font-semibold text-ink hover:text-brand"
+                            >
+                              <span aria-hidden className={"size-2 shrink-0 rounded-full " + cardTheme.dot} />
+                              <span>{r.clientName}</span>
+                            </Link>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 text-[16px] font-semibold text-ink">
+                              <span aria-hidden className={"size-2 shrink-0 rounded-full " + cardTheme.dot} />
+                              <span>{r.clientName}</span>
+                            </span>
+                          )}
+                          <span aria-hidden="true" className="text-[15px] font-normal text-ink-3">–</span>
                           <Link
-                            href={`/clients/${clientRec.id}`}
-                            className="mt-0.5 flex items-center gap-1.5 truncate text-[15px] font-semibold leading-[21px] text-ink hover:text-brand"
+                            href={`/positions/${r.id}?view=overview`}
+                            className="text-[16px] font-semibold text-ink hover:text-brand"
                           >
-                            <Icon name="building" size={14} className="shrink-0 text-ink-2" />
-                            <span className="truncate">{r.clientName}</span>
+                            {r.title}
                           </Link>
-                        ) : (
-                          <p className="mt-0.5 flex items-center gap-1.5 truncate text-[15px] font-semibold leading-[21px] text-ink">
-                            <Icon name="building" size={14} className="shrink-0 text-ink-2" />
-                            <span className="truncate">{r.clientName}</span>
-                          </p>
-                        )}
+                        </div>
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 pt-0.5">
@@ -805,8 +839,8 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                       </a>
                     </div>
 
-                    {/* Band 3: Full-width 5-counter bar — number on top, label below (Figma 14:5694) */}
-                    <div className="grid grid-cols-5 gap-2 rounded-[14px] bg-sunk px-3.5 py-2.5">
+                    {/* Band 3: Full-width 5-counter bar — crisp white surface over pastel client card */}
+                    <div className={"grid grid-cols-5 gap-2 rounded-[14px] px-3.5 py-2.5 " + cardTheme.counterBar}>
                       {STEPS.map((s) => {
                         const countVal = r.counts[s.key];
                         const some = (countVal ?? 0) > 0;

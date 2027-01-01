@@ -836,6 +836,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             id: client.id,
             name: client.name,
             logoFileId: client.logoFileId ?? null,
+            cardColor: client.cardColor ?? null,
             industry: client.industry ?? lead?.industry ?? "",
             countries: client.countries ?? [],
             clientType: client.clientType,

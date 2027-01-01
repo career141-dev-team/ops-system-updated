@@ -5,17 +5,19 @@ import { bookClientCall, editCallLog, recordCall, startCandidateMeeting } from "
 import { PanelField, panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { KeepFields } from "@/app/ui/KeepFields";
 import Panel, { PanelSection } from "@/app/ui/Panel";
-import { switchedOn } from "@/data/desk";
+import { switchedOn, templateFor } from "@/data/desk";
 import { canChangeCall } from "@/lib/calls";
 import { contactsFor } from "@/lib/contacts";
 import { teamsFake } from "@/lib/graphCalendar";
 import { requirementOrganiser } from "@/lib/meetings";
 import { closeHref, panelHref } from "@/lib/panel";
-import { can } from "@/lib/roles";
-import { slotWords } from "@/lib/roleInterviews";
+import { can, isOperationalOps } from "@/lib/roles";
+import { nextRoundFor } from "@/lib/interviewRounds";
+import { isCandidateExternallyShortlisted } from "@/lib/setSubmissions";
 
 import type { TabProps } from "./ctx";
 import DeleteCall from "./DeleteCall";
+import AssignInterviewModal, { type AssignInterviewCandidate } from "./interviews/AssignInterviewModal";
 import { BookItForm } from "./interviews/panels";
 import { Person } from "./interviews/parts";
 import { positionPeople, type PositionPerson } from "./people";
@@ -74,6 +76,69 @@ export default function BookMeeting({ c, sp }: TabProps) {
 
   const contacts = contactsFor({ position: c.position.contacts, client: c.client?.contacts });
   const people = positionPeople(c).filter((p) => p.level !== "out");
+
+  // Build candidate options for the unified Outlook-style Calendar Invite modal (1 Jan 2027).
+  const modalCandidates: AssignInterviewCandidate[] = c.itsSets
+    .filter((s) => s.state !== "withdrawn")
+    .flatMap((s) =>
+      s.candidates
+        .filter((x) => x.decision !== "rejected")
+        .map((x) => {
+          const isExt = isCandidateExternallyShortlisted(x);
+          const manualId = x.applicationTaId.startsWith("manual:") ? x.applicationTaId.slice("manual:".length) : x.applicationTaId;
+          const manualRec = (c.position.manualCandidates ?? []).find((m) => m.id === manualId) ?? null;
+          return {
+            applicationTaId: x.applicationTaId,
+            setId: s.id,
+            setNumber: s.setNumber,
+            name: x.name,
+            email: x.email || manualRec?.email || "",
+            phone: x.phone || manualRec?.phone || "",
+            currentDesignation: x.currentDesignation ?? "",
+            currentCompany: x.currentCompany ?? "",
+            age: x.age ?? "",
+            notice: x.notice ?? "",
+            fileId: x.fileId ?? null,
+            shortlistStage: (isExt ? "external" : "internal") as "internal" | "external",
+          };
+        }),
+    )
+    .sort((a, b) => Number(b.shortlistStage === "external") - Number(a.shortlistStage === "external") || a.name.localeCompare(b.name));
+
+  // When booking a candidate interview, open the unified Outlook Calendar Invite modal directly (1 Jan 2027).
+  if (who === "candidate" && how === "teams" && c.mayManage && modalCandidates.length > 0) {
+    const picked = modalCandidates.find((x) => x.applicationTaId === sp.on) ?? modalCandidates[0];
+    const clientContacts = contacts.filter((ct) => ct.email).map((ct) => ({ name: ct.name, email: ct.email, role: ct.role }));
+    const organisers = c.db.members.filter(isOperationalOps).map((m) => ({ id: m.id, name: m.name, email: m.email }));
+    const inviteWords = Object.fromEntries(
+      (["candidate.stage1_invite", "candidate.stage2_invite", "candidate.final_invite"] as const).flatMap((k) => {
+        const t = templateFor(c.db, k);
+        return t ? [[k, { subject: t.subject, body: t.body }]] : [];
+      }),
+    );
+    const defaultAtLocal = new Date(Date.now() + 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 10) + "T10:00";
+    return (
+      <AssignInterviewModal
+        positionId={c.position.id}
+        positionTitle={c.position.title}
+        clientName={c.clientName}
+        candidate={picked}
+        candidates={modalCandidates}
+        clientContacts={clientContacts}
+        organisers={organisers}
+        defaultOrganiserId={c.me.id}
+        opsPersonName={c.me.name}
+        teamsAvailable={teamsFake() || switchedOn(c.db, "switch.teamsEnabled")}
+        defaultRound={nextRoundFor(c.itsInterviews, picked.applicationTaId)}
+        templateWords={inviteWords}
+        defaultWebsite={c.client?.leadId ? (c.db.leads.find((l) => l.id === c.client?.leadId)?.website ?? "") : ""}
+        defaultAtLocal={defaultAtLocal}
+        closeHref={close}
+        backHref={`${path}?view=interviews`}
+      />
+    );
+  }
+
   // A first interview is only for somebody the client has shortlisted; the save refuses anyone else.
   const bookable = people.filter((p) => (c.itsInterviews.some((iv) => iv.applicationTaId === p.applicationTaId) || p.level === "external"));
   const calls = c.db.calls
@@ -178,37 +243,10 @@ export default function BookMeeting({ c, sp }: TabProps) {
       </>
     );
   } else if (who === "candidate" && how === "teams") {
-    details = agreed ? (
-      <p className="t-body text-ink-2">
-        {agreed.candidateName} · {slotWords(agreed.at as number)} ·{" "}
-        <Link scroll={false} replace href={step({})} className="text-brand hover:underline">
-          Change
-        </Link>
+    details = (
+      <p className="t-body text-ink-3">
+        No candidate is in a CV set for this position yet. Put a candidate into a set on the Sets tab first, then book their interview.
       </p>
-    ) : !c.position.openingTaId ? (
-      <p className="t-body text-ink-3">The TA System has not confirmed this opening yet, so an interview cannot be booked on it.</p>
-    ) : bookable.length === 0 ? (
-      <p className="t-body text-ink-3">The client has not shortlisted anybody on this position yet.</p>
-    ) : (
-      <>
-        <p className="t-small text-ink-3">Choose the candidate and the agreed time.</p>
-        {bookable.map((p) =>
-          personRow(
-            p,
-            <form action={startCandidateMeeting} className="flex flex-col gap-3">
-              <input type="hidden" name="positionId" value={c.position.id} />
-              <input type="hidden" name="applicationTaId" value={p.applicationTaId} />
-              <input type="hidden" name="back" value={step({})} />
-              <PanelField label="Agreed day and time (Colombo)">
-                <input type="datetime-local" name="at" required className={panelInput} />
-              </PanelField>
-              <div>
-                <button className={pillPrimary}>Save and continue</button>
-              </div>
-            </form>,
-          ),
-        )}
-      </>
     );
   } else if (who === "candidate" && how === "phone") {
     details =
@@ -242,7 +280,7 @@ export default function BookMeeting({ c, sp }: TabProps) {
           ? "The call is written down."
           : "Press Log the call once you have spoken."
         : who === "candidate"
-          ? "Teams link and interviewers. The client's invite is drafted for you to approve, and the TA invites the candidate."
+          ? "Teams link, client panel, and candidate email — calendar invites are drafted in Career 141's standard format."
           : who === "client"
             ? finished
               ? "The meeting is booked."

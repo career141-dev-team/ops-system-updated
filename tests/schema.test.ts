@@ -73,7 +73,11 @@ const MAY_BE_OPTIONAL = ["inReplyToProviderId", "cc", "createdBy", "removedAt", 
   // Client company logo (30 Dec): older client rows have none and fall back to the 2-letter monogram tile.
   "logoFileId",
   // Ops member signature color (31 Dec): older member rows fall back to named/hash defaults.
-  "color"];
+  "color",
+  // Client pastel card color & internal hiring per-round interview history (1 Jan 2027).
+  "cardColor", "roundHistory", "interviewAt",
+  // Dismissed TA Director-shortlist candidate IDs on a position in Ops (1 Jan 2027).
+  "hiddenTaCandidateIds", "candidateOverrides", "email", "phone", "notice", "currentCompany", "currentDesignation", "currentRemuneration", "expectedRemuneration", "notes"];
 
 test("only the fields we have thought about are optional in the schema", () => {
   const optional = [...schema.matchAll(/^\s+([a-zA-Z][a-zA-Z0-9]*): v\.optional\(/gm)].map((m) => m[1]);

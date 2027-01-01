@@ -12,9 +12,9 @@ import { trackingForPosition } from "@/lib/setTracking";
 import type { TabProps } from "./ctx";
 import BuildSet from "./sets/BuildSet";
 import BulkCvUpload from "./sets/BulkCvUpload";
+import CandidateDetailsPopup from "./sets/CandidateDetailsPopup";
 import ChaseClient from "./sets/ChaseClient";
 import ClientHadCv from "./sets/ClientHadCv";
-import DirectorShortlist from "./sets/DirectorShortlist";
 import ExportPanel from "./sets/ExportPanel";
 import { ConsolidatedMailPanel, SubmissionHistory, SubmissionPanel } from "./sets/MailPanels";
 import RemoveCandidate from "./RemoveCandidate";
@@ -42,7 +42,6 @@ export default async function Sets({ c, sp }: TabProps) {
 
   return (
     <>
-      <DirectorShortlist c={c} />
       <Submissions c={c} sp={sp} revisions={revisions} />
       <SubmissionHistory c={c} revisions={revisions} />
       <SetTabs c={c} sp={sp} windowDays={windowDays} summary={tracking.summary} />
@@ -87,6 +86,7 @@ export default async function Sets({ c, sp }: TabProps) {
           )}
         </PopupBox>
       )}
+      {sp.panel === "candidate-details" && <CandidateDetailsPopup c={c} sp={sp} />}
       {sp.panel === "consolidated-mail" && mayManage && <ConsolidatedMailPanel c={c} sp={sp} />}
       {sp.panel === "submission" && <SubmissionPanel c={c} sp={sp} revisions={revisions} />}
       {sp.panel === "record-answer" && <RecordAnswer c={c} sp={sp} />}

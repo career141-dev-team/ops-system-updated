@@ -4,6 +4,7 @@ import { updateClientDetailsAction } from "@/app/actions";
 import PopupBox from "@/app/ui/PopupBox";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import { panelInput, pillPrimary, pillSecondary } from "@/app/ui/figma";
+import { CLIENT_CARD_COLORS, clientColorFor } from "@/lib/clientColors";
 import { ClientLogo } from "./parts";
 
 export default function EditClientDetailsModal({
@@ -18,6 +19,7 @@ export default function EditClientDetailsModal({
     id: string;
     name: string;
     logoFileId?: string | null;
+    cardColor?: string | null;
     industry?: string;
     countries?: string[];
     clientType?: "local" | "international";
@@ -85,10 +87,21 @@ export default function EditClientDetailsModal({
           </label>
         </div>
 
-        <label className="flex flex-col gap-1">
-          <span className="t-small text-ink-3">Countries (comma-separated)</span>
-          <input name="countries" defaultValue={(client.countries ?? []).join(", ")} placeholder="e.g. Sri Lanka, UAE" className={panelInput} />
-        </label>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1">
+            <span className="t-small text-ink-3">Countries (comma-separated)</span>
+            <input name="countries" defaultValue={(client.countries ?? []).join(", ")} placeholder="e.g. Sri Lanka, UAE" className={panelInput} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="t-small text-ink-3">Card color (light pastel)</span>
+            <select name="cardColor" defaultValue={client.cardColor ?? ""} className={panelInput}>
+              <option value="">Auto ({clientColorFor(client.name).label})</option>
+              {CLIENT_CARD_COLORS.map((c) => (
+                <option key={c.key} value={c.key}>{c.label}</option>
+              ))}
+            </select>
+          </label>
+        </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
           <Link href={closeHref} scroll={false} replace className={pillSecondary}>

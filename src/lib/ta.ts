@@ -287,6 +287,10 @@ export interface TaShortlistPerson {
   candidateName: string;
   candidateEmail: string | null;
   candidatePhone: string | null;
+  /** Optional LinkedIn profile URL when the TA System exposes it on the shortlist response (1 Jan 2027). */
+  candidateLinkedin?: string | null;
+  linkedinUrl?: string | null;
+  linkedin?: string | null;
   candidateTitle: string | null;
   candidateExperience: number | null;
   currentSalary: number | null;

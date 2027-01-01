@@ -34,10 +34,30 @@ export function reportEmail(wording: Wording, weekOf: string, report: string, op
   );
 }
 
+const STANDARD_INTERVIEW_INVITE: Draft = {
+  subject: "INTERVIEW CONFIRMATION - STAGE {{round}} - {{candidate}} ({{when}})",
+  body: `INTERVIEW - STAGE {{round}}
+
+Dear all,
+
+Please find below the confirmed interview details for {{candidate}}.
+
+Date & Time: {{when}}
+Venue / Link: {{whereOrLink}}
+
+A calendar invitation is attached. Kindly let us know if anything needs to change.
+
+Best regards,
+{{opsPerson}}
+Career 141`,
+};
+
 export function interviewInviteEmail(wording: Wording, f: { candidate: string; when: string; round: number; whereOrLink: string; opsPerson: string }): Draft {
+  // Existing databases seeded before 1 Jan 2027 still hold the outdated "The TA has invited the candidate." copy.
+  const isLegacy = Boolean(wording?.body && /The TA has invited the candidate/i.test(wording.body));
   return draft(
-    wording,
-    { subject: "Interview: {{candidate}}, {{when}}", body: "Dear all,\n\n{{candidate}} is confirmed for {{when}}.\n\n{{whereOrLink}}" },
+    isLegacy ? null : wording,
+    STANDARD_INTERVIEW_INVITE,
     { ...f, round: String(f.round) },
   );
 }

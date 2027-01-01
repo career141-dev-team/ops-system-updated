@@ -69,6 +69,7 @@ function RowMenu({ iv, c, sp }: { iv: Iv; c: TabProps["c"]; sp: TabProps["sp"] }
     if (timesThatFit(iv).length) items.push(["Preview & book", send("book-interview")]);
   }
   if (col === "booked") {
+    if (c.mayManage) items.push(["Edit interview", open("edit-interview")]);
     items.push(["Reconfirm", open("reconfirm")], ["Preview the reconfirmation", send("reconfirm")]);
     if (iv.at !== null && iv.at < c.now) items.push(["Add the result", open("add-result")]);
   }
