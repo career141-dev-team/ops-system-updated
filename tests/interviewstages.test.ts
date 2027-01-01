@@ -46,6 +46,10 @@ test("Stage 1 online: the owner's wording, the link and the website, no contact 
   assert.match(e.candidateBody, /^INTERVIEW - STAGE 1\n\nDear Asha Test,/);
   assert.match(e.candidateBody, /first interview with Example Foods for the position of Finance Manager/);
   assert.match(e.candidateBody, /Date: Friday, 18 December 2026\nTime: 10:30 AM \(Sri Lanka time\), 60 minutes\nVenue: Online \(Microsoft Teams\)\nCompany Website: www.example.com\nPanel: CFO/);
+  assert.match(e.candidateBody, /Interview Process Overview:\n1\. Interview 1 \(Virtual\)\n2\. Personality Test \(Online\)\n3\. IQ Test \(Online\)\n4\. Skill Assessment Test \(Online\)\n5\. Final Interview \(Onsite \/ Online\)/);
+  assert.match(e.candidateBody, /Document Submission - Service Letter from your most recent employment and certified pay slips for the last 2 months\n7\. Reference Check/);
+  assert.match(e.candidateBody, /confirm your availability for the first interview by accepting the meeting invite/);
+  assert.match(e.candidateBody, /Thank You\nBest Regards,\nSample Ops/);
   assert.match(e.candidateBody, /Link: \{\{teamsLink\}\}/);
   assert.doesNotMatch(e.candidateBody, /Contact point/);
   assert.match(e.clientSubject, /STAGE 1 - Asha Test - Finance Manager/);
@@ -57,8 +61,9 @@ test("Stage 2 in person: the contact point and the preparation, no link", () => 
   assert.match(e.candidateBody, /Venue: 12 Main St/);
   assert.match(e.candidateBody, /Contact point: Nimal, 077 000 0000/);
   assert.match(e.candidateBody, /Please prepare: A 10-minute case study/);
+  assert.match(e.candidateBody, /Please confirm your availability\. Should you have any questions or need any guidance before the interview, I am happy to assist\./);
+  assert.match(e.candidateBody, /Wishing you all the best for this stage of the process!\n\nThank You\nBest Regards,\nSample Ops/);
   assert.doesNotMatch(e.candidateBody, /Link:/);
-  assert.match(e.candidateBody, /Warm regards,/);
 });
 
 test("Round 3 is the Final, with the client's own final email", () => {
