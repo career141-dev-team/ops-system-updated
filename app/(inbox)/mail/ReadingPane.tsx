@@ -11,11 +11,12 @@ import { looksLikeEnquiry } from "@/lib/enquiryFromMail";
 import { ourDomains } from "@/lib/graphMail";
 import { viewHref } from "@/lib/files";
 import { mailAttachmentHref } from "@/lib/mailAttachment";
-import { fileThisMail, finishTask, markMailDone, readInbound, replyInThread } from "@/app/actions";
+import { approveAndSend, fileThisMail, finishTask, markMailDone, readInbound, replyInThread } from "@/app/actions";
 import { DeleteDraftBox, DeleteDraftButton } from "@/app/ui/DeleteDraft";
 import { pillPrimary, pillSecondary } from "@/app/ui/figma";
 import { SubmitButton } from "@/app/ui/SubmitButton";
 import type { OpsDatabase } from "@/data/types";
+import { canRetryDailyCap } from "@/lib/messages";
 import { replySubject, replyTo, threadInWords, canDeleteDraft, type Thread } from "@/lib/mailbox";
 import { bubbleWhen, firstName, initialsOf } from "@/lib/myWork";
 import MailMenu, { RemoveButton } from "./MailMenu";
@@ -119,7 +120,10 @@ export default function ReadingPane({
           <p className="rounded-[14px] bg-sunk px-3.5 py-2 t-small text-ink">Not yet a set: {lastMail.setMailMeta.reason}</p>
         )}
         {mayWrite && lastMail && looksLikeEnquiry(lastMail, ourDomains()) && <EnquirySuggestion db={db} mail={lastMail} here={here} />}
-        {shown.map((item) => (
+        {shown.map((item) => {
+          const outgoing = item.direction === "out" ? db.messages.find((message) => message.id === item.id) ?? null : null;
+          const capped = outgoing ? canRetryDailyCap(outgoing) : false;
+          return (
           <div key={item.direction + item.id} className="flex flex-col gap-1.5">
             {full && (
               <p className="t-small text-ink-3">
@@ -164,13 +168,33 @@ export default function ReadingPane({
                 </div>
               </div>
             )}
-            {item.direction === "out" && item.state !== "sent" && (
-              <Link href={"/messages/" + item.id} className="t-small text-brand hover:underline">
-                {item.state === "draft" ? "A draft: it goes once somebody approves it. Open it" : threadInWords(thread, now)}
-              </Link>
+            {outgoing?.state === "draft" && (
+              <div className="flex flex-wrap items-center gap-3">
+                <form action={approveAndSend}>
+                  <input type="hidden" name="messageId" value={outgoing.id} />
+                  <input type="hidden" name="back" value={here} />
+                  <button className={pillPrimary}>Send this draft</button>
+                </form>
+                <Link href={"/messages/" + item.id} className="t-small text-brand hover:underline">Edit draft</Link>
+              </div>
+            )}
+            {capped && outgoing && (
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="t-small text-warn">{outgoing.note}</p>
+                <form action={approveAndSend}>
+                  <input type="hidden" name="messageId" value={outgoing.id} />
+                  <input type="hidden" name="back" value={here} />
+                  <button className={pillPrimary}>Try sending this draft again</button>
+                </form>
+                <Link href={"/messages/" + item.id} className="t-small text-brand hover:underline">View draft</Link>
+              </div>
+            )}
+            {item.direction === "out" && item.state !== "sent" && outgoing?.state !== "draft" && !capped && (
+              <Link href={"/messages/" + item.id} className="t-small text-brand hover:underline">Open message</Link>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {earlier.length > 0 && (
@@ -260,7 +284,7 @@ export default function ReadingPane({
             <p className={micro}>Reply</p>
             <textarea id="mail-reply" name="body" required autoFocus={choose?.replying} rows={4} aria-label={"Reply to " + who} placeholder={"Reply to " + firstName(who)} className="w-full resize-y rounded-[12px] border border-rule bg-surface px-3.5 py-3 t-body text-ink outline-none placeholder:text-ink-3 focus:border-brand" />
             <div className="flex flex-wrap items-center gap-3">
-              <SubmitButton id="mail-reply-send" name="sendNow" value="1" className={pillPrimary}>Send</SubmitButton>
+              <SubmitButton id="mail-reply-send" name="sendNow" value="1" className={pillPrimary}>Send reply</SubmitButton>
               <SubmitButton id="mail-reply-draft" className={pillSecondary}>Save as draft</SubmitButton>
               {doomed && <DeleteDraftButton messageId={doomed.id} />}
               {choose ? <Link href={choose.cancelHref} scroll={false} className="px-3 t-body-m text-ink-2 hover:text-ink">Cancel</Link> : mayDelete && !inDrafts && <RemoveButton threadKey={thread.key} />}
