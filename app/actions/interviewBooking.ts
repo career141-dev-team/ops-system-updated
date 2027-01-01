@@ -9,26 +9,26 @@ import {
   autoTickPositionTaskStep,
   clientIn,
   desk,
-  interviewIn,
-  templateFor,
   draftMessage,
+  interviewIn,
   liveInterviewFor,
   member as memberIn,
-  numberOf,
   patchClientSet,
   patchInterview,
   patchPosition,
   positionIn,
-  settleMessage,
   startInterviewClocks,
   switchedOn,
+  templateFor,
 } from "@/data/desk";
-import { claimDispatch, dispatchEventKey, updateDispatch } from "@/data/domains/dispatches";
-import { putBytes, readBytes } from "@/data/fileStore";
-import type { Id, OpsDatabase, OpsMember, OpsMessage } from "@/data/types";
+import { claimDispatch, dispatchEventKey } from "@/data/domains/dispatches";
+import { putBytes } from "@/data/fileStore";
+import { syncOutlookInterviews } from "@/data/outlookSync";
+import type { Id, OpsDatabase, OpsMember, OpsPosition } from "@/data/types";
 import { COLOMBO_OFFSET_MS } from "@/lib/calendar";
+import { upsertCandidateOverride } from "@/lib/candidateDetails";
 import { keyFor, safeName, sha256 } from "@/lib/files";
-import { createTeamsEvent, moveTeamsEvent, teamsFake } from "@/lib/graphCalendar";
+import { teamsFake } from "@/lib/graphCalendar";
 import { buildInvite } from "@/lib/ics";
 import {
   applyTeamsLink,
@@ -38,14 +38,8 @@ import {
   problemWithAssignInterview,
 } from "@/lib/interviewBooking";
 import type { InterviewFormat } from "@/lib/interviews";
-import { doNotContactFrom, gate, sentToday } from "@/lib/messages";
 import { can, refusal } from "@/lib/roles";
-import {
-  outreachLiveInEnv,
-  sendEmail,
-  senderMailbox,
-  subjectWithReference,
-} from "@/lib/senders";
+import { senderMailbox } from "@/lib/senders";
 import { currentMember, devSignInAllowed } from "@/lib/session";
 
 function safeBack(raw: FormDataEntryValue | null, fallback: string): string {
@@ -65,87 +59,84 @@ function parseColomboLocal(value: string): number {
   return Date.parse(iso.replace(" ", "T"));
 }
 
-async function sendDraftedThroughGate(
-  member: OpsMember,
+/**
+ * Persists an edited candidate email onto the candidate's set row, manual candidate record,
+ * and position overrides so reopening Edit interview never reverts to the old email (1 Jan 2027).
+ */
+async function persistCandidateEmail(
   db: OpsDatabase,
-  message: OpsMessage,
-  fromEmail: string,
-  attachments: { name: string; mime: string; bytes: Uint8Array }[],
-  dispatchId: Id | null,
-): Promise<{ sent: boolean; note: string }> {
-  const fresh = await desk();
-  const outreachLive = switchedOn(db, "switch.outreachLive") && outreachLiveInEnv();
-  const verdict = gate(
-    { ...message, state: "approved" },
-    {
-      outreachLive,
-      testRecipient: (process.env.OPS_TEST_EMAIL ?? "").trim() || "test@example.test",
-      doNotContact: doNotContactFrom(fresh.leads),
-      sentToClientToday: sentToday(fresh.messages, message.to),
-      dailyCapPerClient: numberOf(db, "message.dailyCapPerClient", 4),
-    },
-  );
-  if (!verdict.ok) {
-    await settleMessage(message.id, member.id, verdict.state, message.to, verdict.note);
-    if (dispatchId) {
-      await updateDispatch(dispatchId, { state: "failed", error: verdict.note }, member.id, "dispatch.blocked");
+  position: OpsPosition,
+  setId: string,
+  applicationTaId: string,
+  candidateName: string,
+  candidateEmail: string,
+  member: OpsMember,
+  now: number,
+): Promise<void> {
+  if (!candidateEmail) return;
+  const targetSet =
+    (setId ? db.clientSets.find((s) => s.id === setId) : null) ??
+    db.clientSets.find((s) => s.state !== "withdrawn" && s.candidates.some((c) => c.applicationTaId === applicationTaId)) ??
+    null;
+  if (targetSet) {
+    const existingCand = targetSet.candidates.find((c) => c.applicationTaId === applicationTaId);
+    if (existingCand && (existingCand.email ?? "").trim().toLowerCase() !== candidateEmail) {
+      await patchClientSet(
+        targetSet.id,
+        {
+          candidates: targetSet.candidates.map((c) =>
+            c.applicationTaId === applicationTaId ? { ...c, email: candidateEmail } : c,
+          ),
+        },
+        member.id,
+        "clientSet.candidate.detailsUpdated",
+        candidateName,
+      );
     }
-    return { sent: false, note: verdict.note };
   }
 
-  if (dispatchId) {
-    await updateDispatch(dispatchId, { state: "dispatching", actorId: member.id }, member.id, "dispatch.dispatching");
-  }
-
-  const subject = subjectWithReference(message.subject, message.subjectType, message.subjectId);
-  const outcome = await sendEmail({
-    from: fromEmail,
-    to: verdict.to,
-    cc: verdict.cc,
-    subject,
-    body: message.body,
-    attachments,
-    inReplyTo: message.inReplyToProviderId ?? null,
-  });
-
-  const said = [verdict.note, outcome.reason].filter(Boolean).join(" ") || null;
-  await settleMessage(
-    message.id,
-    member.id,
-    outcome.ok ? "sent" : "failed",
-    verdict.to,
-    said,
-    outcome.providerMessageId,
-  );
-  if (dispatchId) {
-    await updateDispatch(
-      dispatchId,
+  const manualId = applicationTaId.startsWith("manual:") ? applicationTaId.slice("manual:".length) : applicationTaId;
+  const hasManual = (position.manualCandidates ?? []).some((m) => m.id === manualId);
+  if (hasManual) {
+    await patchPosition(
+      position.id,
       {
-        state: outcome.ok ? "sent" : "failed",
-        providerMessageId: outcome.providerMessageId,
-        sentAt: outcome.ok ? Date.now() : null,
-        error: outcome.ok ? null : (said ?? "Failed to send"),
+        manualCandidates: (position.manualCandidates ?? []).map((m) =>
+          m.id === manualId ? { ...m, email: candidateEmail } : m,
+        ),
       },
       member.id,
-      outcome.ok ? "dispatch.sent" : "dispatch.failed",
+      "position.candidateEmailSaved",
+      candidateName,
     );
+  } else {
+    const prev = (position.candidateOverrides ?? []).find((o) => o.applicationTaId === applicationTaId);
+    if ((prev?.email ?? "").trim().toLowerCase() !== candidateEmail) {
+      const nextOverrides = upsertCandidateOverride(position.candidateOverrides, {
+        ...(prev ?? { applicationTaId }),
+        applicationTaId,
+        email: candidateEmail,
+        updatedAt: now,
+        updatedBy: member.id,
+      });
+      await patchPosition(
+        position.id,
+        { candidateOverrides: nextOverrides },
+        member.id,
+        "position.candidateEmailSaved",
+        candidateName,
+      );
+    }
   }
-  return {
-    sent: outcome.ok,
-    note: outcome.ok ? (verdict.note ? `Sent (${verdict.note})` : "Sent") : (said ?? "Could not send"),
-  };
 }
 
 /**
- * Unified "Assign Interview & Teams Meeting" server action (16 Dec).
- *
- * In one verified transaction:
- * 1. Validates inputs before touching Microsoft Graph.
- * 2. Creates the Teams meeting + Outlook calendar event via Microsoft Graph (`createTeamsEvent`).
- * 3. Creates or updates the `OpsInterview` row + ensures External Shortlist + updates candidate email.
- * 4. Drafts BOTH Client Interview Email (with .ics attachment) and Candidate Interview Email (with Teams link).
- * 5. When `sendNow === "1"`, dispatches both through the outbound safety gate (`gate()` + `sendEmail()`).
- * 6. Starts interview clocks and auto-ticks the candidate's invite step on the position's Schedule task.
+ * Draft-first Interview Booking & Re-book action (1 Jan 2027):
+ * 1. Validates inputs and records reschedules whenever re-booking moves an existing interview time.
+ * 2. Persists any updated candidate email so edits are never lost.
+ * 3. Always saves ONE unified Calendar Invite Draft (Client + Candidate in To, internal teammates in CC,
+ *    full Career 141 details in body) and opens the Draft Review page so Ops double-checks before sending.
+ *    When approved on the Draft Review page, Graph sends ONE native Outlook/Teams Calendar Invite.
  */
 export async function assignInterviewAndSendAction(formData: FormData): Promise<void> {
   const member = await currentMember();
@@ -157,10 +148,8 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
   const candidateName = String(formData.get("candidateName") ?? "").trim();
   const fallback = `/positions/${positionId}?view=interviews`;
   const back = safeBack(formData.get("back"), fallback);
-  const sendNow = String(formData.get("sendNow") ?? "0") === "1";
 
   if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
-  if (sendNow && !can(member, "message.approve")) redirect(withMsg(back, refusal("message.approve")));
 
   const db = await desk();
   const position = positionIn(db, positionId);
@@ -172,6 +161,7 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
   const makeTeams = formData.get("makeTeams") === "on" || formData.get("makeTeams") === "1";
   const manualWhere = String(formData.get("whereOrLink") ?? "").trim();
   const at = parseColomboLocal(String(formData.get("at") ?? ""));
+  const updateReason = String(formData.get("updateReason") ?? "").trim();
 
   const selectedClientEmails = formData.getAll("clientEmail").map((v) => String(v));
   const extraClientEmails = String(formData.get("extraClientEmails") ?? "");
@@ -189,7 +179,7 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
     round,
     durationMin,
     format,
-    makeTeams,
+    makeTeams: makeTeams || (format === "online" && teamsAvailable),
     teamsAvailable,
     whereOrLink: manualWhere,
     clientEmails,
@@ -205,34 +195,7 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
   const organiser = (organiserId ? memberIn(db, organiserId) : null) ?? member;
   const organiserEmail = senderMailbox(organiser.email, devSignInAllowed());
 
-  // 1. Create Microsoft Graph Teams meeting + Outlook calendar event
-  let whereOrLink = manualWhere;
-  let calendarEventId: string | null = null;
-  let calendarNote = "";
-  const shouldCreateGraphEvent = makeTeams && (format === "online" || format === "onsite") && !(format === "online" && manualWhere);
-  if (shouldCreateGraphEvent) {
-    const made = await createTeamsEvent(organiserEmail, {
-      company: clientName,
-      kind: "interview",
-      subject: `${round <= 1 ? "Stage 1" : round === 2 ? "Stage 2" : "Final"} Interview: ${candidateName} — ${position.title}`,
-      at,
-      lengthMin: durationMin,
-      online: format === "online",
-      location: format === "onsite" ? manualWhere : undefined,
-      internalAttendees: internalAttendees.map((email) => ({ name: email, email })),
-    });
-    if (made.ok) {
-      calendarEventId = made.eventId;
-      if (format === "online") whereOrLink = made.joinUrl;
-    } else {
-      calendarNote = ` (Calendar/Teams note: ${made.reason})`;
-      if (format === "online" && !whereOrLink) {
-        redirect(withMsg(back, `Could not create Teams meeting via Microsoft Graph: ${made.reason}`));
-      }
-    }
-  }
-
-  // 2. Ensure candidate is External Shortlist on their set and save candidate email if updated
+  // 1. Ensure candidate is External Shortlist on their set and persist any updated candidate email
   if (setId) {
     const targetSet = db.clientSets.find((s) => s.id === setId);
     if (targetSet) {
@@ -243,36 +206,38 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
               shortlistStage: "external" as const,
               decision: "shortlisted" as const,
               decidedAt: c.decidedAt ?? now,
+              ...(candidateEmail ? { email: candidateEmail } : {}),
             }
           : c,
       );
       await patchClientSet(targetSet.id, { candidates: updated }, member.id, "clientSet.shortlist.external", candidateName);
     }
   }
-  if (candidateEmail) {
-    const manualId = applicationTaId.startsWith("manual:") ? applicationTaId.slice("manual:".length) : applicationTaId;
-    const hasManual = (position.manualCandidates ?? []).some((m) => m.id === manualId);
-    if (hasManual) {
-      await patchPosition(
-        position.id,
-        {
-          manualCandidates: (position.manualCandidates ?? []).map((m) =>
-            m.id === manualId ? { ...m, email: candidateEmail } : m,
-          ),
-        },
-        member.id,
-        "position.candidateEmailSaved",
-        candidateName,
-      );
-    }
-  }
+  await persistCandidateEmail(db, position, setId, applicationTaId, candidateName, candidateEmail, member, now);
 
-  // 3. Create or update the OpsInterview row as "booked"
+  // 2. Create or update OpsInterview — recording reschedules when Assign / Re-book moves an existing time!
   const openingTaId = position.openingTaId ?? `ops-pos:${position.id}`;
   const existingLive = liveInterviewFor(db, applicationTaId);
   let interviewId: Id;
+  let sequence = 1;
+  let whereOrLink = manualWhere || existingLive?.whereOrLink || "";
+
   if (existingLive && existingLive.round === round) {
     interviewId = existingLive.id;
+    const timeChanged = existingLive.at !== null && existingLive.at !== at;
+    const nextReschedules = timeChanged
+      ? [
+          ...(existingLive.reschedules ?? []),
+          {
+            from: existingLive.at as number,
+            to: at,
+            reason: updateReason || "Re-booked by Ops",
+            by: member.id,
+            at: now,
+          },
+        ]
+      : existingLive.reschedules;
+    sequence = (nextReschedules?.length ?? 0) + 1;
     await patchInterview(
       interviewId,
       {
@@ -281,13 +246,13 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
         format,
         whereOrLink,
         interviewers: clientEmails,
-        calendarEventId,
-        calendarOrganiser: calendarEventId ? organiserEmail : null,
-        calendarLengthMin: calendarEventId ? durationMin : null,
+        calendarOrganiser: organiserEmail,
+        calendarLengthMin: durationMin,
+        ...(nextReschedules ? { reschedules: nextReschedules } : {}),
       },
       member.id,
-      "interview.booked",
-      null,
+      timeChanged ? "interview.rescheduled" : "interview.booked",
+      timeChanged ? (updateReason || "Re-booked by Ops") : null,
     );
   } else {
     const created = await addInterview({
@@ -314,32 +279,34 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
       attendedAt: null,
       decidedAt: null,
       ownerId: position.ownerId || member.id,
-      calendarEventId,
-      calendarOrganiser: calendarEventId ? organiserEmail : null,
-      calendarLengthMin: calendarEventId ? durationMin : null,
+      calendarEventId: null,
+      calendarOrganiser: organiserEmail,
+      calendarLengthMin: durationMin,
       bookedBy: member.id,
     });
     interviewId = created.id;
   }
 
-  // 4. Build .ics calendar attachment & store it in fileStore
+  // 3. Build .ics calendar attachment (used if Teams/Outlook is off or phone-only fallback)
+  const allRecipients = parseEmailList([
+    ...clientEmails,
+    ...(sendCandidateEmail && candidateEmail ? [candidateEmail] : []),
+  ]);
   const icsText = buildInvite({
     uid: `interview-${interviewId}`,
+    sequence,
     summary: `${round <= 1 ? "Stage 1" : round === 2 ? "Stage 2" : "Final"} Interview — ${candidateName} (${position.title})`,
     startsAt: at,
     endsAt: at + durationMin * 60_000,
-    location: whereOrLink || "Online",
+    location: whereOrLink || (format === "online" ? "Microsoft Teams" : "Phone"),
     ...(format === "online" && whereOrLink ? { url: whereOrLink } : {}),
-    description: `Interview for ${position.title} at ${clientName}.\nCandidate: ${candidateName}\nLink / Location: ${whereOrLink}`,
+    description: `Interview for ${position.title} at ${clientName}.\nCandidate: ${candidateName}\nLink / Location: ${whereOrLink || "Microsoft Teams"}`,
     organizer: { name: organiser.name, email: organiserEmail },
-    attendees: [
-      ...clientEmails,
-      ...(sendCandidateEmail && candidateEmail ? [candidateEmail] : []),
-    ],
+    attendees: allRecipients,
     now,
   });
   const icsBytes = new TextEncoder().encode(icsText);
-  const icsName = safeName(`interview-${candidateName}-round-${round}.ics`);
+  const icsName = safeName(`interview-${candidateName}-round-${round}${sequence > 1 ? `-v${sequence}` : ""}.ics`);
   const icsKey = keyFor("invite", "interview", interviewId, icsName, now);
   await putBytes(icsKey, icsBytes, "text/calendar; charset=utf-8");
   const icsFile = await addFile({
@@ -355,55 +322,56 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
     uploadedBy: member.id,
   });
 
-  // 5. Prepare final Client & Candidate emails with real Teams joinUrl injected
-  const defaults = buildInterviewEmails({
-    candidateName,
-    clientName,
-    positionTitle: position.title,
-    round,
-    at,
-    durationMin,
-    format,
-    whereOrLink,
-    opsPersonName: member.name,
-    panel: String(formData.get("panel") ?? "").trim(),
-    contactPoint: String(formData.get("contactPoint") ?? "").trim(),
-    website: String(formData.get("website") ?? "").trim(),
-    preparation: String(formData.get("preparation") ?? "").trim(),
-  }, { [candidateTemplateKeyForRound(round)]: templateFor(db, candidateTemplateKeyForRound(round)) ?? undefined });
-
-  const clientSubject = String(formData.get("clientSubject") ?? "").trim() || defaults.clientSubject;
-  const clientBody = applyTeamsLink(
-    String(formData.get("clientBody") ?? "").trim() || defaults.clientBody,
-    format === "online" ? whereOrLink : null,
-  );
-  const candidateSubject = String(formData.get("candidateSubject") ?? "").trim() || defaults.candidateSubject;
-  const candidateBody = applyTeamsLink(
-    String(formData.get("candidateBody") ?? "").trim() || defaults.candidateBody,
-    format === "online" ? whereOrLink : null,
+  // 4. Build ONE unified Calendar Invite Draft (Client + Candidate in To, Ops/TA in CC)
+  const defaults = buildInterviewEmails(
+    {
+      candidateName,
+      clientName,
+      positionTitle: position.title,
+      round,
+      at,
+      durationMin,
+      format,
+      whereOrLink,
+      opsPersonName: member.name,
+      panel: String(formData.get("panel") ?? "").trim(),
+      contactPoint: String(formData.get("contactPoint") ?? "").trim(),
+      website: String(formData.get("website") ?? "").trim(),
+      preparation: String(formData.get("preparation") ?? "").trim(),
+    },
+    { [candidateTemplateKeyForRound(round)]: templateFor(db, candidateTemplateKeyForRound(round)) ?? undefined },
   );
 
-  // Draft Client Email
-  const clientMsg = await draftMessage({
+  const inviteSubject =
+    String(formData.get("inviteSubject") ?? formData.get("clientSubject") ?? "").trim() || defaults.clientSubject;
+  const rawBody =
+    String(formData.get("inviteBody") ?? formData.get("clientBody") ?? "").trim() || defaults.clientBody;
+  const inviteBody = applyTeamsLink(rawBody, format === "online" ? whereOrLink || null : null).replace(
+    /\n?Link:\s*\{\{\s*teamsLink\s*\}\}\s*/gi,
+    "\n",
+  );
+
+  const inviteMsg = await draftMessage({
     channel: "email",
-    to: clientEmails,
-    subject: clientSubject,
-    body: clientBody,
+    to: allRecipients,
+    cc: internalAttendees,
+    subject: inviteSubject,
+    body: inviteBody.trim(),
     templateKey: "interview.invite",
     subjectType: "interview",
     subjectId: interviewId,
     attachmentFileIds: [icsFile.id],
     createdBy: member.id,
   });
-  await patchInterview(interviewId, { inviteMessageId: clientMsg.id }, member.id, "interview.inviteDrafted", null);
-  const clientDispatch = await claimDispatch(
+  await patchInterview(interviewId, { inviteMessageId: inviteMsg.id }, member.id, "interview.inviteDrafted", null);
+  await claimDispatch(
     {
-      eventKey: dispatchEventKey("interview.invite", interviewId, round, "client"),
+      eventKey: dispatchEventKey("interview.invite", interviewId, sequence, "unified"),
       subjectType: "interview",
       subjectId: interviewId,
-      version: round,
+      version: sequence,
       audience: "client",
-      messageId: clientMsg.id,
+      messageId: inviteMsg.id,
       state: "pending_review",
       providerMessageId: null,
       sentAt: null,
@@ -414,55 +382,7 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
     member.id,
   );
 
-  // Draft Candidate Email (when checked)
-  let candMsg: OpsMessage | null = null;
-  let candDispatchId: Id | null = null;
-  if (sendCandidateEmail && candidateEmail) {
-    candMsg = await draftMessage({
-      channel: "email",
-      to: [candidateEmail],
-      subject: candidateSubject,
-      body: candidateBody,
-      templateKey: defaults.candidateTemplateKey,
-      subjectType: "interview",
-      subjectId: interviewId,
-      attachmentFileIds: [icsFile.id],
-      createdBy: member.id,
-    });
-    const candDispatch = await claimDispatch(
-      {
-        eventKey: dispatchEventKey(defaults.candidateTemplateKey, interviewId, round, "candidate"),
-        subjectType: "interview",
-        subjectId: interviewId,
-        version: round,
-        audience: "candidate",
-        messageId: candMsg.id,
-        state: "pending_review",
-        providerMessageId: null,
-        sentAt: null,
-        receivedAt: null,
-        actorId: member.id,
-        error: null,
-      },
-      member.id,
-    );
-    candDispatchId = candDispatch.dispatch.id;
-  }
-
-  // 6. Send both through outbound safety gate when user clicked "Create Teams & Send Emails"
-  const icsAttachment = [{ name: icsName, mime: "text/calendar; charset=utf-8", bytes: (await readBytes(icsKey)) ?? icsBytes }];
-  let sendSummary = "Emails saved as drafts for review.";
-  if (sendNow) {
-    const clientRes = await sendDraftedThroughGate(member, db, clientMsg, organiserEmail, icsAttachment, clientDispatch.dispatch.id);
-    if (candMsg) {
-      const candRes = await sendDraftedThroughGate(member, db, candMsg, organiserEmail, icsAttachment, candDispatchId);
-      sendSummary = `Client email: ${clientRes.note}. Candidate email: ${candRes.note}.`;
-    } else {
-      sendSummary = `Client email: ${clientRes.note}.`;
-    }
-  }
-
-  // 7. Start interview clocks and auto-tick the Schedule Interviews task step
+  // 5. Start interview clocks and auto-tick the Schedule Interviews task step
   const latestDb = await desk();
   const bookedRow = latestDb.interviews.find((iv) => iv.id === interviewId);
   if (bookedRow) {
@@ -474,20 +394,19 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
   revalidatePath("/calendar");
   revalidatePath("/");
 
-  const colomboIso = new Date(at + COLOMBO_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
-  const teamsStatus = calendarEventId ? "Teams meeting & calendar event created." : "Interview booked.";
+  // Always land on the Draft Review page so Ops double-checks before sending!
   redirect(
     withMsg(
-      `/positions/${position.id}?view=interviews`,
-      `${teamsStatus} (${candidateName}, ${colomboIso} IST). ${sendSummary}${calendarNote}`,
+      `/messages/${inviteMsg.id}`,
+      `Calendar invite draft saved for ${candidateName}. Double-check the attendees and details below, then click Approve & send.`,
     ),
   );
 }
 
 /**
- * Edit a booked interview's time, duration, format, link/venue, or attendees after the invite
- * has already been sent (1 Jan 2027). Updates the Outlook event when time moves, increments
- * the .ics SEQUENCE so calendars update in place, and optionally drafts/sends updated invites.
+ * Draft-first Edit Booked Interview action (1 Jan 2027):
+ * Saves all edits (date/time, duration, format, link/venue, client emails, candidateEmail, subject, body),
+ * records reschedules when the time moves, and saves ONE unified updated Calendar Invite Draft for review.
  */
 export async function updateBookedInterviewAction(formData: FormData): Promise<void> {
   const member = await currentMember();
@@ -495,15 +414,12 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
 
   const interviewId = String(formData.get("interviewId") ?? "").trim();
   const positionId = String(formData.get("positionId") ?? "").trim();
+  const setId = String(formData.get("setId") ?? "").trim();
   const fallback = `/positions/${positionId}?view=interviews`;
   const back = safeBack(formData.get("back"), fallback);
-  const sendUpdatedInvite = String(formData.get("sendUpdatedInvite") ?? "1") === "1";
-  const sendNow = String(formData.get("sendNow") ?? "0") === "1";
+  const saveDraft = String(formData.get("sendUpdatedInvite") ?? "1") === "1";
 
   if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
-  if (sendUpdatedInvite && sendNow && !can(member, "message.approve")) {
-    redirect(withMsg(back, refusal("message.approve")));
-  }
 
   const db = await desk();
   const existing = interviewIn(db, interviewId);
@@ -514,7 +430,6 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
   const round = Math.max(1, Number(formData.get("round") ?? existing.round) || existing.round);
   const durationMin = Number(formData.get("durationMin") ?? existing.calendarLengthMin ?? 60) || 60;
   const format = (String(formData.get("format") ?? existing.format).trim() || existing.format) as InterviewFormat;
-  const makeTeams = formData.get("makeTeams") === "on" || formData.get("makeTeams") === "1";
   const manualWhere = String(formData.get("whereOrLink") ?? "").trim();
   const at = parseColomboLocal(String(formData.get("at") ?? ""));
   const updateReason = String(formData.get("updateReason") ?? "").trim();
@@ -526,15 +441,13 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
   const sendCandidateEmail = formData.get("sendCandidateEmail") !== "0";
   const candidateEmail = String(formData.get("candidateEmail") ?? "").trim().toLowerCase();
   const internalAttendees = parseEmailList(formData.getAll("internalAttendee").map((v) => String(v)));
-
-  const teamsAvailable = teamsFake() || switchedOn(db, "switch.teamsEnabled");
   const now = Date.now();
 
   if (!Number.isFinite(at)) redirect(withMsg(back, "Pick a valid interview date and time."));
   if (clientEmails.length === 0) redirect(withMsg(back, "Select or enter at least one client email."));
   if (format === "onsite" && !manualWhere) redirect(withMsg(back, "Enter the office address for an in-person interview."));
-  if (sendUpdatedInvite && sendCandidateEmail && !candidateEmail) {
-    redirect(withMsg(back, "Enter the candidate's email address (or uncheck Send candidate invite)."));
+  if (saveDraft && sendCandidateEmail && !candidateEmail) {
+    redirect(withMsg(back, "Enter the candidate's email address (or uncheck Send calendar invite to candidate)."));
   }
 
   const client = position.clientId ? clientIn(db, position.clientId) : null;
@@ -543,42 +456,20 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
   const organiser = (organiserId ? memberIn(db, organiserId) : null) ?? member;
   const organiserEmail = senderMailbox(organiser.email, devSignInAllowed());
 
-  let whereOrLink = manualWhere || existing.whereOrLink || "";
-  let calendarEventId = existing.calendarEventId ?? null;
-  let calendarOrganiser = existing.calendarOrganiser ?? null;
-  let calendarNote = "";
+  // Always persist edited candidateEmail so reopening Edit interview keeps it!
+  await persistCandidateEmail(
+    db,
+    position,
+    setId,
+    existing.applicationTaId,
+    existing.candidateName,
+    candidateEmail,
+    member,
+    now,
+  );
 
+  const whereOrLink = manualWhere || existing.whereOrLink || "";
   const timeChanged = existing.at !== null && existing.at !== at;
-  if (calendarEventId && (timeChanged || durationMin !== (existing.calendarLengthMin ?? 60))) {
-    const moved = await moveTeamsEvent(
-      calendarOrganiser || organiserEmail,
-      calendarEventId,
-      new Date(at).toISOString(),
-      durationMin,
-      teamsAvailable,
-    );
-    if (moved && !moved.ok) {
-      calendarNote = ` (Outlook update note: ${moved.reason})`;
-    }
-  } else if (!calendarEventId && makeTeams && format === "online" && !manualWhere) {
-    const made = await createTeamsEvent(organiserEmail, {
-      company: clientName,
-      kind: "interview",
-      subject: `${round <= 1 ? "Stage 1" : round === 2 ? "Stage 2" : "Final"} Interview: ${existing.candidateName} — ${position.title}`,
-      at,
-      lengthMin: durationMin,
-      online: true,
-      internalAttendees: internalAttendees.map((email) => ({ name: email, email })),
-    });
-    if (made.ok) {
-      calendarEventId = made.eventId;
-      calendarOrganiser = organiserEmail;
-      whereOrLink = made.joinUrl;
-    } else {
-      calendarNote = ` (Teams note: ${made.reason})`;
-    }
-  }
-
   const nextReschedules = timeChanged
     ? [
         ...(existing.reschedules ?? []),
@@ -594,8 +485,7 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
       format,
       whereOrLink,
       interviewers: clientEmails,
-      calendarEventId,
-      calendarOrganiser,
+      calendarOrganiser: organiserEmail,
       calendarLengthMin: durationMin,
       ...(nextReschedules ? { reschedules: nextReschedules } : {}),
     },
@@ -604,20 +494,29 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
     updateReason || null,
   );
 
-  let sendSummary = "Saved without sending new emails.";
-  if (sendUpdatedInvite) {
+  const latestDb = await desk();
+  const updatedRow = latestDb.interviews.find((iv) => iv.id === existing.id);
+  if (updatedRow && timeChanged) {
+    await startInterviewClocks(updatedRow, now);
+  }
+
+  if (saveDraft) {
     const sequence = (nextReschedules?.length ?? 0) + 1;
+    const allRecipients = parseEmailList([
+      ...clientEmails,
+      ...(sendCandidateEmail && candidateEmail ? [candidateEmail] : []),
+    ]);
     const icsText = buildInvite({
       uid: `interview-${existing.id}`,
       sequence,
       summary: `${round <= 1 ? "Stage 1" : round === 2 ? "Stage 2" : "Final"} Interview — ${existing.candidateName} (${position.title})`,
       startsAt: at,
       endsAt: at + durationMin * 60_000,
-      location: whereOrLink || "Online",
+      location: whereOrLink || (format === "online" ? "Microsoft Teams" : "Phone"),
       ...(format === "online" && whereOrLink ? { url: whereOrLink } : {}),
-      description: `Updated interview for ${position.title} at ${clientName}.\nCandidate: ${existing.candidateName}\nLink / Location: ${whereOrLink}`,
+      description: `Updated interview for ${position.title} at ${clientName}.\nCandidate: ${existing.candidateName}\nLink / Location: ${whereOrLink || "Microsoft Teams"}`,
       organizer: { name: organiser.name, email: organiserEmail },
-      attendees: [...clientEmails, ...(sendCandidateEmail && candidateEmail ? [candidateEmail] : [])],
+      attendees: allRecipients,
       now,
     });
     const icsBytes = new TextEncoder().encode(icsText);
@@ -656,37 +555,37 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
       { [candidateTemplateKeyForRound(round)]: templateFor(db, candidateTemplateKeyForRound(round)) ?? undefined },
     );
 
-    const clientSubject = String(formData.get("clientSubject") ?? "").trim() || `Updated: ${defaults.clientSubject}`;
-    const clientBody = applyTeamsLink(
-      String(formData.get("clientBody") ?? "").trim() || defaults.clientBody,
-      format === "online" ? whereOrLink : null,
-    );
-    const candidateSubject = String(formData.get("candidateSubject") ?? "").trim() || `Updated: ${defaults.candidateSubject}`;
-    const candidateBody = applyTeamsLink(
-      String(formData.get("candidateBody") ?? "").trim() || defaults.candidateBody,
-      format === "online" ? whereOrLink : null,
+    const inviteSubject =
+      String(formData.get("inviteSubject") ?? formData.get("clientSubject") ?? "").trim() ||
+      `Updated: ${defaults.clientSubject}`;
+    const rawBody =
+      String(formData.get("inviteBody") ?? formData.get("clientBody") ?? "").trim() || defaults.clientBody;
+    const inviteBody = applyTeamsLink(rawBody, format === "online" ? whereOrLink || null : null).replace(
+      /\n?Link:\s*\{\{\s*teamsLink\s*\}\}\s*/gi,
+      "\n",
     );
 
-    const clientMsg = await draftMessage({
+    const inviteMsg = await draftMessage({
       channel: "email",
-      to: clientEmails,
-      subject: clientSubject,
-      body: clientBody,
+      to: allRecipients,
+      cc: internalAttendees,
+      subject: inviteSubject,
+      body: inviteBody.trim(),
       templateKey: "interview.invite",
       subjectType: "interview",
       subjectId: existing.id,
       attachmentFileIds: [icsFile.id],
       createdBy: member.id,
     });
-    await patchInterview(existing.id, { inviteMessageId: clientMsg.id }, member.id, "interview.inviteRedrafted", null);
-    const clientDispatch = await claimDispatch(
+    await patchInterview(existing.id, { inviteMessageId: inviteMsg.id }, member.id, "interview.inviteRedrafted", null);
+    await claimDispatch(
       {
-        eventKey: dispatchEventKey("interview.invite", existing.id, sequence + 100, "client"),
+        eventKey: dispatchEventKey("interview.invite", existing.id, sequence + 100, "unified"),
         subjectType: "interview",
         subjectId: existing.id,
         version: sequence + 100,
         audience: "client",
-        messageId: clientMsg.id,
+        messageId: inviteMsg.id,
         state: "pending_review",
         providerMessageId: null,
         sentAt: null,
@@ -697,64 +596,45 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
       member.id,
     );
 
-    let candMsg: OpsMessage | null = null;
-    let candDispatchId: Id | null = null;
-    if (sendCandidateEmail && candidateEmail) {
-      candMsg = await draftMessage({
-        channel: "email",
-        to: [candidateEmail],
-        subject: candidateSubject,
-        body: candidateBody,
-        templateKey: defaults.candidateTemplateKey,
-        subjectType: "interview",
-        subjectId: existing.id,
-        attachmentFileIds: [icsFile.id],
-        createdBy: member.id,
-      });
-      const candDispatch = await claimDispatch(
-        {
-          eventKey: dispatchEventKey(defaults.candidateTemplateKey, existing.id, sequence + 100, "candidate"),
-          subjectType: "interview",
-          subjectId: existing.id,
-          version: sequence + 100,
-          audience: "candidate",
-          messageId: candMsg.id,
-          state: "pending_review",
-          providerMessageId: null,
-          sentAt: null,
-          receivedAt: null,
-          actorId: member.id,
-          error: null,
-        },
-        member.id,
-      );
-      candDispatchId = candDispatch.dispatch.id;
-    }
-
-    const icsAttachment = [{ name: icsName, mime: "text/calendar; charset=utf-8", bytes: (await readBytes(icsKey)) ?? icsBytes }];
-    if (sendNow) {
-      const clientRes = await sendDraftedThroughGate(member, db, clientMsg, organiserEmail, icsAttachment, clientDispatch.dispatch.id);
-      if (candMsg) {
-        const candRes = await sendDraftedThroughGate(member, db, candMsg, organiserEmail, icsAttachment, candDispatchId);
-        sendSummary = `Updated invite — Client: ${clientRes.note}. Candidate: ${candRes.note}.`;
-      } else {
-        sendSummary = `Updated invite — Client: ${clientRes.note}.`;
-      }
-    } else {
-      sendSummary = "Updated invite emails saved as drafts for review.";
-    }
-  }
-
-  const latestDb = await desk();
-  const updatedRow = latestDb.interviews.find((iv) => iv.id === existing.id);
-  if (updatedRow && timeChanged) {
-    await startInterviewClocks(updatedRow, now);
+    revalidatePath(`/positions/${position.id}`);
+    revalidatePath("/calendar");
+    revalidatePath("/");
+    redirect(
+      withMsg(
+        `/messages/${inviteMsg.id}`,
+        `Updated calendar invite draft saved for ${existing.candidateName}. Double-check below, then click Approve & send.`,
+      ),
+    );
   }
 
   revalidatePath(`/positions/${position.id}`);
   revalidatePath("/calendar");
   revalidatePath("/");
-
   const colomboIso = new Date(at + COLOMBO_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
-  redirect(withMsg(back, `Interview updated (${existing.candidateName}, ${colomboIso} IST). ${sendSummary}${calendarNote}`));
+  redirect(withMsg(back, `Interview details saved (${existing.candidateName}, ${colomboIso} IST).`));
+}
+
+/**
+ * On-demand Outlook Calendar sync for one position (1 Jan 2027):
+ * Checks booked interviews with an Outlook calendarEventId and marks any deleted/cancelled
+ * Outlook meetings as "cancelled" in Ops.
+ */
+export async function syncPositionOutlookAction(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const positionId = String(formData.get("positionId") ?? "").trim();
+  const back = safeBack(formData.get("back"), positionId ? `/positions/${positionId}?view=interviews` : "/positions");
+  if (!can(member, "client.manage")) redirect(withMsg(back, refusal("client.manage")));
+
+  const res = await syncOutlookInterviews({ positionId: positionId || null, actorId: member.id });
+  if (positionId) revalidatePath(`/positions/${positionId}`);
+  revalidatePath("/calendar");
+
+  const msg =
+    res.cancelled > 0
+      ? `Outlook synced: ${res.cancelled} deleted/cancelled ${res.cancelled === 1 ? "meeting" : "meetings"} marked Cancelled.`
+      : res.checked > 0
+        ? `Outlook synced: all ${res.checked} booked ${res.checked === 1 ? "interview is" : "interviews are"} active in Outlook.`
+        : "Outlook sync: no booked Outlook meetings to check (or Teams sync is off).";
+  redirect(withMsg(back, msg));
 }

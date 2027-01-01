@@ -65,7 +65,7 @@ export default function OverviewCards({ c }: { c: RoleCtx }) {
     c.mayManage ? <CardMenu items={[...more, { label: "Edit", href: edit(sec) }]} /> : undefined;
   const contacts = contactsFor({ position: position.contacts, client: c.client?.contacts });
   const taNames = [c.primaryTaPerson?.fullName ?? c.taName, ...(position.team ?? []).map((t) => (c.taSide.ok ? c.taSide.data : []).find((p) => p.id === t.taId)?.fullName ?? t.taId)];
-  const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews, placements: itsPlacements });
+  const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews, placements: itsPlacements, submissionRows: c.allSubmissions });
   const f = requirement?.fields ?? {};
 
   const lastActivity = history.flatMap((g) => g.entries)[0]?.at ?? null;

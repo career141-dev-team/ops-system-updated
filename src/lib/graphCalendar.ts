@@ -239,3 +239,84 @@ export async function moveTeamsEvent(organiserEmail: string, eventId: string, ne
     return { ok: false, reason: "Microsoft did not answer in time." };
   }
 }
+
+/**
+ * Updates an existing Outlook/Teams calendar event in place (subject, start/end, location, body, attendees)
+ * so Microsoft Exchange sends one clean updated calendar invite to all attendees (1 Jan 2027).
+ */
+export async function updateTeamsEvent(
+  organiserEmail: string,
+  eventId: string,
+  input: EventInput,
+  enabled: boolean,
+): Promise<CalendarOutcome> {
+  if (teamsFake()) {
+    return { ok: true, eventId, joinUrl: input.online === false ? "" : "https://teams.example/fake/" + eventId };
+  }
+  if (!enabled) return { ok: false, reason: TEAMS_OFF };
+  try {
+    const token = await graphToken();
+    if (!token) return { ok: false, reason: "Microsoft is not set up on this machine." };
+    const response = await fetch(
+      GRAPH + "/users/" + encodeURIComponent(organiserEmail) + "/events/" + encodeURIComponent(eventId),
+      {
+        method: "PATCH",
+        headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+        body: JSON.stringify(eventFor(input)),
+        signal: AbortSignal.timeout(SEND_TIME_LIMIT_MS),
+      },
+    );
+    if (!response.ok) return { ok: false, reason: sayGraphFailure(response.status, organiserEmail) };
+    forgetCalendar(organiserEmail);
+    const answer: unknown = await response.json();
+    const made = readEvent(answer, false);
+    return { ok: true, eventId: made?.eventId || eventId, joinUrl: made?.joinUrl || "" };
+  } catch {
+    return { ok: false, unsure: true, reason: "Microsoft did not answer in time." };
+  }
+}
+
+export type OutlookEventCheck =
+  | { status: "active" }
+  | { status: "deleted"; reason: string }
+  | { status: "unknown" };
+
+/**
+ * Checks whether an Outlook calendar event still exists or was deleted/cancelled directly in Outlook (1 Jan 2027).
+ * Never returns "deleted" on transient network/auth errors so an outage can never falsely cancel interviews.
+ */
+export async function checkTeamsEvent(
+  organiserEmail: string,
+  eventId: string,
+  enabled: boolean,
+): Promise<OutlookEventCheck> {
+  if (teamsFake() || !enabled) return { status: "unknown" };
+  try {
+    const token = await graphToken();
+    if (!token) return { status: "unknown" };
+    const response = await fetch(
+      GRAPH +
+        "/users/" +
+        encodeURIComponent(organiserEmail) +
+        "/events/" +
+        encodeURIComponent(eventId) +
+        "?$select=id,isCancelled",
+      {
+        headers: { authorization: "Bearer " + token },
+        cache: "no-store",
+        signal: AbortSignal.timeout(SEND_TIME_LIMIT_MS),
+      },
+    );
+    if (response.status === 404 || response.status === 410) {
+      return { status: "deleted", reason: "Deleted in Outlook" };
+    }
+    if (!response.ok) return { status: "unknown" };
+    const data = (await response.json()) as { isCancelled?: boolean };
+    if (data?.isCancelled === true) {
+      return { status: "deleted", reason: "Cancelled in Outlook" };
+    }
+    return { status: "active" };
+  } catch {
+    return { status: "unknown" };
+  }
+}

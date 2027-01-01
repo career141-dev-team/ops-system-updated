@@ -4,7 +4,7 @@
  * One rule here so the position card, the header, the Overview, the Sets tab, and the Interviews tab cannot disagree.
  */
 import { LIVE_INTERVIEW } from "./positionCounts";
-import { isCandidateExternallyShortlisted } from "./setSubmissions";
+import { isCandidateExternallyShortlisted, type SubmissionRow } from "./setSubmissions";
 
 type Cand = { id: string; level: string };
 type SetLike = {
@@ -29,6 +29,8 @@ export function shortlistCounts(i: {
   sets: SetLike[];
   interviews: IvLike[];
   placements?: PlacementLike[];
+  /** Unified submission rows (sets + visible Director shortlist): single source of truth across Header, Sets, and Interviews (1 Jan 2027). */
+  submissionRows?: Pick<SubmissionRow, "external" | "status">[];
 }) {
   const activeSets = i.sets.filter((s) => s.state !== "withdrawn");
   const passed = new Set(
@@ -44,8 +46,13 @@ export function shortlistCounts(i: {
   const setsWithExternal = activeSets.filter((s) => s.candidates.some((c) => isCandidateExternallyShortlisted(c))).length;
   const sentSets = activeSets.filter((s) => s.state === "sent").length;
   const isExt = (c: Cand) => externalFromSets.has(c.id) || EXTERNAL_LEVELS.includes(c.level);
-  const internal = i.candidates.filter((c) => !isExt(c) && (passed.has(c.id) || c.level === "internal")).length;
-  const external = i.candidates.filter(isExt).length;
+  const activeRows = i.submissionRows?.filter((r) => r.status !== "Rejected");
+  const internal = activeRows
+    ? activeRows.filter((r) => !r.external).length
+    : i.candidates.filter((c) => !isExt(c) && (passed.has(c.id) || c.level === "internal")).length;
+  const external = activeRows
+    ? activeRows.filter((r) => r.external).length
+    : i.candidates.filter(isExt).length;
   const activeInterviews = i.interviews.filter((iv) => iv.state !== "cancelled");
   const scheduledInterviews = activeInterviews.filter((iv) => LIVE_INTERVIEW.includes(iv.state ?? "")).length;
   const activePlacements = (i.placements ?? []).filter((pl) => pl.state !== "cancelled" && pl.state !== "no_show");

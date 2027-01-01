@@ -18,9 +18,11 @@ export interface SendContext {
   testRecipient: string | null;
   /** Addresses or numbers never to be written to. */
   doNotContact: string[];
-  /** How many messages already went to this client today. */
+  /** How many messages already went to this recipient today. */
   sentToClientToday: number;
   dailyCapPerClient: number;
+  /** Interview calendar invites are never blocked by the automated outreach daily cap (1 Jan 2027). */
+  skipDailyCap?: boolean;
 }
 
 export type GateResult =
@@ -127,11 +129,11 @@ export function gate(
     return { ok: false, state: "blocked", note: stop + " is on the do-not-contact list." };
   }
 
-  if (ctx.sentToClientToday >= ctx.dailyCapPerClient) {
+  if (!ctx.skipDailyCap && ctx.sentToClientToday >= ctx.dailyCapPerClient) {
     return {
       ok: false,
       state: "blocked",
-      note: "This client has already had " + ctx.dailyCapPerClient + " messages today.",
+      note: "Not sent — this recipient has already had " + ctx.dailyCapPerClient + " messages today (daily limit).",
     };
   }
 
