@@ -712,29 +712,17 @@ export default async function PositionsPage({ searchParams }: { searchParams: Pr
                     {/* Band 1: Client Name – Position Name on one clear prominent line, Priority + Stage + Local/Int pills on right */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-baseline gap-x-1.5 leading-[23px]">
-                          {clientRec ? (
-                            <Link
-                              href={`/clients/${clientRec.id}`}
-                              className="inline-flex items-center gap-1.5 text-[16px] font-semibold text-ink hover:text-brand"
-                            >
-                              <span aria-hidden className={"size-2 shrink-0 rounded-full " + cardTheme.dot} />
-                              <span>{r.clientName}</span>
-                            </Link>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 text-[16px] font-semibold text-ink">
-                              <span aria-hidden className={"size-2 shrink-0 rounded-full " + cardTheme.dot} />
-                              <span>{r.clientName}</span>
-                            </span>
-                          )}
-                          <span aria-hidden="true" className="text-[15px] font-normal text-ink-3">–</span>
-                          <Link
-                            href={`/positions/${r.id}?view=overview`}
-                            className="text-[16px] font-semibold text-ink hover:text-brand"
-                          >
-                            {r.title}
-                          </Link>
-                        </div>
+                        <Link
+                          href={`/positions/${r.id}?view=overview`}
+                          className="group inline-flex flex-wrap items-baseline gap-x-1.5 text-[16px] font-semibold leading-[23px] text-ink hover:text-brand"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <span aria-hidden className={"size-2 shrink-0 rounded-full " + cardTheme.dot} />
+                            <span>{r.clientName}</span>
+                          </span>
+                          <span aria-hidden="true" className="text-[15px] font-normal text-ink-3 group-hover:text-brand">–</span>
+                          <span>{r.title}</span>
+                        </Link>
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 pt-0.5">
