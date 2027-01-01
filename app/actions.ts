@@ -208,7 +208,7 @@ import {
   isRepeatTeamNote,
   canDeleteTeamNote,
 } from "@/lib/panelActions";
-import { doNotContactFrom, gate, isRoutine, needsApproval, sentToday } from "@/lib/messages";
+import { canRetryDailyCap, doNotContactFrom, gate, isRoutine, needsApproval, sentToday } from "@/lib/messages";
 import {
   addressesFrom,
   buildThreads,
@@ -1335,7 +1335,7 @@ async function approveOne(
   const verdict = gate(
     { ...message, state: "approved" },
     {
-      ...sendContext(db, fresh, [...message.to, ...(message.cc ?? [])]),
+      ...sendContext(db, fresh, [...message.to, ...(message.cc ?? [])], message),
       skipDailyCap: message.subjectType === "interview",
     },
   );
@@ -1535,7 +1535,7 @@ export async function approveAndSend(formData: FormData): Promise<void> {
   const db = await desk();
   const message = db.messages.find((m) => m.id === messageId);
   if (!message) redirect("/?msg=" + encodeURIComponent("That message no longer exists."));
-  if (!needsApproval(message)) {
+  if (!needsApproval(message) && !canRetryDailyCap(message)) {
     redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent("That message has already been settled."));
   }
 
@@ -1544,6 +1544,7 @@ export async function approveAndSend(formData: FormData): Promise<void> {
   // The formatted copy was made from the old words: after an edit, send what the approver saw.
   const said = await approveOne(member, db, { ...message, ...words, ...(reworded(message.body, words.body) ? { htmlBody: undefined } : {}) });
   revalidatePath("/");
+  revalidatePath(here.split(/[?#]/)[0] || "/");
   // `did` is the three-second confirmation; `msg` stays the banner that
   // waits to be read. Approving sends, so there is no Undo on this one.
   redirect(here + confirmed(said, here));
