@@ -96,6 +96,56 @@ export function whenInWords(at: number): { date: string; time: string } {
   return { date: `${weekday}, ${colomboDateInWords(at)}`, time };
 }
 
+/** What an invite's words were written for. */
+export type InviteFacts = Pick<AssignInterviewEmailInput, "at" | "durationMin" | "format" | "whereOrLink">;
+
+const plainDate = (at: number) => whenInWords(at).date.replace(/^\w+, /, "");
+const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Whole words only, so "8 January" is not found inside "18 January". */
+const wholeWords = (words: string[]) => new RegExp("(?<![A-Za-z0-9])(?:" + words.map(escaped).join("|") + ")(?![A-Za-z0-9])", "g");
+const mentions = (text: string, words: string) => wholeWords([words]).test(text);
+
+/**
+ * Somebody's own wording, moved to a new time or place (2 Jan 2027): only the old date, time, length, venue, mode and link
+ * are swapped, where they stand exactly as the standard text writes them. Everything else stays as they typed it.
+ */
+export function moveInviteText(text: string, from: InviteFacts, to: InviteFacts): string {
+  const said = (f: InviteFacts) => {
+    const vars = interviewVars({ ...f, candidateName: "", clientName: "", positionTitle: "", round: 1, opsPersonName: "" });
+    return { length: f.durationMin + " minutes", venue: vars.venue, mode: "Interview Mode: " + vars.mode, link: f.format === "online" ? f.whereOrLink.trim() : "" };
+  };
+  const was = said(from);
+  const is = said(to);
+  const swaps = new Map<string, string>([[was.length, is.length], [was.venue, is.venue], [was.mode, is.mode]]);
+  if (from.at !== null && to.at !== null) {
+    swaps.set(whenInWords(from.at).date, whenInWords(to.at).date);
+    swaps.set(plainDate(from.at), plainDate(to.at));
+    swaps.set(whenInWords(from.at).time, whenInWords(to.at).time);
+  }
+  let out = text;
+  if (was.link && was.link !== is.link) {
+    out = out.split(was.link).join(is.link);
+    // The old meeting is gone and there is no new link yet: no empty "Link:" line.
+    if (!is.link) out = out.replace(/^.*\bLink:[ \t]*(\n|$)/gim, "");
+  }
+  const old = [...swaps.keys()].filter((k) => k && swaps.get(k) !== k).sort((a, b) => b.length - a.length);
+  // One pass, so a word just put in is never swapped again.
+  return old.length ? out.replace(wholeWords(old), (m) => swaps.get(m) ?? m) : out;
+}
+
+/** Why an invite's text does not fit its time, or null: it has to say the date and the time. */
+export function problemWithInviteWhen(text: string, at: number): string | null {
+  const { time } = whenInWords(at);
+  if (mentions(text, plainDate(at)) && mentions(text, time)) return null;
+  return `The message does not say ${plainDate(at)} and ${time}, the time of this interview. Write both in, or press "Reset to standard format".`;
+}
+
+/** The same, for the server: refused only when the text still carries a time this interview has moved from. */
+export function problemWithOldWhen(text: string, at: number, earlier: number[]): string | null {
+  const carries = (words: (at: number) => string) => earlier.some((e) => words(e) !== words(at) && mentions(text, words(e)));
+  return carries(plainDate) || carries((t) => whenInWords(t).time) ? problemWithInviteWhen(text, at) : null;
+}
+
 /** The values every interview email fills in, the same for the candidate and the client. */
 export function interviewVars(input: AssignInterviewEmailInput): Record<string, string> {
   const when = input.at === null ? { date: "TBC", time: "TBC" } : whenInWords(input.at);

@@ -74,6 +74,24 @@ export function canMoveTo(from: InterviewState, to: InterviewState): boolean {
   return NEXT[from].includes(to);
 }
 
+/** A time is set and its invite drafted, but it has not gone: nobody outside has been told yet (1 Jan 2027). */
+export function inviteWaiting(iv: { state: string; at?: number | null; inviteMessageId?: string | null }): boolean {
+  return iv.state === "agreed" && Boolean(iv.at) && Boolean(iv.inviteMessageId);
+}
+
+/** What an interview is once its invite is (re)drafted: a new time is not booked until the invite goes; a change of detail is. */
+export function stateOnceDrafted(state: string, timeChanged: boolean): string {
+  return (state === "booked" || state === "reconfirmed") && !timeChanged ? state : "agreed";
+}
+
+/** Why an interview's invite must not go any more, or null. */
+export function problemWithStaleInvite(iv: { state: string; inviteMessageId: string | null }, messageId: string): string | null {
+  if (isOff(iv.state)) return "Not sent: this interview is off.";
+  if (iv.state === "attended") return "Not sent: this interview has already been held.";
+  if (iv.inviteMessageId !== messageId) return "Not sent: the interview changed after this invite was written. Use the newer invite, or edit the interview to draft one.";
+  return null;
+}
+
 /** Three rounds of slots nobody answers is where a person steps in. */
 export const MAX_SLOT_LOOPS = 3;
 
@@ -405,6 +423,8 @@ export function boardStatus(iv: {
   slotLoops: number;
   decision: string | null;
   candidateFeedback: string | null;
+  at?: number | null;
+  inviteMessageId?: string | null;
 }): BoardStatus {
   const needsTime = iv.state === "slots" || iv.state === "agreed";
   const needsFeedback = iv.state === "attended" && !iv.decision;
@@ -415,6 +435,7 @@ export function boardStatus(iv: {
       ? { label: "Held", tone: "ok", ...queues }
       : { label: iv.candidateFeedback ? "Send feedback" : "Feedback after 5", tone: "warn", ...queues };
   }
+  if (inviteWaiting(iv)) return { label: "Invite not sent", tone: "warn", ...queues, needsTime: false };
   if (needsTime) return { label: "Pick a time", tone: "violet", ...queues };
   if (iv.state === "no_show") return { label: "No-show", tone: "danger", ...queues };
   if (iv.state === "cancelled") return { label: "Cancelled", tone: "quiet", ...queues };

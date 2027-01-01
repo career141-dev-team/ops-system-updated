@@ -8,8 +8,9 @@ import { DeleteDraftBox, DeleteDraftButton } from "@/app/ui/DeleteDraft";
 import { canDeleteDraft, ownMail } from "@/lib/mailbox";
 import { can } from "@/lib/roles";
 import { senderMailbox } from "@/lib/senders";
+import { inviteWaiting } from "@/lib/interviews";
 import { canRetryDailyCap, messageInWords } from "@/lib/messages";
-import { approveAndSend, improveDraft, recordReply, saveDraft, useImprovedDraft } from "@/app/actions";
+import { approveAndSend, improveDraft, inviteSentByHand, recordReply, saveDraft, useImprovedDraft } from "@/app/actions";
 import AiOffer from "@/app/AiOffer";
 import { aiOffReason, anyKeySet } from "@/lib/ai";
 import { IMPROVE_WORDS, type ImprovedDraft } from "@/lib/aiTasks";
@@ -31,6 +32,9 @@ export default async function MessagePage({
   const message = db.messages.find((m) => m.id === id);
   if (!message) notFound();
   const capped = canRetryDailyCap(message);
+  // The interview this is the invite for, still waiting for it to go.
+  const waitsForThis =
+    message.subjectType === "interview" && db.interviews.some((iv) => iv.id === message.subjectId && iv.inviteMessageId === message.id && inviteWaiting(iv));
   // What it carries, by name: an agreement goes out as its PDF, and a person
   // approving the email has to be able to see that it is there.
   const carries = (message.attachmentFileIds ?? []).map((fileId) => fileIn(db, fileId)).filter((f) => f !== null);
@@ -175,6 +179,17 @@ export default async function MessagePage({
       )}
 
       {deletable && <DeleteDraftBox messageId={message.id} subject={message.subject} />}
+
+      {waitsForThis && ["draft", "blocked", "failed"].includes(message.state) && can(member, "message.approve") && can(member, "client.manage") && (
+        <form action={inviteSentByHand} className="rounded-[20px] bg-sunk px-5 py-4">
+          <input type="hidden" name="messageId" value={message.id} />
+          <p className="text-[16px] font-medium leading-[26px] text-ink">Sent it yourself?</p>
+          <p className="mt-1 text-[14px] leading-[21px] text-ink-soft">
+            This interview is booked when its invite goes. If you sent it from your own Outlook, say so here. Nothing is sent.
+          </p>
+          <button className={small + " mt-3 bg-surface"}>I sent this invite myself</button>
+        </form>
+      )}
 
       {(message.state === "draft" || capped) && (
         <form action={approveAndSend} className={card}>

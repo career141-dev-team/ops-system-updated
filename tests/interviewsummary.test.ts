@@ -12,12 +12,14 @@ const NOW = Date.UTC(2026, 10, 25, 6, 30);
 const DAY = 86_400_000;
 
 test("the team's statuses come from the interview's state, and a withdrawal is not a cancellation", () => {
-  assert.equal(statusOf("slots"), "Pending");
-  for (const s of ["agreed", "booked", "reconfirmed"]) assert.equal(statusOf(s), "Scheduled");
-  assert.equal(statusOf("attended"), "Attended");
-  assert.equal(statusOf("withdrew"), "Withdrew");
-  assert.equal(statusOf("cancelled"), "Cancelled");
-  assert.equal(statusOf("no_show"), "No-show");
+  assert.equal(statusOf({ state: "slots" }), "Pending");
+  for (const state of ["booked", "reconfirmed"]) assert.equal(statusOf({ state }), "Scheduled");
+  assert.equal(statusOf({ state: "agreed", at: NOW, inviteMessageId: "m1" }), "Invite not sent", "written is not sent");
+  assert.equal(statusOf({ state: "agreed", at: NOW, inviteMessageId: null }), "Pending");
+  assert.equal(statusOf({ state: "attended" }), "Attended");
+  assert.equal(statusOf({ state: "withdrew" }), "Withdrew");
+  assert.equal(statusOf({ state: "cancelled" }), "Cancelled");
+  assert.equal(statusOf({ state: "no_show" }), "No-show");
 });
 
 const db = {
@@ -45,6 +47,12 @@ test("client and internal interviews are rows with the team's words, and a row w
   assert.deepEqual([kamal.client, kamal.mode, kamal.status], ["Zeta", "On-site", "Withdrew"]);
   const ruwan = rows.find((r) => r.candidate === "Ruwan")!;
   assert.deepEqual([ruwan.kind, ruwan.mode, ruwan.status], ["internal", "Online", "Scheduled"]);
+});
+
+test("a moved interview whose new invite has not gone is not called scheduled or rescheduled", () => {
+  const moved = { ...db.interviews[0], state: "agreed", inviteMessageId: "m1", reschedules: [{ from: NOW, to: NOW + DAY }] };
+  const [row] = summaryRows({ ...db, interviews: [moved] } as unknown as OpsDatabase, NOW).filter((r) => r.kind === "client");
+  assert.deepEqual([row.status, row.nextAction], ["Invite not sent", "Send the invite"]);
 });
 
 test("the filters narrow by client, mode, status and date", () => {

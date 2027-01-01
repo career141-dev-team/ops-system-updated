@@ -2225,7 +2225,7 @@ export const editMessage = internalMutation({
     if (!message) return { ok: false };
     const row = message as unknown as Doc<"opsMessages">;
     // A message that has already gone is a record of what was sent, not a draft.
-    if (row.state !== "draft") return { ok: false };
+    if (row.state !== "draft" || row.sendingAt) return { ok: false };
     // The formatted copy was made from the old words; once they change, send the words the approver saw.
     const reworded = args.body.replace(/\r\n/g, "\n") !== row.body.replace(/\r\n/g, "\n");
     await ctx.db.patch(args.messageId as never, { subject: args.subject, body: args.body, ...(reworded ? { htmlBody: undefined } : {}) });
@@ -2248,7 +2248,7 @@ export const deleteMessage = internalMutation({
     const message = await ctx.db.get(args.messageId as never);
     if (!message) return { ok: false };
     const row = message as unknown as Doc<"opsMessages">;
-    if (!row.createdBy || !["draft", "blocked", "failed"].includes(row.state)) return { ok: false };
+    if (!row.createdBy || row.sendingAt || !["draft", "blocked", "failed"].includes(row.state)) return { ok: false };
     await ctx.db.delete(args.messageId as never);
     await writeAudit(ctx, {
       actorId: args.by,
@@ -2259,6 +2259,38 @@ export const deleteMessage = internalMutation({
       after: null,
     });
     return { ok: true };
+  },
+});
+
+/**
+ * The same rule as `claimVerdict` in src/lib/messages.ts, which the JSON store uses. Written out here because
+ * this folder is deployed by itself and imports nothing from the app. Change both together (tests/sendonce).
+ */
+const SENDING_LIMIT_MS = 10 * 60_000;
+const SEND_UNKNOWN_NOTE =
+  "A send was started and never confirmed, so it may have gone. Check Sent Items in Outlook before you write it again.";
+
+/** One person takes a draft to send it; a second is refused (1 Jan 2027). Convex runs this as one transaction. */
+export const claimMessage = internalMutation({
+  args: { messageId: v.string(), by: v.string(), now: v.number() },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId as never);
+    if (!message) return { verdict: "settled" as const };
+    const row = message as unknown as Doc<"opsMessages">;
+    const sendable = row.state === "draft" || (row.state === "blocked" && (row.note ?? "").startsWith("Daily limit reached:"));
+    const verdict = !sendable
+      ? ("settled" as const)
+      : !row.sendingAt
+        ? ("ok" as const)
+        : args.now - row.sendingAt < SENDING_LIMIT_MS
+          ? ("busy" as const)
+          : ("unknown" as const);
+    if (verdict === "ok") await ctx.db.patch(args.messageId as never, { sendingAt: args.now });
+    if (verdict === "unknown") {
+      await ctx.db.patch(args.messageId as never, { state: "failed", note: SEND_UNKNOWN_NOTE, sendingAt: undefined });
+      await writeAudit(ctx, { actorId: args.by, action: "message.failed", subjectType: "message", subjectId: args.messageId, before: row.state, after: "failed", reason: SEND_UNKNOWN_NOTE });
+    }
+    return { verdict };
   },
 });
 
@@ -2286,6 +2318,7 @@ export const settleMessage = internalMutation({
       state: args.state,
       note: args.note,
       to: args.to,
+      sendingAt: undefined,
       ...(args.cc === undefined ? {} : { cc: args.cc }),
       ...(args.state === "sent" ? { sentAt: Date.now() } : {}),
       ...(args.providerMessageId === undefined ? {} : { providerMessageId: args.providerMessageId }),

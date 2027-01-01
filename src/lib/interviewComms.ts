@@ -19,6 +19,10 @@ export function roundWord(round: number): string {
   return "Final Interview";
 }
 
+/** What a "confirmed" schedule may list (2 Jan 2027): an interview whose invite went. Before that nobody outside was told. */
+export const confirmedOnly = <T extends { state: string }>(interviews: T[]): T[] =>
+  interviews.filter((iv) => ["booked", "reconfirmed", "attended"].includes(iv.state));
+
 /** Clean confirmed schedule text for the Client WhatsApp group (or email). */
 export function buildClientGroupScheduleText(input: {
   clientName: string;
@@ -59,7 +63,8 @@ export function buildInterviewGroupPostText(input: {
     const when = r.at ? slotWords(r.at) : "Time TBC";
     lines.push(`${i + 1}. ${r.candidateName} (${roundWord(r.round)}) — ${when}`);
   });
-  lines.push("", "Above is the confirmed schedule.");
+  if (input.rows.length === 0) lines.push("No confirmed interviews yet.");
+  else lines.push("", "Above is the confirmed schedule.");
   return lines.join("\n");
 }
 

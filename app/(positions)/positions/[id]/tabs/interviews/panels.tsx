@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import {
   approveAndSend,
   bookInterview,
@@ -21,7 +23,7 @@ import Panel, { PanelSection } from "@/app/ui/Panel";
 import { PanelBack, PanelMsg } from "@/app/ui/PanelBack";
 import { referenceForApplication } from "@/data/desk";
 import { contactsFor } from "@/lib/contacts";
-import { ROUND_DECISIONS, chosenSlot, slotAnswerFor } from "@/lib/interviews";
+import { ROUND_DECISIONS, chosenSlot, inviteWaiting, slotAnswerFor } from "@/lib/interviews";
 import { panelHref, closeHref } from "@/lib/panel";
 import { clientBooksText, confirmationText, dayWords, localInput, reconfirmText, slotWords } from "@/lib/roleInterviews";
 
@@ -215,7 +217,15 @@ function FindATime({ c, iv, first, sub, close, hidden, kept, clientPerson, candi
           </PanelSection>
         </form>
       )}
-      {iv.state === "agreed" && iv.at && (
+      {inviteWaiting(iv) && (
+        <PanelSection title="The invite is written, not sent">
+          <p className="t-body text-ink-2">The interview is booked once it goes. Nobody outside has been told yet.</p>
+          <Link href={"/messages/" + iv.inviteMessageId} className={pillPrimary + " self-start"}>
+            Open the invite to send
+          </Link>
+        </PanelSection>
+      )}
+      {iv.state === "agreed" && iv.at && !inviteWaiting(iv) && (
         <PanelSection title="Book it">
           <BookItForm iv={iv} hidden={kept("book")} />
         </PanelSection>

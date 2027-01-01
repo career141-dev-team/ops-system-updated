@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import {
   addFile,
   addInterview,
-  autoTickPositionTaskStep,
+  cancelClocksFor,
   clientIn,
   desk,
   draftMessage,
@@ -17,7 +17,6 @@ import {
   patchInterview,
   patchPosition,
   positionIn,
-  startInterviewClocks,
   switchedOn,
   templateFor,
 } from "@/data/desk";
@@ -36,8 +35,9 @@ import {
   candidateTemplateKeyForRound,
   parseEmailList,
   problemWithAssignInterview,
+  problemWithOldWhen,
 } from "@/lib/interviewBooking";
-import type { InterviewFormat } from "@/lib/interviews";
+import { isOff, stateOnceDrafted, type InterviewFormat } from "@/lib/interviews";
 import { problemWithRoundOrder, roundAvailabilityMap, roundKey, stageLabel } from "@/lib/interviewRounds";
 import { can, refusal } from "@/lib/roles";
 import { slotWords } from "@/lib/roleInterviews";
@@ -60,6 +60,10 @@ function parseColomboLocal(value: string): number {
   const iso = clean.length === 16 ? clean + ":00+05:30" : clean + "+05:30";
   return Date.parse(iso.replace(" ", "T"));
 }
+
+/** Every time this interview has had, so an invite that still carries an old one can be refused. */
+const timesBefore = (iv: { at: number | null; reschedules?: { from: number }[] }): number[] =>
+  [iv.at, ...(iv.reschedules ?? []).map((r) => r.from)].filter((t): t is number => t !== null);
 
 /**
  * Persists an edited candidate email onto the candidate's set row, manual candidate record,
@@ -200,6 +204,11 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
   });
   if (roundOrderProblem) redirect(withMsg(back, roundOrderProblem));
 
+  const existingLive = liveInterviewFor(db, applicationTaId);
+  const typedBody = String(formData.get("inviteBody") ?? formData.get("clientBody") ?? "").trim();
+  const oldWhen = existingLive?.round === round ? problemWithOldWhen(typedBody, at, timesBefore(existingLive)) : null;
+  if (oldWhen) redirect(withMsg(back, "Nothing was saved. " + oldWhen));
+
   const client = position.clientId ? clientIn(db, position.clientId) : null;
   const clientName = client?.name ?? "Client";
   const organiserId = String(formData.get("organiserId") ?? "").trim();
@@ -228,7 +237,6 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
 
   // 2. Create or update OpsInterview — recording reschedules when Assign / Re-book moves an existing time!
   const openingTaId = position.openingTaId ?? `ops-pos:${position.id}`;
-  const existingLive = liveInterviewFor(db, applicationTaId);
   let interviewId: Id;
   let sequence = 1;
   let whereOrLink = manualWhere || (existingLive?.format === format ? existingLive.whereOrLink : "");
@@ -252,17 +260,19 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
     await patchInterview(
       interviewId,
       {
-        state: "booked",
+        // Booked only once the invite below goes (bookOnInviteSent); a change of detail leaves a booked one booked.
+        state: stateOnceDrafted(existingLive.state, timeChanged),
         at,
         format,
         whereOrLink,
         interviewers: clientEmails,
-        calendarOrganiser: organiserEmail,
+        // The meeting lives in the organiser's own calendar: while there is one, its organiser stays.
+        calendarOrganiser: existingLive.calendarEventId ? existingLive.calendarOrganiser : organiserEmail,
         calendarLengthMin: durationMin,
         ...(nextReschedules ? { reschedules: nextReschedules } : {}),
       },
       member.id,
-      timeChanged ? "interview.rescheduled" : "interview.booked",
+      timeChanged ? "interview.rescheduled" : "interview.updated",
       timeChanged ? (updateReason || "Re-booked by Ops") : null,
     );
   } else {
@@ -274,7 +284,7 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
       candidateName,
       round,
       scheduler: "us",
-      state: "booked",
+      state: "agreed",
       slots: [at],
       slotLoops: 1,
       at,
@@ -355,8 +365,7 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
 
   const inviteSubject =
     String(formData.get("inviteSubject") ?? formData.get("clientSubject") ?? "").trim() || defaults.clientSubject;
-  const rawBody =
-    String(formData.get("inviteBody") ?? formData.get("clientBody") ?? "").trim() || defaults.clientBody;
+  const rawBody = typedBody || defaults.clientBody;
   const inviteBody = applyTeamsLink(rawBody, format === "online" ? whereOrLink || null : null).replace(
     /\n?Link:\s*\{\{\s*teamsLink\s*\}\}\s*/gi,
     "\n",
@@ -393,13 +402,11 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
     member.id,
   );
 
-  // 5. Start interview clocks and auto-tick the Schedule Interviews task step
-  const latestDb = await desk();
-  const bookedRow = latestDb.interviews.find((iv) => iv.id === interviewId);
-  if (bookedRow) {
-    await startInterviewClocks(bookedRow, now);
+  // 5. A new time stops the reminders for the old one. The new ones, the task's step and "booked" all wait for the
+  // invite to go: an invite nobody sent used to leave an interview nobody was coming to (1 Jan 2027).
+  if (interviewIn(await desk(), interviewId)?.state === "agreed") {
+    await cancelClocksFor(db, "interview", interviewId, member.id, "Waiting for the new invite to go.", ["interview.reconfirm", "interview.day"]);
   }
-  await autoTickPositionTaskStep(position.id, `invite:${applicationTaId}`, member.id, now);
 
   revalidatePath(`/positions/${position.id}`);
   revalidatePath("/calendar");
@@ -409,7 +416,7 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
   redirect(
     withMsg(
       `/messages/${inviteMsg.id}`,
-      `Calendar invite draft saved for ${candidateName}. Double-check the attendees and details below, then click Approve & send.`,
+      `Calendar invite draft saved for ${candidateName}. Double-check the attendees and details below, then send it. The interview is booked once it goes.`,
     ),
   );
 }
@@ -455,6 +462,10 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
   const now = Date.now();
 
   if (!Number.isFinite(at)) redirect(withMsg(back, "Pick a valid interview date and time."));
+  if (isOff(existing.state) || existing.state === "attended" || existing.state === "no_show") {
+    redirect(withMsg(back, "That interview is finished, so it cannot be edited. Assign a new one instead."));
+  }
+  if (at !== existing.at && at < now - 15 * 60_000) redirect(withMsg(back, "The interview time is in the past. Pick a future date and time."));
   if (!Number.isInteger(round) || round < 1 || round > 3) {
     redirect(withMsg(back, "Choose Stage 1, Stage 2 or the Final: a position has at most three interview rounds."));
   }
@@ -480,6 +491,9 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
   if (saveDraft && sendCandidateEmail && !candidateEmail) {
     redirect(withMsg(back, "Enter the candidate's email address (or uncheck Send calendar invite to candidate)."));
   }
+  const typedBody = String(formData.get("inviteBody") ?? formData.get("clientBody") ?? "").trim();
+  const oldWhen = saveDraft ? problemWithOldWhen(typedBody, at, timesBefore(existing)) : null;
+  if (oldWhen) redirect(withMsg(back, "Nothing was saved. " + oldWhen));
 
   const client = position.clientId ? clientIn(db, position.clientId) : null;
   const clientName = client?.name ?? "Client";
@@ -501,6 +515,14 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
 
   const whereOrLink = manualWhere || (format === existing.format ? existing.whereOrLink : "");
   const timeChanged = existing.at !== null && existing.at !== at;
+  const state = stateOnceDrafted(existing.state, timeChanged);
+  // The meeting lives in the organiser's own calendar. Writing down somebody else left Ops looking for it in the wrong
+  // mailbox, where "not found" reads as "deleted" and cancels the interview (1 Jan 2027).
+  const keepsOrganiser = Boolean(existing.calendarEventId);
+  const organiserNote =
+    keepsOrganiser && organiserId && existing.calendarOrganiser && organiserEmail.toLowerCase() !== existing.calendarOrganiser.toLowerCase()
+      ? ` The organiser stays ${existing.calendarOrganiser}, because the Outlook meeting is in their calendar.`
+      : "";
   const nextReschedules = timeChanged
     ? [
         ...(existing.reschedules ?? []),
@@ -511,12 +533,15 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
   await patchInterview(
     existing.id,
     {
+      state,
       at,
       round,
       format,
       whereOrLink,
       interviewers: clientEmails,
-      calendarOrganiser: organiserEmail,
+      calendarOrganiser: keepsOrganiser ? existing.calendarOrganiser : organiserEmail,
+      // An unsent invite with the old time in it must not go.
+      ...(timeChanged ? { inviteMessageId: null } : {}),
       calendarLengthMin: durationMin,
       ...(nextReschedules ? { reschedules: nextReschedules } : {}),
     },
@@ -525,10 +550,9 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
     updateReason || null,
   );
 
-  const latestDb = await desk();
-  const updatedRow = latestDb.interviews.find((iv) => iv.id === existing.id);
-  if (updatedRow && timeChanged) {
-    await startInterviewClocks(updatedRow, now);
+  // The old time's reminders stop now; the new ones start when the updated invite goes.
+  if (timeChanged) {
+    await cancelClocksFor(db, "interview", existing.id, member.id, "The interview moved.", ["interview.reconfirm", "interview.day"]);
   }
 
   if (saveDraft) {
@@ -589,8 +613,7 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
     const inviteSubject =
       String(formData.get("inviteSubject") ?? formData.get("clientSubject") ?? "").trim() ||
       `Updated: ${defaults.clientSubject}`;
-    const rawBody =
-      String(formData.get("inviteBody") ?? formData.get("clientBody") ?? "").trim() || defaults.clientBody;
+    const rawBody = typedBody || defaults.clientBody;
     const inviteBody = applyTeamsLink(rawBody, format === "online" ? whereOrLink || null : null).replace(
       /\n?Link:\s*\{\{\s*teamsLink\s*\}\}\s*/gi,
       "\n",
@@ -633,7 +656,7 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
     redirect(
       withMsg(
         `/messages/${inviteMsg.id}`,
-        `Updated calendar invite draft saved for ${existing.candidateName}. Double-check below, then click Approve & send.`,
+        `Updated calendar invite draft saved for ${existing.candidateName}. Double-check below, then send it.${state === "agreed" ? " The interview is booked once it goes." : ""}${organiserNote}`,
       ),
     );
   }
@@ -642,7 +665,7 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
   revalidatePath("/calendar");
   revalidatePath("/");
   const colomboIso = new Date(at + COLOMBO_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
-  redirect(withMsg(back, `Interview details saved (${existing.candidateName}, ${colomboIso} IST).`));
+  redirect(withMsg(back, `Interview details saved (${existing.candidateName}, ${colomboIso} IST).${timeChanged ? " Nobody has been told the new time: it is booked once an updated invite goes." : ""}${organiserNote}`));
 }
 
 /**

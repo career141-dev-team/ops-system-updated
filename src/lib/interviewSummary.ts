@@ -4,16 +4,18 @@
  * mode and status. Pure: it reads the desk's rows and draws nothing.
  *
  * Status in the team's four words, plus the three ways an interview can end that are not one of them:
- *   Scheduled (a time is agreed, booked or reconfirmed), Pending (still agreeing a time), Attended,
+ *   Scheduled (booked or reconfirmed: its invite went), Pending (still agreeing a time, or no invite written), Attended,
+ *   Invite not sent (the invite is written and nobody outside has been told, 2 Jan 2027),
  *   Withdrew (the candidate pulled out). The client cancelling and nobody coming keep their own words,
  *   so the table never calls a client's decision a candidate's.
  */
 import { colomboDate } from "@/lib/calendar";
 import { clockOf, dayWord } from "@/lib/calendarBoard";
+import { inviteWaiting } from "@/lib/interviews";
 import type { OpsDatabase } from "@/data/types";
 
-export type SummaryStatus = "Scheduled" | "Rescheduled" | "Pending" | "Attended" | "Withdrew" | "No-show" | "Cancelled";
-export const SUMMARY_STATUSES: SummaryStatus[] = ["Scheduled", "Rescheduled", "Pending", "Attended", "Withdrew", "No-show", "Cancelled"];
+export type SummaryStatus = "Scheduled" | "Rescheduled" | "Invite not sent" | "Pending" | "Attended" | "Withdrew" | "No-show" | "Cancelled";
+export const SUMMARY_STATUSES: SummaryStatus[] = ["Scheduled", "Rescheduled", "Invite not sent", "Pending", "Attended", "Withdrew", "No-show", "Cancelled"];
 
 export type SummaryMode = "On-site" | "Online" | "Phone";
 export const SUMMARY_MODES: SummaryMode[] = ["On-site", "Online", "Phone"];
@@ -100,7 +102,10 @@ export function decisionWords(decision: string | null, state: string): string {
 }
 
 /** What happens next, in a few words for the sheet (the full sentence lives on the interview's own page). */
-export function nextActionOf(iv: { state: string; at: number | null; slots: number[]; scheduler: string; decision: string | null }, now: number): string {
+export function nextActionOf(
+  iv: { state: string; at: number | null; slots: number[]; scheduler: string; decision: string | null; inviteMessageId?: string | null },
+  now: number,
+): string {
   switch (iv.state) {
     case "withdrew":
     case "cancelled":
@@ -110,6 +115,8 @@ export function nextActionOf(iv: { state: string; at: number | null; slots: numb
     case "slots":
       if (iv.scheduler === "client") return "Get the date from the client";
       return iv.slots?.length ? "Get candidate confirmation" : "Get times from the client";
+    case "agreed":
+      return inviteWaiting(iv) ? "Send the invite" : "Write the invite and send it";
     case "attended":
       if (iv.decision === "next") return "Book the next round";
       if (iv.decision === "selected") return "Move to offer";
@@ -121,8 +128,8 @@ export function nextActionOf(iv: { state: string; at: number | null; slots: numb
   }
 }
 
-export function statusOf(state: string): SummaryStatus {
-  switch (state) {
+export function statusOf(iv: { state: string; at?: number | null; inviteMessageId?: string | null }): SummaryStatus {
+  switch (iv.state) {
     case "attended":
       return "Attended";
     case "withdrew":
@@ -131,6 +138,8 @@ export function statusOf(state: string): SummaryStatus {
       return "No-show";
     case "cancelled":
       return "Cancelled";
+    case "agreed":
+      return inviteWaiting(iv) ? "Invite not sent" : "Pending";
     case "slots":
       return "Pending";
     default:
@@ -170,7 +179,7 @@ export function summaryRows(db: OpsDatabase, now: number, taNameOf: (taId: strin
         : iv.at !== null
           ? { at: iv.createdAt, by: iv.ownerId }
           : null;
-    const status = statusOf(iv.state);
+    const status = statusOf(iv);
     return {
       id: iv.id,
       kind: "client",

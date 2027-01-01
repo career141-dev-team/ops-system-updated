@@ -154,6 +154,8 @@ import {
   taRosterPeople,
   saveTemplate,
   settleMessage,
+  claimMessage,
+  bookOnInviteSent,
   templateFor,
   textOf,
   startTimer,
@@ -170,6 +172,7 @@ import { normalizeClientCardColor } from "@/lib/clientColors";
 import { normalizePersonColor } from "@/lib/personColors";
 import { claimDispatch, dispatchEventKey, getDispatchByMessage, updateDispatch } from "@/data/domains/dispatches";
 import { createManagedTask } from "@/data/domains/tasks";
+import { getFileById } from "@/data/domains/files";
 import { canViewTask, problemCompletingTask } from "@/lib/taskAccess";
 import { afterWithOn, safeBack, withMsg } from "@/lib/back";
 import {
@@ -208,7 +211,7 @@ import {
   isRepeatTeamNote,
   canDeleteTeamNote,
 } from "@/lib/panelActions";
-import { canRetryDailyCap, doNotContactFrom, gate, isRoutine, needsApproval, sentToday } from "@/lib/messages";
+import { SEND_UNKNOWN_NOTE, canRetryDailyCap, doNotContactFrom, gate, isRoutine, needsApproval, sentToday } from "@/lib/messages";
 import {
   addressesFrom,
   buildThreads,
@@ -354,6 +357,9 @@ import {
 } from "@/lib/money";
 import {
   type InterviewState,
+  inviteWaiting,
+  isOff,
+  problemWithStaleInvite,
   MAX_SLOT_LOOPS,
   canMoveTo as canMoveInterviewTo,
   FORMAT_MEANINGS,
@@ -1328,6 +1334,25 @@ async function approveOne(
     }
   }
   const dispatch = await getDispatchByMessage(message.id);
+  // An invite written for an interview that has since moved, been cancelled or been held never goes (1 Jan 2027).
+  const aboutInterview = message.subjectType === "interview" && message.subjectId ? interviewIn(fresh, message.subjectId) : null;
+  const isInvite = Boolean(aboutInterview) && (message.templateKey === "interview.invite" || aboutInterview!.inviteMessageId === message.id);
+  const staleInvite = isInvite ? problemWithStaleInvite(aboutInterview!, message.id) : null;
+  // Every file it names has to be there. A cover email without its CV or invoice is worse than no email.
+  const files = staleInvite ? { found: [], missing: [] } : await filesFor(fresh, message.attachmentFileIds);
+  if (files.missing.length) {
+    return "Not sent: " + files.missing.join(", ") + " could not be found, so the email would have gone without it. Attach it again on a new draft.";
+  }
+  // Taken before anything leaves, in one write: of two people approving at once, only one sends.
+  const claim = await claimMessage(message.id, member.id);
+  if (claim === "busy") return "This message is being sent already. Nothing was sent twice.";
+  if (claim === "unknown") return SEND_UNKNOWN_NOTE;
+  if (claim === "settled") return "That message has already been settled. Nothing was sent twice.";
+  if (staleInvite) {
+    await settleMessage(message.id, member.id, "blocked", message.to, staleInvite);
+    if (dispatch) await updateDispatch(dispatch.id, { state: "failed", error: staleInvite }, member.id, "dispatch.blocked");
+    return staleInvite;
+  }
   if (dispatch) {
     await updateDispatch(dispatch.id, { state: "dispatching", actorId: member.id }, member.id, "dispatch.dispatching");
   }
@@ -1417,6 +1442,7 @@ async function approveOne(
         made.ok ? "dispatch.sent" : "dispatch.failed",
       );
     }
+    if (made.ok) await bookOnInviteSent(interviewRec.id, message.id, member.id);
     return made.ok ? (said ? `${said} Calendar invite sent via Outlook.` : "Calendar invite sent via Outlook to all attendees.") : (said ?? "Could not send calendar invite via Outlook.");
   }
 
@@ -1438,9 +1464,9 @@ async function approveOne(
             testMode: !(switchedOn(db, "switch.outreachLive") && outreachLiveInEnv()),
             ...(message.htmlBody ? { htmlBody: message.htmlBody } : {}),
             // The agreement, the invoice and the offer letter travel with
-            // their message. A file whose bytes are gone stops the send
-            // rather than sending the covering note alone.
-            attachments: await filesFor(db, message.attachmentFileIds),
+            // their message. A file whose bytes are gone stopped the send
+            // above, rather than sending the covering note alone.
+            attachments: files.found,
             inReplyTo: message.inReplyToProviderId ?? null,
           });
 
@@ -1466,6 +1492,16 @@ async function approveOne(
     outcome.providerMessageId,
     verdict.cc,
   );
+  let calendarLeft = "";
+  if (isInvite && outcome.ok && aboutInterview) {
+    await bookOnInviteSent(aboutInterview.id, message.id, member.id);
+    // Online or onsite became a phone call: the email went, so the old Outlook meeting has to come down.
+    if (aboutInterview.format === "phone" && aboutInterview.calendarEventId) {
+      const gone = await cancelTeamsEvent(aboutInterview.calendarOrganiser || member.email, aboutInterview.calendarEventId, teamsEnabled);
+      if (gone && !gone.ok) calendarLeft = " The old Outlook meeting could not be cancelled, so cancel it by hand: " + gone.reason;
+      else await patchInterview(aboutInterview.id, { calendarEventId: null }, member.id, "interview.calendarCleared", "It is a phone call now.");
+    }
+  }
   if (invoiceId && outcome.ok) await invoiceWentOut(fresh, invoiceId, message.id, member.id);
   // F1 fix (14 Dec): mark a CV set sent ONLY on confirmed provider acceptance — never on draft creation,
   // and never invent receivedAt (receipt clocks start on verified receipt via recordSetReceived).
@@ -1490,7 +1526,7 @@ async function approveOne(
     );
     await cancelClocksFor(fresh, "clientSet", setId, member.id, "The set has been dispatched.", ["set.due"]);
   }
-  return said ?? "Sent.";
+  return (said ?? "Sent.") + calendarLeft;
 }
 
 /**
@@ -1549,6 +1585,33 @@ export async function approveAndSend(formData: FormData): Promise<void> {
   // `did` is the three-second confirmation; `msg` stays the banner that
   // waits to be read. Approving sends, so there is no Undo on this one.
   redirect(here + confirmed(said, here));
+}
+
+/**
+ * "I sent this invite myself" (1 Jan 2027). An interview is booked when its invite goes, and somebody may send it
+ * from their own Outlook, or sending may be switched off: this records that a person did it, and nothing is sent.
+ */
+export async function inviteSentByHand(formData: FormData): Promise<void> {
+  const member = await currentMember();
+  if (!member) redirect("/sign-in");
+  const messageId = String(formData.get("messageId") ?? "");
+  const here = "/messages/" + messageId;
+  const back = (msg: string): never => redirect(withMsg(here, msg));
+  if (!can(member, "client.manage") || !can(member, "message.approve")) back(refusal("message.approve"));
+  const db = await desk();
+  const message = db.messages.find((m) => m.id === messageId) ?? back("That message no longer exists.");
+  const iv = message.subjectType === "interview" && message.subjectId ? interviewIn(db, message.subjectId) : null;
+  if (!iv || iv.inviteMessageId !== message.id || !inviteWaiting(iv)) return back("This is not an invite an interview is waiting for.");
+  if (needsApproval(message)) {
+    if ((await claimMessage(message.id, member.id)) !== "ok") back("This message is being sent already.");
+  } else if (message.state !== "blocked" && message.state !== "failed") back("That message has already been settled.");
+  await settleMessage(message.id, member.id, "approved", message.to, "Sent outside Ops by " + member.name + ".");
+  const dispatch = await getDispatchByMessage(message.id);
+  if (dispatch) await updateDispatch(dispatch.id, { state: "sent", sentAt: Date.now(), error: null }, member.id, "dispatch.sentByHand");
+  await bookOnInviteSent(iv.id, message.id, member.id);
+  revalidatePath("/");
+  revalidatePath(here);
+  back("Recorded. The interview is booked and the reminders are set.");
 }
 
 /**
@@ -3681,20 +3744,27 @@ export async function declineAgreement(formData: FormData): Promise<void> {
   back("Declined, and the team has been told the search is blocked.");
 }
 
-/** The bytes of the files a message carries, in the order they were added. */
+/**
+ * The bytes of the files a message carries, in the order they were added, and the names of any that are not there.
+ * Looked up by id when the desk does not hold it: the live store's desk carries only the newest 200 files, so an
+ * older draft used to go out without its attachment and nobody was told (1 Jan 2027).
+ */
 async function filesFor(
   db: Awaited<ReturnType<typeof desk>>,
   fileIds: string[],
-): Promise<{ name: string; mime: string; bytes: Uint8Array }[]> {
-  const out: { name: string; mime: string; bytes: Uint8Array }[] = [];
+): Promise<{ found: { name: string; mime: string; bytes: Uint8Array }[]; missing: string[] }> {
+  const found: { name: string; mime: string; bytes: Uint8Array }[] = [];
+  const missing: string[] = [];
   for (const fileId of fileIds ?? []) {
-    const file = fileIn(db, fileId);
-    if (!file) continue;
-    const bytes = await readBytes(file.key);
-    if (!bytes) continue;
-    out.push({ name: file.name, mime: file.mime, bytes });
+    const file = fileIn(db, fileId) ?? (await getFileById(fileId));
+    const bytes = file ? await readBytes(file.key) : null;
+    if (!file || !bytes) {
+      missing.push(file ? "the file " + file.name : "an attached file");
+      continue;
+    }
+    found.push({ name: file.name, mime: file.mime, bytes });
   }
-  return out;
+  return { found, missing };
 }
 
 /**
@@ -6736,6 +6806,13 @@ export async function bookInterview(formData: FormData): Promise<void> {
   if (!interview) redirect("/interviews?msg=" + encodeURIComponent("That interview is gone."));
   const row = interview as NonNullable<typeof interview>;
 
+  // Checked before the Teams meeting is made, so a refusal leaves no event behind (1 Jan 2027).
+  if (!canMoveInterviewTo(row.state as InterviewState, "booked")) back("Agree a time first.");
+  const waitingInvite = inviteWaiting(row) ? db.messages.find((m) => m.id === row.inviteMessageId) : undefined;
+  if (waitingInvite?.state === "draft") {
+    redirect("/messages/" + waitingInvite.id + "?msg=" + encodeURIComponent("The invite is already drafted. Send it and the interview is booked."));
+  }
+
   const format = String(formData.get("format") ?? "");
   let whereOrLink = String(formData.get("whereOrLink") ?? "").trim();
 
@@ -6791,7 +6868,6 @@ export async function bookInterview(formData: FormData): Promise<void> {
   };
   const problem = problemWithInterviewBooking(wanted);
   if (problem) back(problem + calendarNote);
-  if (!canMoveInterviewTo(row.state as InterviewState, "booked")) back("Agree a time first.");
 
   const interviewers = interviewersFrom(wanted.interviewers);
   const message = await draftMessage({
@@ -6823,7 +6899,7 @@ export async function bookInterview(formData: FormData): Promise<void> {
   await patchInterview(
     interviewId,
     {
-      state: "booked",
+      // Still "agreed": it is booked when the invite below goes (bookOnInviteSent).
       format: wanted.format,
       interviewers,
       whereOrLink: wanted.whereOrLink,
@@ -6834,14 +6910,9 @@ export async function bookInterview(formData: FormData): Promise<void> {
       calendarLengthMin: calendarEventId ? interviewLength : null,
     },
     member.id,
-    "interview.booked",
+    "interview.inviteDrafted",
     null,
   );
-  // Auto-tick the candidate's Teams invite subtask on any open "Schedule interviews" task (16 Dec).
-  const bookedPos = db.positions.find((p) => p.openingTaId === row.openingTaId);
-  if (bookedPos) {
-    await autoTickPositionTaskStep(bookedPos.id, `invite:${row.applicationTaId}`, member.id, Date.now());
-  }
   // TA keeps its own interview row and invites the candidate; we never do.
   await queueTaWrite(
     "/integrations/v1/interviews",
@@ -6857,7 +6928,6 @@ export async function bookInterview(formData: FormData): Promise<void> {
     },
     { type: "interview", id: interviewId },
   );
-  await startInterviewClocks({ ...row, at: wanted.at, ownerId: row.ownerId }, Date.now());
   const clash = await outlookClash(db, member.email, wanted.at, Number(formData.get("lengthMin") ?? 60) || 60);
   revalidatePath(here);
   revalidatePath("/interviews");
@@ -6866,8 +6936,8 @@ export async function bookInterview(formData: FormData): Promise<void> {
       message.id +
       "?msg=" +
       encodeURIComponent(
-        "Booked. The invite to the client's people is drafted, the TA System has been told, and the reminders are set." +
-          (calendarEventId ? " It is in your calendar." : "") +
+        "The invite to the client's people is drafted and the TA System has been told. Send it below: the interview is booked, and its reminders set, once it goes." +
+          (calendarEventId ? " The meeting is in your calendar." : "") +
           calendarNote +
           clash,
       ),
@@ -6960,6 +7030,9 @@ export async function recordCandidateOut(formData: FormData): Promise<void> {
     const db = await desk();
     const iv = interviewIn(db, interviewId);
     if (!iv) back("That interview is gone.");
+    if (isOff(iv!.state) || iv!.state === "attended") back("That interview is already finished.");
+    const { listPendingApprovals } = await import("@/data/domains/approvals");
+    if ((await listPendingApprovals(null)).some((a) => a.kind === "withdrawal" && a.subjectId === interviewId)) back("A withdrawal request is already waiting for the Ops Lead.");
     await cancelClocksFor(db, "interview", interviewId, member.id, "Withdrawal approval requested: " + reason);
     const { createApprovalRequest } = await import("@/data/domains/approvals");
     const { notifyMember } = await import("@/data/domains/notifications");
@@ -7052,6 +7125,7 @@ export async function rescheduleInterview(formData: FormData): Promise<void> {
   // The Outlook event follows the move; a refusal is a note and never undoes the change (21 Nov).
   // The event sits in the organiser's calendar (stored at booking), not necessarily the mover's; 60 min only for rows booked before the length was kept.
   let calendarNote = "";
+  let outlookTold = false;
   if (row.calendarEventId) {
     const moved = await moveTeamsEvent(
       row.calendarOrganiser || member.email,
@@ -7061,9 +7135,12 @@ export async function rescheduleInterview(formData: FormData): Promise<void> {
       switchedOn(db, "switch.teamsEnabled"),
     );
     if (moved && !moved.ok) calendarNote = " The Outlook event could not be moved: " + moved.reason;
+    else outlookTold = true;
   }
   await cancelClocksFor(db, "interview", interviewId, member.id, "The interview moved.", null);
-  await startInterviewClocks({ ...row, at: to }, now);
+  // Outlook told everybody on the meeting. Without it only the email below will, so it is booked when that goes (1 Jan 2027).
+  if (outlookTold) await startInterviewClocks({ ...row, at: to }, now);
+  else await patchInterview(interviewId, { state: "agreed" }, member.id, "interview.agreed", "Waiting for the updated invite to go.");
 
   const message = await draftMessage({
     channel: "email",
@@ -7121,7 +7198,9 @@ export async function rescheduleInterview(formData: FormData): Promise<void> {
     "/messages/" +
       message.id +
       "?msg=" +
-      encodeURIComponent("Moved. The updated invite is drafted, the TA System has been told, and the reminders are reset." + calendarNote),
+      encodeURIComponent("Moved. The updated invite is drafted and the TA System has been told. " +
+          (outlookTold ? "The reminders are reset." : "Send it below: the new time is booked once it goes.") +
+          calendarNote),
   );
 }
 
@@ -7140,6 +7219,7 @@ export async function cancelInterview(formData: FormData): Promise<void> {
 
   const reason = String(formData.get("reason") ?? "").trim();
   if (reason.length < 4) back("Write why it is off.");
+  if (row.state === "attended" || isOff(row.state)) back("That interview is already finished.");
   const again = String(formData.get("again") ?? "") === "yes";
 
   await patchInterview(
@@ -7195,6 +7275,7 @@ export async function recordRoundDecision(formData: FormData): Promise<void> {
   const reason = String(formData.get("reason") ?? "").trim();
   const problem = problemWithRoundDecision(decision, reason, row.round);
   if (problem) back(problem);
+  if (row.decision === decision) back("That decision is already recorded.");
 
   const now = Date.now();
   await patchInterview(
@@ -10180,6 +10261,9 @@ export async function recordCandidateReconfirm(formData: FormData): Promise<void
   const db = await desk();
   const iv = interviewIn(db, interviewId);
   if (!iv) redirect(withMsg(dest, "That interview is gone."));
+  if (!canMoveInterviewTo(iv.state as InterviewState, "reconfirmed")) {
+    redirect(withMsg(dest, iv.state === "reconfirmed" ? "The candidate has already reconfirmed." : "Only a booked interview can be reconfirmed."));
+  }
   const note = String(formData.get("note") ?? "").trim() || "Candidate reconfirmed by Ops.";
   await patchInterview(interviewId, { state: "reconfirmed" }, member.id, "interview.candidateReconfirmed", note);
   if (iv.positionId) revalidatePath("/positions/" + iv.positionId);
