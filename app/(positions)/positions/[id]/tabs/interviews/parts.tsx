@@ -15,7 +15,7 @@ export function WhyNow({ lines }: { lines: string[] }) {
     <PanelSection title="Why now">
       <ul className="flex flex-col gap-2">
         {lines.map((line) => (
-          <li key={line} className="t-body flex items-start gap-2.5 text-ink-2">
+          <li key={line} className="t-body flex min-w-0 items-start gap-2.5 break-words text-ink-2 [overflow-wrap:anywhere]">
             <span className="mt-2 size-1.5 shrink-0 rounded-[3px] bg-warn" />
             {line}
           </li>
@@ -28,6 +28,7 @@ export function WhyNow({ lines }: { lines: string[] }) {
 /** One person with Call and WhatsApp as plain links (tel: and wa.me): the person does the sending. */
 export function Person({ name, line, phone }: { name: string; line: string; phone?: string }) {
   const digits = (phone ?? "").replace(/[^\d]/g, "");
+  const dialable = digits.startsWith("94") ? digits : digits.startsWith("0") ? "94" + digits.slice(1) : digits.length === 9 ? "94" + digits : digits;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
@@ -39,10 +40,10 @@ export function Person({ name, line, phone }: { name: string; line: string; phon
       </div>
       {digits ? (
         <div className="flex flex-wrap gap-2">
-          <a href={"tel:+" + digits.replace(/^0/, "94")} className={pill}>
+          <a href={"tel:+" + dialable} className={pill}>
             <Icon name="phone" size={14} /> Call
           </a>
-          <a href={"https://wa.me/" + digits.replace(/^0/, "94")} target="_blank" rel="noreferrer" className={pill}>
+          <a href={"https://wa.me/" + dialable} target="_blank" rel="noreferrer" className={pill}>
             <Icon name="chat" size={14} /> WhatsApp
           </a>
         </div>
@@ -58,7 +59,7 @@ export function MessageBox({ label, text }: { label: string; text: string }) {
   return (
     <div className="flex flex-col gap-1.5 pt-1">
       <span className="t-small text-ink-3">{label}</span>
-      <p className="t-body whitespace-pre-line rounded-[14px] border border-rule px-4 py-3.5 text-ink-2">{text}</p>
+      <p className="t-body whitespace-pre-line break-words rounded-[14px] border border-rule px-4 py-3.5 text-ink-2 [overflow-wrap:anywhere]">{text}</p>
       <div>
         <CopyButton text={text} />
       </div>

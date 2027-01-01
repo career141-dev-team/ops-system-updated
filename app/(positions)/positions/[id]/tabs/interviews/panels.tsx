@@ -88,7 +88,16 @@ export default function InterviewPanel({ c, sp }: TabProps) {
   ) : (
     <p className="t-small text-ink-3">No contact is saved for this client yet. Add one on the client's page.</p>
   );
-  const candidatePerson = <Person name={iv.candidateName} line="Candidate · the number is in the TA System" />;
+  const setCandidate = c.itsSets.flatMap((set) => set.candidates).find((candidate) => candidate.applicationTaId === iv.applicationTaId);
+  const manualCandidate = c.position.manualCandidates?.find((candidate) => "manual:" + candidate.id === iv.applicationTaId);
+  const candidatePhone = setCandidate?.phone || manualCandidate?.phone || "";
+  const candidatePerson = (
+    <Person
+      name={iv.candidateName}
+      line={candidatePhone ? `Candidate · ${candidatePhone}` : "Candidate · no phone number saved on this booking"}
+      phone={candidatePhone || undefined}
+    />
+  );
 
   const p: P = { c, iv, first, sub, close, hidden, kept, clientPerson, candidatePerson, contactFirst, pick: sp.pick };
   if (name === "find-a-time") return <FindATime {...p} />;
@@ -249,7 +258,14 @@ export function BookItForm({ iv, hidden }: { iv: Iv; hidden: React.ReactNode }) 
 function Reconfirm({ c, iv, first, sub, close, kept, candidatePerson }: P) {
   const live = iv.state === "booked" || iv.state === "reconfirmed";
   return (
-    <Panel kicker="Reconfirm" title={`Reconfirm ${iv.candidateName}`} sub={sub} closeHref={close}>
+    <Panel
+      kicker="Reconfirm"
+      title={`Reconfirm ${iv.candidateName}`}
+      sub={sub}
+      closeHref={close}
+      tag={iv.state === "reconfirmed" ? "Reconfirmed" : undefined}
+      tagTone="brand"
+    >
       <PanelMsg />
       <WhyNow
         lines={[
@@ -262,18 +278,24 @@ function Reconfirm({ c, iv, first, sub, close, kept, candidatePerson }: P) {
         {iv.at && <MessageBox label="Message to copy" text={reconfirmText({ candidate: iv.candidateName, client: c.clientName, at: iv.at, where: iv.whereOrLink })} />}
       </PanelSection>
       {live ? (
-        <PanelSection title="Log it here">
-          <form action={recordCandidateReconfirm} className="flex flex-col gap-3 border-b border-rule pb-4">
-            {kept("reconfirm", close)}
-            <PanelField label={`If ${first} confirmed, add an optional note`}>
-              <input name="note" className={panelInput} placeholder="e.g. Confirmed by WhatsApp" />
-            </PanelField>
-            <div>
-              <button type="submit" className={pillPrimary}>
-                Reconfirmed
-              </button>
-            </div>
-          </form>
+        <PanelSection title={iv.state === "reconfirmed" ? "Confirmation recorded" : "Log it here"}>
+          {iv.state === "reconfirmed" ? (
+            <p role="status" className="rounded-[14px] bg-bg-brand px-4 py-3 t-small text-brand">
+              Candidate reconfirmation recorded. This interview is marked as confirmed.
+            </p>
+          ) : (
+            <form action={recordCandidateReconfirm} className="flex flex-col gap-3 border-b border-rule pb-4">
+              {kept("reconfirm")}
+              <PanelField label={`If ${first} confirmed, add an optional note`}>
+                <input name="note" className={panelInput} placeholder="e.g. Confirmed by WhatsApp" />
+              </PanelField>
+              <div>
+                <button type="submit" className={pillPrimary}>
+                  Reconfirmed
+                </button>
+              </div>
+            </form>
+          )}
           <form action={recordCandidateOut} className="flex flex-col gap-3 pt-1">
             {kept("cannot-come")}
             <PanelField label={`If ${first} cannot come, say why`}>
