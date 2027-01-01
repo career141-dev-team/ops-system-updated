@@ -1,4 +1,5 @@
 import { CLOCK_ACTOR, noteClockPass, pushOutbox, readTaEvents, readTheMailboxes, runClocks, runScoopPass, runScoopSummary, runWhatsAppScoopPass } from "@/data/desk";
+import { syncOutlookInterviews } from "@/data/outlookSync";
 import { readerEnabled } from "@/lib/graphMail";
 import { SELF_CLOCK_EVERY_MS, onePass, selfClockWanted } from "@/lib/clockPass";
 
@@ -30,7 +31,13 @@ export async function clockPassOnce() {
   } catch (error) {
     console.error("[clock] the Scoop pass failed:", error);
   }
-  return { ...clocks, writesSent: out.sent, writesWaiting: out.waiting, eventsRead: events.read, mailRead: mail.read, mailFiled: mail.filed, mailOk: mail.ok, scoopAdded, waScoopAdded };
+  let outlookCancelled = 0;
+  try {
+    outlookCancelled = (await syncOutlookInterviews({ actorId: CLOCK_ACTOR })).cancelled;
+  } catch (error) {
+    console.error("[clock] Outlook interview sync failed:", error);
+  }
+  return { ...clocks, writesSent: out.sent, writesWaiting: out.waiting, eventsRead: events.read, mailRead: mail.read, mailFiled: mail.filed, mailOk: mail.ok, scoopAdded, waScoopAdded, outlookCancelled };
 }
 
 const STARTED = Symbol.for("career141.ops.selfClock");

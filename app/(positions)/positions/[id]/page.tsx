@@ -134,7 +134,7 @@ export default async function PositionPage({
     </Link>
   );
 
-  const sl = shortlistCounts({ candidates: c.allCandidates, sets: c.itsSets, interviews: c.itsInterviews, placements: c.itsPlacements });
+  const sl = shortlistCounts({ candidates: c.allCandidates, sets: c.itsSets, interviews: c.itsInterviews, placements: c.itsPlacements, submissionRows: c.allSubmissions });
   const cell = (icon: IconName, tile: string, numCls: string, label: string, value: number, line: string, href: string) => (
     <Link key={label} href={href} className="group flex min-w-0 flex-1 items-center gap-3.5 py-1">
       <span className={"flex size-12 shrink-0 items-center justify-center rounded-[14px] " + tile}>

@@ -497,7 +497,7 @@ export function isRawAction(action: string): boolean {
  * (1 Jan 2027): one sent email logs `dispatch.claimed`, `dispatch.dispatching`, and `dispatch.sent`;
  * only the final outcome line ("Interview email sent.") is shown.
  */
-const INTERNAL_NOISE_ACTIONS = new Set(["dispatch.claimed", "dispatch.dispatching"]);
+const INTERNAL_NOISE_ACTIONS = new Set(["dispatch.claimed", "dispatch.dispatching", "interview.calendarSynced"]);
 
 export function isInternalNoiseAction(action: string): boolean {
   return INTERNAL_NOISE_ACTIONS.has(action);

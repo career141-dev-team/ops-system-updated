@@ -125,8 +125,8 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
       )}
       <div className="flex flex-wrap gap-2 rounded-[20px] bg-sunk p-2">
         {stat(all.length, "Total CVs shared", undefined, "bg-bg-brand")}
-        {stat(count((r) => !r.external), "Internal shortlist")}
-        {stat(count((r) => r.external), "External shortlist", `${externalSets} ${externalSets === 1 ? "set" : "sets"}`)}
+        {stat(count((r) => !r.external && r.status !== "Rejected"), "Internal shortlist")}
+        {stat(count((r) => r.external && r.status !== "Rejected"), "External shortlist", `${externalSets} ${externalSets === 1 ? "set" : "sets"}`)}
         {stat(count((r) => r.status === "Shortlisted"), "Shortlisted")}
         {stat(count((r) => r.status === "Rejected"), "Rejected")}
       </div>
@@ -136,8 +136,8 @@ export default function Submissions({ c, sp, revisions = [] }: TabProps & { revi
           active={kind}
           items={[
             { key: "all", label: "All CVs", count: all.length, href: tab("all") },
-            { key: "internal", label: "Internal Shortlist", count: count((r) => !r.external), href: tab("internal") },
-            { key: "external", label: "External Shortlist", count: count((r) => r.external), href: tab("external") },
+            { key: "internal", label: "Internal Shortlist", count: count((r) => !r.external && r.status !== "Rejected"), href: tab("internal") },
+            { key: "external", label: "External Shortlist", count: count((r) => r.external && r.status !== "Rejected"), href: tab("external") },
           ]}
         />
         <span className="t-small flex items-center gap-1.5 rounded-full bg-bg-brand px-3.5 py-2 text-ink-2">

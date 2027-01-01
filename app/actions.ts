@@ -407,7 +407,7 @@ import {
   parseTaRoster,
   removeTaPersonFromRoster,
 } from "@/lib/taRoster";
-import { cancelTeamsEvent, createTeamsEvent, fetchTranscript, listEvents, moveTeamsEvent, teamsFake } from "@/lib/graphCalendar";
+import { cancelTeamsEvent, createTeamsEvent, fetchTranscript, listEvents, moveTeamsEvent, teamsFake, updateTeamsEvent } from "@/lib/graphCalendar";
 import { clashWith } from "@/lib/outlook";
 import { trimForAi, vttToText } from "@/lib/transcript";
 import { stampCountersignature } from "@/lib/countersign";
@@ -1327,12 +1327,92 @@ async function approveOne(
     await updateDispatch(dispatch.id, { state: "dispatching", actorId: member.id }, member.id, "dispatch.dispatching");
   }
   // Approved first, then the gate decides what really happens to it.
-  const verdict = gate({ ...message, state: "approved" }, sendContext(db, fresh, [...message.to, ...(message.cc ?? [])]));
+  // Interview calendar invites are never blocked by the automated outreach daily cap (1 Jan 2027).
+  const verdict = gate(
+    { ...message, state: "approved" },
+    {
+      ...sendContext(db, fresh, [...message.to, ...(message.cc ?? [])]),
+      skipDailyCap: message.subjectType === "interview",
+    },
+  );
 
   if (!verdict.ok) {
     const said = [options?.notePrefix, verdict.note].filter(Boolean).join(" ") || verdict.note;
     await settleMessage(message.id, member.id, verdict.state, message.to, said);
+    if (dispatch) {
+      await updateDispatch(dispatch.id, { state: "failed", error: said }, member.id, "dispatch.blocked");
+    }
     return said;
+  }
+
+  // Unified ONE native Microsoft Outlook / Teams Calendar Invite (1 Jan 2027):
+  // When approving an interview calendar invite draft and Teams/Outlook Calendar is on, create (or PATCH)
+  // ONE Outlook calendar event with Client + Candidate as Required attendees and the full Career 141
+  // interview details written directly inside the invite body — no separate duplicate email.
+  const isUnifiedInterviewInvite =
+    message.channel === "email" &&
+    message.subjectType === "interview" &&
+    message.templateKey === "interview.invite" &&
+    Boolean(message.subjectId);
+  const interviewRec = isUnifiedInterviewInvite ? interviewIn(fresh, message.subjectId!) : null;
+  const teamsEnabled = teamsFake() || switchedOn(db, "switch.teamsEnabled");
+  if (
+    interviewRec &&
+    interviewRec.at !== null &&
+    teamsEnabled &&
+    (interviewRec.format === "online" || interviewRec.format === "onsite")
+  ) {
+    const organiser = interviewRec.calendarOrganiser || options?.from || senderAddressFor(member.email);
+    const clientName = (interviewRec.clientId ? clientIn(fresh, interviewRec.clientId)?.name : null) ?? "Client";
+    const eventInput = {
+      company: clientName,
+      kind: "interview",
+      subject: message.subject,
+      at: interviewRec.at,
+      lengthMin: interviewRec.calendarLengthMin ?? 60,
+      online: interviewRec.format === "online",
+      location: interviewRec.format === "onsite" ? interviewRec.whereOrLink || undefined : undefined,
+      body: message.body,
+      clientAttendees: verdict.to.map((email) => ({ name: email, email })),
+      internalAttendees: (verdict.cc ?? []).map((email) => ({ name: email, email })),
+    };
+    const made = interviewRec.calendarEventId
+      ? await updateTeamsEvent(organiser, interviewRec.calendarEventId, eventInput, teamsEnabled)
+      : await createTeamsEvent(organiser, eventInput);
+    const said = [options?.notePrefix, verdict.note, made.ok ? null : made.reason].filter(Boolean).join(" ") || null;
+    if (made.ok) {
+      await patchInterview(
+        interviewRec.id,
+        {
+          calendarEventId: made.eventId,
+          calendarOrganiser: organiser,
+          ...(interviewRec.format === "online" && made.joinUrl ? { whereOrLink: made.joinUrl } : {}),
+        },
+        member.id,
+        "interview.calendarSynced",
+        null,
+      );
+    }
+    await settleMessage(
+      message.id,
+      member.id,
+      made.ok ? "sent" : "failed",
+      verdict.to,
+      said,
+      made.ok ? made.eventId : null,
+      verdict.cc,
+    );
+    if (dispatch) {
+      await updateDispatch(
+        dispatch.id,
+        made.ok
+          ? { state: "sent", providerMessageId: made.eventId, sentAt: Date.now(), error: null }
+          : { state: "failed", error: said },
+        member.id,
+        made.ok ? "dispatch.sent" : "dispatch.failed",
+      );
+    }
+    return made.ok ? (said ? `${said} Calendar invite sent via Outlook.` : "Calendar invite sent via Outlook to all attendees.") : (said ?? "Could not send calendar invite via Outlook.");
   }
 
   // The gate said yes. Now it actually goes, from the sender's mailbox,

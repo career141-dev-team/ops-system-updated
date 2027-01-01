@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { acknowledgeRescheduleAction, decideWithdrawalApprovalAction, requestCandidateWithdrawalAction } from "@/app/actions/interviews";
+import { syncPositionOutlookAction } from "@/app/actions/interviewBooking";
 import { updateCandidateCallStatusAction, updateCandidateDayOfStatusAction } from "@/app/actions/setWorkflow";
 import CopyButton from "@/app/(home)/CopyButton";
 import Icon from "@/app/Icon";
@@ -81,11 +82,13 @@ export default async function Interviews({ c, sp }: TabProps) {
     }),
   );
   const toFinal = waitingForRound(itsInterviews, 3);
-  const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews });
+  const sl = shortlistCounts({ candidates: allCandidates, sets: itsSets, interviews: itsInterviews, submissionRows: c.allSubmissions });
   const joined = itsPlacements.filter((p) => p.state === "joined" || p.joinedAt).length;
 
   // Show External Shortlist by default, with toggle to also view & assign interviews for Internal Shortlist candidates.
+  // Includes ungrouped Director-shortlisted TA candidates so Internal/External counts match Header & Sets 100% (1 Jan 2027).
   const shortlistTab = sp.sl === "internal" ? "internal" : "external";
+  const overrideById = new Map((position.candidateOverrides ?? []).map((o) => [o.applicationTaId, o]));
   const allSetCandidates = itsSets
     .filter((s) => s.state !== "withdrawn")
     .flatMap((s) =>
@@ -95,33 +98,68 @@ export default async function Interviews({ c, sp }: TabProps) {
           const isExt = isCandidateExternallyShortlisted(x);
           const manualId = x.applicationTaId.startsWith("manual:") ? x.applicationTaId.slice("manual:".length) : x.applicationTaId;
           const manualRec = (position.manualCandidates ?? []).find((m) => m.id === manualId) ?? null;
+          const ov = overrideById.get(x.applicationTaId);
           return {
             setId: s.id,
             setNumber: s.setNumber,
             taName: interviewTa({}, x.taName || s.sentByTa, position.primaryTaId, taNameOf),
             candidate: x,
             isExternal: isExt,
-            email: x.email || manualRec?.email || "",
-            phone: x.phone || manualRec?.phone || "",
-            hasInterview: itsInterviews.some((iv) => iv.applicationTaId === x.applicationTaId),
+            email: x.email || ov?.email || manualRec?.email || "",
+            phone: x.phone || ov?.phone || manualRec?.phone || "",
+            hasInterview: itsInterviews.some((iv) => iv.applicationTaId === x.applicationTaId && !["cancelled", "withdrew", "no_show"].includes(iv.state)),
           };
         }),
     );
-  const externalShortlisted = allSetCandidates.filter((x) => x.isExternal);
-  const internalShortlisted = allSetCandidates.filter((x) => !x.isExternal);
+  const ungroupedInternal = c.allSubmissions
+    .filter((r) => r.setId === null && r.status !== "Rejected")
+    .map((r) => ({
+      setId: "",
+      setNumber: 0,
+      taName: r.taName || interviewTa({}, undefined, position.primaryTaId, taNameOf),
+      candidate: {
+        applicationTaId: r.applicationTaId,
+        name: r.name,
+        fileId: r.fileId,
+        problem: null,
+        currentDesignation: r.currentDesignation,
+        currentCompany: r.currentCompany,
+        age: r.age,
+        notice: r.notice,
+        callStatus: r.callStatus,
+        dayOfStatus: undefined as "pending" | "attending" | "not_reachable" | "withdrew" | undefined,
+      },
+      isExternal: false,
+      email: r.email,
+      phone: r.phone,
+      hasInterview: itsInterviews.some((iv) => iv.applicationTaId === r.applicationTaId && !["cancelled", "withdrew", "no_show"].includes(iv.state)),
+    }));
+  const allShortlistRows = [...allSetCandidates, ...ungroupedInternal];
+  const externalShortlisted = allShortlistRows.filter((x) => x.isExternal);
+  const internalShortlisted = allShortlistRows.filter((x) => !x.isExternal);
   const shownShortlisted = shortlistTab === "internal" ? internalShortlisted : externalShortlisted;
 
   const assignTarget =
     sp.panel === "assign-interview" && sp.on
-      ? allSetCandidates.find((x) => x.candidate.applicationTaId === sp.on) ?? null
+      ? allShortlistRows.find((x) => x.candidate.applicationTaId === sp.on) ?? null
       : null;
   const editInterview =
     sp.panel === "edit-interview" && c.mayManage && sp.on
       ? interviewMap.get(sp.on) ?? null
       : null;
   const editCandidateRow = editInterview
-    ? allSetCandidates.find((x) => x.candidate.applicationTaId === editInterview.applicationTaId) ?? null
+    ? allShortlistRows.find((x) => x.candidate.applicationTaId === editInterview.applicationTaId) ?? null
     : null;
+  const editSavedInvite =
+    editInterview?.inviteMessageId
+      ? c.db.messages.find((m) => m.id === editInterview.inviteMessageId) ?? null
+      : null;
+  const editInterviewerSet = new Set((editInterview?.interviewers ?? []).map((e) => e.trim().toLowerCase()));
+  const editSavedCandidateEmail =
+    editCandidateRow?.email ||
+    overrideById.get(editInterview?.applicationTaId ?? "")?.email ||
+    editSavedInvite?.to.find((e) => !editInterviewerSet.has(e.trim().toLowerCase())) ||
+    "";
   const clientContacts = contactsFor({ position: position.contacts, client: c.client?.contacts })
     .filter((ct) => ct.email)
     .map((ct) => ({ name: ct.name, email: ct.email, role: ct.role }));
@@ -268,6 +306,15 @@ export default async function Interviews({ c, sp }: TabProps) {
                 <CopyButton text={feedbackGroupText} label="Copy shortlist for the Feedback group" className={line} />
                 <CopyButton text={clientGroupText} label="Copy Client group" className={line} />
                 <CopyButton text={interviewGroupText} label="Copy Interview group" className={line} />
+                {c.mayManage && (
+                  <form action={syncPositionOutlookAction}>
+                    <input type="hidden" name="positionId" value={position.id} />
+                    <input type="hidden" name="back" value={`${path}?view=interviews`} />
+                    <button type="submit" className={line}>
+                      Sync Outlook
+                    </button>
+                  </form>
+                )}
                 <Link href={`${path}?view=interviews#sheet`} className={line}>
                   Interview sheet
                 </Link>
@@ -306,7 +353,7 @@ export default async function Interviews({ c, sp }: TabProps) {
                             {x.name}
                           </Link>
                         </td>
-                        <td className="px-3 py-2.5 text-ink-2">Set {setNumber}</td>
+                        <td className="px-3 py-2.5 text-ink-2">{setNumber > 0 ? `Set ${setNumber}` : "Not in a set"}</td>
                         <td className="px-3 py-2.5 text-ink-2">{taName || "—"}</td>
                         <td className="px-3 py-2.5">
                           {x.fileId ? (
@@ -320,7 +367,7 @@ export default async function Interviews({ c, sp }: TabProps) {
                           )}
                         </td>
                         <td className="px-3 py-2.5">
-                          {c.mayManage ? (
+                          {c.mayManage && setId ? (
                             <div className="flex flex-wrap items-center gap-1.5">
                               {(
                                 [
@@ -354,7 +401,7 @@ export default async function Interviews({ c, sp }: TabProps) {
                           )}
                         </td>
                         <td className="px-3 py-2.5">
-                          {c.mayManage ? (
+                          {c.mayManage && setId ? (
                             <div className="flex flex-wrap items-center gap-1.5">
                               {(
                                 [
@@ -476,6 +523,7 @@ export default async function Interviews({ c, sp }: TabProps) {
 
       {assignTarget && (
         <AssignInterviewModal
+          isRebooking={assignTarget.hasInterview}
           positionId={position.id}
           positionTitle={position.title}
           clientName={c.clientName}
@@ -523,6 +571,9 @@ export default async function Interviews({ c, sp }: TabProps) {
             organiserId:
               organisers.find((o) => o.email.toLowerCase() === (editInterview.calendarOrganiser ?? "").toLowerCase())?.id ??
               me.id,
+            savedSubject: editSavedInvite?.subject ?? undefined,
+            savedBody: editSavedInvite?.body ?? undefined,
+            savedCandidateEmail: editSavedCandidateEmail || undefined,
           }}
           positionId={position.id}
           positionTitle={position.title}
@@ -532,7 +583,7 @@ export default async function Interviews({ c, sp }: TabProps) {
             setId: editCandidateRow?.setId ?? "",
             setNumber: editCandidateRow?.setNumber ?? 0,
             name: editInterview.candidateName,
-            email: editCandidateRow?.email ?? "",
+            email: editSavedCandidateEmail,
             phone: editCandidateRow?.phone ?? "",
             currentDesignation: editCandidateRow?.candidate.currentDesignation ?? "",
             currentCompany: editCandidateRow?.candidate.currentCompany ?? "",
