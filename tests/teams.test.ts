@@ -180,8 +180,9 @@ test("a booking on the JSON store with sending off keeps the booking and records
         outreachLive: false,
         testRecipient: "test@example.test",
         doNotContact: doNotContactFrom(fresh.leads),
-        sentToClientToday: sentToday(fresh.messages, msg.to),
-        dailyCapPerClient: 4,
+        dailyMessagesSent: sentToday(fresh.messages, msg.to),
+        dailyMessageLimit: 4,
+        dailyLimitScope: "recipient",
       },
     );
     assert.equal(verdict.ok, true);

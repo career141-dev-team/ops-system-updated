@@ -37,7 +37,11 @@ const WORDS: Record<string, Words> = {
   "interview.noticeHours": { label: "Interview heads-up", about: "Sent this long before it starts", value: n("hours", "hour") },
   "hire.unreportedMonths": { label: "Unreported hire window", about: "How far back to look for a hire nobody told us about", value: n("months", "month") },
   "hire.surchargePct": { label: "Unreported hire surcharge", about: "Added to the fee", value: (v) => `${v}%` },
-  "message.dailyCapPerClient": { label: "Messages a day to one client", about: "The most we send before it waits", value: n("messages", "message") },
+  "message.dailyCapPerClient": {
+    label: "Messages a day to one client",
+    about: "Counts sent messages across all this client's positions and contacts. Candidate-only interview emails do not count.",
+    value: n("messages", "message"),
+  },
   "refund.pct": { label: "Refund", about: "Of the fee, when a replacement is not found", value: (v) => `${v}%` },
   "guarantee.warnDay": { label: "Guarantee warning", about: "Day on which the owner is warned", value: (v) => `Day ${v}` },
   "ai.dailyBudget": { label: "AURA's daily budget", about: "Most AURA may do in a day", value: (v) => String(v) },

@@ -12,6 +12,7 @@ import test from "node:test";
 import {
   answerGroupJoinRequest,
   createWhatsAppGroup,
+  dailyLimitForMessage,
   emailAllowed,
   getGroupInviteLink,
   listGroupJoinRequests,
@@ -181,6 +182,145 @@ test("PR 8: a second set email threads under the first and keeps its own referen
   assert.equal(threadFor(db, "cl_1", ["hr@acme.test"]), "<msg-1@graph.test>");
   // The second set keeps its own reference, so a reply to it finds set 2 and not the client.
   assert.equal(subjectWithReference("Acme > Dev > SET 2", "clientSet", "cs_2"), "Acme > Dev > SET 2 [C141-CLIENTSET-CS2]");
+});
+
+test("the daily message cap counts every contact and position of a client, but not candidate interview emails", () => {
+  const now = Date.UTC(2027, 0, 1, 6);
+  const db = seed(now);
+  db.clients = [
+    {
+      id: "cl_1",
+      leadId: "l_1",
+      taClientId: "ta_c1",
+      name: "Acme",
+      nameKey: "acme",
+      stage: "active",
+      billingName: "Acme",
+      billingEmail: "finance@acme.test",
+      billingAddress: "1 Main",
+      groupName: "",
+      notes: "",
+      reason: null,
+      ownerId: "m_owner",
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+  const clientSet = (id: string) => ({
+    id,
+    taRoundId: `round-${id}`,
+    openingTaId: "opening-1",
+    setNumber: 1,
+    clientId: "cl_1",
+    clientTaId: "ta_c1",
+    name: `Acme > Dev > ${id}`,
+    role: "Dev",
+    state: "sent",
+    candidates: [],
+    dueAt: null,
+    sentAt: now,
+    sentMessageId: null,
+    sentTo: [],
+    receivedAt: now,
+    reason: null,
+    ownerId: "m_owner",
+    createdAt: now,
+    updatedAt: now,
+  });
+  db.clientSets = [clientSet("cs_1"), clientSet("cs_2")];
+  db.positions = [
+    {
+      id: "pos_1",
+      requirementId: null,
+      clientId: "cl_1",
+      clientTaId: "ta_c1",
+      openingTaId: "opening-1",
+      title: "Dev",
+      stage: "active",
+      primaryTaId: null,
+      hundredPercentDay: null,
+      taStatus: null,
+      jdApprovedAt: null,
+      linkedInUrl: null,
+      linkedInPostedAt: null,
+      depthStage: null,
+      shortlistedTotal: null,
+      pendingCount: null,
+      depthCheckedAt: null,
+      handedOverAt: now,
+      closedAt: null,
+      ownerId: "m_owner",
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+  db.interviews = [
+    {
+      id: "iv_1",
+      applicationTaId: "application-1",
+      openingTaId: "opening-1",
+      positionId: "pos_1",
+      clientId: "cl_1",
+      candidateName: "Candidate One",
+      scheduler: "client",
+      state: "booked",
+      round: 1,
+      slots: [],
+      slotLoops: 0,
+      at: now,
+      format: "online",
+      interviewers: ["interviewer@acme.test"],
+      whereOrLink: "https://teams.test/meeting",
+      interviewTaId: null,
+      inviteMessageId: null,
+      attendedAt: null,
+      decision: null,
+      decisionReason: null,
+      decidedAt: null,
+      candidateFeedback: null,
+      reason: null,
+      ownerId: "m_owner",
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+  const sentMessage = (
+    id: string,
+    to: string,
+    subjectType: string,
+    subjectId: string,
+    templateKey: string | null,
+    state: "sent" | "draft" = "sent",
+    cc: string[] = [],
+  ) => ({
+    id,
+    channel: "email" as const,
+    to: [to],
+    cc,
+    subject: "Interview follow-up",
+    body: "Hello",
+    templateKey,
+    state,
+    subjectType,
+    subjectId,
+    approvedBy: "m_owner",
+    approvedAt: now - 1000,
+    sentAt: state === "sent" ? now - 1000 : null,
+    providerMessageId: null,
+    note: null,
+    attachmentFileIds: [],
+    createdAt: now - 1000,
+  });
+  db.messages = [
+    sentMessage("msg_1", "hr@acme.test", "clientSet", "cs_1", "set.cover"),
+    sentMessage("msg_2", "finance@acme.test", "clientSet", "cs_2", "set.cover"),
+    sentMessage("msg_position", "hiring@acme.test", "position", "pos_1", "feedback.chase"),
+    sentMessage("msg_candidate", "candidate@example.test", "interview", "iv_1", null),
+    sentMessage("msg_candidate_cc", "candidate@example.test", "interview", "iv_1", "candidate.stage1_invite", "sent", ["interviewer@acme.test"]),
+  ];
+  const draft = sentMessage("draft_1", "another-contact@acme.test", "clientSet", "cs_2", "set.cover", "draft");
+
+  assert.deepEqual(dailyLimitForMessage(db, db.messages, draft, now), { sent: 4, scope: "client" });
 });
 
 test("a WhatsApp group is posted by a person, and the system says so plainly", () => {

@@ -74,8 +74,9 @@ test("in test mode a client's own address is never written to", () => {
     outreachLive: false,
     testRecipient: "test@example.test",
     doNotContact: [],
-    sentToClientToday: 0,
-    dailyCapPerClient: 4,
+    dailyMessagesSent: 0,
+    dailyMessageLimit: 4,
+    dailyLimitScope: "recipient",
   });
   assert(verdict.ok, "it goes, but not to them");
   assert.deepEqual(verdict.ok && verdict.to, ["test@example.test"]);
@@ -86,8 +87,9 @@ test("in test mode a client's own address is never written to", () => {
     outreachLive: false,
     testRecipient: null,
     doNotContact: [],
-    sentToClientToday: 0,
-    dailyCapPerClient: 4,
+    dailyMessagesSent: 0,
+    dailyMessageLimit: 4,
+    dailyLimitScope: "recipient",
   });
   assert.equal(nowhere.ok, false);
   assert.equal(nowhere.ok === false && nowhere.state, "blocked", "blocked, not failed: it was switched off on purpose");

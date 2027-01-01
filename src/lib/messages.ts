@@ -1,11 +1,9 @@
 /**
  * The gate every outgoing message passes (15, Phase 1 step 16).
  *
- * Ops writes to real clients. The rules the owner set are absolute: a person
- * approves anything that reaches a client, nothing goes out while outreach is
- * off except to the test address, a do-not-contact record is never written to,
- * and one client is never written to more times in a day than the cap. All of
- * that is decided here, before a sender is ever called.
+ * Outgoing messages need approval, respect test mode and do-not-contact, and
+ * stay within the daily cap for each client, except interview calendar invites.
+ * All of that is decided here, before a sender is ever called.
  */
 
 import type { MessageState, OpsMessage } from "@/data/types";
@@ -18,10 +16,11 @@ export interface SendContext {
   testRecipient: string | null;
   /** Addresses or numbers never to be written to. */
   doNotContact: string[];
-  /** How many messages already went to this recipient today. */
-  sentToClientToday: number;
-  dailyCapPerClient: number;
-  /** Interview calendar invites are never blocked by the automated outreach daily cap (1 Jan 2027). */
+  /** How many messages already went to this client (or unlinked recipient) today. */
+  dailyMessagesSent: number;
+  dailyMessageLimit: number;
+  dailyLimitScope: "client" | "recipient";
+  /** Interview calendar invites bypass the automated outreach daily cap. */
   skipDailyCap?: boolean;
 }
 
@@ -60,7 +59,7 @@ export function doNotContactFrom(leads: { contactEmail: string; doNotInvite: boo
 }
 
 /**
- * How many messages already went to any of these people today, Colombo time.
+ * How many messages already went to any of these recipients today, Colombo time.
  * Counts what was really sent, not drafts or blocked ones.
  */
 export function sentToday(
@@ -129,11 +128,16 @@ export function gate(
     return { ok: false, state: "blocked", note: stop + " is on the do-not-contact list." };
   }
 
-  if (!ctx.skipDailyCap && ctx.sentToClientToday >= ctx.dailyCapPerClient) {
+  if (!ctx.skipDailyCap && ctx.dailyMessagesSent >= ctx.dailyMessageLimit) {
     return {
       ok: false,
       state: "blocked",
-      note: "Not sent — this recipient has already had " + ctx.dailyCapPerClient + " messages today (daily limit).",
+      note:
+        "Daily limit reached: " +
+        (ctx.dailyLimitScope === "client"
+          ? `this client has received ${ctx.dailyMessageLimit} sent messages today across its positions and contacts. Candidate-only emails do not count.`
+          : `this recipient has received ${ctx.dailyMessageLimit} sent messages today.`) +
+        " Drafts and blocked messages do not count. This draft is saved; try again after midnight Colombo time.",
     };
   }
 
@@ -150,6 +154,11 @@ export function gate(
   }
 
   return { ok: true, to: recipients, cc: copies, note: null };
+}
+
+/** Only a daily-cap block is safe to retry without editing the message first. */
+export function canRetryDailyCap(message: Pick<OpsMessage, "state" | "note">): boolean {
+  return message.state === "blocked" && (message.note ?? "").startsWith("Daily limit reached:");
 }
 
 /** Fills a template's holes. A hole left unfilled stops the send. */

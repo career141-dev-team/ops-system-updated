@@ -56,6 +56,24 @@ test("buildInterviewEmails generates both client and candidate emails and applyT
   assert.match(applyTeamsLink("Custom message without placeholder.", joinUrl), /Teams Meeting Link: https:\/\/teams\.microsoft\.com/);
 });
 
+test("an in-person invite uses its office address and has no stale Teams link", () => {
+  const built = buildInterviewEmails({
+    candidateName: "Malki Lokuge",
+    clientName: "CKDL",
+    positionTitle: "General Manager Operations",
+    round: 1,
+    at: Date.parse("2026-12-18T10:30:00+05:30"),
+    durationMin: 60,
+    format: "onsite",
+    whereOrLink: "TEST office, Colombo",
+    opsPersonName: "Chathuta",
+  });
+
+  assert.match(built.clientBody, /Venue: TEST office, Colombo/);
+  assert.doesNotMatch(built.clientBody, /teams\.microsoft\.com|teamsLink/);
+  assert.doesNotMatch(built.candidateBody, /teams\.microsoft\.com|teamsLink/);
+});
+
 test("problemWithAssignInterview validates inputs before calling Microsoft Graph", () => {
   const now = Date.UTC(2026, 11, 16, 6, 0);
   const tomorrow = now + 86_400_000;

@@ -208,7 +208,7 @@ import {
   isRepeatTeamNote,
   canDeleteTeamNote,
 } from "@/lib/panelActions";
-import { doNotContactFrom, gate, isRoutine, needsApproval, sentToday } from "@/lib/messages";
+import { canRetryDailyCap, doNotContactFrom, gate, isRoutine, needsApproval, sentToday } from "@/lib/messages";
 import {
   addressesFrom,
   buildThreads,
@@ -220,7 +220,7 @@ import {
 import { settingChange } from "@/lib/settingsRules";
 import { askWithTools, problemWithRunning } from "@/lib/ai";
 import { agentSystemPrompt, AGENT_TOOLS, runAgentTool, withTaNames } from "@/lib/agentTools";
-import { answerGroupJoinRequest, clientIdForMessage, createWhatsAppGroup, getGroupInviteLink, graphToken, senderMailbox, groupPostIsManual, outreachLiveInEnv, emailAllowed, sendEmail, sendWhatsApp, sendingEnabled, subjectWithReference, threadFor } from "@/lib/senders";
+import { answerGroupJoinRequest, clientIdForMessage, createWhatsAppGroup, dailyLimitForMessage, getGroupInviteLink, graphToken, senderMailbox, groupPostIsManual, outreachLiveInEnv, emailAllowed, sendEmail, sendWhatsApp, sendingEnabled, subjectWithReference, threadFor } from "@/lib/senders";
 import { problemWith } from "@/lib/templates";
 import { fakeArrival } from "@/lib/graphMail";
 import { fileStoreInWords, putBytes, readBytes } from "@/data/fileStore";
@@ -1271,7 +1271,10 @@ export async function healthSendTestEmail(): Promise<void> {
 }
 
 /** What the outbound gate is told, for an email and for an Outlook invite alike. */
-function sendContext(db: OpsDatabase, fresh: OpsDatabase, to: string[]) {
+function sendContext(db: OpsDatabase, fresh: OpsDatabase, to: string[], message?: OpsMessage) {
+  const limit = message
+    ? dailyLimitForMessage(fresh, fresh.messages, message)
+    : { sent: sentToday(fresh.messages, to), scope: "recipient" as const };
   return {
     // Both have to agree: the environment may permit it and the desk must
     // have switched it on. A restored database carries the setting; it
@@ -1279,8 +1282,9 @@ function sendContext(db: OpsDatabase, fresh: OpsDatabase, to: string[]) {
     outreachLive: switchedOn(db, "switch.outreachLive") && outreachLiveInEnv(),
     testRecipient: (process.env.OPS_TEST_EMAIL ?? "").trim() || "test@example.test",
     doNotContact: doNotContactFrom(fresh.leads),
-    sentToClientToday: sentToday(fresh.messages, to),
-    dailyCapPerClient: numberOf(db, "message.dailyCapPerClient", 4),
+    dailyMessagesSent: limit.sent,
+    dailyMessageLimit: numberOf(db, "message.dailyCapPerClient", 4),
+    dailyLimitScope: limit.scope,
   };
 }
 
@@ -1332,7 +1336,7 @@ async function approveOne(
   const verdict = gate(
     { ...message, state: "approved" },
     {
-      ...sendContext(db, fresh, [...message.to, ...(message.cc ?? [])]),
+      ...sendContext(db, fresh, [...message.to, ...(message.cc ?? [])], message),
       skipDailyCap: message.subjectType === "interview",
     },
   );
@@ -1532,7 +1536,7 @@ export async function approveAndSend(formData: FormData): Promise<void> {
   const db = await desk();
   const message = db.messages.find((m) => m.id === messageId);
   if (!message) redirect("/?msg=" + encodeURIComponent("That message no longer exists."));
-  if (!needsApproval(message)) {
+  if (!needsApproval(message) && !canRetryDailyCap(message)) {
     redirect(here + (here.includes("?") ? "&" : "?") + "msg=" + encodeURIComponent("That message has already been settled."));
   }
 
@@ -1541,6 +1545,7 @@ export async function approveAndSend(formData: FormData): Promise<void> {
   // The formatted copy was made from the old words: after an edit, send what the approver saw.
   const said = await approveOne(member, db, { ...message, ...words, ...(reworded(message.body, words.body) ? { htmlBody: undefined } : {}) });
   revalidatePath("/");
+  revalidatePath(here.split(/[?#]/)[0] || "/");
   // `did` is the three-second confirmation; `msg` stays the banner that
   // waits to be read. Approving sends, so there is no Undo on this one.
   redirect(here + confirmed(said, here));

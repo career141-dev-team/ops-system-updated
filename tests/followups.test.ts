@@ -116,7 +116,7 @@ test("do-not-contact comes from leads marked do-not-invite, whatever the spellin
 test("the gate blocks a do-not-contact address with the real list", () => {
   const verdict = gate(
     { to: ["NEVER@client.test"], channel: "email", state: "approved", subject: "s", body: "b" },
-    { outreachLive: true, testRecipient: null, doNotContact: doNotContactFrom([{ contactEmail: "never@client.test", doNotInvite: true }]), sentToClientToday: 0, dailyCapPerClient: 4 },
+    { outreachLive: true, testRecipient: null, doNotContact: doNotContactFrom([{ contactEmail: "never@client.test", doNotInvite: true }]), dailyMessagesSent: 0, dailyMessageLimit: 4, dailyLimitScope: "recipient" },
   );
   assert.equal(verdict.ok, false);
 });
@@ -142,7 +142,7 @@ test("sentToday counts only what really went to these people, in the Colombo day
 test("the gate blocks at the daily cap", () => {
   const verdict = gate(
     { to: ["a@client.test"], channel: "email", state: "approved", subject: "s", body: "b" },
-    { outreachLive: true, testRecipient: null, doNotContact: [], sentToClientToday: 4, dailyCapPerClient: 4 },
+    { outreachLive: true, testRecipient: null, doNotContact: [], dailyMessagesSent: 4, dailyMessageLimit: 4, dailyLimitScope: "recipient" },
   );
   assert.equal(verdict.ok, false);
 });

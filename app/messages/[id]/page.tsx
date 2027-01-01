@@ -8,7 +8,7 @@ import { DeleteDraftBox, DeleteDraftButton } from "@/app/ui/DeleteDraft";
 import { canDeleteDraft, ownMail } from "@/lib/mailbox";
 import { can } from "@/lib/roles";
 import { senderMailbox } from "@/lib/senders";
-import { messageInWords } from "@/lib/messages";
+import { canRetryDailyCap, messageInWords } from "@/lib/messages";
 import { approveAndSend, improveDraft, recordReply, saveDraft, useImprovedDraft } from "@/app/actions";
 import AiOffer from "@/app/AiOffer";
 import { aiOffReason, anyKeySet } from "@/lib/ai";
@@ -30,6 +30,7 @@ export default async function MessagePage({
   const db = await desk();
   const message = db.messages.find((m) => m.id === id);
   if (!message) notFound();
+  const capped = canRetryDailyCap(message);
   // What it carries, by name: an agreement goes out as its PDF, and a person
   // approving the email has to be able to see that it is there.
   const carries = (message.attachmentFileIds ?? []).map((fileId) => fileIn(db, fileId)).filter((f) => f !== null);
@@ -175,16 +176,19 @@ export default async function MessagePage({
 
       {deletable && <DeleteDraftBox messageId={message.id} subject={message.subject} />}
 
-      {message.state === "draft" && (
+      {(message.state === "draft" || capped) && (
         <form action={approveAndSend} className={card}>
           <input type="hidden" name="messageId" value={message.id} />
+          <input type="hidden" name="back" value={"/messages/" + message.id} />
           <p className="text-[14px] leading-[21px] text-ink-soft">
-            {message.channel === "group_post"
+            {capped
+              ? message.note
+              : message.channel === "group_post"
               ? "Nothing can send this. The group was made on somebody's phone, and Meta gives no way for a system to join a group it did not create. Approve it, copy it and post it from your phone - that it is yours to post is written here."
               : "Approving sends it. While the system is in test mode it goes to the test address instead, and the result is written here."}
           </p>
           <button className={pillPrimary + " self-start"}>
-            {message.channel === "group_post" ? "Approve it, and post it myself" : "Approve and send"}
+            {capped ? "Try sending this draft again" : message.channel === "group_post" ? "Approve it, and post it myself" : "Send this draft"}
           </button>
         </form>
       )}
