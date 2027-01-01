@@ -28,8 +28,9 @@ import "server-only";
  * copied so the thread is not hers alone. The reader reads both.
  */
 
-import type { OpsDatabase } from "@/data/types";
+import type { OpsDatabase, OpsMessage } from "@/data/types";
 import { ourDomains } from "./graphMail";
+import { sentToday } from "./messages";
 import { isOurs, referenceFor } from "./mailMatch";
 
 export interface SendOutcome {
@@ -135,14 +136,20 @@ export function isClientThreadedTemplate(templateKey: string | null | undefined)
 }
 
 type ThreadDb = Pick<OpsDatabase, "messages" | "clientSets" | "agreements" | "clients" | "leads" | "positions" | "placements" | "interviews">;
+type MessageClientDb = ThreadDb &
+  Partial<Pick<OpsDatabase, "invoices" | "guarantees" | "holds" | "requirements" | "meetings" | "references" | "ads" | "closeChecklists">>;
 
 /** Resolve the Ops client id for a message's subject, if it belongs to one. */
 export function clientIdForMessage(
-  db: Pick<OpsDatabase, "clientSets" | "agreements" | "clients" | "leads" | "positions" | "placements" | "interviews">,
+  db: MessageClientDb,
   subjectType: string | null,
   subjectId: string | null,
 ): string | null {
   if (!subjectType || !subjectId) return null;
+  const clientOfLead = (leadId: string) => {
+    const lead = db.leads.find((l) => l.id === leadId);
+    return db.clients.find((c) => c.leadId === leadId || (lead?.clientTaId && c.taClientId === lead.clientTaId))?.id ?? null;
+  };
   if (subjectType === "client") return subjectId;
   if (subjectType === "clientSet") {
     const set = db.clientSets.find((s) => s.id === subjectId);
@@ -159,13 +166,77 @@ export function clientIdForMessage(
     );
   }
   if (subjectType === "lead") {
-    const lead = db.leads.find((l) => l.id === subjectId);
-    return db.clients.find((c) => c.leadId === subjectId || (lead?.clientTaId && c.taClientId === lead.clientTaId))?.id ?? null;
+    return clientOfLead(subjectId);
   }
   if (subjectType === "position") return db.positions.find((p) => p.id === subjectId)?.clientId ?? null;
   if (subjectType === "placement") return db.placements.find((p) => p.id === subjectId)?.clientId ?? null;
   if (subjectType === "interview") return db.interviews.find((i) => i.id === subjectId)?.clientId ?? null;
+  if (subjectType === "invoice") return db.invoices?.find((i) => i.id === subjectId)?.clientId ?? null;
+  if (subjectType === "guarantee") return db.guarantees?.find((g) => g.id === subjectId)?.clientId ?? null;
+  if (subjectType === "hold") return db.holds?.find((h) => h.id === subjectId)?.clientId ?? null;
+  if (subjectType === "requirement") return db.requirements?.find((r) => r.id === subjectId)?.clientId ?? null;
+  if (subjectType === "ad") return db.ads?.find((a) => a.id === subjectId)?.clientId ?? null;
+  if (subjectType === "close") return db.closeChecklists?.find((c) => c.id === subjectId)?.clientId ?? null;
+  if (subjectType === "meeting") {
+    const meeting = db.meetings?.find((m) => m.id === subjectId);
+    const position = meeting?.positionId ? db.positions.find((p) => p.id === meeting.positionId) : null;
+    return position?.clientId ?? (meeting ? clientOfLead(meeting.leadId) : null);
+  }
+  if (subjectType === "reference") {
+    const reference = db.references?.find((r) => r.id === subjectId);
+    return reference ? db.positions.find((p) => p.openingTaId === reference.openingTaId)?.clientId ?? null : null;
+  }
   return null;
+}
+
+type DailyMessage = Pick<OpsMessage, "id" | "channel" | "to" | "cc" | "templateKey" | "subjectType" | "subjectId" | "state" | "sentAt">;
+
+function candidateOnlyMessage(db: OpsDatabase, message: DailyMessage): boolean {
+  const explicitlyCandidate =
+    message.templateKey?.startsWith("candidate.") === true ||
+    db.dispatches?.some((dispatch) => dispatch.messageId === message.id && dispatch.audience === "candidate") === true;
+  if (message.subjectType !== "interview" || message.channel !== "email") return explicitlyCandidate;
+
+  const interview = db.interviews.find((row) => row.id === message.subjectId);
+  if (!interview) return explicitlyCandidate;
+  const position = interview.positionId ? db.positions.find((row) => row.id === interview.positionId) : null;
+  const client = interview.clientId ? db.clients.find((row) => row.id === interview.clientId) : null;
+  const clientEmails = new Set(
+    [
+      ...interview.interviewers,
+      ...(position?.contacts ?? []).map((contact) => contact.email),
+      ...(client?.contacts ?? []).map((contact) => contact.email),
+      client?.billingEmail ?? "",
+    ]
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const reachedClient = [...message.to, ...(message.cc ?? [])].some((email) => clientEmails.has(email.trim().toLowerCase()));
+  if (reachedClient) return false;
+  return explicitlyCandidate || clientEmails.size > 0;
+}
+
+/** Count messages sent to one client today across its contacts and positions. */
+export function dailyLimitForMessage(
+  db: OpsDatabase,
+  messages: DailyMessage[],
+  message: DailyMessage,
+  now = Date.now(),
+): { sent: number; scope: "client" | "recipient" } {
+  if (candidateOnlyMessage(db, message)) return { sent: 0, scope: "client" };
+
+  const clientId = clientIdForMessage(db, message.subjectType, message.subjectId);
+  if (!clientId) {
+    return { sent: sentToday(messages, [...message.to, ...(message.cc ?? [])], now), scope: "recipient" };
+  }
+
+  const clientMessages = messages.filter(
+    (row) =>
+      clientIdForMessage(db, row.subjectType, row.subjectId) === clientId &&
+      !candidateOnlyMessage(db, row),
+  );
+  const recipients = [...new Set(clientMessages.flatMap((row) => [...row.to, ...(row.cc ?? [])]))];
+  return { sent: sentToday(clientMessages, recipients, now), scope: "client" };
 }
 
 /**

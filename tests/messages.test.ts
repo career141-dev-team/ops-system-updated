@@ -1,14 +1,13 @@
 /**
  * The gate every outgoing message passes.
  *
- * Ops writes to real clients, so this is the file that must never be wrong: a
- * person approves, test mode really blocks, do-not-contact really stops it, and
- * one client is never written to past the daily cap.
+ * Outbound mail must pass approval, test mode, do-not-contact and recipient-cap rules.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  canRetryDailyCap,
   doNotContactFrom,
   draftKind,
   fillTemplate,
@@ -24,8 +23,9 @@ const ctx = (over: Partial<SendContext> = {}): SendContext => ({
   outreachLive: false,
   testRecipient: "test@example.test",
   doNotContact: [],
-  sentToClientToday: 0,
-  dailyCapPerClient: 4,
+  dailyMessagesSent: 0,
+  dailyMessageLimit: 4,
+  dailyLimitScope: "recipient",
   ...over,
 });
 
@@ -61,11 +61,43 @@ test("a do-not-contact address stops it, whatever the spelling", () => {
   assert(!r.ok && /do-not-contact/.test(r.note));
 });
 
-test("the daily cap per client holds", () => {
-  assert.equal(gate(message, ctx({ sentToClientToday: 3 })).ok, true);
-  const capped = gate(message, ctx({ sentToClientToday: 4 }));
+test("the daily cap blocks and keeps the blocked draft retryable", () => {
+  assert.equal(gate(message, ctx({ dailyMessagesSent: 3 })).ok, true);
+  const capped = gate(message, ctx({ dailyMessagesSent: 4 }));
   assert.equal(capped.ok, false);
-  assert(!capped.ok && /already had 4 messages today/.test(capped.note));
+  assert(
+    !capped.ok &&
+      /this recipient has received 4 sent messages today/.test(capped.note) &&
+      /drafts and blocked messages do not count/i.test(capped.note),
+  );
+  assert(!capped.ok && canRetryDailyCap({ state: "blocked", note: capped.note }));
+  assert.equal(canRetryDailyCap({ state: "blocked", note: "A different reason." }), false);
+});
+
+test("the daily-limit wording identifies a client-wide cap and excludes candidate-only email", () => {
+  const capped = gate(message, ctx({ dailyMessagesSent: 4, dailyLimitScope: "client" }));
+  assert(
+    !capped.ok &&
+      /this client has received 4 sent messages today across its positions and contacts/.test(capped.note) &&
+      /Candidate-only emails do not count/.test(capped.note),
+  );
+});
+
+test("sentToday counts only messages that reached the requested addresses, including CCs", () => {
+  const now = Date.UTC(2026, 0, 1, 6);
+  assert.equal(
+    sentToday(
+      [
+        { to: ["hr@example.test"], cc: [], state: "sent", sentAt: now, channel: "email" },
+        { to: ["other@example.test"], cc: ["HR@example.test"], state: "sent", sentAt: now, channel: "email" },
+        { to: ["other@example.test"], cc: [], state: "sent", sentAt: now, channel: "email" },
+        { to: ["hr@example.test"], cc: [], state: "blocked", sentAt: now, channel: "email" },
+      ],
+      ["hr@example.test"],
+      now,
+    ),
+    2,
+  );
 });
 
 test("with nobody to send to it fails rather than silently passing", () => {
@@ -129,8 +161,9 @@ test("a hole nobody filled never reaches a client", () => {
     },
     {
       doNotContact: [],
-      sentToClientToday: 0,
-      dailyCapPerClient: 5,
+      dailyMessagesSent: 0,
+      dailyMessageLimit: 5,
+      dailyLimitScope: "client",
       outreachLive: true,
       testRecipient: null,
     },
@@ -143,7 +176,7 @@ test("a hole nobody filled never reaches a client", () => {
   // Nothing changes for a message whose words are finished.
   const fine = gate(
     { to: ["hr@example.test"], channel: "email", state: "approved", subject: "The set", body: "Attached." },
-    { doNotContact: [], sentToClientToday: 0, dailyCapPerClient: 5, outreachLive: true, testRecipient: null },
+    { doNotContact: [], dailyMessagesSent: 0, dailyMessageLimit: 5, dailyLimitScope: "client", outreachLive: true, testRecipient: null },
   );
   assert.equal(fine.ok, true);
 });

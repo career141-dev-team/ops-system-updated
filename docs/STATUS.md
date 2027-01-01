@@ -25,7 +25,7 @@ code is invented.
 | A fired clock doing the work, not only the task | `AFTER_FIRED` in `src/data/desk.ts` | `tests/esa.test.ts` |
 | The clocks running themselves every five minutes | `convex/crons.ts` → `convex/ops/clock.ts` → `POST /api/clock` | `tests/clockpass.test.ts`, and curl |
 | Escalation after a day | `src/lib/escalation.ts` | `tests/tick.test.ts` |
-| One way out: draft, approve, send | `src/lib/messages.ts`, `app/messages` | `tests/messages.test.ts` |
+| One way out: draft, approve, send | `src/lib/messages.ts`, `app/messages`, `app/(inbox)/mail/ReadingPane.tsx` | `tests/messages.test.ts`; inbox drafts have a clear **Send this draft** button, and drafts blocked by the daily cap can be retried after the limit resets |
 | The three switches under sending | `src/lib/senders.ts` (`OPS_SEND`, the settings switch, `OPS_OUTBOUND_LOCK`) | `tests/senders.test.ts` |
 | Wording the ops lead can edit | `src/lib/templates.ts`, `app/(settings)/templates` | `tests/templates.test.ts` |
 | Reading the mailboxes, matching a reply | `src/lib/graphMail.ts`, `src/lib/mailMatch.ts`, `app/(inbox)/mail` | `tests/mailmatch.test.ts`. **Run against the real boxes on 6 Nov** with the TA System's own Microsoft keys - no new app registration was needed. 34 real messages in 19 seconds; 20 of them newsletters, billing and automatic replies, which `machineMail` now leaves out and the screen says it has |
@@ -135,6 +135,8 @@ holds their feedback. All of this is the client's side.
 | The times, asked and agreed | `requestInterviewSlots`, `recordInterviewSlots`, `recordCandidatePick` | the client's times are typed in (reading them is Phase 9); the candidate is asked by the TA, through their channels, and we record which they took |
 | The slot loop that stops | `problemWithNewSlots` in `src/lib/interviews.ts` | three rounds with nothing agreed and the TA is asked for a back-up instead of another email |
 | Booking it | `bookInterview` | refuses an online interview with no link and an onsite one with no address; with "make a Teams event" ticked it creates the Teams event itself (`createTeamsEvent`, 18-20 Nov) and uses its join link, saving `calendarEventId`; tells TA through the outbox, drafts the invite to the interviewers, starts both clocks |
+| Changing the interview mode (1 Jan 2027) | `updateBookedInterviewAction`, `AssignInterviewModal` | changing mode clears the old link/address and refreshes the invite previews; an in-person update needs an office address and cancels the old Teams event |
+| Reconfirming the candidate (1 Jan 2027) | `Reconfirm` in `app/(positions)/positions/[id]/tabs/interviews/panels.tsx` | reads the phone number already saved on the booking, wraps long links, and leaves a visible confirmation status after the action |
 | The day before | `interview.reconfirm` → `remindAboutInterview` in `src/data/desk.ts` | nine in the morning the day before: the client's reminder drafted, and a task to have the TA reconfirm the candidate |
 | The interview itself | `interview.day` clock, `markInterviewAttendance` | somebody is asked whether it happened; a no-show needs a reason and TA is told |
 | A candidate pulling out | `noticeCandidateOut`, and TA's `interview.candidate_out` event | the notice is drafted whatever the hour, and how late it is said in plain words - a day is the promise, three hours the floor |
@@ -151,7 +153,7 @@ Added 16 Nov (scheduling and follow-ups):
 | Reschedule | `rescheduleInterview`, `problemWithReschedule` (`src/lib/interviews.ts`), `reschedules` on the interview | a booked interview gets a new agreed time and keeps its round; the move (from, to, who, when, why) is kept; the old clocks stop and new ones start; an updated invite is drafted; TA is told through the same interview write as booking (no new TA endpoint). Cancel-and-rebook stays for "ask for new times" |
 | Calendar invites (.ics) | `src/lib/ics.ts`, `keepInvite` in `app/actions.ts` | a standard invite (UTC times, stable UID, SEQUENCE up on every move) attached to the drafted interview invite, the reschedule invite, and the intro-call and requirement-meeting invites (a draft to the lead's contact, with an optional link) |
 | Chasing the client's times and dates | `slots.chase` clock started by `requestInterviewSlots`, `chaseForSlots` / `chaseForDate` in `desk.ts` | after two days (setting `interview.slotsChaseDays`) a chase is drafted; `interview.report` now drafts one too, instead of only leaving a task. Drafts only; a client who has answered is not chased |
-| The outbound gate | `doNotContactFrom`, `sentToday` in `src/lib/messages.ts`, `approveOne` | the do-not-contact list is the contacts of leads marked do-not-invite, and the daily cap counts what really went today (Colombo day) - until now both were passed empty, so neither ever blocked |
+| The outbound gate | `doNotContactFrom`, `sentToday` in `src/lib/messages.ts`, `approveOne` | the do-not-contact list is the contacts of leads marked do-not-invite; the daily cap counts sent messages per client across positions and contacts, excluding candidate-only interview emails; cap-blocked drafts stay available to retry after midnight Colombo time |
 
 The **Teams meeting for the intro call and the requirement meeting** is built (17 Nov):
 `src/lib/teams.ts`, `src/lib/graphCalendar.ts`, `teamsPartOf` in `app/actions.ts`,

@@ -220,7 +220,7 @@ import {
 import { settingChange } from "@/lib/settingsRules";
 import { askWithTools, problemWithRunning } from "@/lib/ai";
 import { agentSystemPrompt, AGENT_TOOLS, runAgentTool, withTaNames } from "@/lib/agentTools";
-import { answerGroupJoinRequest, clientIdForMessage, createWhatsAppGroup, getGroupInviteLink, graphToken, senderMailbox, groupPostIsManual, outreachLiveInEnv, emailAllowed, sendEmail, sendWhatsApp, sendingEnabled, subjectWithReference, threadFor } from "@/lib/senders";
+import { answerGroupJoinRequest, clientIdForMessage, createWhatsAppGroup, dailyLimitForMessage, getGroupInviteLink, graphToken, senderMailbox, groupPostIsManual, outreachLiveInEnv, emailAllowed, sendEmail, sendWhatsApp, sendingEnabled, subjectWithReference, threadFor } from "@/lib/senders";
 import { problemWith } from "@/lib/templates";
 import { fakeArrival } from "@/lib/graphMail";
 import { fileStoreInWords, putBytes, readBytes } from "@/data/fileStore";
@@ -1270,7 +1270,10 @@ export async function healthSendTestEmail(): Promise<void> {
 }
 
 /** What the outbound gate is told, for an email and for an Outlook invite alike. */
-function sendContext(db: OpsDatabase, fresh: OpsDatabase, to: string[]) {
+function sendContext(db: OpsDatabase, fresh: OpsDatabase, to: string[], message?: OpsMessage) {
+  const limit = message
+    ? dailyLimitForMessage(fresh, fresh.messages, message)
+    : { sent: sentToday(fresh.messages, to), scope: "recipient" as const };
   return {
     // Both have to agree: the environment may permit it and the desk must
     // have switched it on. A restored database carries the setting; it
@@ -1278,8 +1281,9 @@ function sendContext(db: OpsDatabase, fresh: OpsDatabase, to: string[]) {
     outreachLive: switchedOn(db, "switch.outreachLive") && outreachLiveInEnv(),
     testRecipient: (process.env.OPS_TEST_EMAIL ?? "").trim() || "test@example.test",
     doNotContact: doNotContactFrom(fresh.leads),
-    sentToClientToday: sentToday(fresh.messages, to),
-    dailyCapPerClient: numberOf(db, "message.dailyCapPerClient", 4),
+    dailyMessagesSent: limit.sent,
+    dailyMessageLimit: numberOf(db, "message.dailyCapPerClient", 4),
+    dailyLimitScope: limit.scope,
   };
 }
 

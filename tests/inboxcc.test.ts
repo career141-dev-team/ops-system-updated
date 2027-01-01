@@ -10,8 +10,9 @@ const ctx = (over: Partial<SendContext> = {}): SendContext => ({
   outreachLive: true,
   testRecipient: "test@example.test",
   doNotContact: [],
-  sentToClientToday: 0,
-  dailyCapPerClient: 4,
+  dailyMessagesSent: 0,
+  dailyMessageLimit: 4,
+  dailyLimitScope: "recipient",
   ...over,
 });
 const message = { channel: "email" as const, state: "approved" as const, to: ["hr@example.test"], cc: ["md@example.test"] };
