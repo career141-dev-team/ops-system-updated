@@ -70,15 +70,16 @@ test("gate skips 4-message daily cap for interview invites and uses clear recipi
     outreachLive: true,
     testRecipient: "test@example.test",
     doNotContact: [],
-    sentToClientToday: 6,
-    dailyCapPerClient: 4,
+    dailyMessagesSent: 6,
+    dailyMessageLimit: 4,
+    dailyLimitScope: "recipient" as const,
   };
 
   // Standard outreach is still capped with accurate "this recipient" wording
   const blocked = gate(msg, baseCtx);
   assert.equal(blocked.ok, false);
   if (!blocked.ok) {
-    assert.match(blocked.note, /Not sent — this recipient has already had 4 messages today/);
+    assert.match(blocked.note, /this recipient has received 4 sent messages today/);
     assert.doesNotMatch(blocked.note, /This client/);
   }
 

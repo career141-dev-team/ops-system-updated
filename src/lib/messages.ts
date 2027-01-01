@@ -2,8 +2,8 @@
  * The gate every outgoing message passes (15, Phase 1 step 16).
  *
  * Outgoing messages need approval, respect test mode and do-not-contact, and
- * stay within the daily cap for each client. All
- * of that is decided here, before a sender is ever called.
+ * stay within the daily cap for each client, except interview calendar invites.
+ * All of that is decided here, before a sender is ever called.
  */
 
 import type { MessageState, OpsMessage } from "@/data/types";
