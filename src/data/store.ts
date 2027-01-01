@@ -12,6 +12,7 @@
  */
 
 import { canDeleteDraft } from "@/lib/mailbox";
+import { SEND_UNKNOWN_NOTE, claimVerdict } from "@/lib/messages";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -388,7 +389,7 @@ export const repo = {
   editMessage(messageId: Id, patch: Pick<OpsMessage, "subject" | "body">, by: Id): void {
     const db = load();
     const message = db.messages.find((m) => m.id === messageId);
-    if (!message || message.state !== "draft") return;
+    if (!message || message.state !== "draft" || message.sendingAt) return;
     const before = message.subject + " / " + message.body.slice(0, 80);
     // The formatted copy was made from the old words; once they change, send the words the approver saw.
     if (reworded(message.body, patch.body)) delete message.htmlBody;
@@ -402,10 +403,30 @@ export const repo = {
   deleteMessage(messageId: Id, by: Id): void {
     const db = load();
     const message = db.messages.find((m) => m.id === messageId);
-    if (!message || !canDeleteDraft(message)) return;
+    if (!message || message.sendingAt || !canDeleteDraft(message)) return;
     db.messages = db.messages.filter((m) => m.id !== messageId);
     audit({ actorId: by, action: "message.deleted", subjectType: "message", subjectId: messageId, before: message.to.join(", ") + " / " + message.subject, after: null, reason: null });
     save();
+  },
+
+  /** One person takes a draft to send it; a second is refused (1 Jan 2027). */
+  claimMessage(messageId: Id, by: Id, now: number): ReturnType<typeof claimVerdict> {
+    const message = load().messages.find((m) => m.id === messageId);
+    if (!message) return "settled";
+    const verdict = claimVerdict(message, now);
+    if (verdict === "ok") {
+      message.sendingAt = now;
+      save();
+    }
+    if (verdict === "unknown") {
+      const before = message.state;
+      message.state = "failed";
+      message.note = SEND_UNKNOWN_NOTE;
+      delete message.sendingAt;
+      audit({ actorId: by, action: "message.failed", subjectType: "message", subjectId: messageId, before, after: "failed", reason: SEND_UNKNOWN_NOTE });
+      save();
+    }
+    return verdict;
   },
 
   /** Approval and the gate's verdict in one write, so neither can happen alone. */
@@ -426,6 +447,7 @@ export const repo = {
     message.approvedAt = Date.now();
     message.state = state;
     message.note = note;
+    delete message.sendingAt;
     message.to = to;
     if (cc !== undefined) message.cc = cc;
     if (state === "sent") message.sentAt = Date.now();

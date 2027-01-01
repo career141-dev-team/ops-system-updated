@@ -849,6 +849,8 @@ export default defineSchema({
     approvedBy: v.union(v.string(), v.null()),
     approvedAt: v.union(v.number(), v.null()),
     sentAt: v.union(v.number(), v.null()),
+    /** When somebody started sending it (1 Jan 2027); cleared when it is settled, so one draft is never sent twice. */
+    sendingAt: v.optional(v.number()),
     /** What the mail server called it when it went; a reply quotes this. */
     providerMessageId: v.union(v.string(), v.null()),
     /** The message this one answers, so a reply lands in their own thread. */

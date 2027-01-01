@@ -311,6 +311,12 @@ export async function deleteMessage(messageId: Id, by: Id): Promise<void> {
   await convexMutation("ops/data:deleteMessage", { messageId, by });
 }
 
+/** Takes a draft to send it, or says why not. Ask before the sender, every time: two approvals must not be two emails. */
+export async function claimMessage(messageId: Id, by: Id, now = Date.now()): Promise<"ok" | "busy" | "unknown" | "settled"> {
+  if (!usingConvex()) return repo.claimMessage(messageId, by, now);
+  return (await convexMutation<{ verdict: "ok" | "busy" | "unknown" | "settled" }>("ops/data:claimMessage", { messageId, by, now })).verdict;
+}
+
 export async function settleMessage(
   messageId: Id,
   by: Id,
@@ -3667,13 +3673,18 @@ export function interviewsNewestFirst(db: OpsDatabase): OpsInterview[] {
   return [...db.interviews].sort((a, b) => (b.at ?? b.createdAt) - (a.at ?? a.createdAt));
 }
 
+/**
+ * The latest of a candidate's interviews: the highest round, then the newest. Never by its place in the list:
+ * the JSON store lists oldest first and Convex newest first, so "the last one" was Stage 1 on the live store
+ * while the tests saw Stage 2 (1 Jan 2027).
+ */
+function latestRound(rows: OpsInterview[]): OpsInterview | null {
+  return [...rows].sort((a, b) => b.round - a.round || b.createdAt - a.createdAt)[0] ?? null;
+}
+
 /** The live interview for one application, if there is one. */
 export function liveInterviewFor(db: OpsDatabase, applicationTaId: string): OpsInterview | null {
-  return (
-    db.interviews.find(
-      (i) => i.applicationTaId === applicationTaId && i.state !== "attended" && !isOff(i.state),
-    ) ?? null
-  );
+  return latestRound(db.interviews.filter((i) => i.applicationTaId === applicationTaId && i.state !== "attended" && !isOff(i.state)));
 }
 
 /**
@@ -3685,11 +3696,13 @@ export function liveInterviewFor(db: OpsDatabase, applicationTaId: string): OpsI
  * 4 Nov).
  */
 export function interviewForApplication(db: OpsDatabase, applicationTaId: string): OpsInterview | null {
-  return (
-    [...db.interviews]
-      .reverse()
-      .find((i) => i.applicationTaId === applicationTaId && !isOff(i.state)) ?? null
-  );
+  return latestRound(db.interviews.filter((i) => i.applicationTaId === applicationTaId && !isOff(i.state)));
+}
+
+/** The one feedback or an outcome is about: the latest that has started, or the latest of all when none has. */
+export function startedInterviewFor(db: OpsDatabase, applicationTaId: string, now = Date.now()): OpsInterview | null {
+  const theirs = db.interviews.filter((i) => i.applicationTaId === applicationTaId && !isOff(i.state));
+  return latestRound(theirs.filter((i) => i.at !== null && i.at <= now)) ?? latestRound(theirs);
 }
 
 export async function addReference(
@@ -3733,6 +3746,8 @@ export function referenceForApplication(db: OpsDatabase, applicationTaId: string
  */
 export async function startInterviewClocks(interview: OpsInterview, now = Date.now()): Promise<void> {
   if (!interview.at) return;
+  // Setting them again replaces them: a moved interview used to keep the reminder for its old time (1 Jan 2027).
+  await cancelClocksFor(await desk(), "interview", interview.id, interview.ownerId, "The reminders were set again.", ["interview.reconfirm", "interview.day"]);
   const label = interview.candidateName + ", round " + interview.round;
   const reconfirm = reconfirmAt(interview.at);
   if (reconfirm > now) {
@@ -3757,6 +3772,24 @@ export async function startInterviewClocks(interview: OpsInterview, now = Date.n
     ownerId: interview.ownerId,
     payload: { label },
   });
+}
+
+/**
+ * The invite went, so the interview is booked (1 Jan 2027).
+ *
+ * Saving the draft used to do this, and an invite nobody approved left an interview that said "Booked" while
+ * neither the client nor the candidate had heard of it. Called once the sender accepts the invite, or a person
+ * says they sent it themselves. Only the interview's current invite counts.
+ */
+export async function bookOnInviteSent(interviewId: Id, messageId: Id, by: Id, now = Date.now()): Promise<boolean> {
+  const interview = interviewIn(await desk(), interviewId);
+  if (!interview || interview.inviteMessageId !== messageId || interview.at === null) return false;
+  if (interview.state !== "agreed") return false;
+  await patchInterview(interviewId, { state: "booked", bookedAt: now, bookedBy: by }, by, "interview.booked", "The invite was sent.");
+  await startInterviewClocks(interview, now);
+  const position = interview.positionId ?? (await desk()).positions.find((p) => p.openingTaId === interview.openingTaId)?.id;
+  if (position) await autoTickPositionTaskStep(position, `invite:${interview.applicationTaId}`, by, now);
+  return true;
 }
 
 /**
@@ -4036,11 +4069,13 @@ export async function takeInterviewEvent(
   // drop-out can only be about one that has not happened yet.
   const interview =
     type === "interview.feedback" || type === "interview.outcome"
-      ? interviewForApplication(db, applicationTaId)
+      ? startedInterviewFor(db, applicationTaId, now)
       : liveInterviewFor(db, applicationTaId);
   if (!interview) return;
 
   if (type === "interview.confirmed") {
+    // Only a booked one: before the invite goes there is no time the client knows of to confirm (1 Jan 2027).
+    if (interview.state !== "booked") return;
     await patchInterview(interview.id, { state: "reconfirmed" }, null, "interview.reconfirmed", "TA reconfirmed the candidate.");
     return;
   }

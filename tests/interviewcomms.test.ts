@@ -5,7 +5,16 @@ import {
   buildClientGroupScheduleText,
   buildFeedbackGroupShortlistText,
   buildInterviewGroupPostText,
+  confirmedOnly,
 } from "@/lib/interviewComms";
+
+test("only an interview whose invite went is in a confirmed schedule", () => {
+  const all = ["slots", "agreed", "booked", "reconfirmed", "attended", "no_show", "cancelled", "withdrew"].map((state) => ({ state }));
+  assert.deepEqual(confirmedOnly(all).map((i) => i.state), ["booked", "reconfirmed", "attended"]);
+  const none = { clientName: "Northwind", positionTitle: "Head of Finance", taName: null, rows: [] };
+  assert.match(buildClientGroupScheduleText(none), /No confirmed interviews yet/);
+  assert.match(buildInterviewGroupPostText(none), /No confirmed interviews yet/);
+});
 
 test("interviewComms builds ready-to-paste texts for all three WhatsApp groups", () => {
   const at = Date.parse("2026-12-18T05:00:00Z"); // 10:30 LKT

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Card, StatusChip, type Tone } from "@/app/ui/figma";
-import { ROUND_DECISIONS } from "@/lib/interviews";
+import { ROUND_DECISIONS, inviteWaiting } from "@/lib/interviews";
 import type { RoundBucket } from "@/lib/interviewRounds";
 import { FLAG_ROW, FLAG_TONE, flagOf, interviewTa } from "@/lib/interviewSummary";
 import { panelHref } from "@/lib/panel";
@@ -64,7 +64,11 @@ function RowMenu({ iv, c, sp }: { iv: Iv; c: TabProps["c"]; sp: TabProps["sp"] }
   const send = (kind: string) => sendHref(path, sp, kind, iv.id);
   const col = columnOf(iv);
   const items: [string, string][] = [];
-  if (col === "needs") {
+  // The invite is written and nobody has sent it: that is the next step, not finding a time again (1 Jan 2027).
+  if (inviteWaiting(iv)) {
+    items.push(["Open the invite to send", "/messages/" + iv.inviteMessageId]);
+    if (c.mayManage) items.push(["Edit interview", open("edit-interview")]);
+  } else if (col === "needs") {
     items.push(iv.scheduler === "client" ? ["Record their date", open("client-books-directly")] : ["Find a time", open("find-a-time")]);
     if (timesThatFit(iv).length) items.push(["Preview & book", send("book-interview")]);
   }
@@ -130,8 +134,10 @@ export function RoundSection({
   const when = (iv: Iv) => (iv.at ? slotWords(iv.at) : "—");
   const status = (iv: Iv) => {
     const flag = flagFor(iv);
+    if (flag !== "withdrawal" && inviteWaiting(iv)) return <StatusChip label="Invite not sent" tone="warn" />;
     if (flag === "withdrawal") return <StatusChip label={iv.state === "withdrew" ? "Withdrawn" : "Withdrawal pending"} tone={FLAG_TONE.withdrawal} />;
-    if (flag === "rescheduled") return <StatusChip label="Rescheduled" tone={FLAG_TONE.rescheduled} />;
+    // Moved and no invite written: nobody has been told the new time, so it is not "Rescheduled" yet.
+    if (flag === "rescheduled" && iv.state !== "agreed") return <StatusChip label="Rescheduled" tone={FLAG_TONE.rescheduled} />;
     const [label, tone] = STATUS[iv.state] ?? [iv.state, "neutral" as Tone];
     return <StatusChip label={label} tone={tone} />;
   };

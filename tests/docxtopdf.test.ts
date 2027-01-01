@@ -6,10 +6,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { docxToPdf } from "@/lib/docxToPdf";
+// docxToPdf reads SOFFICE_PATH once, as it loads, so it is set first: a laptop with LibreOffice installed found the real one.
+process.env.SOFFICE_PATH = "soffice-that-is-not-installed";
+const { docxToPdf } = await import("@/lib/docxToPdf");
 
 test("no LibreOffice means a sentence, not a crash", async () => {
-  process.env.SOFFICE_PATH = "soffice-that-is-not-installed";
   const made = await docxToPdf(new TextEncoder().encode("not really a document"), "agreement.docx");
   assert.equal(made.ok, false);
   assert.equal(made.bytes, null);
@@ -17,7 +18,6 @@ test("no LibreOffice means a sentence, not a crash", async () => {
 });
 
 test("two at once both get an answer, and the queue survives a failure", async () => {
-  process.env.SOFFICE_PATH = "soffice-that-is-not-installed";
   const bytes = new TextEncoder().encode("x");
   const both = await Promise.all([docxToPdf(bytes, "a.docx"), docxToPdf(bytes, "b.docx")]);
   assert.equal(both.length, 2);

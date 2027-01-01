@@ -82,7 +82,7 @@ export const AGENT_TOOLS: ToolDef[] = [
   {
     name: "find_interviews",
     description:
-      "Look up interviews, client and internal, by client or candidate. Optional status (Scheduled, Pending, Attended, Withdrew, No-show, Cancelled), mode (On-site, Online, Phone) and from / to dates (yyyy-mm-dd). Returns client, candidate, detail, mode, when and status.",
+      "Look up interviews, client and internal, by client or candidate. Optional status (Scheduled, Rescheduled, Invite not sent, Pending, Attended, Withdrew, No-show, Cancelled), mode (On-site, Online, Phone) and from / to dates (yyyy-mm-dd). Returns client, candidate, detail, mode, when and status.",
     input_schema: { type: "object", properties: { query: { type: "string" }, status: { type: "string" }, mode: { type: "string" }, from: { type: "string" }, to: { type: "string" } }, required: [] },
   },
   {

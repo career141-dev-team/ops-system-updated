@@ -161,6 +161,27 @@ export function canRetryDailyCap(message: Pick<OpsMessage, "state" | "note">): b
   return message.state === "blocked" && (message.note ?? "").startsWith("Daily limit reached:");
 }
 
+/** How long a send may take before we stop believing it is still running. Every sender gives up well inside this. */
+export const SENDING_LIMIT_MS = 10 * 60_000;
+
+/** What a draft says when its send started and nobody ever heard how it ended. */
+export const SEND_UNKNOWN_NOTE =
+  "A send was started and never confirmed, so it may have gone. Check Sent Items in Outlook before you write it again.";
+
+/**
+ * May this message be sent now? Asked inside the store's own write, so of two people approving the same draft
+ * only one gets "ok" (1 Jan 2027: a double click, or two approvers, sent the client the same email twice).
+ * "unknown" is a send that started and never reported back: sending it again could be the second copy.
+ */
+export function claimVerdict(
+  message: Pick<OpsMessage, "state" | "note" | "sendingAt">,
+  now: number,
+): "ok" | "busy" | "unknown" | "settled" {
+  if (message.state !== "draft" && !canRetryDailyCap(message)) return "settled";
+  if (!message.sendingAt) return "ok";
+  return now - message.sendingAt < SENDING_LIMIT_MS ? "busy" : "unknown";
+}
+
 /** Fills a template's holes. A hole left unfilled stops the send. */
 export function fillTemplate(body: string, values: Record<string, string>): { text: string; missing: string[] } {
   const missing: string[] = [];

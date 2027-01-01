@@ -1,13 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { assignInterviewAndSendAction, updateBookedInterviewAction } from "@/app/actions/interviewBooking";
 import Icon from "@/app/Icon";
 import { figmaField, pillPrimary, pillSecondary } from "@/app/ui/figma";
 import type { CandidateTemplateKey, TemplateWords } from "@/lib/candidateTemplates";
-import { buildInterviewEmails, parseEmailList, TEAMS_LINK_PLACEHOLDER, whenInWords } from "@/lib/interviewBooking";
+import {
+  buildInterviewEmails,
+  moveInviteText,
+  parseEmailList,
+  problemWithInviteWhen,
+  TEAMS_LINK_PLACEHOLDER,
+  whenInWords,
+  type InviteFacts,
+} from "@/lib/interviewBooking";
 import { roundKey, stageLabel, type RoundAvailability } from "@/lib/interviewRounds";
 import type { InterviewFormat } from "@/lib/interviews";
 import { localInput, slotWords } from "@/lib/roleInterviews";
@@ -53,6 +61,10 @@ export interface EditInterviewInitial {
   savedBody?: string;
   savedCandidateEmail?: string;
 }
+
+/** Wording somebody typed: what it was written for, and the time it was first written for. */
+type OwnText = { text: string; facts: InviteFacts; since: number | null };
+const sameText = (a: string, b: string) => a.replace(/\r\n/g, "\n").trim() === b.trim();
 
 function formatTimeRange(atLocal: string, durationMin: number): string {
   if (!atLocal) return "Pick a date and time";
@@ -146,7 +158,6 @@ export default function AssignInterviewModal({
   const dateOrderError = dateTooEarly
     ? `${stageLabel(activeRoundKey)} must be scheduled after ${prevStageName} (${slotWords(prevRoundAfterAt)}).`
     : null;
-  const submitBlocked = currentRoundLocked || dateTooEarly;
   const [durationMin, setDurationMin] = useState(editInitial?.durationMin ?? 60);
   const [format, setFormat] = useState<InterviewFormat>(editInitial?.format ?? "online");
   const [makeTeams, setMakeTeams] = useState(teamsAvailable);
@@ -184,49 +195,21 @@ export default function AssignInterviewModal({
 
   const roleSummary = [candidate.currentDesignation, candidate.currentCompany].filter(Boolean).join(" at ");
 
-  type Fields = {
-    candName: string;
-    candSummary: string;
-    r: number;
-    at: string;
-    dur: number;
-    fmt: InterviewFormat;
-    loc: string;
-    panel: string;
-    contact: string;
-    site: string;
-    prep: string;
-  };
-  const current: Fields = {
-    candName: candidate.name,
-    candSummary: roleSummary,
-    r: round,
-    at: atLocal,
-    dur: durationMin,
-    fmt: format,
-    loc: whereOrLink,
-    panel,
-    contact: contactPoint,
-    site: website,
-    prep: preparation,
-  };
-  const buildFreshInvite = (f: Fields) => {
+  const facts: InviteFacts = { at: Number.isFinite(parsedAtMs) ? parsedAtMs : null, durationMin, format, whereOrLink };
+  const standardInvite = (f: InviteFacts) => {
     const built = buildInterviewEmails(
       {
-        candidateName: f.candName,
+        ...f,
+        candidateName: candidate.name,
         clientName,
         positionTitle,
-        round: f.r,
-        at: f.at ? Date.parse(f.at + ":00+05:30") : null,
-        durationMin: f.dur,
-        format: f.fmt,
-        whereOrLink: f.loc,
+        round,
         opsPersonName,
-        candidateRoleSummary: f.candSummary || undefined,
-        panel: f.panel,
-        contactPoint: f.contact,
-        website: f.site,
-        preparation: f.prep,
+        candidateRoleSummary: roleSummary || undefined,
+        panel,
+        contactPoint,
+        website,
+        preparation,
       },
       templateWords,
     );
@@ -238,23 +221,24 @@ export default function AssignInterviewModal({
     };
   };
 
-  const initialBuilt = useMemo(() => buildFreshInvite(current), []);
-  const [inviteSubject, setInviteSubject] = useState(editInitial?.savedSubject?.trim() || initialBuilt.subject);
-  const [inviteBody, setInviteBody] = useState(editInitial?.savedBody?.trim() || initialBuilt.body);
-
-  const lastBuilt = useRef({
-    subject: editInitial?.savedSubject?.trim() ? "__SAVED__" : initialBuilt.subject,
-    body: editInitial?.savedBody?.trim() ? "__SAVED__" : initialBuilt.body,
-  });
-
-  const refreshTemplate = (next: Partial<Fields> = {}, force = false) => {
-    const built = buildFreshInvite({ ...current, ...next });
-    const was = lastBuilt.current;
-    const keep = (now: string, old: string, fresh: string) => (force || now === old ? fresh : now);
-    setInviteSubject((v) => keep(v, was.subject, built.subject));
-    setInviteBody((v) => keep(v, was.body, built.body));
-    lastBuilt.current = built;
-  };
+  // The standard text is worked out from the fields each time, so it always says the time above it (2 Jan 2027: a moved
+  // interview's invite went out with the old date). Only wording somebody typed is kept, and that is moved with them.
+  const standard = standardInvite(facts);
+  const savedAsOwn = (saved: string | undefined, standards: string[]): OwnText | null =>
+    !saved?.trim() || standards.some((s) => sameText(saved, s)) ? null : { text: saved.replace(/\r\n/g, "\n").trim(), facts, since: facts.at };
+  const [ownSubject, setOwnSubject] = useState(() =>
+    savedAsOwn(editInitial?.savedSubject, [standard.subject, standard.subject.replace(/^Updated: /, "")]),
+  );
+  const [ownBody, setOwnBody] = useState(() =>
+    // The saved text was written before Outlook made the Teams link, so the standard text without one counts too.
+    savedAsOwn(editInitial?.savedBody, [standard.body, standardInvite({ ...facts, whereOrLink: "" }).body]),
+  );
+  const typed = (text: string) => (was: OwnText | null): OwnText => ({ text, facts, since: was ? was.since : facts.at });
+  const inviteSubject = ownSubject ? moveInviteText(ownSubject.text, ownSubject.facts, facts) : standard.subject;
+  const inviteBody = ownBody ? moveInviteText(ownBody.text, ownBody.facts, facts) : standard.body;
+  const whenProblem =
+    ownBody && facts.at !== null && facts.at !== ownBody.since && (!isEdit || sendUpdatedInvite) ? problemWithInviteWhen(inviteBody, facts.at) : null;
+  const submitBlocked = currentRoundLocked || dateTooEarly || whenProblem !== null;
 
   const handleCandidateSwitch = (nextId: string) => {
     setSelectedCandidateId(nextId);
@@ -268,15 +252,9 @@ export default function AssignInterviewModal({
     if (nextAfterAt !== null) {
       const curMs = atLocal ? Date.parse(atLocal + ":00+05:30") : NaN;
       if (!Number.isFinite(curMs) || curMs <= nextAfterAt) {
-        const bumped = localInput(nextAfterAt + 86_400_000);
-        setAtLocal(bumped);
-        const nextSummary = [nextCand.currentDesignation, nextCand.currentCompany].filter(Boolean).join(" at ");
-        refreshTemplate({ candName: nextCand.name, candSummary: nextSummary, r: nextRound, at: bumped });
-        return;
+        setAtLocal(localInput(nextAfterAt + 86_400_000));
       }
     }
-    const nextSummary = [nextCand.currentDesignation, nextCand.currentCompany].filter(Boolean).join(" at ");
-    refreshTemplate({ candName: nextCand.name, candSummary: nextSummary, r: nextRound });
   };
 
   const allRecipients = useMemo(
@@ -318,13 +296,9 @@ export default function AssignInterviewModal({
           if (val > 1 && nextAfterAt !== null) {
             const curMs = atLocal ? Date.parse(atLocal + ":00+05:30") : NaN;
             if (!Number.isFinite(curMs) || curMs <= nextAfterAt) {
-              const bumped = localInput(nextAfterAt + 86_400_000);
-              setAtLocal(bumped);
-              refreshTemplate({ r: val, at: bumped });
-              return;
+              setAtLocal(localInput(nextAfterAt + 86_400_000));
             }
           }
-          refreshTemplate({ r: val });
         }}
         className={
           "rounded-full px-3.5 py-1.5 text-[12px] font-medium transition " +
@@ -349,7 +323,6 @@ export default function AssignInterviewModal({
           setFormat(val);
           setWhereOrLink("");
           if (val !== "online") setMakeTeams(false);
-          refreshTemplate({ fmt: val, loc: "" }, true);
         }
       }}
       className={
@@ -488,20 +461,13 @@ export default function AssignInterviewModal({
                     required
                     min={prevRoundAfterAt !== null ? localInput(prevRoundAfterAt + 60_000) : undefined}
                     value={atLocal}
-                    onChange={(e) => {
-                      setAtLocal(e.target.value);
-                      refreshTemplate({ at: e.target.value });
-                    }}
+                    onChange={(e) => setAtLocal(e.target.value)}
                     className={figmaField + " max-w-[260px]"}
                   />
                   <select
                     name="durationMin"
                     value={durationMin}
-                    onChange={(e) => {
-                      const dur = Number(e.target.value);
-                      setDurationMin(dur);
-                      refreshTemplate({ dur });
-                    }}
+                    onChange={(e) => setDurationMin(Number(e.target.value))}
                     aria-label="Duration"
                     className={figmaField + " w-auto"}
                   >
@@ -601,10 +567,7 @@ export default function AssignInterviewModal({
                   <input
                     name="whereOrLink"
                     value={whereOrLink}
-                    onChange={(e) => {
-                      setWhereOrLink(e.target.value);
-                      refreshTemplate({ loc: e.target.value });
-                    }}
+                    onChange={(e) => setWhereOrLink(e.target.value)}
                     placeholder={
                       format === "online"
                         ? "Microsoft Teams link is auto-added when you send from Drafts"
@@ -638,7 +601,7 @@ export default function AssignInterviewModal({
                 <input
                   name="panel"
                   value={panel}
-                  onChange={(e) => (setPanel(e.target.value), refreshTemplate({ panel: e.target.value }))}
+                  onChange={(e) => setPanel(e.target.value)}
                   placeholder="Panel (e.g. HR Manager, Director)"
                   className={figmaField}
                 />
@@ -646,7 +609,7 @@ export default function AssignInterviewModal({
                   <input
                     name="contactPoint"
                     value={contactPoint}
-                    onChange={(e) => (setContactPoint(e.target.value), refreshTemplate({ contact: e.target.value }))}
+                    onChange={(e) => setContactPoint(e.target.value)}
                     placeholder="Contact point at office"
                     className={figmaField}
                   />
@@ -657,7 +620,7 @@ export default function AssignInterviewModal({
                   <input
                     name="website"
                     value={website}
-                    onChange={(e) => (setWebsite(e.target.value), refreshTemplate({ site: e.target.value }))}
+                    onChange={(e) => setWebsite(e.target.value)}
                     placeholder="Company website (optional)"
                     className={figmaField}
                   />
@@ -666,7 +629,7 @@ export default function AssignInterviewModal({
                   <input
                     name="preparation"
                     value={preparation}
-                    onChange={(e) => (setPreparation(e.target.value), refreshTemplate({ prep: e.target.value }))}
+                    onChange={(e) => setPreparation(e.target.value)}
                     placeholder="Preparation / presentation note"
                     className={figmaField}
                   />
@@ -776,7 +739,10 @@ export default function AssignInterviewModal({
                   </span>
                   <button
                     type="button"
-                    onClick={() => refreshTemplate({}, true)}
+                    onClick={() => {
+                      setOwnSubject(null);
+                      setOwnBody(null);
+                    }}
                     className="t-small text-brand hover:underline"
                   >
                     Reset to standard format
@@ -791,12 +757,18 @@ export default function AssignInterviewModal({
                 </>
               )}
 
+              {whenProblem && (
+                <p role="alert" className="rounded-[12px] bg-warn-soft px-3.5 py-2.5 t-small font-medium text-ink">
+                  {whenProblem}
+                </p>
+              )}
+
               {viewMode === "write" ? (
                 <div className="flex flex-col gap-2">
                   <input
                     name="inviteSubject"
                     value={inviteSubject}
-                    onChange={(e) => setInviteSubject(e.target.value)}
+                    onChange={(e) => setOwnSubject(typed(e.target.value))}
                     placeholder="Calendar invite title / subject"
                     className={figmaField + " bg-surface font-medium"}
                   />
@@ -804,7 +776,7 @@ export default function AssignInterviewModal({
                     name="inviteBody"
                     rows={10}
                     value={inviteBody}
-                    onChange={(e) => setInviteBody(e.target.value)}
+                    onChange={(e) => setOwnBody(typed(e.target.value))}
                     className={figmaField + " bg-surface font-sans text-[13px]"}
                   />
                 </div>

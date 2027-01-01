@@ -16,6 +16,7 @@ import {
   buildClientGroupScheduleText,
   buildFeedbackGroupShortlistText,
   buildInterviewGroupPostText,
+  confirmedOnly,
   roundWord,
 } from "@/lib/interviewComms";
 import { interviewRounds, nextRoundFor, roundAvailabilityMap, roundKey, waitingForRound } from "@/lib/interviewRounds";
@@ -172,15 +173,13 @@ export default async function Interviews({ c, sp }: TabProps) {
   const taOwnerName = position.primaryTaId
     ? c.db.members.find((m) => m.taUserId === position.primaryTaId || m.id === position.primaryTaId)?.name ?? null
     : externalShortlisted[0]?.taName || null;
-  const scheduleRows = itsInterviews
-    .filter((iv) => !["withdrew", "cancelled", "no_show"].includes(iv.state))
-    .map((iv) => ({
-      candidateName: iv.candidateName,
-      round: iv.round,
-      at: iv.at,
-      format: iv.format,
-      whereOrLink: iv.whereOrLink,
-    }));
+  const scheduleRows = confirmedOnly(itsInterviews).map((iv) => ({
+    candidateName: iv.candidateName,
+    round: iv.round,
+    at: iv.at,
+    format: iv.format,
+    whereOrLink: iv.whereOrLink,
+  }));
   const clientGroupText = buildClientGroupScheduleText({
     clientName: c.clientName,
     positionTitle: position.title,

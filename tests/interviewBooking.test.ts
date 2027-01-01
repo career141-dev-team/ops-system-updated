@@ -10,11 +10,46 @@ import {
   applyTeamsLink,
   buildInterviewEmails,
   candidateTemplateKeyForRound,
+  moveInviteText,
   parseEmailList,
   problemWithAssignInterview,
+  problemWithInviteWhen,
+  problemWithOldWhen,
+  whenInWords,
   roundLabel,
   TEAMS_LINK_PLACEHOLDER,
 } from "@/lib/interviewBooking";
+
+// 2 Jan 2027: a moved interview's invite went out with the old date in its words.
+const at = (iso: string) => Date.parse(iso + ":00+05:30");
+const facts = { at: at("2027-01-08T16:00"), durationMin: 60, format: "online" as const, whereOrLink: "https://teams.test/old" };
+const own = "Hi all, see you on 8 January 2027.\nDate: Friday, 8 January 2027\nTime: 4:00 PM (Sri Lanka time), 60 minutes\nVenue: Online (Microsoft Teams)\nLink: https://teams.test/old\nOffice closes 18 January 2027, 14:00 PM.";
+
+test("somebody's own wording moves with the interview, and nothing else in it changes", () => {
+  const to = { ...facts, at: at("2027-01-12T09:30"), durationMin: 45 };
+  const moved = moveInviteText(own, facts, to);
+  assert.equal(moved, "Hi all, see you on 12 January 2027.\nDate: Tuesday, 12 January 2027\nTime: 9:30 AM (Sri Lanka time), 45 minutes\nVenue: Online (Microsoft Teams)\nLink: https://teams.test/old\nOffice closes 18 January 2027, 14:00 PM.");
+  assert.equal(problemWithInviteWhen(moved, to.at), null);
+  assert.equal(moveInviteText(own, facts, facts), own);
+  assert.equal(moveInviteText(own, facts, { ...facts, at: null }), own, "a date half typed changes nothing");
+  const phone = moveInviteText(own, facts, { ...facts, format: "phone", whereOrLink: "" });
+  assert.match(phone, /Venue: Phone call\nOffice closes/, "the old Teams link goes with the old meeting");
+  assert.match(moveInviteText(own, facts, { ...facts, format: "onsite", whereOrLink: "1 Main St" }), /Venue: 1 Main St/);
+});
+
+test("an invite whose words do not say its time is refused, in the popup and on the server", () => {
+  const to = at("2027-01-12T09:30");
+  assert.match(problemWithInviteWhen("See you next week", to) ?? "", /12 January 2027 and 9:30 AM/);
+  assert.match(problemWithInviteWhen("12 January 2027, 4:00 PM", to) ?? "", /9:30 AM/);
+  assert.match(problemWithInviteWhen("12 January 2027, 19:30 AM", to) ?? "", /9:30 AM/);
+  // The server: only a text that carries a time it moved from.
+  assert.match(problemWithOldWhen(own, to, [facts.at]) ?? "", /12 January 2027/);
+  assert.equal(problemWithOldWhen("See you next week", to, [facts.at]), null);
+  assert.equal(problemWithOldWhen("Moved from 8 January 2027, 4:00 PM to 12 January 2027, 9:30 AM", to, [facts.at]), null);
+  assert.equal(problemWithOldWhen("Tuesday at 4:00 PM", at("2027-01-12T16:00"), [facts.at]), null, "the same hour on a new day is not an old time");
+  assert.equal(problemWithOldWhen("", to, [facts.at]), null);
+  assert.equal(whenInWords(to).date, "Tuesday, 12 January 2027");
+});
 
 test("roundLabel & candidateTemplateKeyForRound map stages 1, 2, and Final cleanly", () => {
   assert.equal(roundLabel(1), "Stage 1");

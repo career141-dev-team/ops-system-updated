@@ -4,7 +4,7 @@ import { approveAndSend } from "@/app/actions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { cancelClocksFor, clientIn, desk, draftMessage, interviewIn, noticeCandidateOut, patchInterview, positionIn, requirementIn } from "@/data/desk";
+import { cancelClocksFor, clientIn, desk, draftMessage, interviewIn, noticeCandidateOut, patchInterview, positionIn, requirementIn, startInterviewClocks } from "@/data/desk";
 import { createApprovalRequest, decideApprovalRequest, listPendingApprovals } from "@/data/domains/approvals";
 import { claimDispatch, dispatchEventKey, getDispatchByEventKey, updateDispatch } from "@/data/domains/dispatches";
 import { notifyMember } from "@/data/domains/notifications";
@@ -138,6 +138,12 @@ export async function decideWithdrawalApprovalAction(formData: FormData): Promis
       redirect(`/messages/${answer.messageId}?msg=${encodeURIComponent("Withdrawal approved by Ops Lead. Review and approve the client notice.")}`);
     }
     safeBack(formData.get("back"), fallback, answer.what);
+  }
+
+  // The request stopped the reminders; the interview is still on, so they start again (1 Jan 2027).
+  const still = interviewIn(await desk(), interviewId);
+  if (still && (still.state === "booked" || still.state === "reconfirmed") && still.at !== null && still.at > Date.now()) {
+    await startInterviewClocks(still);
   }
 
   await notifyMember({

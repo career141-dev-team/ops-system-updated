@@ -359,6 +359,8 @@ export interface OpsMessage {
   approvedBy: Id | null;
   approvedAt: number | null;
   sentAt: number | null;
+  /** When somebody started sending it (1 Jan 2027). Cleared once it is settled; while it is there nobody else can send it. */
+  sendingAt?: number;
   /**
    * The id the mail server gave this message when it actually went (2 Nov).
    * A client's reply carries it in `In-Reply-To`, so it is the only thing that

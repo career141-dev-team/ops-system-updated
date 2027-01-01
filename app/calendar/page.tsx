@@ -30,7 +30,7 @@ import {
 } from "@/lib/calendarBoard";
 import { contactsFor } from "@/lib/contacts";
 import { colomboDateTimeInput, defaultHiringInterviewAt, hiringInterviewersFrom, problemWithBookingStage } from "@/lib/hiring";
-import { FORMAT_MEANINGS, weekDays, type InterviewFormat } from "@/lib/interviews";
+import { FORMAT_MEANINGS, inviteWaiting, weekDays, type InterviewFormat } from "@/lib/interviews";
 import { FLAG_TONE, flagOf } from "@/lib/interviewSummary";
 import { closeHref, panelHref } from "@/lib/panel";
 import { can, isLeadRole } from "@/lib/roles";
@@ -284,7 +284,8 @@ export default async function CalendarPage({
                           </span>
                           <span className="t-body-m">{c.title}</span>
                           <span className="t-small text-ink-3">{c.sub}</span>
-                          {c.iv && flagOf(c.iv) && (
+                          {c.iv?.state === "agreed" && <StatusChip label={inviteWaiting(c.iv) ? "Invite not sent" : "Not booked yet"} tone="warn" />}
+                          {c.iv && c.iv.state !== "agreed" && flagOf(c.iv) && (
                             <StatusChip label={flagOf(c.iv) === "withdrawal" ? "Withdrew" : "Rescheduled"} tone={FLAG_TONE[flagOf(c.iv)!]} />
                           )}
                         </Link>

@@ -11,15 +11,15 @@ import {
   clientSetIn,
   desk,
   ensureScheduleInterviewsTask,
-  interviewForApplication,
+  liveInterviewFor,
+  noticeCandidateOut,
   patchClientSet,
-  patchInterview,
   patchPosition,
   positionIn,
   readTheMailboxes,
   recheckWaitingSetMails,
 } from "@/data/desk";
-import type { OpsClientSet, OpsPosition } from "@/data/types";
+import type { OpsClientSet, OpsDatabase, OpsPosition } from "@/data/types";
 import { readerEnabled } from "@/lib/graphMail";
 import { getFileById } from "@/data/domains/files";
 import { updateManagedTask } from "@/data/domains/tasks";
@@ -146,6 +146,17 @@ export async function toggleExternalShortlistAction(formData: FormData): Promise
 }
 
 /**
+ * The candidate is out of the interview they have coming. The same road as every other drop-out (1 Jan 2027): this
+ * used to change the state alone, so the client was never told, and the Outlook meeting and its clocks stayed.
+ */
+async function candidateOut(db: OpsDatabase, applicationTaId: string, reason: string, by: string, now: number): Promise<string> {
+  const interview = liveInterviewFor(db, applicationTaId);
+  if (!interview || interview.state === "no_show") return "";
+  const told = await noticeCandidateOut(interview.id, reason, by, now);
+  return told.ok ? " The interview is off. The notice to the client is in Drafts: read it and send it." : " " + told.what;
+}
+
+/**
  * Record candidate calling confirmation status (Confirmed / No answer / Declined) on Sets or Interviews tab (16 Dec).
  * Automatically ticks the candidate's call subtask on the position's "Schedule interviews" task.
  * If Declined, also updates the interview state to "withdrew" (the candidate pulled out).
@@ -176,14 +187,8 @@ export async function updateCandidateCallStatusAction(formData: FormData): Promi
   );
   await patchClientSet(set.id, { candidates: updated }, member.id, "clientSet.callStatus." + callStatus, cand.name);
 
-  // If the candidate declined when called, also move the interview to "withdrew" so it stops
-  // showing as Booked/Confirmed in the Interviews tab (the candidate pulled out, not the client).
-  if (callStatus === "declined") {
-    const interview = interviewForApplication(db, applicationTaId);
-    if (interview && interview.state !== "withdrew" && interview.state !== "attended") {
-      await patchInterview(interview.id, { state: "withdrew", reason: "Candidate declined when called" }, member.id, "interview.candidateOut", "Call status set to Declined");
-    }
-  }
+  // If the candidate declined when called, the interview is off too (the candidate pulled out, not the client).
+  const out = callStatus === "declined" ? await candidateOut(db, applicationTaId, "Candidate declined when called", member.id, now) : "";
 
   if ((callStatus === "confirmed" || callStatus === "declined") && positionId) {
     await autoTickPositionTaskStep(positionId, `call:${applicationTaId}`, member.id, now);
@@ -192,7 +197,7 @@ export async function updateCandidateCallStatusAction(formData: FormData): Promi
   revalidatePath(`/positions/${positionId}`);
   revalidatePath("/");
   const label = callStatus === "confirmed" ? "Confirmed" : callStatus === "no_answer" ? "No answer (try again)" : callStatus === "declined" ? "Declined" : "Pending";
-  redirect(withMsg(back, `${cand.name}: ${label}.`));
+  redirect(withMsg(back, `${cand.name}: ${label}.${out}`));
 }
 
 /**
@@ -224,14 +229,8 @@ export async function updateCandidateDayOfStatusAction(formData: FormData): Prom
   );
   await patchClientSet(set.id, { candidates: updated }, member.id, "clientSet.dayOfStatus." + dayOfStatus, cand.name);
 
-  // If the candidate withdrew on the day, also move the interview to "withdrew" so it stops
-  // showing as Booked/Confirmed in the Interviews tab (the candidate pulled out, not the client).
-  if (dayOfStatus === "withdrew") {
-    const interview = interviewForApplication(db, applicationTaId);
-    if (interview && interview.state !== "withdrew" && interview.state !== "attended") {
-      await patchInterview(interview.id, { state: "withdrew", reason: "Candidate withdrew on the day" }, member.id, "interview.candidateOut", "Day-of status set to Withdrew");
-    }
-  }
+  // If the candidate withdrew on the day, the interview is off too (the candidate pulled out, not the client).
+  const out = dayOfStatus === "withdrew" ? await candidateOut(db, applicationTaId, "Candidate withdrew on the day", member.id, now) : "";
 
   if (dayOfStatus === "attending" && positionId) {
     await autoTickPositionTaskStep(positionId, `dayof:${applicationTaId}`, member.id, now);
@@ -239,7 +238,7 @@ export async function updateCandidateDayOfStatusAction(formData: FormData): Prom
 
   revalidatePath(`/positions/${positionId}`);
   revalidatePath("/");
-  redirect(withMsg(back, `${cand.name}: day-of status set to ${dayOfStatus.replace(/_/g, " ")}.`));
+  redirect(withMsg(back, `${cand.name}: day-of status set to ${dayOfStatus.replace(/_/g, " ")}.${out}`));
 }
 
 /**
