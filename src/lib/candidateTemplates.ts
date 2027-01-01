@@ -30,7 +30,7 @@ export interface CandidateTemplateSpec {
 }
 
 /**
- * The owner's wording (16 Dec), word for word. A line whose value is empty is left out when the email is written:
+ * The owner's wording, refreshed 1 Jan 2027. A line whose value is empty is left out when the email is written:
  * "Link" only for an online interview, "Contact point" only for one in person, the preparation line only when there is one.
  */
 const DETAILS = `Date: {{date}}
@@ -45,7 +45,7 @@ export const CANDIDATE_TEMPLATES: Record<CandidateTemplateKey, CandidateTemplate
   "candidate.stage1_invite": {
     code: "M1",
     key: "candidate.stage1_invite",
-    version: 2,
+    version: 3,
     name: "M1 · Stage 1 interview invite",
     requiresJd: true,
     attendedOnly: false,
@@ -66,11 +66,23 @@ ${MODE}
 
 {{preparation}}
 
-Kindly confirm your availability for the interview by replying to this email. Should you require any assistance or further details, feel free to reach out to me.
+Interview Process Overview:
+1. Interview 1 (Virtual)
+2. Personality Test (Online)
+3. IQ Test (Online)
+4. Skill Assessment Test (Online)
+5. Final Interview (Onsite / Online)
+6. Document Submission - Service Letter from your most recent employment and certified pay slips for the last 2 months
+7. Reference Check
+
+We encourage you to be prepared for each stage, as it helps us better understand your strengths, skills, and suitability for the role.
+
+Please confirm your availability for the first interview by accepting the meeting invite. Should you require any assistance or further details, feel free to reach out to me.
 
 Looking forward to your confirmation and wishing you the best for this stage!
 
-Best regards,
+Thank You
+Best Regards,
 {{opsPerson}}
 Career 141`,
   },
