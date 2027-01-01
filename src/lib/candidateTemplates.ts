@@ -89,7 +89,7 @@ Career 141`,
   "candidate.stage2_invite": {
     code: "M2",
     key: "candidate.stage2_invite",
-    version: 2,
+    version: 3,
     name: "M2 · Stage 2 interview invite",
     requiresJd: false,
     attendedOnly: false,
@@ -113,7 +113,8 @@ Please confirm your availability. Should you have any questions or need any guid
 
 Wishing you all the best for this stage of the process!
 
-Warm regards,
+Thank You
+Best Regards,
 {{opsPerson}}
 Career 141`,
   },
