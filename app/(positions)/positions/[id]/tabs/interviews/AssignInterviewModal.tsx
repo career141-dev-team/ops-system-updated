@@ -284,8 +284,12 @@ export default function AssignInterviewModal({
       key={val}
       type="button"
       onClick={() => {
-        setFormat(val);
-        refreshTemplate({ fmt: val });
+        if (val !== format) {
+          setFormat(val);
+          setWhereOrLink("");
+          if (val !== "online") setMakeTeams(false);
+          refreshTemplate({ fmt: val, loc: "" }, true);
+        }
       }}
       className={
         "rounded-full px-3.5 py-1.5 text-[12px] font-medium transition " +
@@ -508,7 +512,7 @@ export default function AssignInterviewModal({
 
             {/* Row 5: Location / Microsoft Teams Toggle */}
             <div className="grid grid-cols-1 items-start gap-2 py-3.5 sm:grid-cols-[140px_1fr]">
-              <span className="t-small pt-1.5 font-medium text-ink-2">Location</span>
+              <span className="t-small pt-1.5 font-medium text-ink-2">{format === "onsite" ? "Office address *" : "Location"}</span>
               <div className="flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   {formatBtn("online", "Microsoft Teams (Online)")}
@@ -545,6 +549,7 @@ export default function AssignInterviewModal({
                     </label>
                   )}
                 </div>
+                {format === "onsite" && <p className="t-small text-ink-3">Changing the interview mode cleared the old link. Enter the full office address for the updated invite.</p>}
               </div>
             </div>
 

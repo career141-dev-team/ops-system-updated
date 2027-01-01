@@ -220,7 +220,7 @@ export async function assignInterviewAndSendAction(formData: FormData): Promise<
   const existingLive = liveInterviewFor(db, applicationTaId);
   let interviewId: Id;
   let sequence = 1;
-  let whereOrLink = manualWhere || existingLive?.whereOrLink || "";
+  let whereOrLink = manualWhere || (existingLive?.format === format ? existingLive.whereOrLink : "");
 
   if (existingLive && existingLive.round === round) {
     interviewId = existingLive.id;
@@ -468,7 +468,7 @@ export async function updateBookedInterviewAction(formData: FormData): Promise<v
     now,
   );
 
-  const whereOrLink = manualWhere || existing.whereOrLink || "";
+  const whereOrLink = manualWhere || (format === existing.format ? existing.whereOrLink : "");
   const timeChanged = existing.at !== null && existing.at !== at;
   const nextReschedules = timeChanged
     ? [
